@@ -17,7 +17,8 @@ An audit run is three sessions. Do not fold them into one.
 Each session ends; the next begins from the file the last
 one wrote. Session 3 implements, then rests.
 
-1. **Brainstorm** — master, Full scroll. Produce a spec of
+1. **Brainstorm** — master, Full scroll. Cut the run's
+   branch first (§ The audit branch). Produce a spec of
    THIS run: scripture roster (grep the Full scroll, never
    a stored list), surfaces, the KNOWN-list count m
    (§ Security: KNOWN vs NEW), and the single-task cut.
@@ -39,12 +40,60 @@ one wrote. Session 3 implements, then rests.
    below. Then rest. Do not start a fourth session. Do not
    ask whether to continue.
 
-Dated specs and plans under `docs/superpowers/` are
-history after the run. They are not edited by later
-audits; a new run writes a new pair.
+Dated specs, plans, and run directories under
+`docs/superpowers/` are history after the run. They are
+not edited by later audits; a new run writes its own.
 
-An audit run rides one worktree — spec, plan, and report —
-across all three sessions.
+## The audit branch
+
+An audit run, and every product it makes, partial or
+final, lives on a fresh branch in a fresh worktree. The
+branch is cut from `master` before session 1 writes its
+first file (AGENTS.md § Worktrees). The slug is
+`YYYY-MM-DD-audit-run`; it names the branch, the
+worktree, the spec, the plan, and the run directory
+`docs/superpowers/audits/<slug>/`, written `<run>/`
+below.
+
+```bash
+git worktree add .worktrees/<slug> -b <slug> master
+cd .worktrees/<slug>
+```
+
+- Every session works in that worktree, and every
+  subagent gets its absolute path. Nothing of the run
+  is written in the main checkout.
+- The audited SHA is the branch's fork point,
+  `git merge-base master <slug>`. The branch carries
+  audit products only, never a product change, and
+  does not rebase until the last session commits, so
+  every agent reads the audited source.
+- Every product is committed the moment it exists, one
+  product per commit. A product held only in a
+  session's context dies with the session.
+
+| Product | Session | Path |
+|---|---|---|
+| Spec | 1 | `docs/superpowers/specs/<slug>-design.md` |
+| DAG | 2 | `docs/superpowers/plans/<slug>.md` |
+| Gate record | 3 | `<run>/gate.json` |
+| Hunter return | 3 | `<run>/hunts/<node>.json` |
+| Consolidated ledger | 3 | `<run>/ledger.json` |
+| Verdict | 3 | `<run>/verdicts/<id>-<agent>.json` |
+| Report | 3 | `AUDIT-REPORT.md` |
+
+The gate record holds the header facts and every
+`./test validate` run's verdict. A verdict file holds
+one refuter's, tie-breaker's, or adjudicator's return:
+`<id>` is the finding's ledger id (§ Consolidation),
+`<agent>` the role and its ordinal, as in
+`F-007-refuter-2.json`.
+
+When the last session has committed, the branch lands
+per AGENTS.md § Worktrees: rebase onto `master`,
+`./test validate` green, `git merge --ff-only`, remove
+the worktree, `git branch -d`. Never `-D`, never
+force-push.
 
 ## Scope
 
@@ -54,8 +103,9 @@ across all three sessions.
   hunter's *task* is one section (or one class) on a
   named slice of that surface.
 - Report-only. No agent mutates the repo; the
-  orchestrator writes `AUDIT-REPORT.md` once, in
-  session 3.
+  orchestrator alone writes and commits the run's
+  products, on the audit branch. Product source is
+  never touched.
 - Static. No build, no server, no browser. Browser truth
   belongs to [TEST-PLAN.md](TEST-PLAN.md), separately
   invoked; questions only runtime can answer land in the
@@ -74,8 +124,9 @@ code.
    never cite a stored line number.
 3. When two readings disagree, the disagreement becomes
    a measurement. The number rules.
-4. The report header makes the run reproducible: HEAD
-   SHA, tree clean or dirty, scripture version, the raw
+4. The report header makes the run reproducible: the
+   audited SHA and the audit branch, tree clean or
+   dirty, scripture version, the raw
    `./test validate` verdict, and the run date in
    RFC-3339 Z.
 
@@ -107,15 +158,17 @@ the spec and the DAG.
    or not HEAD is green today. RED aborts nothing: this
    audit is static and builds no bundle — the abort rule
    is TEST-PLAN's, for the browser. Test-based
-   measurements carry a caveat.
+   measurements carry a caveat. Commit the gate
+   record.
 1. **Hunt (parallel, per the DAG).** One single-task
    agent per DAG node. Prompt per the template below.
    Do not serialize independent shards. Agents share
    one working tree; they MUST stay file-disjoint
    inside a wave (read-only hunts are disjoint by
-   construction).
+   construction). Commit each return as it lands.
 2. **Consolidate (serial).** Dedup BEFORE refutation,
    or one defect is refuted N times with N verdicts.
+   Commit the ledger.
 3. **Refute (parallel).** One fresh indoctrinated
    refuter per finding, mandated to DISPROVE it:
    re-read the cited lines; hunt an upstream guard, a
@@ -130,7 +183,8 @@ the spec and the DAG.
    refuters, both confirming. Every consolidated
    finding gets a verdict — none ships UNVERIFIED
    (§ Failure modes). Exemplars land unrefuted —
-   credit, not claims.
+   credit, not claims. Commit each verdict as it
+   lands.
 3b. **Challenge kills-by-contract (parallel).** A
     refuter may kill a finding by citing a contract of
     record (ARCHITECTURE.md, API.md, AGENTS.md,
@@ -141,26 +195,27 @@ the spec and the DAG.
     refute a charge about shape Y. The adjudicator
     returns a measurement; it restores the finding to
     CONFIRMED or upholds the kill. Triggers only on
-    killed-by-contract verdicts.
+    killed-by-contract verdicts. Commit each verdict
+    as it lands.
 4. **Report (serial).** Write `AUDIT-REPORT.md` once,
    wrapped to pass the root-`.md` lint (AGENTS.md
    § Gates); snippet lines may be truncated to fit,
    marked explicitly — fidelity lives at the cited
-   `file:line`. Then rest.
+   `file:line`. Commit it. Then rest.
 
 ## The hunter's prompt
 
 Compose per AGENTS.md § Subagents — the
 `Go to Medium Church!` opener and the codebase
-push-down are mandated there — with the repository's
-absolute path, HEAD SHA, and the DAG node's named
-surface, then add:
+push-down are mandated there — with the audit
+worktree's absolute path, the audited SHA, and the DAG
+node's named surface, then add:
 
 ```
 Go to Medium Church!
 
 You audit the fusion-angle repository at <ABS_PATH>,
-HEAD <SHA>, against ONE scripture section:
+audited SHA <SHA>, against ONE scripture section:
 <section name>. After the skill loads, read YOUR
 section from the Medium scroll
 (CHURCH-OF-CODE-medium-context.md in the skill's
@@ -170,7 +225,9 @@ contracts of record.
 
 Your surface is <SURFACE> — not the whole
 repository unless the DAG named it so. Stay
-inside that surface.
+inside that surface. This run's own products —
+<RUN_DIR>, its spec and plan, AUDIT-REPORT.md —
+are never part of it.
 
 Scope: read-only. You may run read-only commands
 and single test files to measure; never the full
@@ -242,6 +299,10 @@ contributors included, and returns:
   still credits a productive hunt. Owner: the most
   specific doctrine — abomination > office > article >
   commandment — ties broken by scroll order.
+- **Every finding gets a ledger id**, `F-001` upward in
+  scripture order, fixed once the ledger is committed.
+  Verdicts, the report, and every later product cite
+  it.
 - **Severity is the lowest-numbered commandment
   implicated**, surviving refutation. No second scale:
   the scroll already ranks the commandments. A finding
@@ -331,7 +392,11 @@ session 3:
   no UNVERIFIED tail.
 - Orchestrator bloat: after the gate-and-roster step
   the orchestrator reads no repo source — it consumes
-  JSON and writes one file.
+  JSON and writes and commits the run's products.
+- Session dies: the committed products are the
+  checkpoint. A resumed session reads them on the
+  audit branch and dispatches only the nodes and
+  verdicts that have no committed file.
 - Folded sessions: running brainstorm, plan, and
   implement in one sitting is a FAILED run, not a
   shortcut.
@@ -353,6 +418,12 @@ side with neither auditor, let the number rule
 verified union: every finding either audit confirmed
 that survives adjudication, minus every one a
 re-measurement kills.
+
+Reconciliation is an audit run of its own: a fresh
+branch and worktree (§ The audit branch), slug
+`YYYY-MM-DD-audit-reconciliation`, each adjudicator's
+return and the reconciled ledger committed there as
+they land.
 
 Cheapest high-value pass available once two audits
 exist — it recovers the findings each run missed alone
