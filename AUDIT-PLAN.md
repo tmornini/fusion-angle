@@ -121,6 +121,49 @@ per AGENTS.md § Worktrees: rebase onto `master`,
 the worktree, `git branch -d`. Never `-D`, never
 force-push.
 
+## Model tiers
+
+A second-tier model runs the audit; it dispatches
+third-, second-, and top-tier models as each role
+requires.
+
+| Tier | Claude | Grok |
+|---|---|---|
+| Third | Sonnet, high effort | Grok, medium effort |
+| Second | Opus, high effort | Grok, high effort |
+| Top | Fable, high effort | Grok, high effort |
+
+| Role | Tier |
+|---|---|
+| Master, all five sessions | Second |
+| Section hunter | Third |
+| Commandment II section hunter, class hunter | Second |
+| Refuter | Second |
+| Second refuter of a NEW Commandment II finding | Top |
+| Tie-breaker, kill-by-contract adjudicator | Top |
+| Reconciliation adjudicator | Top |
+| Planner | Second |
+| Planner of a Commandment I or II cluster | Top |
+| Planner of a cluster editing a contract of record | Top |
+
+The session-1 spec names the column the run uses and
+any role it moves, with why; the DAG names each node's
+tier; the report header records the model and effort
+behind every role. Dispatch names the model and the
+effort outright, never a default.
+
+A re-dispatch after an invalid return goes one tier
+up; top is the ceiling. A truncated hunt is re-cut
+smaller, not escalated: a bigger model on the same
+mouthful is not a smaller mouthful.
+
+The remediation plan names a tier per task for its
+executor: third for a task whose code the plan already
+holds — a rename, a test move, a doc edit; second for
+integration across files; top for a shared interface
+later tasks build on, a Commandment II fix, or a fix
+round after a failed review.
+
 ## Scope
 
 - The unit of audit is the scripture section; the surface
@@ -382,8 +425,9 @@ session 3:
 
 1. **Header** — the Rule of Evidence reproducibility
    fields, roster counts by kind, agents dispatched /
-   re-dispatched / FAILED, and pointers at this run's
-   spec and plan.
+   re-dispatched / FAILED, the model and effort behind
+   each role (§ Model tiers), and pointers at this
+   run's spec and plan.
 2. **Executive summary** — verdict first; finding
    tally by commandment numeral; KNOWN re-confirmed
    n/m (per § Security: KNOWN vs NEW); the top NEW
