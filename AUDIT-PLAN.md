@@ -4,18 +4,23 @@
 > — the Church of Code, *We measure before we optimize*
 
 A whole-repository audit of this codebase against every
-section of the Church of Code scripture. Report-only.
+section of the Church of Code scripture. Static: it
+changes no product source. Its final product is a
+remediation spec and an execution plan which, once
+executed, leave a codebase the scripture approves; the
+report is the evidence they stand on.
 The audit follows the codebase scroll policy (AGENTS.md
 § Subagents): the orchestrator conducts as master and goes
 Full (`Go to Church!`); hunters, planners, and refuters
 fan out as subagents and go Medium
 (`Go to Medium Church!`).
 
-## Three sessions
+## Five sessions
 
-An audit run is three sessions. Do not fold them into one.
-Each session ends; the next begins from the file the last
-one wrote. Session 3 implements, then rests.
+An audit run is five sessions. Do not fold any two into
+one. Each session ends; the next begins from the files
+the last one committed. Session 5 lands the branch,
+then rests.
 
 1. **Brainstorm** — master, Full scroll. Cut the run's
    branch first (§ The audit branch). Produce a spec of
@@ -37,8 +42,21 @@ one wrote. Session 3 implements, then rests.
 
 3. **Implement** — master, Full scroll, the plan in hand.
    Gate, hunt, consolidate, refute, report — the Procedure
-   below. Then rest. Do not start a fourth session. Do not
-   ask whether to continue.
+   below. Stop. Handoff for session 4.
+
+4. **Remediation brainstorm** — master, Full scroll, the
+   report and ledger in hand. Design the fix of every
+   CONFIRMED finding and settle every decision with the
+   operator (§ Remediation design). Write
+   `docs/superpowers/specs/YYYY-MM-DD-audit-remediation-design.md`.
+   Stop. Handoff for session 5.
+
+5. **Remediation plan** — master, Full scroll, the
+   remediation spec in hand. Turn it into an executable
+   plan (§ Remediation design). Write
+   `docs/superpowers/plans/YYYY-MM-DD-audit-remediation.md`.
+   Land the audit branch. Then rest. Do not start a
+   sixth session. Do not ask whether to continue.
 
 Dated specs, plans, and run directories under
 `docs/superpowers/` are history after the run. They are
@@ -81,6 +99,14 @@ cd .worktrees/<slug>
 | Consolidated ledger | 3 | `<run>/ledger.json` |
 | Verdict | 3 | `<run>/verdicts/<id>-<agent>.json` |
 | Report | 3 | `AUDIT-REPORT.md` |
+| Cluster map | 4 | `<run>/clusters.json` |
+| Planner return | 4 | `<run>/remediation/<cluster>.json` |
+| Operator rulings | 4 | `<run>/rulings.json` |
+| Remediation spec | 4 | `docs/superpowers/specs/<fix>-design.md` |
+| Remediation plan | 5 | `docs/superpowers/plans/<fix>.md` |
+
+`<fix>` is the remediation slug,
+`YYYY-MM-DD-audit-remediation`, dated like the run.
 
 The gate record holds the header facts and every
 `./test validate` run's verdict. A verdict file holds
@@ -102,7 +128,7 @@ force-push.
   doctrine demands it (the Office of the Commit). A
   hunter's *task* is one section (or one class) on a
   named slice of that surface.
-- Report-only. No agent mutates the repo; the
+- No product change. No agent mutates the repo; the
   orchestrator alone writes and commits the run's
   products, on the audit branch. Product source is
   never touched.
@@ -201,7 +227,7 @@ the spec and the DAG.
    wrapped to pass the root-`.md` lint (AGENTS.md
    § Gates); snippet lines may be truncated to fit,
    marked explicitly — fidelity lives at the cited
-   `file:line`. Commit it. Then rest.
+   `file:line`. Commit it. Stop. Handoff for session 4.
 
 ## The hunter's prompt
 
@@ -377,6 +403,137 @@ session 3:
 7. **Not-verifiable appendix** — what needs runtime,
    pointed at TEST-PLAN.md.
 
+## Remediation design
+
+Sessions 4 and 5 turn the verified ledger into the
+run's final product: a spec with no open question and
+a plan an executor runs as written. Done means a
+codebase the scripture approves — every CONFIRMED
+finding, KNOWN included, closed by a task or standing
+on an operator's ruled exemption.
+
+### Session 4 — the remediation spec
+
+The master goes Full and works through
+`superpowers:brainstorming`, the report and ledger in
+hand.
+
+1. **Cluster (serial).** Group the CONFIRMED findings
+   by fix: findings one change closes share a cluster,
+   and a cluster stays one concern. Commit the cluster
+   map.
+2. **Design (parallel).** One planner per cluster,
+   prompt below. Commit each return as it lands.
+3. **Rule (serial).** The master settles, with the
+   operator, one question at a time, every decision
+   that is the operator's: a contract of record
+   changes, a user-visible behavior changes, a KNOWN
+   seam closes or stays, an exemption is asked. An
+   exemption stands only on a quoted scripture clause
+   that permits it — *Preserve what cannot be safely
+   changed* — and names its cost; none stands on
+   convenience. Commit the rulings.
+4. **Spec (serial).** Write the remediation spec. Per
+   cluster: the findings it closes by ledger id, the
+   target state, the chosen approach and each rejected
+   one with why, the doctrine satisfied (quoted), the
+   test that proves it, and the contracts of record it
+   edits. Close with two coverage tables: every
+   CONFIRMED finding to one cluster or one ruling, and
+   every not-verifiable item to the test that would
+   verify it or a TEST-PLAN.md case. No TBD. Commit it.
+   Stop.
+
+### Session 5 — the remediation plan
+
+The master goes Full and works through
+`superpowers:writing-plans`, the remediation spec in
+hand. Write the plan:
+
+- One task per concern: a cluster, or a slice of one
+  when it spans more than one commit. Each task names
+  the ledger ids it closes, the exact files, every step
+  with its code, the commit subject, and its gate.
+- A product behavior change starts red: the task's
+  first step is the failing test at Layer 1 or Layer 2
+  (AGENTS.md § Gates). A contract-of-record edit rides
+  the task whose code it describes.
+- Every commit passes `./test validate`; the branch
+  passes `./test validate browser` before it lands.
+- A dependency DAG of the tasks: waves file-disjoint,
+  peak concurrency named, safest first within
+  dependency order. Each task's brief carries the
+  AGENTS.md § Subagents push-down, so it dispatches as
+  written.
+- Re-run the spec's coverage tables against the tasks:
+  every CONFIRMED finding closes in exactly one task or
+  stands on a ruling.
+- The last task is acceptance: a fresh audit run, all
+  five sessions on its own branch, of the remediated
+  `master`. The codebase is approved when that run
+  confirms nothing beyond the ruled exemptions;
+  anything it confirms opens the next remediation.
+
+Commit the plan, land the audit branch (§ The audit
+branch), and rest.
+
+### The planner's prompt
+
+Compose per AGENTS.md § Subagents, as for a hunter,
+then add:
+
+```
+Go to Medium Church!
+
+You design the remediation of ONE cluster of
+confirmed audit findings in the fusion-angle
+repository at <ABS_PATH>, audited SHA <SHA>. After
+the skill loads, read every section the findings
+cite from the Medium scroll
+(CHURCH-OF-CODE-medium-context.md in the skill's
+base directory). The repo-root *.md files are the
+contracts of record.
+
+The cluster, verbatim from the ledger:
+<CLUSTER_JSON>
+
+Scope: read-only. Read the cited code, its callers,
+and its tests; never any write. AUDIT.md § The Rule
+of Evidence binds every claim.
+
+- Name the target state the scripture approves.
+- Offer two or three approaches with their costs,
+  and recommend one.
+- Name the red test that pins each changed
+  behavior, or show that the fix changes none.
+- Name every contract-of-record edit the fix needs.
+- List every decision that is the operator's, not
+  yours: a contract change, a user-visible change,
+  a KNOWN seam, an exemption.
+
+Return JSON matching the remediation schema.
+```
+
+The remediation schema:
+
+```json
+{
+  "cluster": "", "findings": ["F-001"],
+  "target": "",
+  "approaches": [{"name": "", "how": "", "cost": ""}],
+  "recommendation": "", "why": "",
+  "files": ["path"],
+  "red_tests": [{"file": "", "asserts": "",
+                 "layer": 1}],
+  "contracts": ["ARCHITECTURE.md § Tenancy"],
+  "operator_decisions": [""],
+  "context": "complete|truncated"
+}
+```
+
+An empty `red_tests` claims the fix changes no
+behavior; the planner shows why in `why`.
+
 ## Failure modes
 
 - Agent dies: re-dispatch once; a second death is a
@@ -397,9 +554,13 @@ session 3:
   checkpoint. A resumed session reads them on the
   audit branch and dispatches only the nodes and
   verdicts that have no committed file.
-- Folded sessions: running brainstorm, plan, and
-  implement in one sitting is a FAILED run, not a
+- Folded sessions: running any two of the five
+  sessions in one sitting is a FAILED run, not a
   shortcut.
+- Open question: a remediation spec with an unsettled
+  decision, or a plan task that cannot run as
+  written, is a FAILED session. Re-run it; do not hand
+  the gap to execution.
 
 ## Reconciliation (when more than one audit runs)
 
@@ -432,12 +593,17 @@ including an audit that contradicts itself.
 
 ## Remediation (separately invoked)
 
-Report-only is the default; remediation is opt-in
-after the report is read. One commit per finding,
-safest-first; `./test validate` green before each
-commit.
-The Office of the Commit and AGENTS.md govern the
-rest.
+Executing the remediation plan is opt-in, after the
+operator reads the report, spec, and plan. It rides a
+fresh worktree slugged `<fix>`, the slug the spec and
+plan already carry, cut from `master` after the audit
+branch lands (AGENTS.md § Worktrees). The spec and
+plan were born on the audit branch; execution is the
+one part of the work that rides its own.
+`superpowers:subagent-driven-development` runs the
+plan's DAG. One commit per task, safest-first;
+`./test validate` green before each commit. The Office
+of the Commit and AGENTS.md govern the rest.
 
 ### Bookmark tags
 
@@ -469,5 +635,8 @@ name.
 ## How we got here
 
 The first runbooks hunted the whole repository per
-section in one sitting. The cut is now three sessions
-and one task per agent, so a hunter can finish.
+section in one sitting. The cut became three sessions
+and one task per agent, so a hunter can finish. Two
+more sessions now turn the report into a remediation
+spec and plan, and every product is committed on the
+run's own branch as it lands.
