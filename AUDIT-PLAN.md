@@ -267,10 +267,12 @@ the spec and the DAG.
     killed-by-contract verdicts. Commit each verdict
     as it lands.
 4. **Report (serial).** Write `AUDIT-REPORT.md` once,
-   wrapped to pass the root-`.md` lint (AGENTS.md
-   § Gates); snippet lines may be truncated to fit,
-   marked explicitly — fidelity lives at the cited
-   `file:line`. Commit it. Stop. Handoff for session 4.
+   wrapped at 78 characters per the Office of Format
+   — no gate checks it, since `./test lint` skips
+   `.md` (AGENTS.md § Gates); snippet lines may be
+   truncated to fit, marked explicitly — fidelity
+   lives at the cited `file:line`. Commit it. Stop.
+   Handoff for session 4.
 
 ## The hunter's prompt
 
