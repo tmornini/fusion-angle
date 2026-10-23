@@ -76,7 +76,8 @@ code.
    a measurement. The number rules.
 4. The report header makes the run reproducible: HEAD
    SHA, tree clean or dirty, scripture version, the raw
-   `./validate` verdict, and the run date in RFC-3339 Z.
+   `./test validate` verdict, and the run date in
+   RFC-3339 Z.
 
 ## Procedure
 
@@ -93,9 +94,13 @@ the spec and the DAG.
    The Daily Offices, plus every bold-led paragraph
    under The Articles of Faith. Record the header facts
    and the KNOWN-list count m (§ Security: KNOWN vs
-   NEW). Run `./validate` THREE times — and once more
-   under the hunt fan-out's concurrent load, if agents
-   are already dispatched. Report the modal verdict AND
+   NEW). Run `./test validate` THREE times — and once
+   more under the hunt fan-out's concurrent load, if
+   agents are already dispatched. A clean HEAD it has
+   already validated skips, so point each run at a
+   fresh stamp:
+   `MOST_RECENTLY_VALIDATED_SHA_PATH="$(mktemp -u)"
+   ./test validate`. Report the modal verdict AND
    any test whose pass/fail varies across runs: a
    load-sensitive test is a *false prophet* (Office of
    Verification), finding #1 under Commandment I whether
@@ -358,7 +363,8 @@ including an audit that contradicts itself.
 
 Report-only is the default; remediation is opt-in
 after the report is read. One commit per finding,
-safest-first; `./validate` green before each commit.
+safest-first; `./test validate` green before each
+commit.
 The Office of the Commit and AGENTS.md govern the
 rest.
 
