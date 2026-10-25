@@ -53,6 +53,11 @@ generator waits until a third dialect exists.
 digest tests already compare against. It is not on
 the write path.
 
+SQLite runs on worker threads. The request
+isolate never calls `DatabaseSync`. There is no
+JavaScript write mutex. Invitation containment
+seeks an entry index filled by a trigger.
+
 ## Seat
 
 `SqliteBackend` implements `StorageBackend`.
@@ -85,33 +90,52 @@ only live reference.
 
 Each backend owns one temp file, created with
 `Deno.makeTempFile`, in WAL mode with
-`synchronous=OFF` and `busy_timeout=0`. A blocking
-wait would freeze the isolate. Durability does not
-matter: the file is process-local, and a crash may
-drop it.
+`synchronous=OFF`. Durability does not matter:
+the file is process-local, and a crash may drop
+it. A later production file can choose another
+synchronous mode without a new locking design.
 
-Two connections:
+`node:sqlite`'s `DatabaseSync` runs every call
+on the calling thread. The request isolate never
+constructs one. Each connection lives on its own
+worker, and the isolate awaits that worker's
+reply. A statement still runs synchronously on
+its worker. HTTP on the isolate proceeds during
+that wait. A scratch probe blocked one worker
+for 250 ms and the isolate kept running.
 
-- The writer holds transactions.
-- The reader serves `read()`, with `query_only=ON`.
+The only `node:sqlite` import is the worker
+module. `serve` does not import it. The worker
+holds the `DatabaseSync` objects and its
+prepared statements for their whole life.
 
-A private `:memory:` database is one connection, so
-a read during an open write cannot see the last
-commit. Shared-cache memory deadlocks when both
-connections have read and one then writes. WAL does
-neither. A scratch probe on this machine opened a
-write, inserted a row, and left it uncommitted. The
-reader counted 0 rows of that insert.
+Writer workers and reader workers are separate
+pools. The in-process seat starts two writer
+workers and one reader worker, so a lock holder
+and a lock waiter never share a thread. The
+widths and the timeouts are constructor
+arguments. A later `serve` can pass the Postgres
+pool width, 10 writers, without a new locking
+design. `close` terminates the workers and then
+unlinks the database, the WAL, and the
+shared-memory file.
+
+A private `:memory:` database cannot be shared
+across workers. Shared-cache memory deadlocks
+when two connections read and one then writes.
+The temp WAL file does neither. A scratch probe
+on this machine opened a write, inserted a row,
+and left it uncommitted. A second connection
+counted 0 rows of that insert.
 
 `./test` and `./test browser` already pass
-`--allow-read` and `--allow-write`. No flag change.
+`--allow-read` and `--allow-write`. No flag
+change. Workers inherit those permissions.
 
-The backend implements `Disposable`. `close` closes
-both connections and unlinks the database, the WAL,
-and the shared-memory file. `deleteSchema` drops
-the tables and keeps the file, so a later
-`postSchemaCreation` on the same backend can
-recreate them.
+`deleteSchema` drops the tables and keeps the
+file, so a later `postSchemaCreation` on the
+same backend can recreate them. The backend
+implements `Disposable`.
 
 ## Schema
 
@@ -169,24 +193,51 @@ Indexes, same names:
   `(path, name, supersedes)` where
   `method IN ('PUT', 'DELETE')`
 
-The request-id expression index and the invitation
-GIN index are not created. Nothing in the product
-reads the request-id index. Invitation containment
-is a registered function, scanned. Postgres keeps
-both indexes.
+The request-id expression index is not created.
+Nothing in the product reads it. Postgres keeps
+that index and the GIN index.
+
+Invitation containment keeps an entry index, the
+SQLite stand-in for that GIN. It is a second
+`STRICT` table, `fa_message_pairs_body_entry`,
+with `pair_id`, `key`, and `value`, primary key
+`(key, value, pair_id)`. It is not a product
+relation. Postgres does not grow it.
+
+An insert trigger fills it when `path` is
+`/invitations/`. A registered function returns
+the body text when that body is a JSON object
+under `content-type: application/json`, and
+NULL otherwise. The trigger inserts `json_each`
+of that text and keeps entries whose JSON type
+is text. NULL yields no rows, so a bad body, a
+non-object, or a missing content type inserts
+the pair and no entries. A numeric or nested
+value is not a string and is not stored. The
+ledger does not update or delete pairs, so the
+trigger is insert-only.
+
+A scratch probe on SQLite 3.54.1 sought one
+key with `SEARCH` on the entry primary key,
+`key=? AND value=?`, covering. A bad body
+inserted no entry and did not fail the pair
+insert. The text field was stored. The numeric
+field was not.
 
 `schema_marker` is one column, `"only" INTEGER
 PRIMARY KEY CHECK ("only" = 1)`.
 
 `hasSchema` is that row, the Postgres signal.
-`seedTransaction` runs the DDL, then `fn`, then
-the marker insert, then commits. A throw rolls all
+`seedTransaction` checks out a writer worker,
+uses `BEGIN IMMEDIATE`, runs the DDL, then `fn`,
+then the marker insert, then commits. A throw rolls all
 of it back, so a failed seed leaves no table and
 `hasSchema` is false.
 
-`ensureTable` applies the DDL and inserts the nil
-root when `/migrations/` `0000-root` is absent. It
-does not write the marker. `postSchemaCreation`
+`ensureTable` applies the DDL, including the
+entry table and its trigger, and inserts the
+nil root when `/migrations/` `0000-root` is
+absent. It does not write the marker. `postSchemaCreation`
 does what `ensureTable` does and then inserts the
 marker if it is absent. A second call preserves
 rows. The lifecycle test requires that shape:
@@ -196,7 +247,8 @@ running it again keeps an appended row. Postgres
 in-process tests use it as the creator, so the
 SQLite method also creates.
 
-`deleteSchema` drops both tables.
+`deleteSchema` drops the pairs table, the entry
+table, and `schema_marker`.
 `read` and `transaction` before the schema exists
 throw `MissingTableError`.
 
@@ -290,22 +342,26 @@ both backends have today. There is no
 
 ## Transactions
 
-`read` does not `BEGIN`. It uses the reader
-connection. An open write on the writer is
-invisible. The standalone-read pin holds: during
-an open write the read returns the committed
-rows.
+`read` does not `BEGIN`. It uses a reader
+worker, with `query_only=ON`. An open write on
+a writer worker is invisible. The
+standalone-read pin holds: during an open
+write the read returns the committed rows.
 
-`transaction` takes a lock on the writer, runs
-`BEGIN`, runs `fn`, and commits or rolls back.
-The lock is reentrant for that holder. Nested
-work receives the open `Tx` and does not acquire
-again. A bare `executeLedger` acquires only when
-no transaction is open. This replaces the memory
-serializer. That serializer is not reentrant and
-deadlocks if a transaction awaits another
-transaction on the same backend. Callers already
-pass the open `Tx` for nested work.
+`transaction` checks out a writer worker, runs
+`fn`, and commits or rolls back. `readwrite` is
+`BEGIN IMMEDIATE`. `readonly` is `BEGIN` and
+does not take the reserved lock. The `Tx` keeps
+that worker. Nested
+work on that `Tx` does not check out another.
+A bare `executeLedger` checks out a writer only
+when no transaction is open, and returns it
+when the statement finishes. This replaces the
+memory serializer. Callers already pass the
+open `Tx` for nested work. A nested
+`transaction` that ignores the open `Tx`
+checks out a second worker and waits on the
+reserved lock the outer transaction holds.
 
 `TxMode` `'readonly'` makes `append` and
 `holdOrganization` throw. `executeLedger` does
@@ -321,12 +377,35 @@ primary-key failure the backend rolls back to
 that savepoint, maps the error, and leaves the
 outer transaction usable.
 
-`holdOrganization` requires the genesis row. The
-writer lock is held for the whole transaction, so
-a second write on this backend waits. That is
-stricter than Postgres, where two `FOR SHARE`
-holders proceed. Two flow writes that do not wait
-on each other stay a `./test postgres` pin.
+There is no JavaScript mutex. A second write
+transaction checks out another writer worker
+and waits inside SQLite, up to `busy_timeout`.
+Writer connections use 30000 ms, the server's
+statement timeout. Reader connections use 0.
+The wait runs on the waiter's worker, so the
+holder's next statement still runs, and the
+request isolate stays free. A scratch probe
+held `BEGIN IMMEDIATE` on one worker. The
+second worker was still waiting after 200 ms.
+A read on the reader worker answered during
+that wait. The second begin finished after
+the first commit.
+
+When every writer worker is checked out, the
+next checkout waits asynchronously up to
+5000 ms, the server's pool acquire timeout,
+and then throws.
+
+SQLite allows one writer. `BEGIN IMMEDIATE`
+holds the reserved lock until commit, so two
+write transactions do not run their writes
+together. Two flow writes wait. Postgres lets
+two `FOR SHARE` holders proceed, and that
+observation stays a `./test postgres` pin.
+This backend grows no row locks.
+
+`holdOrganization` requires the genesis row.
+It takes no lock of its own.
 
 `append` is `INSERT … ON CONFLICT (id) DO
 NOTHING`. A second id returns false. A second
@@ -396,11 +475,18 @@ heads. A name whose latest document row is
 
 `getCollectionHeadPairsContaining` refuses any
 path but `/invitations/` with the existing
-`'no body index at '` error. Containment matches
-`jsonb @>`: a JSON object, every entry equal, an
-empty filter matching every JSON object. A
+`'no body index at '` error. One or more keys
+seek `fa_message_pairs_body_entry` on
+`(key, value)` and intersect `pair_id` when
+the filter has several keys. The match is one
+version, then that document's head, the same
+rows the Postgres `@>` read returns. An empty
+filter matches every JSON object at that path
+and does not seek the entry index, because an
+empty key set has nothing to look up. A
 non-object, a JSON array, bad UTF-8, and bad
-JSON are non-matches.
+JSON are non-matches. A string filter does not
+match a non-string JSON value.
 
 `getCollectionHeadPairsBatch` is one statement,
 so one snapshot. An empty list returns `[]` and
@@ -427,15 +513,18 @@ Postgres feature this backend does not grow:
 - `EXPLAIN`, `GRANT`, `DROP SCHEMA`, and
   `SHOW server_encoding`
 - The GIN plan and the request-id expression
-  index
+  index. SQLite pins a search of its entry
+  index instead of the GIN plan
 - `::text::timestamptz` on the Postgres `append`
   bind
 
-One isolate runs a synchronous statement to
-completion. The next call sees the commit.
-Overlapping snapshots that both miss a head are
-a Postgres witness. The statement does not yield
-in the middle to manufacture that race.
+A worker runs one statement to completion. The
+next write sees the commit. A read can run
+during an open write and sees the committed
+rows. Overlapping snapshots that both miss a
+head are a Postgres witness. The statement
+does not yield in the middle to manufacture
+that race.
 
 ## Tests
 
@@ -453,7 +542,16 @@ New pins, at Layer 1:
   including two rows of one statement.
 - The primary key rejects a duplicate id.
 - A standalone read during an open write sees
-  the committed rows.
+  the committed rows, and the write then
+  commits.
+- `EXPLAIN QUERY PLAN` for a one-key
+  containing read searches
+  `fa_message_pairs_body_entry` on `key` and
+  `value`. It does not scan
+  `fa_message_pairs` for the filter.
+- A second write waits on another worker while
+  a read issued during that wait returns. A
+  short `busyTimeoutMs` pins the timeout.
 - `ORDER BY id` matches `compareIdentifiers`
   on values whose ASCII order differs.
 - A successor stamp is one microsecond past its
@@ -484,6 +582,9 @@ writer.
 Scratch measurements on this machine, Deno 2.9.8,
 SQLite 3.54.1. Each figure is the median. They
 are a floor for the port, not a suite result.
+They ran on the calling thread, with no worker
+hop and no entry-table trigger. The suite
+oracle below is the number that includes both.
 
 WAL file, `synchronous=OFF`. One statement does
 the head read, a blob compare, one SHA-256, and
@@ -517,6 +618,7 @@ changed to make the SQLite path faster.
 New:
 
 - `api/backend-sqlite.ts`
+- `api/sqlite-worker.ts`
 - `api/db-sqlite.ts`
 - `api/schema-sqlite.ts`
 - `api/ledger-statement-sqlite.ts`
@@ -546,7 +648,9 @@ Call sites of `memoryDbAdapter` and
 ## Docs
 
 Current-state prose moves with the seat.
-`SCHEMA.md` stops describing an in-process map.
+`SCHEMA.md` stops describing an in-process map
+and names the entry index as SQLite's stand-in
+for the GIN, not as a second product table.
 `AGENTS.md` stops calling the suite and the seed
 scratch a memory backend, and stops describing
 the memory serializer. `TEST-PLAN.md` and
@@ -563,8 +667,10 @@ backend.
 ## Out of scope
 
 A SQLite mode of `fusion-angle serve`. A durable
-database path an operator configures. `LISTEN`.
-Emulated row locks. A SQL generator shared with
-Postgres. Deleting `classifyStatement`. Editing
-the Postgres statement, its indexes, or its
-locks. Slowing Postgres down.
+database path an operator configures. Filesystem
+permission for the compiled binary. `LISTEN`.
+Two writers at once, and emulated row locks.
+A SQL generator shared with Postgres. Deleting
+`classifyStatement`. Editing the Postgres
+statement, its indexes, or its locks. Slowing
+Postgres down.
