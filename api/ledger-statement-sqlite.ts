@@ -9,6 +9,7 @@ import {
 
 const CR = 13;
 const LF = 10;
+const NUL = '\u0000';
 
 const JSON_CONTENT_TYPE = new TextEncoder().encode(
     '\r\ncontent-type: application/json\r\n',
@@ -130,6 +131,35 @@ function hasJsonContentType(
     return hasBytes(wrapped, JSON_CONTENT_TYPE);
 }
 
+function containsNul(value: unknown): boolean {
+    if (typeof value === 'string') {
+        return value.includes(NUL);
+    }
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            if (containsNul(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (value === null || typeof value !== 'object') {
+        return false;
+    }
+    const record = value as {
+        [key: string]: unknown,
+    };
+    for (const key of Object.keys(record)) {
+        if (key.includes(NUL)) {
+            return true;
+        }
+        if (containsNul(record[key])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function utf8(bytes: Uint8Array): string {
     return new TextDecoder('utf-8', { fatal: true })
         .decode(bytes);
@@ -172,7 +202,20 @@ export function messageBodyJson(
     ) {
         return null;
     }
-    return text;
+    // jsonb keeps the last duplicate key and
+    // rejects U+0000. Original text indexes
+    // every key, and a nul truncates in SQLite.
+    if (containsNul(parsed)) {
+        return null;
+    }
+    try {
+        return JSON.stringify(parsed);
+    } catch (error) {
+        if (error instanceof TypeError) {
+            return null;
+        }
+        throw error;
+    }
 }
 
 export function requestIdOf(

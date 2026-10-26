@@ -376,6 +376,103 @@ Deno.test(
     },
 );
 
+const ENTRY_SQL =
+    'SELECT key, value'
+    + ' FROM fa_message_pairs_body_entry'
+    + ' WHERE pair_id = ?'
+    + ' ORDER BY key';
+
+Deno.test(
+    'duplicate invitation keys keep the last value',
+    async () => {
+        await withDb(async (db) => {
+            const id = idAt(1);
+            await insertPair(
+                db,
+                id,
+                'duplicate-key',
+                jsonResponse(textBytes(
+                    '{"a":"one","a":"one"}',
+                )),
+            );
+            assertEquals(
+                await db.query(ENTRY_SQL, [id]),
+                [{ key: 'a', value: 'one' }],
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs',
+                    [],
+                ),
+                1,
+            );
+        });
+    },
+);
+
+Deno.test(
+    'duplicate organization id keeps the last value',
+    async () => {
+        await withDb(async (db) => {
+            const id = idAt(1);
+            await insertPair(
+                db,
+                id,
+                'duplicate-organization',
+                jsonResponse(textBytes(
+                    '{"organization_id":"wrong",'
+                    + '"organization_id":"right"}',
+                )),
+            );
+            assertEquals(
+                await db.query(ENTRY_SQL, [id]),
+                [{
+                    key: 'organization_id',
+                    value: 'right',
+                }],
+            );
+        });
+    },
+);
+
+Deno.test(
+    'a nul in an invitation string indexes nothing',
+    async () => {
+        await withDb(async (db) => {
+            const id = idAt(1);
+            await insertPair(
+                db,
+                id,
+                'nul-string',
+                jsonResponse(textBytes(
+                    '{"organization_id":"abc\\u0000victim"}',
+                )),
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs_body_entry'
+                        + ' WHERE pair_id = ?',
+                    [id],
+                ),
+                0,
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs',
+                    [],
+                ),
+                1,
+            );
+        });
+    },
+);
+
 Deno.test(
     'fa_later_stamp steps one microsecond past'
         + ' the head',
