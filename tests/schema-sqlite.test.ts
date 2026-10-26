@@ -428,14 +428,15 @@ Deno.test(
     'fa_message_pairs_path_chk rejects path x',
     async () => {
         await withChecks(async (db) => {
-            const error = await assertRejects(() =>
-                insertPair(
+            const error = await assertRejects(
+                () => insertPair(
                     db,
                     'x',
                     'PUT',
                     new Uint8Array(16),
                     new Uint8Array(32),
-                )
+                ),
+                Error,
             );
             assertStringIncludes(
                 error.message,
@@ -449,14 +450,15 @@ Deno.test(
     'fa_message_pairs_method_chk rejects put',
     async () => {
         await withChecks(async (db) => {
-            const error = await assertRejects(() =>
-                insertPair(
+            const error = await assertRejects(
+                () => insertPair(
                     db,
                     '/checks/',
                     'put',
                     new Uint8Array(16),
                     new Uint8Array(32),
-                )
+                ),
+                Error,
             );
             assertStringIncludes(
                 error.message,
@@ -471,14 +473,15 @@ Deno.test(
         + ' a 15-byte salt',
     async () => {
         await withChecks(async (db) => {
-            const error = await assertRejects(() =>
-                insertPair(
+            const error = await assertRejects(
+                () => insertPair(
                     db,
                     '/checks/',
                     'PUT',
                     new Uint8Array(15),
                     new Uint8Array(32),
-                )
+                ),
+                Error,
             );
             assertStringIncludes(
                 error.message,
@@ -493,14 +496,15 @@ Deno.test(
         + ' a 31-byte digest',
     async () => {
         await withChecks(async (db) => {
-            const error = await assertRejects(() =>
-                insertPair(
+            const error = await assertRejects(
+                () => insertPair(
                     db,
                     '/checks/',
                     'PUT',
                     new Uint8Array(16),
                     new Uint8Array(31),
-                )
+                ),
+                Error,
             );
             assertStringIncludes(
                 error.message,

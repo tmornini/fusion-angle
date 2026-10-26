@@ -363,14 +363,15 @@ export function defineStoreAcceptance(
                 },
             }
         ).backend;
-        if (typeof backend?.close === 'function') {
+        const close = backend?.close?.bind(backend);
+        if (typeof close === 'function') {
             const list = opened.getStore();
             if (list === undefined) {
                 throw new Error(
                     'sqlite adapter opened outside its test',
                 );
             }
-            list.push(backend);
+            list.push({ close });
         }
         await seedAdminSchema(db);
         return {

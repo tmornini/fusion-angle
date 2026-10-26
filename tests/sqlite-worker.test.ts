@@ -60,8 +60,10 @@ async function removeIfPresent(
     }
 }
 
-function assertGone(path: string): Promise<void> {
-    return assertRejects(
+async function assertGone(
+    path: string,
+): Promise<void> {
+    await assertRejects(
         () => Deno.stat(path),
         Deno.errors.NotFound,
     );

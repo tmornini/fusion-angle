@@ -105,7 +105,7 @@ type BoundQuery = {
 type Waiter = {
     readonly resolve: (connection: SqliteConnection) => void;
     readonly reject: (error: Error) => void;
-    readonly timer: number;
+    readonly timer: ReturnType<typeof setTimeout>;
 };
 
 type OpenTx = {

@@ -71,7 +71,7 @@ function delay(ms: number): {
     readonly promise: Promise<void>;
     readonly cancel: () => void;
 } {
-    let timer = 0;
+    let timer: ReturnType<typeof setTimeout>;
     const promise = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, ms);
     });
@@ -705,7 +705,7 @@ Deno.test(
                 );
             }
             const read = await backend.read((tx) =>
-                tx.getAll(),
+                tx.getAll<MessagePairEntity>(),
             );
             const ours = read
                 .filter((row) => row.path === PATH)
