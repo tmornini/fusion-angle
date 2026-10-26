@@ -1,13 +1,31 @@
 // DatabaseSync runs on this thread. The parent
 // spawns this module by URL and never imports it.
 
-import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import {
+    DatabaseSync,
+    type SQLInputValue,
+    type SQLOutputValue,
+} from 'node:sqlite';
+import {
+    encodeIdentifier,
+    uuidTextOfIdentifier,
+} from '../shared/identifier.ts';
+import { imfFixdate } from '../shared/pair-root.ts';
 import type {
     SqliteBind,
     SqliteRow,
     SqliteWorkerReply,
     SqliteWorkerRequest,
 } from './sqlite-protocol.ts';
+import {
+    messageBodyBytes,
+    messageBodyJson,
+    overlayPutStatus,
+    pairRootPlaintext,
+    requestIdOf,
+    stampText,
+} from './ledger-statement-sqlite.ts';
 
 const ERRCODE_UNREPORTED = 0;
 const MISSING_REQUEST_ID = 0;
@@ -190,6 +208,237 @@ function savepointSql(
     return verb + ' ' + name;
 }
 
+function concatBytes(
+    left: Uint8Array,
+    right: Uint8Array,
+): Uint8Array {
+    const out = new Uint8Array(
+        left.length + right.length,
+    );
+    out.set(left, 0);
+    out.set(right, left.length);
+    return out;
+}
+
+function sha256Bytes(bytes: Uint8Array): Uint8Array {
+    const digest = createHash('sha256')
+        .update(bytes)
+        .digest();
+    return new Uint8Array(digest);
+}
+
+function hexOf(bytes: Uint8Array): string {
+    let hex = '';
+    for (const byte of bytes) {
+        hex += byte.toString(16).padStart(2, '0');
+    }
+    return hex;
+}
+
+function uuidText(bytes: Uint8Array): string {
+    return uuidTextOfIdentifier(
+        encodeIdentifier(bytes),
+    );
+}
+
+function asBlob(value: SQLOutputValue): Uint8Array {
+    if (value instanceof Uint8Array) {
+        return value;
+    }
+    throw new Error(
+        'ledger function expected a blob',
+    );
+}
+
+function asText(value: SQLOutputValue): string {
+    if (typeof value === 'string') {
+        return value;
+    }
+    throw new Error(
+        'ledger function expected text',
+    );
+}
+
+function leafHash(
+    salt: SQLOutputValue,
+    bytes: SQLOutputValue,
+): SQLInputValue {
+    if (salt === null || bytes === null) {
+        return null;
+    }
+    return sha256Bytes(concatBytes(
+        asBlob(salt),
+        asBlob(bytes),
+    ));
+}
+
+function secretsHash(
+    secrets: SQLOutputValue,
+): SQLInputValue {
+    if (secrets === null) {
+        return null;
+    }
+    return sha256Bytes(asBlob(secrets));
+}
+
+function pairRoot(
+    id: SQLOutputValue,
+    operationId: SQLOutputValue,
+    path: SQLOutputValue,
+    name: SQLOutputValue,
+    supersedes: SQLOutputValue,
+    requesterIdentityId: SQLOutputValue,
+    method: SQLOutputValue,
+    responseAt: SQLOutputValue,
+    requestHash: SQLOutputValue,
+    requestSecretsHash: SQLOutputValue,
+    responseHash: SQLOutputValue,
+    responseSecretsHash: SQLOutputValue,
+): SQLInputValue {
+    if (
+        id === null
+        || operationId === null
+        || path === null
+        || name === null
+        || supersedes === null
+        || requesterIdentityId === null
+        || method === null
+        || responseAt === null
+        || requestHash === null
+        || requestSecretsHash === null
+        || responseHash === null
+        || responseSecretsHash === null
+    ) {
+        return null;
+    }
+    const plaintext = pairRootPlaintext({
+        id: uuidText(asBlob(id)),
+        operationId: uuidText(asBlob(operationId)),
+        path: asText(path),
+        name: asText(name),
+        supersedes: uuidText(asBlob(supersedes)),
+        requesterIdentityId: asText(
+            requesterIdentityId,
+        ),
+        method: asText(method),
+        responseAt: asText(responseAt),
+        requestHashHex: hexOf(asBlob(requestHash)),
+        requestSecretsHashHex: hexOf(
+            asBlob(requestSecretsHash),
+        ),
+        responseHashHex: hexOf(asBlob(responseHash)),
+        responseSecretsHashHex: hexOf(
+            asBlob(responseSecretsHash),
+        ),
+    });
+    return sha256Bytes(
+        new TextEncoder().encode(plaintext),
+    );
+}
+
+function imfFixdateOf(
+    stamp: SQLOutputValue,
+): SQLInputValue {
+    if (stamp === null) {
+        return null;
+    }
+    return imfFixdate(asText(stamp));
+}
+
+function overlayOf(
+    prefix: SQLOutputValue,
+): SQLInputValue {
+    if (prefix === null) {
+        return null;
+    }
+    return overlayPutStatus(asBlob(prefix));
+}
+
+function bodyBytesOf(
+    message: SQLOutputValue,
+): SQLInputValue {
+    if (message === null) {
+        return null;
+    }
+    return messageBodyBytes(asBlob(message));
+}
+
+function bodyJsonOf(
+    response: SQLOutputValue,
+): SQLInputValue {
+    if (response === null) {
+        return null;
+    }
+    return messageBodyJson(asBlob(response));
+}
+
+function requestIdOfRow(
+    response: SQLOutputValue,
+): SQLInputValue {
+    if (response === null) {
+        return null;
+    }
+    return requestIdOf(asBlob(response));
+}
+
+function laterStampOf(
+    head: SQLOutputValue,
+): SQLInputValue {
+    if (head === null) {
+        return stampText(null);
+    }
+    return stampText(asText(head));
+}
+
+// directOnly stays off: the invitation trigger
+// calls fa_message_body_json. fa_later_stamp
+// reads the clock, so it is not deterministic.
+function registerLedgerFunctions(
+    db: DatabaseSync,
+): void {
+    db.function(
+        'fa_leaf_hash',
+        { deterministic: true },
+        leafHash,
+    );
+    db.function(
+        'fa_secrets_hash',
+        { deterministic: true },
+        secretsHash,
+    );
+    db.function(
+        'fa_pair_root',
+        { deterministic: true },
+        pairRoot,
+    );
+    db.function(
+        'fa_imf_fixdate',
+        { deterministic: true },
+        imfFixdateOf,
+    );
+    db.function(
+        'fa_overlay_put_status',
+        { deterministic: true },
+        overlayOf,
+    );
+    db.function(
+        'fa_message_body_bytes',
+        { deterministic: true },
+        bodyBytesOf,
+    );
+    db.function(
+        'fa_message_body_json',
+        { deterministic: true },
+        bodyJsonOf,
+    );
+    db.function(
+        'fa_request_id_of',
+        { deterministic: true },
+        requestIdOfRow,
+    );
+    db.function('fa_later_stamp', laterStampOf);
+}
+
 function requireSeat(): SqliteWorkerSeat {
     if (seat === undefined) {
         throw new Error(
@@ -228,6 +477,7 @@ function openSeat(
                 'PRAGMA query_only = ON',
             );
         }
+        registerLedgerFunctions(database);
     } catch (caught) {
         database.close();
         throw caught;
