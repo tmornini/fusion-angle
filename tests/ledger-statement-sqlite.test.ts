@@ -376,6 +376,10 @@ Deno.test(
             false,
         );
         for (const sql of [oneRow, twoRows]) {
+            assertStringIncludes(
+                sql,
+                'stamped AS MATERIALIZED',
+            );
             assertStrictEquals(
                 sql.includes(CLOCK),
                 false,

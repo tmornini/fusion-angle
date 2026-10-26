@@ -354,7 +354,7 @@ export function sqliteStatementText(
         '            LIMIT 1',
         '        )',
         '),',
-        'stamped AS (',
+        'stamped AS MATERIALIZED (',
         '    SELECT h.*,',
         '        CASE',
         '            WHEN h.head_id IS NULL',
