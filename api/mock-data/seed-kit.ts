@@ -212,26 +212,26 @@ export function deterministicScore(
     return min + wrapped;
 }
 
-// The STARK/org-2 human pools an objective revision's author is
-// drawn from — a PURE reconstruction of the same pools
-// postMockDataLoadIn's in-tx `humansByOrganization` (still used,
-// unchanged, for the project_objective_baseline/actual-score
-// deferral) derives by reading the memberships it just wrote
-// back from the open transaction. Pass 1 forms an objective's
-// pair before any transaction opens, so it has nothing to read
-// back; this computes the identical pool straight from the
-// seed's own membership assignment (member -> assignOrganization
-// (index), 'XXZruirZyAOoRpNxaDnpSA' -> both
-// organizations — see postMockDataLoadIn's
-// membership Promise.all) instead of a DB round trip.
+// The STARK and organization-two human pools an objective
+// revision's author is drawn from. Pure: the function does
+// not read the store. It rebuilds the seed's membership
+// assignment — each member's index goes to
+// assignOrganization, and 'XXZruirZyAOoRpNxaDnpSA' joins
+// both organizations — the same rule as
+// postMockDataLoadIn's membership Promise.all.
 //
-// The function does not read `getAll`. `getAll` is
-// `response_at` then `id`. The two pools agree because
-// both follow the seed's membership assignment.
-// tests/mock-data-pairs.test.ts spot-checks a seeded
-// objective's pair-embedded member_id against the
-// written revision row, so a reordered membership
-// Promise.all fails there instead of silently.
+// Pass 1 forms an objective's pairs before any transaction
+// opens. Baseline and actual scores draw from this same
+// pool through pickHumanMember. The in-transaction member
+// read is retired (api/mock-data.ts,
+// api/mock-data/scores.ts).
+//
+// tests/mock-data-pairs.test.ts compares each seeded STARK
+// objective create pair's requester_identity_id with that
+// revision pair's embedded member_id. Both pairs are formed
+// in pass 1, before any membership write, and
+// postObjectiveCreationOp lands them as formed. Reordering
+// the membership Promise.all changes neither side.
 export function humanMemberPoolsByOrganization(
     members: readonly SeedHumanMember[],
 ): ReadonlyMap<Id, readonly Id[]> {
