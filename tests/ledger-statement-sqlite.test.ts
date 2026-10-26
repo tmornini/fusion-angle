@@ -523,6 +523,67 @@ Deno.test(
 );
 
 Deno.test(
+    'a later row does not insert after'
+    + ' a primary key failure',
+    async () => {
+        await withDb(async (db) => {
+            const first = identifierAt(1);
+            const third = identifierAt(5);
+            const failed = await constraint(
+                db,
+                'blind',
+                [
+                    ledgerRow({
+                        id: first,
+                        operationId: identifierAt(2),
+                        name: 'left',
+                        method: 'PUT',
+                        body: 'one',
+                        ifMatch: null,
+                    }),
+                    ledgerRow({
+                        id: first,
+                        operationId: identifierAt(4),
+                        name: 'right',
+                        method: 'PUT',
+                        body: 'two',
+                        ifMatch: null,
+                    }),
+                    ledgerRow({
+                        id: third,
+                        operationId: identifierAt(6),
+                        name: 'later',
+                        method: 'PUT',
+                        body: 'three',
+                        ifMatch: null,
+                    }),
+                ],
+            );
+            assertStrictEquals(
+                failed.error.errcode,
+                1555,
+            );
+            assertStringIncludes(
+                failed.error.message,
+                'fa_message_pairs.id',
+            );
+            assertStrictEquals(
+                failed.landed.length,
+                1,
+            );
+            assertEquals(
+                asBlob(at(failed.landed, 0), 'id'),
+                first,
+            );
+            assertStrictEquals(
+                await countPairs(db),
+                0,
+            );
+        });
+    },
+);
+
+Deno.test(
     'a future head stamps one microsecond later',
     async () => {
         await withDb(async (db) => {

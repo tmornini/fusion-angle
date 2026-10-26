@@ -538,6 +538,11 @@ function registerLedgerFunctions(
         responseSecretsHash: SQLOutputValue,
         pairHash: SQLOutputValue,
     ): SQLInputValue {
+        // The predicate stays true, so SQLite keeps
+        // scanning. A stored failure ends the write.
+        if (insertFailure !== undefined) {
+            return 0;
+        }
         if (
             outcome !== 'land'
             || rawOutcome !== 'land'
