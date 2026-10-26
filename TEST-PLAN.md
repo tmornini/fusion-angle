@@ -739,7 +739,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   --sanitize-ops --sanitize-resources`, one file at a
   time, over the fourteen files `bin/test-postgres`
   names, every `tests/pg-*.test.ts` and
-  `tests/schema-lifecycle.test.ts`, the fence oracle
+  `tests/pg-schema-lifecycle.test.ts`, the fence oracle
   `tests/pg-fence.test.ts` and the host-step pin
   `tests/pg-render-host-step.test.ts` among them. PASS:
   exits 0, and its summary line reads `ok | N passed |

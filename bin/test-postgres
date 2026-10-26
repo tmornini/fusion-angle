@@ -64,7 +64,7 @@ PGCANCEL_TIMEOUT,PGSCHEDULER,PGINFER,PGSLOT,FA_GIT_SHA \
         tests/pg-explain.test.ts \
         tests/pg-identifier-order.test.ts \
         tests/pg-standalone-read.test.ts \
-        tests/schema-lifecycle.test.ts \
+        tests/pg-schema-lifecycle.test.ts \
         tests/pg-ledger-store.test.ts \
         tests/pg-ledger-seed.test.ts \
         tests/pg-fence.test.ts \
