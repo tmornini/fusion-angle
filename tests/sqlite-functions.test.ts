@@ -474,6 +474,80 @@ Deno.test(
 );
 
 Deno.test(
+    'a nul in a discarded key indexes nothing',
+    async () => {
+        await withDb(async (db) => {
+            const id = idAt(1);
+            await insertPair(
+                db,
+                id,
+                'nul-discarded-key',
+                jsonResponse(textBytes(
+                    '{"organization_id":"abc\\u0000victim",'
+                    + '"organization_id":"right"}',
+                )),
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs_body_entry'
+                        + ' WHERE pair_id = ?',
+                    [id],
+                ),
+                0,
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs',
+                    [],
+                ),
+                1,
+            );
+        });
+    },
+);
+
+Deno.test(
+    'a nul in a discarded nested key indexes nothing',
+    async () => {
+        await withDb(async (db) => {
+            const id = idAt(1);
+            await insertPair(
+                db,
+                id,
+                'nul-discarded-nested',
+                jsonResponse(textBytes(
+                    '{"ok":"yes","nested":'
+                    + '{"a":"x\\u0000","a":"y"}}',
+                )),
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs_body_entry'
+                        + ' WHERE pair_id = ?',
+                    [id],
+                ),
+                0,
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT count(*) AS n'
+                        + ' FROM fa_message_pairs',
+                    [],
+                ),
+                1,
+            );
+        });
+    },
+);
+
+Deno.test(
     'fa_later_stamp steps one microsecond past'
         + ' the head',
     async () => {

@@ -10,6 +10,7 @@ import {
 const CR = 13;
 const LF = 10;
 const NUL = '\u0000';
+const NUL_HEX = '0000';
 
 const JSON_CONTENT_TYPE = new TextEncoder().encode(
     '\r\ncontent-type: application/json\r\n',
@@ -131,29 +132,38 @@ function hasJsonContentType(
     return hasBytes(wrapped, JSON_CONTENT_TYPE);
 }
 
-function containsNul(value: unknown): boolean {
-    if (typeof value === 'string') {
-        return value.includes(NUL);
-    }
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            if (containsNul(item)) {
+// JSON.parse drops a duplicate key, so a tree walk
+// never sees a NUL in the losing value. jsonb
+// rejects \u0000 while lexing the original text.
+// An escaped backslash does not start an escape.
+function jsonTextHasNul(text: string): boolean {
+    let quoted = false;
+    for (let at = 0; at < text.length; at++) {
+        const char = text[at];
+        if (!quoted) {
+            if (char === '"') {
+                quoted = true;
+            }
+            continue;
+        }
+        if (char === '\\') {
+            const escaped = text[at + 1];
+            if (
+                escaped === 'u'
+                && text.slice(at + 2, at + 6) === NUL_HEX
+            ) {
                 return true;
             }
+            if (escaped !== undefined) {
+                at += 1;
+            }
+            continue;
         }
-        return false;
-    }
-    if (value === null || typeof value !== 'object') {
-        return false;
-    }
-    const record = value as {
-        [key: string]: unknown,
-    };
-    for (const key of Object.keys(record)) {
-        if (key.includes(NUL)) {
-            return true;
+        if (char === '"') {
+            quoted = false;
+            continue;
         }
-        if (containsNul(record[key])) {
+        if (char === NUL) {
             return true;
         }
     }
@@ -186,6 +196,9 @@ export function messageBodyJson(
         }
         throw error;
     }
+    if (jsonTextHasNul(text)) {
+        return null;
+    }
     let parsed: unknown;
     try {
         parsed = JSON.parse(text);
@@ -200,12 +213,6 @@ export function messageBodyJson(
         || typeof parsed !== 'object'
         || Array.isArray(parsed)
     ) {
-        return null;
-    }
-    // jsonb keeps the last duplicate key and
-    // rejects U+0000. Original text indexes
-    // every key, and a nul truncates in SQLite.
-    if (containsNul(parsed)) {
         return null;
     }
     try {
