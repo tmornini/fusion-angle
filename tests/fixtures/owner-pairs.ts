@@ -21,13 +21,13 @@ function byResponseAtThenId(
     return compareIdentifiers(left.id, right.id);
 }
 
-// Every committed row of a memory ledger, whole, as copies.
+// Every committed row of the sqlite seat, whole, as copies.
+// The tx type names the api role's columns; this seat
+// returns every column, which is what these pins read.
 export async function ownerPairsOf(
     db: BackedDbAdapter,
 ): Promise<MessagePairEntity[]> {
-    const rows = await db.backend.read(
-        (tx) => Promise.resolve(tx.ledgerBuffer!()),
-    );
+    const rows = await db.backend.read((tx) => tx.getAll());
     return (rows as MessagePairEntity[])
         .map((row) => ({ ...row }))
         .sort(byResponseAtThenId);

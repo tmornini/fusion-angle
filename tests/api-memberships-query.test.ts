@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
@@ -62,10 +62,10 @@ function req(
 }
 
 async function basis(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     admin: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, ORGANIZATION, 'Stark');
     await seedPersonIdentity(db, TONY, {
@@ -81,7 +81,7 @@ async function basis(): Promise<{
 }
 
 async function seat(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     body: Record<string, unknown>,
     type: MembershipEntity['type'],
@@ -97,7 +97,7 @@ async function seat(
 }
 
 async function human(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     name: string,
     email: string,
@@ -118,7 +118,7 @@ async function human(
 }
 
 async function removed(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     membership: string,
 ): Promise<void> {
@@ -135,7 +135,7 @@ async function removed(
 }
 
 type World = {
-    readonly db: MemoryDbAdapter,
+    readonly db: SqliteDbAdapter,
     readonly admin: string,
     readonly reader: Seated,
     readonly zebulon: Seated,
@@ -179,7 +179,7 @@ async function world(): Promise<World> {
 }
 
 function query(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     path: string,
     body: unknown,
@@ -188,7 +188,7 @@ function query(
 }
 
 async function matchedIds(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     path: string,
     text: string,

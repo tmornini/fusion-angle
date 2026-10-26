@@ -12,7 +12,8 @@ import { fromFileUrl, join, relative } from '@std/path';
 // db.messagePairs`), a bracketed one, or a raw Tx inside a
 // transaction body is a new site and fails. And the table's
 // INSERT text, schema-qualified or quoted, lives only in the
-// ledger statement and in insertPair, the Postgres append.
+// ledger statement, the worker's prepared insert, and
+// insertPair on the Postgres and SQLite backends.
 // The files are read from the product trees, never listed,
 // so one added tomorrow is covered the day it lands; tests/
 // seed rows directly and are outside the walk.
@@ -24,7 +25,9 @@ const RECEIVER = /([A-Za-z_$][\w$]*)\s*$/;
 const TABLE_INSERT =
     /\bINSERT\s+INTO\s+(?:"?\w+"?\s*\.\s*)?"?fa_message_pairs"?(?!\w)/gi;
 const STATEMENT_TEXT = 'api/ledger-statement-sql.ts';
-const BACKEND = 'api/backend-postgres.ts';
+const PREPARED_INSERT = 'api/sqlite-worker.ts';
+const POSTGRES_BACKEND = 'api/backend-postgres.ts';
+const SQLITE_BACKEND = 'api/backend-sqlite.ts';
 const BACKEND_APPEND = 'async function insertPair(';
 
 // Each sanctioned `append` site: its file, the receiver the
@@ -92,11 +95,14 @@ function receiverAt(
 
 // The span of insertPair's body: from its signature to the
 // first closing brace at the start of a line.
-function backendAppendSpan(source: string): [number, number] {
+function backendAppendSpan(
+    file: string,
+    source: string,
+): [number, number] {
     const start = source.indexOf(BACKEND_APPEND);
     if (start === -1) {
         throw new Error(
-            BACKEND + ' has no ' + BACKEND_APPEND
+            file + ' has no ' + BACKEND_APPEND
             + ' — the pin cannot tell its append from a bypass',
         );
     }
@@ -136,26 +142,53 @@ Deno.test('every product append is a named site', () => {
 Deno.test('only the ledger statement and the backend append'
 + ' insert into the table', () => {
     const sources = productSources();
-    const backend = sources.get(BACKEND);
-    if (backend === undefined) {
-        throw new Error(BACKEND + ' is not in the walk');
+    const postgres = sources.get(POSTGRES_BACKEND);
+    if (postgres === undefined) {
+        throw new Error(
+            POSTGRES_BACKEND + ' is not in the walk',
+        );
     }
-    const [start, end] = backendAppendSpan(backend);
+    const sqlite = sources.get(SQLITE_BACKEND);
+    if (sqlite === undefined) {
+        throw new Error(
+            SQLITE_BACKEND + ' is not in the walk',
+        );
+    }
+    const postgresSpan = backendAppendSpan(
+        POSTGRES_BACKEND, postgres,
+    );
+    const sqliteSpan = backendAppendSpan(
+        SQLITE_BACKEND, sqlite,
+    );
     const offenders: string[] = [];
     let statementTexts = 0;
-    let backendAppends = 0;
+    let preparedInserts = 0;
+    let postgresAppends = 0;
+    let sqliteAppends = 0;
     for (const [file, source] of sources) {
         for (const match of source.matchAll(TABLE_INSERT)) {
             if (file === STATEMENT_TEXT) {
                 statementTexts += 1;
                 continue;
             }
+            if (file === PREPARED_INSERT) {
+                preparedInserts += 1;
+                continue;
+            }
             if (
-                file === BACKEND
-                && match.index > start
-                && match.index < end
+                file === POSTGRES_BACKEND
+                && match.index > postgresSpan[0]
+                && match.index < postgresSpan[1]
             ) {
-                backendAppends += 1;
+                postgresAppends += 1;
+                continue;
+            }
+            if (
+                file === SQLITE_BACKEND
+                && match.index > sqliteSpan[0]
+                && match.index < sqliteSpan[1]
+            ) {
+                sqliteAppends += 1;
                 continue;
             }
             offenders.push(
@@ -165,8 +198,11 @@ Deno.test('only the ledger statement and the backend append'
     }
     assertEquals(offenders, []);
     assertEquals(
-        statementTexts > 0 && backendAppends > 0,
+        statementTexts > 0
+            && preparedInserts > 0
+            && postgresAppends > 0
+            && sqliteAppends > 0,
         true,
-        'both sanctioned inserts are in the walk',
+        'each sanctioned insert is in the walk',
     );
 });

@@ -4,8 +4,8 @@ import { SqliteBackend } from './backend-sqlite.ts';
 // In-process SQLite adapter for the suite. No URL
 // and no options: the backend owns its temp file.
 // A construction preset over BackedDbAdapter — a
-// factory, not a subclass. Latency, open, and
-// notify are no-ops.
+// factory, not a subclass. Latency and notify
+// are no-ops.
 //
 // The return type is the class, not
 // `GuardedDbAdapter & LatencySimulation`: the class
@@ -15,7 +15,6 @@ import { SqliteBackend } from './backend-sqlite.ts';
 export function sqliteDbAdapter(): BackedDbAdapter {
     return new BackedDbAdapter(
         new SqliteBackend(),
-        async () => {},
         async () => {},
         () => {},
     );

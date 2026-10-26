@@ -804,7 +804,7 @@ async () => {
 Deno.test('listenHttp requires the running commit', () => {
     // @ts-expect-error commit is required
     const unnamed = (): Promise<HttpListener> => listenHttp({
-        adapter: memoryDbAdapter(),
+        adapter: sqliteDbAdapter(),
         staticRoot: '.',
         port: 0,
     });

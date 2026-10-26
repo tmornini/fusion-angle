@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     membershipsOfIdentity,
 } from '../api/memberships.ts';
@@ -120,7 +120,7 @@ const LIFETIME_MS = MOCK_SEED_INVITATION_LIFETIME_DAYS * MS_PER_DAY;
 // a frozen one would spin nowUtc's same-millisecond
 // sequence forever.
 async function acceptedAt(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     atMs: number,
 ): Promise<number> {
     let nextMs = atMs;

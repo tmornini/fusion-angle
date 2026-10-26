@@ -2,9 +2,9 @@ import { assertEquals, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { seedOrganizationDocument } from
     './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -17,8 +17,8 @@ const OTHER = 'BBjWJsjYIDkTRKIIPrzWRw';
 const IDEAS = '/organizations/' + STARK + '/ideas/';
 const REFUSED_Q = 'QUERY body requires a string q';
 
-async function basis(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function basis(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedOrganizationDocument(db, OTHER, 'Other');

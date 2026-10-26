@@ -4,8 +4,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { join } from '@std/path';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../api/backend-sqlite.ts';
 import {
     fileSeedFrom,
     landRunSeed,
@@ -59,7 +59,7 @@ Deno.test('a run seed is written once, read-only',
 async () => {
     await withRunDirectory(async (directory) => {
         const path = join(directory, 'seed.json');
-        const backend = new MemoryStorageBackend();
+        const backend = new SqliteBackend();
         await backend.ensureTable();
         const seed = { backend, credentials: { identities: [] } };
         await writeRunSeed(path, seed);
@@ -122,7 +122,7 @@ Deno.test('a run seed that repeats a row is refused',
 async () => {
     await withRunDirectory(async (directory) => {
         const path = join(directory, 'seed.json');
-        const backend = new MemoryStorageBackend();
+        const backend = new SqliteBackend();
         await backend.ensureTable();
         const [root] = await storedRowsOf(backend);
         Deno.writeTextFileSync(path, JSON.stringify({

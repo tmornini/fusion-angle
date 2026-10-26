@@ -4,9 +4,9 @@ import {
 } from '@std/assert';
 import { generateIdentifier } from '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -72,7 +72,7 @@ function req(
 }
 
 async function created(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     request: Request,
 ): Promise<Response> {
     const res = await handleRequest(db, request);
@@ -85,7 +85,7 @@ async function created(
 }
 
 async function etagOf(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
 ): Promise<string> {
@@ -96,7 +96,7 @@ async function etagOf(
 }
 
 async function seedAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     id: string,
     name: string,
@@ -118,11 +118,11 @@ async function seedAttribute(
 // An admin moves a bound work order, setting a value only
 // an admin may read.
 async function seededWithHiddenValue(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedSeat(db, ORGANIZATION, MEMBER_IDENTITY, 'member', AT);
@@ -238,7 +238,7 @@ async function seededWithHiddenValue(): Promise<{
 }
 
 async function bodyText(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
 ): Promise<string> {
@@ -287,7 +287,7 @@ Deno.test('a member reading the transition version sees'
 // A write that changes nothing answers the head it found,
 // and that head's events are the hidden-value transition's.
 async function noOpAnswerText(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     request: (tag: string) => Request,
     tagToken: string,
 ): Promise<string> {

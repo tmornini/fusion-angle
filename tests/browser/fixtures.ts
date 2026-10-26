@@ -1,15 +1,9 @@
-// Tier 2 fixtures: an in-process origin on the memory
+// Tier 2 fixtures: an in-process origin on the sqlite
 // backend, one mock seed per run, one Chrome per file,
 // one browser context per test, compositor input,
 // condition waits. Runs only under ./test-browser
 // (FA_STATIC_ROOT).
 
-import { MemoryStorageBackend } from
-    '../../api/backend-memory.ts';
-import {
-    memoryDbAdapterOver,
-    type MemoryDbAdapter,
-} from '../../api/db-memory.ts';
 import {
     sqliteDbAdapter,
     type SqliteDbAdapter,
@@ -75,7 +69,7 @@ export type Origin = {
 };
 
 type FileSeed = {
-    readonly backend: MemoryStorageBackend;
+    readonly backend: StorageBackend;
     readonly credentials: SeededCredentials;
 };
 
@@ -104,25 +98,22 @@ const PAIR_COLUMNS = Object.keys({
     pair_hash: true,
 } satisfies Record<keyof MessagePairEntity, true>);
 
-// Every stored row of a memory ledger, whole and in the
-// order it landed: the owner's view. A read through the
-// fence answers the visible columns of the visible rows,
-// and a backend rebuilt from those would be another ledger.
-export function storedRowsOf(
+// Every stored row of the sqlite seat, whole, in
+// (response_at, id) order. The seat returns every column,
+// so a backend rebuilt from these rows is that ledger.
+export async function storedRowsOf(
     backend: StorageBackend,
 ): Promise<readonly MessagePairEntity[]> {
-    return backend.read((tx) => Promise.resolve(
-        tx.ledgerBuffer!() as MessagePairEntity[],
-    ));
+    const rows = await backend.read((tx) => tx.getAll());
+    return rows as unknown as readonly MessagePairEntity[];
 }
 
 async function seedMockData(): Promise<FileSeed> {
-    const backend = new MemoryStorageBackend();
-    const credentials = await postMockDataLoad(
-        memoryDbAdapterOver(backend),
-        { hashPassword: testHashPassword },
-    );
-    return { backend, credentials };
+    const db = sqliteDbAdapter();
+    const credentials = await postMockDataLoad(db, {
+        hashPassword: testHashPassword,
+    });
+    return { backend: db.backend, credentials };
 }
 
 // Writes a seed's rows and sign-ins to a file that must not
@@ -219,8 +210,8 @@ function runSeedOf(path: string, text: string): RunSeed {
 async function rebuiltFrom(
     path: string,
     rows: RunSeed['rows'],
-): Promise<MemoryStorageBackend> {
-    const backend = new MemoryStorageBackend();
+): Promise<SqliteBackend> {
+    const backend = new SqliteBackend();
     await backend.seedTransaction(async (tx) => {
         for (const row of rows) {
             if (!await tx.append(row)) {
@@ -301,7 +292,9 @@ export async function startOrigin(
         credentials: seed.credentials,
         close: async () => {
             await listener.close();
-            await (db.backend as SqliteBackend).close();
+            await (
+                db.backend as unknown as SqliteBackend
+            ).close();
         },
     };
 }

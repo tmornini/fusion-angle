@@ -2,9 +2,24 @@ import {
     assert, assertEquals, assertRejects, assertStrictEquals,
 } from '@std/assert';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { DbAdapter } from '../api/db.ts';
+import {
+    VISIBLE_PAIR_COLUMNS,
+    type DbAdapter,
+    type VisiblePair,
+} from '../api/db.ts';
 import { backedWrite } from '../api/db-backed.ts';
-import { visiblePairOf } from '../api/backend-buffer-tx.ts';
+
+// The sqlite seat returns every column. This comparison
+// is the api role's twelve, the projection the memory
+// tx used to apply itself.
+function visiblePairOf(row: object): VisiblePair {
+    const source = row as Record<string, unknown>;
+    const visible: Record<string, unknown> = {};
+    for (const column of VISIBLE_PAIR_COLUMNS) {
+        visible[column] = source[column];
+    }
+    return visible as VisiblePair;
+}
 import { BODY_INDEXED_PATH } from
     '../api/schema-postgres.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';

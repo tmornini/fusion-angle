@@ -1,8 +1,8 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
@@ -56,7 +56,7 @@ function req(
 }
 
 async function sent(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     request: Request,
     status: number,
 ): Promise<void> {
@@ -66,10 +66,10 @@ async function sent(
 }
 
 async function basis(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     admin: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, ORGANIZATION, 'Stark');
     await seedPersonIdentity(db, TONY, {
@@ -85,7 +85,7 @@ async function basis(): Promise<{
 }
 
 async function seat(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     body: Record<string, unknown>,
     type: MembershipEntity['type'],
@@ -94,7 +94,7 @@ async function seat(
 }
 
 async function seatAtId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     id: string,
     body: Record<string, unknown>,
@@ -108,7 +108,7 @@ async function seatAtId(
 }
 
 async function human(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     name: string,
     email: string,
@@ -120,7 +120,7 @@ async function human(
 }
 
 async function humanAtId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     id: string,
     name: string,
@@ -174,7 +174,7 @@ function projectDocument(
 }
 
 async function idea(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     title: string,
     submitter: string,
@@ -195,7 +195,7 @@ async function idea(
 }
 
 async function project(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     title: string,
     progress: number,
@@ -206,7 +206,7 @@ async function project(
 }
 
 async function projectAtId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     id: string,
     title: string,
@@ -221,7 +221,7 @@ async function projectAtId(
 
 // The binding's path: its DELETE unbinds the flow.
 async function bound(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     projectId: string,
     flowId: string,
@@ -236,7 +236,7 @@ async function bound(
 }
 
 function query(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     body: unknown,
 ): Promise<Response> {
@@ -245,7 +245,7 @@ function query(
 
 // Each matching part's content-location, in answer order.
 async function matched(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     text: string,
 ): Promise<string[]> {

@@ -6,11 +6,10 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
-    VISIBLE_PAIR_COLUMNS,
     type CollectionHeadRead,
     type VisiblePair,
 } from '../api/db.ts';
@@ -38,6 +37,7 @@ import { scryptHash } from '../server/scrypt-hash.ts';
 import {
     DEFAULT_LOCK_TIMEOUT,
     SYSTEM_MEMBER_ID,
+    type MessagePairEntity,
 } from '../shared/types.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { Octets } from '../shared/http-message/octets.ts';
@@ -62,16 +62,25 @@ import {
     createArchiveGraph,
 } from './fixtures/create-archive-graph.ts';
 
-// The memory backend answers what the api role may read
-// (spec decision 2): every read, through the store and
-// through a backend read, carries the twelve visible
-// fields and no more.
+// The sqlite seat is the suite's whole-plane oracle:
+// every read, through the store and through a backend
+// read, returns every column. Postgres keeps the seven
+// fenced columns from the api role.
 
 const ID = 'MemFenceMemFenceMemFeQ';
 const NAME = 'MemFenceNameMemFenceNQ';
 const TOKEN_LINE = 'authorization: Bearer t0k3n\r\n';
 const BODY = { state: 'open' };
-const VISIBLE = [...VISIBLE_PAIR_COLUMNS].sort();
+const WHOLE_ROW = Object.keys({
+    id: true, operation_id: true, path: true, name: true,
+    supersedes: true, requester_identity_id: true,
+    method: true, response_at: true, request: true,
+    request_salt: true, request_hash: true,
+    request_secrets: true, request_secrets_hash: true,
+    response: true, response_salt: true, response_hash: true,
+    response_secrets: true, response_secrets_hash: true,
+    pair_hash: true,
+} satisfies Record<keyof MessagePairEntity, true>).sort();
 
 function jsonResponse(body: Record<string, unknown>): string {
     const text = JSON.stringify(body);
@@ -83,8 +92,8 @@ function jsonResponse(body: Record<string, unknown>): string {
 }
 
 // One landed PUT whose request carries a bearer line.
-async function landed(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function landed(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await db.messagePairs.append(ID, await ledgerFields({
         id: ID,
@@ -172,20 +181,20 @@ function assertVisible(rows: readonly VisiblePair[]): void {
         rows.some((row) => row.id === ID), true,
     );
     for (const row of rows) {
-        assertEquals(Object.keys(row).sort(), VISIBLE);
+        assertEquals(Object.keys(row).sort(), WHOLE_ROW);
     }
 }
 
 for (const [name, read] of READS) {
     Deno.test(
-        'the store ' + name + ' answers the twelve fields',
+        'the store ' + name + ' answers the whole row',
         async () => {
             const db = await landed();
             assertVisible(await read(db.messagePairs));
         },
     );
     Deno.test(
-        'a backend read ' + name + ' answers the twelve fields',
+        'a backend read ' + name + ' answers the whole row',
         async () => {
             const db = await landed();
             assertVisible(
@@ -209,10 +218,10 @@ Deno.test(
     },
 );
 
-// Spec decision 4, as memory applies it: a pii pair under
-// /identities/ with a later pii DELETE at its path is
-// hidden from every product read. The latest DELETE and
-// any PUT after it stay visible; the owner sees all.
+// A pii DELETE does not hide earlier pairs from the sqlite
+// seat: a read returns every landed pair. Postgres hides a
+// pii pair that a later DELETE at its path supersedes,
+// from the api role.
 
 // The caller's own slot. The fence admits self.
 const SELF = 'XXZruirZyAOoRpNxaDnpSA';
@@ -228,14 +237,14 @@ function piiOf(name: string) {
     };
 }
 
-async function seeded(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seeded(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function putPii(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     name: string,
     headers?: Readonly<Record<string, string>>,
 ): Promise<Response> {
@@ -248,26 +257,26 @@ async function putPii(
     }));
 }
 
-async function deletePii(db: MemoryDbAdapter): Promise<Response> {
+async function deletePii(db: SqliteDbAdapter): Promise<Response> {
     return handleRequest(db, apiRequest({
         method: 'DELETE', path: PII_URL, token: DEV_TOKEN,
     }));
 }
 
-async function piiMethods(db: MemoryDbAdapter): Promise<string[]> {
+async function piiMethods(db: SqliteDbAdapter): Promise<string[]> {
     return (await db.messagePairs.getDocumentHistory(
         PII_PATH, 'pii',
     )).map((pair) => pair.method);
 }
 
-async function ownedPii(db: MemoryDbAdapter) {
+async function ownedPii(db: SqliteDbAdapter) {
     return (await ownerPairsOf(db)).filter(
         (pair) => pair.path === PII_PATH && pair.name === 'pii',
     );
 }
 
 Deno.test(
-    'a pii history shows the latest DELETE and later PUTs',
+    'a pii history keeps every landed pair',
     async () => {
         const db = await seeded();
         assertStrictEquals((await putPii(db, 'One')).status, 201);
@@ -276,7 +285,9 @@ Deno.test(
         assertStrictEquals(
             (await putPii(db, 'Three')).status, 201,
         );
-        assertEquals(await piiMethods(db), ['DELETE', 'PUT']);
+        assertEquals(await piiMethods(db), [
+            'PUT', 'PUT', 'DELETE', 'PUT',
+        ]);
         assertEquals(
             (await ownedPii(db)).map((pair) => pair.method),
             ['PUT', 'PUT', 'DELETE', 'PUT'],
@@ -285,13 +296,13 @@ Deno.test(
 );
 
 Deno.test(
-    'deleted pii leaves the DELETE as its history and head',
+    'deleted pii keeps its PUT and answers the DELETE as its head',
     async () => {
         const db = await seeded();
         assertStrictEquals((await putPii(db, 'One')).status, 201);
         const erase = await deletePii(db);
         assertStrictEquals(erase.status, 204);
-        assertEquals(await piiMethods(db), ['DELETE']);
+        assertEquals(await piiMethods(db), ['PUT', 'DELETE']);
         const head = await db.messagePairs.getHeadPair(
             PII_PATH, 'pii',
         );
@@ -405,7 +416,7 @@ Deno.test(
 // /identities/ nor another name's pair inside it.
 
 async function appendPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     fields: {
         readonly path: string;
         readonly name: string;
@@ -437,7 +448,7 @@ async function appendPair(
 
 // A pii PUT and the pii DELETE after it, at `path`.
 async function erasedPiiAt(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
 ): Promise<void> {
     const put = await appendPair(db, {
@@ -453,7 +464,7 @@ async function erasedPiiAt(
 Deno.test(
     'a pii pair outside /identities/ outlives its DELETE',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const path = '/profiles/' + SELF + '/';
         await erasedPiiAt(db, path);
@@ -468,7 +479,7 @@ Deno.test(
 Deno.test(
     'another name under /identities/ outlives a pii DELETE',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         await appendPair(db, {
             path: PII_PATH, name: 'avatar', method: 'PUT',
@@ -478,7 +489,11 @@ Deno.test(
         assertEquals(
             (await db.messagePairs.getCollectionPairs(PII_PATH))
                 .map((pair) => [pair.name, pair.method]),
-            [['avatar', 'PUT'], ['pii', 'DELETE']],
+            [
+                ['avatar', 'PUT'],
+                ['pii', 'PUT'],
+                ['pii', 'DELETE'],
+            ],
         );
     },
 );
@@ -494,7 +509,7 @@ const VERIFIER_LINE = 'authentication-info: secret="'
     + '$scrypt$ln=17,r=8,p=1$c2FsdA$aGFzaA"\r\n';
 
 async function credentialPut(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
 ): Promise<void> {
     await db.messagePairs.append(CREDENTIAL, await ledgerFields({
@@ -512,7 +527,7 @@ async function credentialPut(
     }));
 }
 
-async function credentialDelete(db: MemoryDbAdapter): Promise<void> {
+async function credentialDelete(db: SqliteDbAdapter): Promise<void> {
     await db.messagePairs.append(ERASER, await ledgerFields({
         id: ERASER,
         path: SELF_CREDENTIALS_PATH,
@@ -528,8 +543,8 @@ async function credentialDelete(db: MemoryDbAdapter): Promise<void> {
     }));
 }
 
-async function credentialDb(path: string): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function credentialDb(path: string): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await credentialPut(db, path);
     return db;
@@ -624,7 +639,7 @@ Deno.test(
 Deno.test(
     'an absent credential answers null',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         assertStrictEquals(
             await db.messagePairs.getCredentialSecrets(
@@ -654,14 +669,14 @@ function assertScryptVerifier(
     assertMatch(verifier, /^\$scrypt\$/);
 }
 
-async function credentialRows(db: MemoryDbAdapter) {
+async function credentialRows(db: SqliteDbAdapter) {
     return (await ownerPairsOf(db)).filter((row) =>
         CREDENTIALS_PATH.test(row.path) && row.method === 'PUT');
 }
 
 // One person, DEMO_EMAIL, holding a PBKDF2 password.
-async function pbkdf2Db(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function pbkdf2Db(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedPersonIdentity(db, SELF, {
         name: 'Demo', email: DEMO_EMAIL,
@@ -676,7 +691,7 @@ async function pbkdf2Db(): Promise<MemoryDbAdapter> {
 }
 
 async function signIn(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     password: string,
 ): Promise<Response> {
     const challenge = bytesToBase64Url(
@@ -699,7 +714,7 @@ async function signIn(
 
 // Sign in once with scrypt as the hasher, so the PBKDF2
 // credential rehashes; answers the served response.
-async function rehashSignIn(db: MemoryDbAdapter): Promise<Response> {
+async function rehashSignIn(db: SqliteDbAdapter): Promise<Response> {
     setPasswordHasher(scryptHash);
     try {
         return await signIn(db, DEMO_PASSWORD);
@@ -711,7 +726,7 @@ async function rehashSignIn(db: MemoryDbAdapter): Promise<Response> {
 Deno.test(
     'each seeded password credential stores a scrypt verifier',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         const seeded = await postMockDataLoad(db, {
             hashPassword: scryptHash,
         });
@@ -824,7 +839,7 @@ async function seededCredentialPair(
 Deno.test(
     'the seed answers no verifier for its credentials',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const secret = await testHashPassword(DEMO_PASSWORD);
         const pair = await seededCredentialPair(
@@ -844,7 +859,7 @@ Deno.test(
 Deno.test(
     'the mock-data seed reports no verifier',
     async () => {
-        const seeded = await postMockDataLoad(memoryDbAdapter(), {
+        const seeded = await postMockDataLoad(sqliteDbAdapter(), {
             hashPassword: testHashPassword,
         });
         const reported = JSON.stringify(seeded);
@@ -858,7 +873,7 @@ Deno.test(
 Deno.test(
     'a composed answer led by a credential holds no verifier',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const secret = await testHashPassword(DEMO_PASSWORD);
         const credential = await seededCredentialPair(

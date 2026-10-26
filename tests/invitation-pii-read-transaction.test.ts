@@ -4,7 +4,7 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import type { DbAdapter, VisiblePair } from '../api/db.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     getInvitationOnOrganizationNest,
     getOrganizationInvitations,
@@ -181,7 +181,7 @@ Deno.test(
     'organization invitation reads validate PII'
         + ' outside the seat transaction',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         await seedPersonIdentity(db, SARAH, {
             name: 'Sarah',

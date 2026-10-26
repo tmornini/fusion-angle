@@ -567,6 +567,10 @@ function writerOf(tx: Tx): SqliteConnection {
     return open.connection;
 }
 
+// fa_credential_secrets matches this shape.
+const CREDENTIALS_PATH =
+    /^\/identities\/.*\/credentials\/$/;
+
 function handle(
     connection: SqliteConnection,
     mode: TxMode,
@@ -708,6 +712,32 @@ function handle(
                 id: identifierOf(row['id']),
                 method: textOf(row['method'], 'method'),
             };
+        },
+        async getCredentialSecrets(
+            path: string,
+            name: string,
+        ): Promise<Uint8Array | null> {
+            if (!CREDENTIALS_PATH.test(path)) return null;
+            const rows = await connection.query(
+                'SELECT method, response_secrets\n'
+                + 'FROM fa_message_pairs\n'
+                + 'WHERE path = ?\n'
+                + '  AND name = ?\n'
+                + "  AND method IN ('PUT', 'DELETE')\n"
+                + 'ORDER BY response_at DESC, id DESC\n'
+                + 'LIMIT 1',
+                [path, name],
+            );
+            const row = rows[0];
+            if (row === undefined) return null;
+            if (textOf(row['method'], 'method') !== 'PUT') {
+                return null;
+            }
+            const secrets = row['response_secrets'];
+            if (!(secrets instanceof Uint8Array)) {
+                throw new Error('message is not BYTEA');
+            }
+            return new Uint8Array(secrets);
         },
         async holdOrganization(
             organizationId: string,

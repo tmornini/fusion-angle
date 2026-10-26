@@ -1,8 +1,7 @@
 import { assertStrictEquals } from '@std/assert';
 import { TABLE_INDEXES } from '../api/db.ts';
 
-// TABLE_INDEXES is the memory backend's unique-
-// column manifest and the SVG's secondary-index list; the
+// TABLE_INDEXES is the SVG's secondary-index list; the
 // seam's reads are typed, so no column-literal manifest is
 // needed.
 

@@ -1,5 +1,5 @@
 import { assert, assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     attemptFor,
     formWriteMessagePair,
@@ -14,7 +14,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 Deno.test(
     'the owner reader returns a landed pair whole',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const name = generateIdentifier();
         const pair = await formWriteMessagePair({

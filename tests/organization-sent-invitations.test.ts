@@ -1,8 +1,8 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../api/backend-sqlite.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -157,9 +157,10 @@ Deno.test(
         let release = (): void => {};
         let timer: ReturnType<typeof setTimeout>
             | undefined;
+        const backend = new SqliteBackend();
         try {
             const db = new BackedDbAdapter(
-                new MemoryStorageBackend(),
+                backend,
                 () => gate.held,
                 () => {},
             );
@@ -248,6 +249,7 @@ Deno.test(
                 'No declined invitations.',
             ));
         } finally {
+            await backend.close();
             release();
             clearTimeout(timer);
             // The held read resumes on a later turn. Let it

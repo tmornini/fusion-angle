@@ -6,8 +6,8 @@ import {
     assertStrictEquals,
     equal,
 } from '@std/assert';
-import { MemoryStorageBackend } from '../api/backend-memory.ts';
-import { memoryDbAdapterOver } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import type { MessagePairEntity } from '../shared/types.ts';
 import { rootBind } from '../api/ledger-root.ts';
 import { postMockDataLoad } from '../api/mock-data.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
@@ -158,21 +158,33 @@ function sharedOf(row: SeededRow): readonly string[] {
     ];
 }
 
-// A copy keeps every field of the seed it copies: ids,
-// stamps, hashes, and bytes. And the file's seed is the
-// mock seed: a fresh one, made as the helper makes it, has
-// the same rows in the same order with the same bodies.
+// A second seat loaded from the first's rows keeps every
+// field: ids, stamps, hashes, and bytes. And the file's
+// seed is the mock seed: a fresh one, made as the helper
+// makes it, has the same rows in the same order with the
+// same bodies. copy() arrives with the backup API.
 Deno.test('a seeded db is a fresh seed, copied field for field',
 async () => {
-    const source = new MemoryStorageBackend();
-    await postMockDataLoad(memoryDbAdapterOver(source), {
+    const source = sqliteDbAdapter();
+    await postMockDataLoad(source, {
         hashPassword: testHashPassword,
     });
-    const fresh = await memoryDbAdapterOver(source)
-        .messagePairs.getAll();
+    const fresh = await source.messagePairs.getAll();
+    const rows = await source.backend.read(
+        (tx) => tx.getAll(),
+    ) as MessagePairEntity[];
+    const copy = sqliteDbAdapter();
+    await copy.backend.seedTransaction(async (tx) => {
+        for (const row of rows) {
+            if (!await tx.append(row)) {
+                throw new Error(
+                    `seed repeats row ${row.id}`,
+                );
+            }
+        }
+    });
     assertSameRows(
-        await memoryDbAdapterOver(source.copy())
-            .messagePairs.getAll(),
+        await copy.messagePairs.getAll(),
         fresh,
     );
     assertSameRows(

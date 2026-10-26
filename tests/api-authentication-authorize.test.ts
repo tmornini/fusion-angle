@@ -355,8 +355,8 @@ const LINED_CREDENTIAL = 'WeXjAaAxGSpLpamfEuvcww';
 
 async function dbWithCredentialLines(
     lines: readonly FieldLine[],
-): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedPersonIdentity(db, LINED_IDENTITY, {
         name: 'Demo', email: 'demo@example.com',
@@ -393,7 +393,7 @@ async function dbWithCredentialLines(
 }
 
 async function signInAs(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     password: string,
 ): Promise<Response> {
     const pkce = await s256Fields();

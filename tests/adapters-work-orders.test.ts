@@ -1477,7 +1477,7 @@ Deno.test('projectTransitions keeps chain order for two'
 
 Deno.test('queryWorkOrders answers the best match first,'
 + ' each keeping its message', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test');
     const token = await organizationToken();

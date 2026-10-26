@@ -373,17 +373,6 @@ export function indexColumn(
     return typeof spec === 'string' ? spec : spec.column;
 }
 
-// The columns a table declares unique, in TABLE_INDEXES
-// order — consumed by the memory backend's pre-buffer
-// scan.
-export function uniqueColumns(
-    table: string,
-): readonly string[] {
-    return (TABLE_INDEXES[table] ?? [])
-        .filter((spec) => typeof spec !== 'string')
-        .map((spec) => indexColumn(spec));
-}
-
 // Secondary indexes per table. Postgres indexes are
 // declared in `schema-postgres.ts`.
 // Tables absent here are read in full or by primary key:

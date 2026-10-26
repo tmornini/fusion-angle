@@ -632,7 +632,7 @@ Deno.test(
     'queryMembershipEntities sends ?state= and keeps answer'
     + ' order',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const organization = 'AjdvjuECVZEgZoFajaIEkg';
         const typo = generateIdentifier();

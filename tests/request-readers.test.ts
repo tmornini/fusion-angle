@@ -13,10 +13,11 @@ const READER = new RegExp([
 const EXCLUDED: ReadonlySet<string> = new Set([
     'api/message-pair.ts',
     'api/message-form.ts',
-    'api/backend-memory.ts',
-    'api/backend-postgres.ts',
     'api/backend-sqlite.ts',
+    'api/sqlite-worker.ts',
+    'api/backend-postgres.ts',
     'api/ledger-statement-sql.ts',
+    'api/ledger-statement-sqlite.ts',
     'api/schema-postgres.ts',
     'api/validators.ts',
     'shared/ledger-statement.ts',

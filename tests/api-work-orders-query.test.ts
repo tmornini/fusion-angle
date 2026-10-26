@@ -1,9 +1,9 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { listenHttp, NO_STORE } from '../server/http-server.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -59,7 +59,7 @@ type Order = {
 };
 
 type World = {
-    readonly db: MemoryDbAdapter,
+    readonly db: SqliteDbAdapter,
     readonly adminToken: string,
     readonly memberToken: string,
 };
@@ -81,7 +81,7 @@ function req(
 }
 
 async function created(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     request: Request,
 ): Promise<Response> {
     const res = await handleRequest(db, request);
@@ -94,14 +94,14 @@ async function created(
 }
 
 async function landed(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     request: Request,
 ): Promise<void> {
     await (await created(db, request)).body?.cancel();
 }
 
 async function etagOf(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
 ): Promise<string> {
@@ -112,7 +112,7 @@ async function etagOf(
 }
 
 async function world(): Promise<World> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedHumanMember(db, MEMBER_IDENTITY, MEMBER_NAME);
@@ -239,7 +239,7 @@ async function twoOrders(): Promise<{
 }
 
 function query(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     body: unknown,
 ): Promise<Response> {
@@ -247,7 +247,7 @@ function query(
 }
 
 async function matchedIds(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     text: string,
 ): Promise<string[]> {
