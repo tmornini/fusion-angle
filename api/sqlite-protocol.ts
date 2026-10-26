@@ -235,6 +235,7 @@ export class SqliteConnection {
             file,
             worker,
         );
+        retainFile(file);
         try {
             await connection.#post({
                 kind: 'open',
@@ -242,11 +243,11 @@ export class SqliteConnection {
                 role,
                 busyTimeoutMs,
             });
-            retainFile(file);
         } catch (caught) {
             connection.#closed = true;
             worker.terminate();
             connection.#fail(caught);
+            releaseFile(file);
             throw caught;
         }
         return connection;
@@ -318,7 +319,6 @@ export class SqliteConnection {
     async close(): Promise<void> {
         if (this.#closed) return;
         this.#closed = true;
-        const last = releaseFile(this.file);
         try {
             await this.#post({ kind: 'close' });
         } finally {
@@ -326,7 +326,9 @@ export class SqliteConnection {
             this.#fail(new Error(
                 'sqlite connection closed',
             ));
-            if (last) await unlinkTrio(this.file);
+            if (releaseFile(this.file)) {
+                await unlinkTrio(this.file);
+            }
         }
     }
 

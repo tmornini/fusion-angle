@@ -186,6 +186,81 @@ Deno.test('sqlite worker seat opens wal and hides'
     }
 });
 
+Deno.test('sqlite close unlinks only after the'
+    + ' last connection', async () => {
+    const file = await Deno.makeTempFile({
+        prefix: 'fa-sqlite-',
+    });
+    let writer: SqliteConnection | undefined;
+    let survivor: SqliteConnection | undefined;
+    let reader: SqliteConnection | undefined;
+    let closing: Promise<void> | undefined;
+    try {
+        writer = await SqliteConnection.open(
+            file,
+            'writer',
+            SQLITE_WRITER_BUSY_TIMEOUT_MS,
+        );
+        await writer.exec(
+            'CREATE TABLE probe (n INTEGER)',
+            [],
+        );
+        await writer.exec(
+            'INSERT INTO probe (n) VALUES (?)',
+            [1],
+        );
+        closing = writer.close();
+        survivor = await SqliteConnection.open(
+            file,
+            'writer',
+            SQLITE_WRITER_BUSY_TIMEOUT_MS,
+        );
+        await survivor.exec(
+            'INSERT INTO probe (n) VALUES (?)',
+            [2],
+        );
+        await closing;
+        await Deno.stat(file);
+        reader = await SqliteConnection.open(
+            file,
+            'reader',
+            SQLITE_READER_BUSY_TIMEOUT_MS,
+        );
+        assertStrictEquals(
+            cell(
+                await reader.query(
+                    'SELECT count(*) AS n FROM probe',
+                    [],
+                ),
+                'n',
+            ),
+            2,
+        );
+        await reader.close();
+        reader = undefined;
+        await survivor.close();
+        survivor = undefined;
+        await assertGone(file);
+        await assertGone(file + '-wal');
+        await assertGone(file + '-shm');
+    } finally {
+        let closeError: unknown;
+        if (closing !== undefined) {
+            try {
+                await closing;
+            } catch (caught) {
+                closeError = caught;
+            }
+        }
+        await closeBoth(reader, survivor);
+        await closeBoth(writer, undefined);
+        await removeIfPresent(file);
+        await removeIfPresent(file + '-wal');
+        await removeIfPresent(file + '-shm');
+        if (closeError !== undefined) throw closeError;
+    }
+});
+
 // A shell grep that fails looks like no matches.
 // Read the modules and fail in the test instead.
 const IMPORT_NODE_SQLITE = new RegExp(
