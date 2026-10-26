@@ -1,8 +1,8 @@
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { defineStoreAcceptance } from
     './store-acceptance.ts';
 
 defineStoreAcceptance(
-    'memory',
-    async () => memoryDbAdapter(),
+    'sqlite',
+    async () => sqliteDbAdapter(),
 );

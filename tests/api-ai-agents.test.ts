@@ -1,10 +1,9 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { GET, GETCollection } from './in-page-facade.ts';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { SqliteBackend } from '../api/backend-sqlite.ts';
 import {
     claimToken,
     DEV_TOKEN,
@@ -25,8 +24,6 @@ import { operationIdHeader } from
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
 import type {
     CollectionHeadRead,
     StorageBackend,
@@ -39,6 +36,35 @@ import {
     createArchiveDelta,
     createArchiveGraph,
 } from './fixtures/create-archive-graph.ts';
+
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
 
 
 const AT = '2026-01-01T00:00:00.000000Z';
@@ -66,7 +92,8 @@ function req(
 }
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await seedAdminSchema(db);
     return db;
 }
@@ -137,7 +164,7 @@ function aiPath(organization: string, id = ''): string {
         + '/ai-agents/' + id;
 }
 
-Deno.test('an AI document lives under its organization',
+test('an AI document lives under its organization',
 async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -166,7 +193,7 @@ async () => {
 
 // Foreign path 403 at the organization fence; a Stark id
 // under Wayne's own path does not exist there (404).
-Deno.test('another organization reads no AI of ours',
+test('another organization reads no AI of ours',
 async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -203,7 +230,7 @@ async () => {
 // A Stark AI made by the statement is a seated identity
 // too: its id still does not exist under Wayne's own path
 // (404), and Stark's path is the fence (403).
-Deno.test('a foreign AI member id is absent under our path',
+test('a foreign AI member id is absent under our path',
 async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -246,7 +273,7 @@ async () => {
     await foreignPath.body?.cancel();
 });
 
-Deno.test('the global ai-agents routes are gone',
+test('the global ai-agents routes are gone',
 async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -266,7 +293,7 @@ async () => {
 // Only the members statement creates an AI, so the PUT is
 // class B: it rewrites a live head or nothing (RFC 6585 §3;
 // RFC 9110 §13.2.1).
-Deno.test('an AI PUT with no precondition is 428',
+test('an AI PUT with no precondition is 428',
 async () => {
     const db = await freshDb();
     const res = await handleRequest(db, req(
@@ -277,7 +304,7 @@ async () => {
     await res.body?.cancel();
 });
 
-Deno.test('an AI PUT never creates', async () => {
+test('an AI PUT never creates', async () => {
     const db = await freshDb();
     const id = generateIdentifier();
     for (const headers of [
@@ -302,7 +329,7 @@ Deno.test('an AI PUT never creates', async () => {
     );
 });
 
-Deno.test('an AI PUT rewrites the four fields; GET'
+test('an AI PUT rewrites the four fields; GET'
 + ' returns them', async () => {
     const db = await freshDb();
     const seatedModel = [...getModelsByProvider().values()]
@@ -357,7 +384,7 @@ Deno.test('an AI PUT rewrites the four fields; GET'
     assertEquals(got, written);
 });
 
-Deno.test('a flow write with an AI member id in memberIds'
+test('a flow write with an AI member id in memberIds'
 + ' is 400', async () => {
     const db = await freshDb();
     const agentId = generateIdentifier();
@@ -391,7 +418,7 @@ Deno.test('a flow write with an AI member id in memberIds'
     assertStrictEquals(res.status, 400);
 });
 
-Deno.test('a flow write with agentIds naming a live'
+test('a flow write with agentIds naming a live'
 + ' AI agent is 201 or 200', async () => {
     const db = await freshDb();
     await postMember(db, {
@@ -436,7 +463,7 @@ Deno.test('a flow write with agentIds naming a live'
 // The statement's answer names the membership head its
 // removal latches.
 async function postMember(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     body: Record<string, unknown>,
 ): Promise<string> {
     const response = await handleRequest(db, apiRequest({
@@ -455,7 +482,7 @@ async function postMember(
 // An AI is live while its membership is accepted. Removal
 // is one membership write: the document stays, the AI
 // leaves agentIds, and its id stays refused in memberIds.
-Deno.test('a flow write naming a removed AI member in'
+test('a flow write naming a removed AI member in'
 + ' agentIds is 400', async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -499,7 +526,7 @@ Deno.test('a flow write naming a removed AI member in'
     await got.body?.cancel();
 });
 
-Deno.test('a flow write naming a removed AI member in'
+test('a flow write naming a removed AI member in'
 + ' memberIds is 400', async () => {
     const db = await freshDb();
     const id = generateIdentifier();
@@ -541,7 +568,7 @@ Deno.test('a flow write naming a removed AI member in'
     });
 });
 
-// A memory backend that fires one armed hook right after a
+// A sqlite backend that fires one armed hook right after a
 // standalone read of `organization`'s memberships answers,
 // alone or in a head batch: the window a law read outside
 // its write's transaction leaves open. Keyed on the
@@ -557,7 +584,8 @@ function lawTransactionWatched(organization: string): {
     readonly transactionBatches: () => number;
     readonly statementOnLawTx: () => boolean;
 } {
-    const inner = new MemoryStorageBackend();
+    const inner = new SqliteBackend();
+    track(inner);
     let armed: (() => Promise<void>) | undefined;
     let batches = 0;
     let lawTx: Tx | undefined;
@@ -602,18 +630,20 @@ function lawTransactionWatched(organization: string): {
             return answers;
         },
     });
+    // Sqlite keys the writer by the handle's identity.
+    // A spread copy is a different handle, so the batch
+    // counter replaces the method on the open handle.
     const counted = (tx: Tx): Tx => {
-        const view: Tx = {
-            ...tx,
-            getCollectionHeadPairsBatch: (
-                reads: readonly CollectionHeadRead[],
-            ): Promise<VisiblePair[][]> => {
-                batches += 1;
-                lawTx = view;
-                return tx.getCollectionHeadPairsBatch(reads);
-            },
+        const readBatch = tx.getCollectionHeadPairsBatch
+            .bind(tx);
+        tx.getCollectionHeadPairsBatch = (
+            reads: readonly CollectionHeadRead[],
+        ): Promise<VisiblePair[][]> => {
+            batches += 1;
+            lawTx = tx;
+            return readBatch(reads);
         };
-        return view;
+        return tx;
     };
     const backend: StorageBackend = {
         read: (fn) => inner.read((tx) => fn(hooked(tx))),
@@ -646,7 +676,7 @@ function lawTransactionWatched(organization: string): {
 // The law's reads share the write's transaction, so a
 // removal cannot land between the law and the write: the
 // PUT is refused, or its flow head precedes the removal.
-Deno.test('a flow PUT reads its agents in the transaction'
+test('a flow PUT reads its agents in the transaction'
 + ' it writes in', async () => {
     const hooked = lawTransactionWatched(STARK);
     const db = new BackedDbAdapter(
@@ -767,7 +797,7 @@ function flowCreateBody(flowId: string, memberId: string) {
 // The create's law reads share its write's transaction, so
 // an AI made in that window cannot slip into memberIds: the
 // POST is refused, or its flow head precedes the AI.
-Deno.test('a flow create reads its programs in the'
+test('a flow create reads its programs in the'
 + ' transaction it writes in', async () => {
     const hooked = lawTransactionWatched(STARK);
     const db = new BackedDbAdapter(
@@ -880,7 +910,7 @@ async function etagOf(
 // Preconditions come before the content (RFC 9110 §13.2.2):
 // a latch the head refuses answers 412 whatever the graph
 // says, and the law's roster read never runs for it.
-Deno.test('a stale flow PUT answers 412 before the'
+test('a stale flow PUT answers 412 before the'
 + ' law', async () => {
     const fixture = await flowLawFixture();
     const flowId = generateIdentifier();
@@ -899,7 +929,7 @@ Deno.test('a stale flow PUT answers 412 before the'
     assertStrictEquals(fixture.batches(), before);
 });
 
-Deno.test('a flow PUT latching a flow never written'
+test('a flow PUT latching a flow never written'
 + ' answers 412 before the law', async () => {
     const fixture = await flowLawFixture();
     const before = fixture.batches();
@@ -913,7 +943,7 @@ Deno.test('a flow PUT latching a flow never written'
     assertStrictEquals(fixture.batches(), before);
 });
 
-Deno.test('a flow genesis over a live flow answers 412'
+test('a flow genesis over a live flow answers 412'
 + ' before the law', async () => {
     const fixture = await flowLawFixture();
     const flowId = generateIdentifier();
@@ -931,7 +961,7 @@ Deno.test('a flow genesis over a live flow answers 412'
 
 // The skip's other side: a latch naming the live head
 // lands, so the law runs once and refuses the graph.
-Deno.test('a current flow PUT still answers the'
+test('a current flow PUT still answers the'
 + ' law', async () => {
     const fixture = await flowLawFixture();
     const flowId = generateIdentifier();
@@ -954,7 +984,7 @@ Deno.test('a current flow PUT still answers the'
 // PUT over a PUT head, a verdict that stays stale only while
 // no DELETE can land at a flow. A flow DELETE breaks this
 // pin: revisit that skip before landing one.
-Deno.test('a flow takes no DELETE, which the'
+test('a flow takes no DELETE, which the'
 + ' If-None-Match: * skip relies on', async () => {
     const db = await freshDb();
     const token = await organizationToken();

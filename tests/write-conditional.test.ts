@@ -1,10 +1,9 @@
 import { assert, assertStrictEquals } from '@std/assert';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
-import type { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import type { BackedDbAdapter } from
+    '../api/db-backed.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     conditionalOf,
@@ -36,7 +35,7 @@ function ideaDocument(title: string): Record<string, unknown> {
 // refusal by form makes none (Interpretation I). The fence
 // reads other documents, which this does not count.
 function countHeadReads(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     prefix: string,
 ): () => number {
     let reads = 0;
@@ -61,21 +60,31 @@ async function refusedBeforeAnyRead(
     body: unknown,
     headers: Readonly<Record<string, string>>,
 ): Promise<number> {
-    const db = memoryDbAdapter();
-    await seedAdminSchema(db);
-    const backend = db.backend as MemoryStorageBackend;
-    const token = await organizationToken();
-    const family = path.split('/').slice(0, 4).join('/')
-        + '/';
-    const reads = countHeadReads(db, family);
-    const before = backend.statementExecutions();
-    const response = await handleRequest(db, apiRequest({
-        method, path, token, body, headers,
-    }));
-    await response.body?.cancel();
-    assertStrictEquals(backend.statementExecutions(), before);
-    assertStrictEquals(reads(), 0);
-    return response.status;
+    const db = sqliteDbAdapter();
+    try {
+        await seedAdminSchema(db);
+        const token = await organizationToken();
+        const family = path.split('/').slice(0, 4)
+            .join('/') + '/';
+        const reads = countHeadReads(db, family);
+        const before = (
+            await db.messagePairs.getAll()
+        ).length;
+        const response = await handleRequest(
+            db, apiRequest({
+                method, path, token, body, headers,
+            }),
+        );
+        await response.body?.cancel();
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length,
+            before,
+        );
+        assertStrictEquals(reads(), 0);
+        return response.status;
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 }
 
 Deno.test('every write route declares its conditional', () => {
@@ -212,59 +221,74 @@ Deno.test('a required PUT without a conditional is 428'
 // The control: a read of the family's head is counted, so a
 // zero above is no blind counter.
 Deno.test('countHeadReads counts a head read', async () => {
-    const db = memoryDbAdapter();
-    await seedAdminSchema(db);
-    const token = await organizationToken();
-    const path = ORGANIZATION + '/ideas/'
-        + generateIdentifier();
-    const born = await handleRequest(db, apiRequest({
-        method: 'PUT', path, token,
-        body: ideaDocument('A'),
-        headers: { 'If-None-Match': '*' },
-    }));
-    assertStrictEquals(born.status, 201);
-    await born.body?.cancel();
-    const reads = countHeadReads(db, ORGANIZATION + '/ideas/');
-    const read = await handleRequest(db, apiRequest({
-        method: 'GET', path, token,
-    }));
-    assertStrictEquals(read.status, 200);
-    await read.body?.cancel();
-    assert(reads() > 0);
+    const db = sqliteDbAdapter();
+    try {
+
+        await seedAdminSchema(db);
+        const token = await organizationToken();
+        const path = ORGANIZATION + '/ideas/'
+            + generateIdentifier();
+        const born = await handleRequest(db, apiRequest({
+            method: 'PUT', path, token,
+            body: ideaDocument('A'),
+            headers: { 'If-None-Match': '*' },
+        }));
+        assertStrictEquals(born.status, 201);
+        await born.body?.cancel();
+        const reads = countHeadReads(db, ORGANIZATION + '/ideas/');
+        const read = await handleRequest(db, apiRequest({
+            method: 'GET', path, token,
+        }));
+        assertStrictEquals(read.status, 200);
+        await read.body?.cancel();
+        assert(reads() > 0);
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
 Deno.test('a PUT with no body is 400', async () => {
-    const db = memoryDbAdapter();
-    await seedAdminSchema(db);
-    const token = await organizationToken();
-    const response = await handleRequest(db, apiRequest({
-        method: 'PUT',
-        path: ORGANIZATION + '/ideas/' + generateIdentifier(),
-        token,
-    }));
-    assertStrictEquals(response.status, 400);
-    await response.body?.cancel();
+    const db = sqliteDbAdapter();
+    try {
+
+        await seedAdminSchema(db);
+        const token = await organizationToken();
+        const response = await handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: ORGANIZATION + '/ideas/' + generateIdentifier(),
+            token,
+        }));
+        assertStrictEquals(response.status, 400);
+        await response.body?.cancel();
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
 Deno.test('a declared genesis is 201 fresh, 412 on a live'
     + ' document', async () => {
-    const db = memoryDbAdapter();
-    await seedAdminSchema(db);
-    const token = await organizationToken();
-    const path = ORGANIZATION + '/ideas/'
-        + generateIdentifier();
-    const born = await handleRequest(db, apiRequest({
-        method: 'PUT', path, token,
-        body: ideaDocument('A'),
-        headers: { 'If-None-Match': '*' },
-    }));
-    assertStrictEquals(born.status, 201);
-    await born.body?.cancel();
-    const again = await handleRequest(db, apiRequest({
-        method: 'PUT', path, token,
-        body: ideaDocument('B'),
-        headers: { 'If-None-Match': '*' },
-    }));
-    assertStrictEquals(again.status, 412);
-    await again.body?.cancel();
+    const db = sqliteDbAdapter();
+    try {
+
+        await seedAdminSchema(db);
+        const token = await organizationToken();
+        const path = ORGANIZATION + '/ideas/'
+            + generateIdentifier();
+        const born = await handleRequest(db, apiRequest({
+            method: 'PUT', path, token,
+            body: ideaDocument('A'),
+            headers: { 'If-None-Match': '*' },
+        }));
+        assertStrictEquals(born.status, 201);
+        await born.body?.cancel();
+        const again = await handleRequest(db, apiRequest({
+            method: 'PUT', path, token,
+            body: ideaDocument('B'),
+            headers: { 'If-None-Match': '*' },
+        }));
+        assertStrictEquals(again.status, 412);
+        await again.body?.cancel();
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });

@@ -1,8 +1,8 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../api/backend-sqlite.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -86,11 +86,13 @@ Deno.test(
         };
         const gate = { held: Promise.resolve() };
         let release = (): void => {};
+        let backend: SqliteBackend | undefined;
         try {
             const { initAdapter } =
                 await import('./client-init.ts');
+            backend = new SqliteBackend();
             const db = new BackedDbAdapter(
-                new MemoryStorageBackend(),
+                backend,
                 () => gate.held,
                 () => {},
             );
@@ -139,6 +141,7 @@ Deno.test(
             delete g['window'];
             delete g['MutationObserver'];
             delete g['document'];
+            await backend?.close();
         }
     }),
 );

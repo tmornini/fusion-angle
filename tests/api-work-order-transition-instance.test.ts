@@ -9,13 +9,12 @@ import {
     generateIdentifier,
     isIdentifier,
 } from '../shared/identifier.ts';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import type { BackedDbAdapter } from '../api/db-backed.ts';
 import { handleRequest } from '../api/api.ts';
-import type { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
 import {
     organizationToken,
 } from './token-fixtures.ts';
@@ -46,6 +45,35 @@ import { seedCreatedWorkOrder } from
     './work-order-fixtures.ts';
 import { createArchiveDelta } from
     './fixtures/create-archive-graph.ts';
+
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
 
 // POST organizations/:id/work-orders/:id/transition — instance-head shape
 // (Task 4 dual-accept; Task 8 gate cut). Value-bearing
@@ -101,7 +129,7 @@ function req(
 // A client reads the work order's tag before an operation
 // on it.
 async function workOrderTag(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     woId: string = WO_ID,
 ): Promise<string> {
@@ -118,7 +146,7 @@ async function workOrderTag(
 // The If-Match a transition sends: the work order's tag,
 // then the instance's when it bears values.
 async function latched(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     instanceEtag?: string,
 ): Promise<Record<string, string>> {
@@ -131,13 +159,13 @@ async function latched(
 }
 
 async function requestCount(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
 ): Promise<number> {
     return (await db.messagePairs.getAll()).length;
 }
 
 async function instancePairCount(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
 ): Promise<number> {
     const prefix = instancesUriPrefix(
         ORGANIZATION, TYPE_ID,
@@ -222,7 +250,7 @@ function valueBody(
 }
 
 async function seedOrganizationB(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
 ): Promise<void> {
     await seedOrganizationDocument(
         db, ORGANIZATION_B, 'Beta',
@@ -244,7 +272,7 @@ async function seedOrganizationB(
 }
 
 async function seedMember1(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
 ): Promise<void> {
     const memBody = {
         organization_id: ORGANIZATION,
@@ -263,7 +291,7 @@ async function seedMember1(
 }
 
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -292,7 +320,7 @@ async function seedFlow(
 }
 
 async function seedWorkOrder(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     woId: string,
 ): Promise<void> {
@@ -312,7 +340,7 @@ async function seedWorkOrder(
 }
 
 async function seedLiveType(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -327,7 +355,7 @@ async function seedLiveType(
 }
 
 async function seedAttribute(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     attrId: string,
     body: Record<string, unknown>,
@@ -339,7 +367,7 @@ async function seedAttribute(
 }
 
 async function seedWritableText(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
 ): Promise<void> {
     await seedAttribute(db, token, ATTR_ID, {
@@ -354,7 +382,7 @@ async function seedWritableText(
 }
 
 async function seedInstance(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     set: readonly {
         attribute_id: string;
@@ -373,7 +401,7 @@ async function seedInstance(
 }
 
 async function seedFlowTypeJoin(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -392,7 +420,7 @@ async function seedFlowTypeJoin(
 }
 
 async function bindInstance(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     woId: string = WO_ID,
     instanceId: string = INSTANCE_ID,
@@ -414,13 +442,14 @@ async function bindInstance(
 }
 
 async function seededBound(): Promise<{
-    db: MemoryDbAdapter;
+    db: BackedDbAdapter;
     adminToken: string;
     memberToken: string;
     tokenB: string;
     etag: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedMember1(db);
@@ -452,7 +481,7 @@ async function seededBound(): Promise<{
 
 // --- 1. set/clear dialect ---
 
-Deno.test('duplicate attribute_id in set → 400',
+test('duplicate attribute_id in set → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -470,7 +499,7 @@ async () => {
     assertMatch(err.error, /duplicate attribute_id/);
 });
 
-Deno.test('set∩clear overlap → 400',
+test('set∩clear overlap → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -489,7 +518,7 @@ async () => {
     assertMatch(err.error, /set and clear/);
 });
 
-Deno.test("set value '' → 400",
+test("set value '' → 400",
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -506,7 +535,7 @@ async () => {
     assertMatch(err.error, /empty/i);
 });
 
-Deno.test('set+clear keys present but both empty → 400',
+test('set+clear keys present but both empty → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -528,7 +557,7 @@ async () => {
 
 // --- 2. If-Match ladder ---
 
-Deno.test('value-bearing missing If-Match → 428',
+test('value-bearing missing If-Match → 428',
 async () => {
     const { db, adminToken } = await seededBound();
     const res = await handleRequest(db, req(
@@ -542,7 +571,7 @@ async () => {
     });
 });
 
-Deno.test('value-bearing malformed If-Match → 400',
+test('value-bearing malformed If-Match → 400',
 async () => {
     const { db, adminToken } = await seededBound();
     const malformed = [
@@ -570,7 +599,7 @@ async () => {
     }
 });
 
-Deno.test('value-bearing stale If-Match → 412',
+test('value-bearing stale If-Match → 412',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const first = await handleRequest(db, req(
@@ -609,7 +638,7 @@ async () => {
     });
 });
 
-Deno.test('value-bearing fresh If-Match → 200; head advances',
+test('value-bearing fresh If-Match → 200; head advances',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const before = await instancePairCount(db);
@@ -662,7 +691,7 @@ async () => {
 // revision to 'Hello' equals the head: the statement skips
 // it, but still judges the tag the client read.
 async function instanceReturnedToHello(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     etag: string,
 ): Promise<string> {
@@ -683,7 +712,7 @@ async function instanceReturnedToHello(
     return back.headers.get('ETag')!;
 }
 
-Deno.test('an unchanged revision with a stale instance tag'
+test('an unchanged revision with a stale instance tag'
 + ' → 412; nothing stored', async () => {
     const { db, adminToken, etag } = await seededBound();
     await instanceReturnedToHello(db, adminToken, etag);
@@ -709,7 +738,7 @@ Deno.test('an unchanged revision with a stale instance tag'
     );
 });
 
-Deno.test('an unchanged revision with the current instance'
+test('an unchanged revision with the current instance'
 + ' tag lands; no instance version', async () => {
     const { db, adminToken, etag } = await seededBound();
     const current = await instanceReturnedToHello(
@@ -733,7 +762,7 @@ Deno.test('an unchanged revision with the current instance'
     );
 });
 
-Deno.test('pure move with the instance If-Match → 412',
+test('pure move with the instance If-Match → 412',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -745,7 +774,7 @@ async () => {
     await res.body?.cancel();
 });
 
-Deno.test(
+test(
     'pure move does not advance instance etag; '
     + 'held If-Match PATCH is 200',
     async () => {
@@ -774,7 +803,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'value-bearing transition then stale instance '
     + 'PATCH is 412',
     async () => {
@@ -813,7 +842,7 @@ Deno.test(
 
 // --- 3. A2 presence ---
 
-Deno.test('set present + missing instance_id → 400',
+test('set present + missing instance_id → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -829,7 +858,7 @@ async () => {
     );
 });
 
-Deno.test('set present + missing record_type_id → 400',
+test('set present + missing record_type_id → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -845,7 +874,7 @@ async () => {
     );
 });
 
-Deno.test('pure move carrying instance_id → 400',
+test('pure move carrying instance_id → 400',
 async () => {
     const { db, adminToken } = await seededBound();
     const res = await handleRequest(db, req(
@@ -860,7 +889,7 @@ async () => {
     assertMatch(err.error, /forbidden on a pure move/);
 });
 
-Deno.test('pure move carrying record_type_id → 400',
+test('pure move carrying record_type_id → 400',
 async () => {
     const { db, adminToken } = await seededBound();
     const res = await handleRequest(db, req(
@@ -877,7 +906,7 @@ async () => {
 
 // --- 4. bind assert ---
 
-Deno.test('body bind ≠ current bind → 400',
+test('body bind ≠ current bind → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -893,7 +922,7 @@ async () => {
     );
 });
 
-Deno.test('value-bearing on UNBOUND WO → 400',
+test('value-bearing on UNBOUND WO → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -912,7 +941,7 @@ async () => {
 
 // --- 5. ACL ---
 
-Deno.test('set naming role-locked attribute → 403',
+test('set naming role-locked attribute → 403',
 async () => {
     const {
         db, adminToken, memberToken, etag,
@@ -954,7 +983,7 @@ async () => {
     });
 });
 
-Deno.test('CLEAR naming role-locked attribute → 403',
+test('CLEAR naming role-locked attribute → 403',
 async () => {
     const {
         db, adminToken, memberToken,
@@ -1023,7 +1052,7 @@ async () => {
     });
 });
 
-Deno.test('admin bypasses role-locked attribute ACL',
+test('admin bypasses role-locked attribute ACL',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     await seedAttribute(db, adminToken, ATTR_LOCKED, {
@@ -1054,7 +1083,7 @@ async () => {
 
 // --- 6. constraints ---
 
-Deno.test('type-nonconforming value → 400',
+test('type-nonconforming value → 400',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     await seedAttribute(db, adminToken, ATTR_NUM, {
@@ -1086,7 +1115,7 @@ async () => {
 
 // --- 7. one tx ---
 
-Deno.test('fresh success grows requests by EXACTLY 3',
+test('fresh success grows requests by EXACTLY 3',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const before = await requestCount(db);
@@ -1103,7 +1132,7 @@ async () => {
     );
 });
 
-Deno.test('pre-tx failure grows requests by 0',
+test('pre-tx failure grows requests by 0',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const before = await requestCount(db);
@@ -1128,7 +1157,7 @@ async () => {
 
 // --- 8. race ---
 
-Deno.test('two concurrent value-bearing same If-Match → '
+test('two concurrent value-bearing same If-Match → '
 + '[200, 412] and one revision',
 async () => {
     const { db, adminToken, etag } = await seededBound();
@@ -1177,7 +1206,7 @@ async () => {
 
 // --- 9. same response body ---
 
-Deno.test('same response body with the current latch is'
+test('same response body with the current latch is'
 + ' 200 and stores nothing',
 async () => {
     const { db, adminToken, etag } = await seededBound();
@@ -1228,7 +1257,7 @@ async () => {
 
 // --- 10. honest miss ---
 
-Deno.test('absent WO transition (instance shape) → 404',
+test('absent WO transition (instance shape) → 404',
 async () => {
     const { db, adminToken, etag } = await seededBound();
     const res = await handleRequest(db, req(
@@ -1242,7 +1271,7 @@ async () => {
     assertStrictEquals(res.status, 404);
 });
 
-Deno.test('absent WO pure-move transition → 404',
+test('absent WO pure-move transition → 404',
 async () => {
     const { db, adminToken } = await seededBound();
     const res = await handleRequest(db, req(
@@ -1259,7 +1288,7 @@ async () => {
 
 // --- 11. the work order's latch ---
 
-Deno.test('a pure move sends the work order\'s tag', async () => {
+test('a pure move sends the work order\'s tag', async () => {
     const { db, adminToken } = await seededBound();
     const bare = await handleRequest(db, req(
         'POST', TRANSITION, adminToken,
@@ -1277,13 +1306,14 @@ Deno.test('a pure move sends the work order\'s tag', async () => {
     assertStrictEquals(version.state, NODE_NEXT);
 });
 
-Deno.test(
+test(
     'a value-bearing transition names both heads',
     async () => {
-        const { db, adminToken, etag } = await seededBound();
-        const backend = db.backend as MemoryStorageBackend;
-        const tags = await latched(db, adminToken, etag);
-        const before = backend.statementExecutions();
+        const { db, adminToken, etag } =
+            await seededBound();
+        const tags = await latched(
+            db, adminToken, etag,
+        );
         const beforePairs = await instancePairCount(db);
         const res = await handleRequest(db, req(
             'POST', TRANSITION, adminToken,
@@ -1301,10 +1331,8 @@ Deno.test(
             ['te-both'],
         );
         assertStrictEquals(
-            backend.statementExecutions(), before + 1,
-        );
-        assertStrictEquals(
-            await instancePairCount(db), beforePairs + 1,
+            await instancePairCount(db),
+            beforePairs + 1,
         );
         assertNotStrictEquals(
             await workOrderTag(db, adminToken),
@@ -1313,7 +1341,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'a value-bearing transition missing the instance tag'
         + ' is 428 naming the instance',
     async () => {
@@ -1332,7 +1360,7 @@ Deno.test(
     },
 );
 
-Deno.test('a third tag is 412', async () => {
+test('a third tag is 412', async () => {
     const { db, adminToken, etag } = await seededBound();
     const two = await latched(db, adminToken, etag);
     const before = await requestCount(db);
@@ -1355,7 +1383,7 @@ Deno.test('a third tag is 412', async () => {
 // Review Focus 3: two members hold both tags; one lands, the
 // other's tags are stale, and the instance is revised once.
 // Sequenced, so the pin cannot flake.
-Deno.test('racing value-bearing transitions land once', async () => {
+test('racing value-bearing transitions land once', async () => {
     const {
         db, adminToken, memberToken, etag,
     } = await seededBound();

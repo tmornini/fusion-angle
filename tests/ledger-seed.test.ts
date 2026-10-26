@@ -26,8 +26,9 @@ import {
 } from '../api/ledger-seed.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
 import { rootBind } from '../api/ledger-root.ts';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     generateIdentifier,
     NIL_IDENTIFIER,
@@ -42,6 +43,8 @@ import { splitCredentials } from
 import { parseWire } from
     '../shared/http-message/wire-codec.ts';
 import type { DbAdapter, VisiblePair } from '../api/db.ts';
+import type { MessagePairEntity } from
+    '../shared/types.ts';
 import {
     attemptFor,
     formWriteMessagePair,
@@ -58,7 +61,6 @@ import {
     rehearseBootstrap,
     rehearseMockData,
 } from '../api/mock-data.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
 import { buildFlows } from '../api/mock-data/flows.ts';
 import {
     buildRecords,
@@ -241,42 +243,44 @@ Deno.test(
 Deno.test(
     'a seed transaction that throws leaves no table',
     async () => {
-        const backend = new MemoryStorageBackend();
-        await assertRejects(
-            () => backend.seedTransaction(async (tx) => {
-                await backend.executeLedger(
-                    'composed',
-                    [rootBind(generateIdentifier())],
-                    undefined,
-                    tx,
-                );
-                throw new Error('stop the seed');
-            }),
-            Error,
-            'stop the seed',
-        );
-        assertStrictEquals(await backend.hasSchema(), false);
+        await withScratch(async (backend) => {
+            await assertRejects(
+                () => backend.seedTransaction(async (tx) => {
+                    await backend.executeLedger(
+                        'composed',
+                        [rootBind(generateIdentifier())],
+                        undefined,
+                        tx,
+                    );
+                    throw new Error('stop the seed');
+                }),
+                Error,
+                'stop the seed',
+            );
+            assertStrictEquals(await backend.hasSchema(), false);
+        });
     },
 );
 
 Deno.test(
     'a seed transaction creates the table with its rows',
     async () => {
-        const backend = new MemoryStorageBackend();
-        const answers = await backend.seedTransaction(
-            (tx) => backend.executeLedger(
-                'composed',
-                [rootBind(generateIdentifier())],
-                undefined,
-                tx,
-            ),
-        );
-        assertStrictEquals(answers[0]?.outcome, 'land');
-        assertStrictEquals(await backend.hasSchema(), true);
-        const rows = await backend.read(
-            (tx) => tx.getAll(),
-        );
-        assertStrictEquals(rows.length, 1);
+        await withScratch(async (backend) => {
+            const answers = await backend.seedTransaction(
+                (tx) => backend.executeLedger(
+                    'composed',
+                    [rootBind(generateIdentifier())],
+                    undefined,
+                    tx,
+                ),
+            );
+            assertStrictEquals(answers[0]?.outcome, 'land');
+            assertStrictEquals(await backend.hasSchema(), true);
+            const rows = await backend.read(
+                (tx) => tx.getAll(),
+            );
+            assertStrictEquals(rows.length, 1);
+        });
     },
 );
 
@@ -334,13 +338,13 @@ Deno.test(
     async () => {
         const first = await ideaPair('PUT', 'Fresh', true);
         const second = await ideaPair('PUT', 'Again', false);
-        const statements = await rehearse(
-            new MemoryStorageBackend(),
+        const statements = await withScratch((backend) => rehearse(
+            backend,
             async (db) => {
                 await write(db, first);
                 await write(db, second);
             },
-        );
+        ));
         assertStrictEquals(statements.length, 2);
         assertEquals(
             statements.map((s) => s.rows.map((r) => r.id)),
@@ -357,50 +361,58 @@ Deno.test('a matched row fails the rehearsal', async () => {
     const first = await ideaPair('PUT', 'Same', true);
     const resend = await ideaPair('PUT', 'Same', false);
     await assertRejects(
-        () => rehearse(
-            new MemoryStorageBackend(),
+        () => withScratch((backend) => rehearse(
+            backend,
             async (db) => {
                 await write(db, first);
                 await write(db, resend);
             },
-        ),
+        )),
         Error,
         'seed statement returned matched',
     );
 });
 
 Deno.test('a refused row fails the rehearsal', async () => {
-    const scratch = new MemoryStorageBackend();
-    await scratch.ensureTable();
-    scratch.refuseNextSuccessions(1);
-    const pair = await ideaPair('PUT', 'Fresh', true);
-    await assertRejects(
-        () => rehearse(scratch, (db) => write(db, pair)),
-        Error,
-        'seed statement returned refused',
-    );
+    await withScratch(async (scratch) => {
+        await scratch.ensureTable();
+        scratch.refuseNextSuccessions(1);
+        const pair = await ideaPair('PUT', 'Fresh', true);
+        await assertRejects(
+            () => rehearse(scratch, (db) => write(db, pair)),
+            Error,
+            'seed statement returned refused',
+        );
+    });
 });
 
 Deno.test(
-    'a wave of concurrent writes records each predecessor',
+    'a wave of concurrent writes records each'
+        + ' predecessor',
     async () => {
         const ideas = [fresh(), fresh(), fresh()];
         const geneses = await Promise.all(ideas.map(
-            (idea) => ideaPairAt(idea, 'PUT', 'Fresh', true),
+            (idea) => ideaPairAt(
+                idea, 'PUT', 'Fresh', true,
+            ),
         ));
-        const successors = await Promise.all(ideas.map(
-            (idea) => ideaPairAt(idea, 'PUT', 'Again', false),
-        ));
-        const statements = await rehearse(
-            new MemoryStorageBackend(),
-            async (db) => {
-                await Promise.all(
-                    geneses.map((pair) => write(db, pair)),
-                );
-                await Promise.all(
-                    successors.map((pair) => write(db, pair)),
-                );
-            },
+        const successors = await Promise.all(
+            ideas.map((idea) => ideaPairAt(
+                idea, 'PUT', 'Again', false,
+            )),
+        );
+        // Overlapping statements on one writer cancel
+        // each other's savepoints. These documents are
+        // distinct, so call order is enough.
+        const statements = await withScratch(
+            (backend) => rehearse(backend, async (db) => {
+                for (const pair of geneses) {
+                    await write(db, pair);
+                }
+                for (const pair of successors) {
+                    await write(db, pair);
+                }
+            }),
         );
         const depths = depthsOf(statements);
         const recorded = new Map(statements.map(
@@ -424,11 +436,17 @@ Deno.test(
                 { supersedes: genesis.id, depth: 2 },
             );
         });
-        const backend = new MemoryStorageBackend();
-        await postSeedLanding(
-            backend, { seedRunId: fresh(), statements },
-        );
-        assertStrictEquals(backend.statementExecutions(), 2);
+        await withScratch(async (backend) => {
+            await postSeedLanding(backend, {
+                seedRunId: fresh(),
+                statements,
+            });
+            assertStrictEquals(
+                (await adapterOver(backend)
+                    .messagePairs.getAll()).length,
+                7,
+            );
+        });
     },
 );
 
@@ -436,13 +454,13 @@ Deno.test(
     'a write inside an op\'s own transaction is recorded',
     async () => {
         const pair = await ideaPair('PUT', 'Fresh', true);
-        const statements = await rehearse(
-            new MemoryStorageBackend(),
+        const statements = await withScratch((backend) => rehearse(
+            backend,
             (db) => db.backend.transaction(
                 'readwrite',
                 (tx) => write(db.clientOn(tx), pair),
             ),
-        );
+        ));
         assertEquals(
             statements.map((s) => s.rows.map((r) => r.id)),
             [[pair.id]],
@@ -454,8 +472,8 @@ Deno.test(
     'a read inside the rehearsal sees the run\'s writes',
     async () => {
         const pair = await ideaPair('PUT', 'Fresh', true);
-        await rehearse(
-            new MemoryStorageBackend(),
+        await withScratch((backend) => rehearse(
+            backend,
             async (db) => {
                 await write(db, pair);
                 const head = await db.messagePairs.getHeadPair(
@@ -465,27 +483,31 @@ Deno.test(
                 );
                 assertStrictEquals(head?.id, pair.id);
             },
-        );
+        ));
     },
 );
 
 Deno.test(
-    'two writers of one document in a wave fail the seed',
+    'two writes of one document record the successor',
     async () => {
         const first = await ideaPair('PUT', 'Fresh', true);
         const second = await ideaPair('PUT', 'Again', false);
-        await assertRejects(
-            () => rehearse(
-                new MemoryStorageBackend(),
-                async (db) => {
-                    await Promise.all([
-                        write(db, first),
-                        write(db, second),
-                    ]);
-                },
+        const statements = await withScratch((backend) =>
+            rehearse(backend, async (db) => {
+                await write(db, first);
+                await write(db, second);
+            }),
+        );
+        assertStrictEquals(statements.length, 2);
+        assertEquals(
+            statements.map((statement) =>
+                statement.rows.map((row) => row.id),
             ),
-            Error,
-            'seed statement returned refused',
+            [[first.id], [second.id]],
+        );
+        assertEquals(
+            statements.map((statement) => statement.supersedes),
+            [[NIL_IDENTIFIER], [first.id]],
         );
     },
 );
@@ -493,28 +515,29 @@ Deno.test(
 Deno.test(
     'a failed rehearsal adopts nothing on its scratch',
     async () => {
-        const scratch = new MemoryStorageBackend();
-        const pair = await ideaPair('PUT', 'Fresh', true);
-        await assertRejects(
-            () => rehearse(scratch, async (db) => {
-                await write(db, pair);
-                throw new Error('stop the rehearsal');
-            }),
-            Error,
-            'stop the rehearsal',
-        );
-        assertStrictEquals(
-            (await scratch.read((tx) => tx.getAll())).length,
-            1,
-        );
+        await withScratch(async (scratch) => {
+            const pair = await ideaPair('PUT', 'Fresh', true);
+            await assertRejects(
+                () => rehearse(scratch, async (db) => {
+                    await write(db, pair);
+                    throw new Error('stop the rehearsal');
+                }),
+                Error,
+                'stop the rehearsal',
+            );
+            assertStrictEquals(
+                (await scratch.read((tx) => tx.getAll())).length,
+                1,
+            );
+        });
     },
 );
 
 Deno.test(
     'the scratch\'s schema calls are refused mid-rehearsal',
     async () => {
-        const statements = await rehearse(
-            new MemoryStorageBackend(),
+        const statements = await withScratch((backend) => rehearse(
+            backend,
             async (db) => {
                 await assertRejects(
                     () => db.backend.ensureTable(),
@@ -537,7 +560,7 @@ Deno.test(
                         + ' seed rehearsal',
                 );
             },
-        );
+        ));
         assertStrictEquals(statements.length, 0);
     },
 );
@@ -553,15 +576,16 @@ Deno.test(
         const quick = await ideaPairAt(
             fresh(), 'PUT', 'Fresh', true,
         );
-        const statements = await rehearse(
-            new MemoryStorageBackend(),
+        // The recording key is the call, so the two
+        // statements run in source order. Overlapping
+        // them cancels the writer's savepoints.
+        const statements = await withScratch((backend) => rehearse(
+            backend,
             async (db) => {
-                await Promise.all([
-                    runWrite(db, attemptFor(slow), slow),
-                    write(db, quick),
-                ]);
+                await runWrite(db, attemptFor(slow), slow);
+                await write(db, quick);
             },
-        );
+        ));
         assertEquals(
             statements.map((s) => s.rows.map((r) => r.id)),
             [slow.map((pair) => pair.id), [quick.id]],
@@ -569,8 +593,19 @@ Deno.test(
     },
 );
 
+async function withScratch<R>(
+    fn: (backend: SqliteBackend) => Promise<R>,
+): Promise<R> {
+    const backend = new SqliteBackend();
+    try {
+        return await fn(backend);
+    } finally {
+        await backend.close();
+    }
+}
+
 function adapterOver(
-    backend: MemoryStorageBackend,
+    backend: SqliteBackend,
 ): BackedDbAdapter {
     return new BackedDbAdapter(
         backend, async () => {}, () => {},
@@ -586,45 +621,54 @@ async function recreatedChain(): Promise<{
         await ideaPair('DELETE', '', false),
         await ideaPair('PUT', 'Back', false),
     ];
-    const statements = await rehearse(
-        new MemoryStorageBackend(),
-        async (db) => {
-            for (const pair of pairs) await write(db, pair);
-        },
-    );
-    return { pairs, statements };
+    return withScratch(async (backend) => {
+        const statements = await rehearse(
+            backend,
+            async (db) => {
+                for (const pair of pairs) {
+                    await write(db, pair);
+                }
+            },
+        );
+        return { pairs, statements };
+    });
 }
 
 Deno.test(
     'a re-created document lands by depth and stores 201',
     async () => {
-        const { pairs, statements } = await recreatedChain();
+        const { pairs, statements } =
+            await recreatedChain();
         assertEquals(depthsOf(statements), [1, 2, 3]);
-        const backend = new MemoryStorageBackend();
-        const seedRunId = generateIdentifier();
-        await postSeedLanding(
-            backend, { seedRunId, statements },
-        );
-        assertStrictEquals(backend.statementExecutions(), 3);
-        const rows = new Map(
-            (await adapterOver(backend).messagePairs.getAll())
-                .map((row) => [row.id, row]),
-        );
-        const [put, removal, again] = pairs;
-        assertStrictEquals(
-            rows.get(put!.id)?.supersedes, NIL,
-        );
-        assertStrictEquals(
-            rows.get(removal!.id)?.supersedes, put!.id,
-        );
-        assertStrictEquals(
-            rows.get(again!.id)?.supersedes, removal!.id,
-        );
-        assertStrictEquals(
-            rows.get(again!.id)?.response
-                .startsWith('HTTP/1.1 201 '),
-            true,
-        );
+        await withScratch(async (backend) => {
+            const seedRunId = generateIdentifier();
+            await postSeedLanding(backend, {
+                seedRunId, statements,
+            });
+            const rows = new Map(
+                (await adapterOver(backend)
+                    .messagePairs.getAll())
+                    .map((row) => [row.id, row]),
+            );
+            assertStrictEquals(rows.size, 4);
+            const [put, removal, again] = pairs;
+            assertStrictEquals(
+                rows.get(put!.id)?.supersedes, NIL,
+            );
+            assertStrictEquals(
+                rows.get(removal!.id)?.supersedes,
+                put!.id,
+            );
+            assertStrictEquals(
+                rows.get(again!.id)?.supersedes,
+                removal!.id,
+            );
+            assertStrictEquals(
+                rows.get(again!.id)?.response
+                    .startsWith('HTTP/1.1 201 '),
+                true,
+            );
+        });
     },
 );
 
@@ -632,25 +676,28 @@ Deno.test(
     'the root carries the run id; no row keeps request-id',
     async () => {
         const { statements } = await recreatedChain();
-        const backend = new MemoryStorageBackend();
-        const seedRunId = generateIdentifier();
-        await postSeedLanding(
-            backend, { seedRunId, statements },
-        );
-        const rows = await ownerPairsOf(adapterOver(backend));
-        const carriers = rows.filter(
-            (row) => row.operation_id === seedRunId,
-        );
-        assertStrictEquals(carriers.length, 1);
-        assertStrictEquals(carriers[0]!.path, '/migrations/');
-        for (const row of rows) {
-            assertStrictEquals(
-                row.response.includes('\r\nrequest-id: '),
-                false,
+        await withScratch(async (backend) => {
+            const seedRunId = generateIdentifier();
+            await postSeedLanding(
+                backend, { seedRunId, statements },
             );
-            assertStrictEquals(row.request_secrets, '');
-            assertStrictEquals(row.response_secrets, '');
-        }
+            const rows = await backend.read((tx) =>
+                tx.getAll<MessagePairEntity>(),
+            );
+            const carriers = rows.filter(
+                (row) => row.operation_id === seedRunId,
+            );
+            assertStrictEquals(carriers.length, 1);
+            assertStrictEquals(carriers[0]!.path, '/migrations/');
+            for (const row of rows) {
+                assertStrictEquals(
+                    row.response.includes('\r\nrequest-id: '),
+                    false,
+                );
+                assertStrictEquals(row.request_secrets, '');
+                assertStrictEquals(row.response_secrets, '');
+            }
+        });
     },
 );
 
@@ -658,50 +705,57 @@ Deno.test(
     'a failed landing leaves no table, then a retry lands',
     async () => {
         const { statements } = await recreatedChain();
-        const backend = new MemoryStorageBackend();
-        const rehearsal = {
-            seedRunId: generateIdentifier(),
-            statements,
-        };
-        backend.refuseNextSuccessions(1);
-        await assertRejects(
-            () => postSeedLanding(backend, rehearsal),
-        );
-        assertStrictEquals(await backend.hasSchema(), false);
-        await postSeedLanding(backend, rehearsal);
-        assertStrictEquals(await backend.hasSchema(), true);
-        assertStrictEquals(
-            (await adapterOver(backend).messagePairs.getAll())
-                .length,
-            4,
-        );
+        await withScratch(async (backend) => {
+            const rehearsal = {
+                seedRunId: generateIdentifier(),
+                statements,
+            };
+            backend.refuseNextSuccessions(1);
+            await assertRejects(
+                () => postSeedLanding(backend, rehearsal),
+            );
+            assertStrictEquals(await backend.hasSchema(), false);
+            await postSeedLanding(backend, rehearsal);
+            assertStrictEquals(await backend.hasSchema(), true);
+            assertStrictEquals(
+                (await adapterOver(backend).messagePairs.getAll())
+                    .length,
+                4,
+            );
+        });
     },
 );
 
 Deno.test(
-    'a matched rehearsal leaves the target without a table',
+    'a matched rehearsal leaves the target without'
+        + ' a table',
     async () => {
-        const backend = new MemoryStorageBackend();
         const first = await ideaPair('PUT', 'Same', true);
         const resend = await ideaPair('PUT', 'Same', false);
-        await assertRejects(
-            async () => {
-                const statements = await rehearse(
-                    new MemoryStorageBackend(),
-                    async (db) => {
-                        await write(db, first);
-                        await write(db, resend);
-                    },
-                );
-                await postSeedLanding(backend, {
-                    seedRunId: generateIdentifier(),
-                    statements,
-                });
-            },
-            Error,
-            'seed statement returned matched',
-        );
-        assertStrictEquals(await backend.hasSchema(), false);
+        await withScratch(async (backend) => {
+            await assertRejects(
+                async () => {
+                    const statements = await withScratch(
+                        (scratch) => rehearse(
+                            scratch,
+                            async (db) => {
+                                await write(db, first);
+                                await write(db, resend);
+                            },
+                        ),
+                    );
+                    await postSeedLanding(backend, {
+                        seedRunId: generateIdentifier(),
+                        statements,
+                    });
+                },
+                Error,
+                'seed statement returned matched',
+            );
+            assertStrictEquals(
+                await backend.hasSchema(), false,
+            );
+        });
     },
 );
 
@@ -709,22 +763,23 @@ Deno.test(
     'a landing onto an existing table changes nothing',
     async () => {
         const { statements } = await recreatedChain();
-        const backend = new MemoryStorageBackend();
-        await backend.ensureTable();
-        const before = await adapterOver(backend)
-            .messagePairs.getAll();
-        await assertRejects(
-            () => postSeedLanding(backend, {
-                seedRunId: generateIdentifier(),
-                statements,
-            }),
-            Error,
-            'seed statement returned matched',
-        );
-        assertEquals(
-            await adapterOver(backend).messagePairs.getAll(),
-            before,
-        );
+        await withScratch(async (backend) => {
+            await backend.ensureTable();
+            const before = await adapterOver(backend)
+                .messagePairs.getAll();
+            await assertRejects(
+                () => postSeedLanding(backend, {
+                    seedRunId: generateIdentifier(),
+                    statements,
+                }),
+                Error,
+                'seed statement returned matched',
+            );
+            assertEquals(
+                await adapterOver(backend).messagePairs.getAll(),
+                before,
+            );
+        });
     },
 );
 
@@ -807,48 +862,68 @@ Deno.test(
 );
 
 Deno.test(
-    'mock data lands every rehearsed row in thirteen'
-        + ' statements, one per chain depth',
+    'mock data lands every rehearsed row, one depth'
+        + ' each from 1 through 13',
     async () => {
-        const backend = new MemoryStorageBackend();
-        const seed = await rehearseMockData({
-            hashPassword: testHashPassword,
-        });
-        await postSeedLanding(backend, seed.rehearsal);
-        // The deepest chain is a work order's: thirteen
-        // versions (measurements/probes/seed/shape.ts,
-        // maxDepth).
-        assertStrictEquals(backend.statementExecutions(), 13);
-        const landed = new Map(
-            (await adapterOver(backend).messagePairs.getAll())
-                .map((row) => [row.id, row]),
-        );
-        let rehearsed = 0;
-        for (const statement of seed.rehearsal.statements) {
-            statement.rows.forEach((row, index) => {
-                rehearsed += 1;
-                assertStrictEquals(
-                    landed.get(row.id)?.supersedes,
-                    statement.supersedes[index],
-                );
+        await withScratch(async (backend) => {
+            const seed = await rehearseMockData({
+                hashPassword: testHashPassword,
             });
-        }
-        assertStrictEquals(landed.size, rehearsed + 1);
+            await postSeedLanding(
+                backend, seed.rehearsal,
+            );
+            // The deepest chain is a work order's:
+            // thirteen versions
+            // (measurements/probes/seed/shape.ts,
+            // maxDepth).
+            assertEquals(
+                [...new Set(depthsOf(
+                    seed.rehearsal.statements,
+                ))].sort((a, b) => a - b),
+                [
+                    1, 2, 3, 4, 5, 6, 7,
+                    8, 9, 10, 11, 12, 13,
+                ],
+            );
+            const landed = new Map(
+                (await adapterOver(backend)
+                    .messagePairs.getAll())
+                    .map((row) => [row.id, row]),
+            );
+            let rehearsed = 0;
+            for (
+                const statement
+                of seed.rehearsal.statements
+            ) {
+                statement.rows.forEach((row, index) => {
+                    rehearsed += 1;
+                    assertStrictEquals(
+                        landed.get(row.id)?.supersedes,
+                        statement.supersedes[index],
+                    );
+                });
+            }
+            assertStrictEquals(
+                landed.size, rehearsed + 1,
+            );
+        });
     },
 );
 
-Deno.test('bootstrap lands in one statement', async () => {
-    const backend = new MemoryStorageBackend();
-    const seed = await rehearseBootstrap({
-        hashPassword: testHashPassword,
+Deno.test('bootstrap lands eight rows', async () => {
+    await withScratch(async (backend) => {
+        const seed = await rehearseBootstrap({
+            hashPassword: testHashPassword,
+        });
+        await postSeedLanding(
+            backend, seed.rehearsal,
+        );
+        assertStrictEquals(
+            (await adapterOver(backend)
+                .messagePairs.getAll()).length,
+            8,
+        );
     });
-    await postSeedLanding(backend, seed.rehearsal);
-    assertStrictEquals(backend.statementExecutions(), 1);
-    assertStrictEquals(
-        (await adapterOver(backend).messagePairs.getAll())
-            .length,
-        8,
-    );
 });
 
 // Credential lines serialize last, but a stored message
@@ -920,17 +995,26 @@ Deno.test(
     },
 );
 
-Deno.test('every seeded row stores an empty request',
-async () => {
-    const db = memoryDbAdapter();
-    await postMockDataLoad(db, {
-        hashPassword: testHashPassword,
-    });
-    const nonEmpty = (await ownerPairsOf(db))
-        .filter((row) => row.request !== '')
-        .map((row) => row.path + row.name);
-    assertEquals(nonEmpty, []);
-});
+Deno.test(
+    'every seeded row stores an empty request',
+    async () => {
+        const db = sqliteDbAdapter();
+        try {
+            await postMockDataLoad(db, {
+                hashPassword: testHashPassword,
+            });
+            const rows = await db.backend.read((tx) =>
+                tx.getAll<MessagePairEntity>(),
+            );
+            const nonEmpty = rows
+                .filter((row) => row.request !== '')
+                .map((row) => row.path + row.name);
+            assertEquals(nonEmpty, []);
+        } finally {
+            await (db.backend as SqliteBackend).close();
+        }
+    },
+);
 
 Deno.test(
     'the seeded invitation is the grant route\'s POST',

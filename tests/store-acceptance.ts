@@ -1,6 +1,7 @@
 import {
     assert, assertEquals, assertRejects, assertStrictEquals,
 } from '@std/assert';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DbAdapter } from '../api/db.ts';
 import { backedWrite } from '../api/db-backed.ts';
 import { visiblePairOf } from '../api/backend-buffer-tx.ts';
@@ -313,16 +314,57 @@ export function defineStoreAcceptance(
     name: string,
     open: () => Promise<DbAdapter>,
 ): void {
+    const opened = new AsyncLocalStorage<{
+        close(): Promise<void>,
+    }[]>();
+
+    function test(
+        testName: string,
+        fn: () => Promise<void>,
+    ): void {
+        Deno.test(testName, async () => {
+            const backends: {
+                close(): Promise<void>,
+            }[] = [];
+            try {
+                await opened.run(backends, fn);
+            } finally {
+                for (const backend of backends) {
+                    await backend.close();
+                }
+            }
+        });
+    }
+
     async function ready(): Promise<{
         readonly db: DbAdapter;
         readonly token: string;
     }> {
         const db = await open();
+        const backend = (
+            db as {
+                backend?: {
+                    close?: () => Promise<void>,
+                },
+            }
+        ).backend;
+        if (typeof backend?.close === 'function') {
+            const list = opened.getStore();
+            if (list === undefined) {
+                throw new Error(
+                    'sqlite adapter opened outside its test',
+                );
+            }
+            list.push(backend);
+        }
         await seedAdminSchema(db);
-        return { db, token: await organizationToken() };
+        return {
+            db,
+            token: await organizationToken(),
+        };
     }
 
-    Deno.test(name + ': get live PUT', async () => {
+    test(name + ': get live PUT', async () => {
         const { db, token } = await ready();
         const put = await handleRequest(db, req(
             'PUT', '/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/'
@@ -343,7 +385,7 @@ export function defineStoreAcceptance(
         assertStrictEquals(body.title, 'Live');
     });
 
-    Deno.test(name + ': DELETE head is gone', async () => {
+    test(name + ': DELETE head is gone', async () => {
         const { db, token } = await ready();
         const tag = '/organizations/AjdvjuECVZEgZoFajaIEkg'
             + '/flows/yNqCXXgKLCqDESGScIzYrQ/tags/'
@@ -365,7 +407,7 @@ export function defineStoreAcceptance(
         assertStrictEquals(got.status, 410);
     });
 
-    Deno.test(name + ': same-body PUT is 200', async () => {
+    test(name + ': same-body PUT is 200', async () => {
         const { db, token } = await ready();
         const body = ideaDocument('Same');
         const first = await handleRequest(
@@ -392,7 +434,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': exact retry replays as 200', async () => {
+    test(name + ': exact retry replays as 200', async () => {
         const { db, token } = await ready();
         const body = ideaDocument('Retry');
         const operationId = generateIdentifier();
@@ -426,7 +468,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': a write carries the stored etag',
+    test(name + ': a write carries the stored etag',
     async () => {
         const { db, token } = await ready();
         const put = await handleRequest(db, req(
@@ -452,7 +494,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': document miss is 404', async () => {
+    test(name + ': document miss is 404', async () => {
         const { db, token } = await ready();
         const put = await handleRequest(db, req(
             'PUT', '/organizations/AjdvjuECVZEgZoFajaIEkg/projects/'
@@ -468,7 +510,7 @@ export function defineStoreAcceptance(
         assertStrictEquals(got.status, 404);
     });
 
-    Deno.test(name + ': If-Match stale is 412', async () => {
+    test(name + ': If-Match stale is 412', async () => {
         const { db, token } = await ready();
         const created = await handleRequest(db, req(
             'POST', '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/', token
@@ -513,7 +555,7 @@ export function defineStoreAcceptance(
         assertStrictEquals(againBody.name, liveBody.name);
     });
 
-    Deno.test(name + ': seam reads are (response_at, id)'
+    test(name + ': seam reads are (response_at, id)'
     + ' order', async () => {
         const { db } = await ready();
         const sorted = [
@@ -551,7 +593,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': collection head pairs are the live'
+    test(name + ': collection head pairs are the live'
     + ' PUT heads in (response_at, id) order', async () => {
         const { db } = await ready();
         const revised1 = generateIdentifier();
@@ -595,7 +637,7 @@ export function defineStoreAcceptance(
         assert(heads.every((row) => row.method === 'PUT'));
     });
 
-    Deno.test(name + ': containing heads are the live PUT'
+    test(name + ': containing heads are the live PUT'
     + ' heads of documents with a matching version',
     async () => {
         const { db } = await ready();
@@ -659,7 +701,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': containing heads refuse a path with'
+    test(name + ': containing heads refuse a path with'
     + ' no body index', async () => {
         const { db } = await ready();
         await assertRejects(
@@ -672,7 +714,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': a head batch answers each entry as'
+    test(name + ': a head batch answers each entry as'
     + ' its single read, in entry order', async () => {
         const { db } = await ready();
         const json = 'application/json';
@@ -750,7 +792,7 @@ export function defineStoreAcceptance(
 
     // The flows' current names reach the match through
     // their work-order joins, one head batch on each store.
-    Deno.test(name + ': work-orders QUERY ranks by flow name',
+    test(name + ': work-orders QUERY ranks by flow name',
     async () => {
         const { db, token } = await ready();
         const ids: string[] = [];
@@ -797,7 +839,7 @@ export function defineStoreAcceptance(
 
     // The join's names ride the body-indexed seat read and
     // the PII histories on each store.
-    Deno.test(name + ': memberships QUERY matches by name',
+    test(name + ': memberships QUERY matches by name',
     async () => {
         const { db, token } = await ready();
         const memberships = '/organizations/' + ORGANIZATION
@@ -841,7 +883,7 @@ export function defineStoreAcceptance(
 
     // Ideas, projects, and the seats' joined names, each
     // family read on each store, answer grouped by family.
-    Deno.test(name + ': organization QUERY groups by family',
+    test(name + ': organization QUERY groups by family',
     async () => {
         const { db, token } = await ready();
         const root = '/organizations/' + ORGANIZATION;
@@ -901,7 +943,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': an empty head batch answers no'
+    test(name + ': an empty head batch answers no'
     + ' entries', async () => {
         const { db } = await ready();
         assertEquals(
@@ -910,7 +952,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': each open is a fresh store', async () => {
+    test(name + ': each open is a fresh store', async () => {
         const { db: first } = await ready();
         const id = generateIdentifier();
         await first.messagePairs.append(
@@ -939,7 +981,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': a head batch refuses a containing'
+    test(name + ': a head batch refuses a containing'
     + ' entry with no body index', async () => {
         const { db } = await ready();
         await assertRejects(
@@ -952,7 +994,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': head pair is the latest PUT or'
+    test(name + ': head pair is the latest PUT or'
     + ' DELETE; POST and PATCH never displace it', async () => {
         const { db } = await ready();
         const put1 = generateIdentifier();
@@ -1023,7 +1065,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': a second append of an id changes'
+    test(name + ': a second append of an id changes'
     + ' nothing and says so', async () => {
         const { db } = await ready();
         const id = generateIdentifier();
@@ -1049,7 +1091,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': padded stamps round-trip byte for'
+    test(name + ': padded stamps round-trip byte for'
     + ' byte', async () => {
         const { db } = await ready();
         const id = generateIdentifier();
@@ -1065,7 +1107,7 @@ export function defineStoreAcceptance(
         );
     });
 
-    Deno.test(name + ': a statement answers each row\'s'
+    test(name + ': a statement answers each row\'s'
         + ' envelope and its head\'s', async () => {
         const { db } = await ready();
         const requesterA = generateIdentifier();
@@ -1167,7 +1209,7 @@ export function defineStoreAcceptance(
     // An organization with no document cannot be held: the
     // hold refuses it by name, never silently holding
     // nothing. The seeded organization holds.
-    Deno.test(name + ': holding an absent organization is'
+    test(name + ': holding an absent organization is'
     + ' refused', async () => {
         const { db } = await ready();
         const absent = generateIdentifier();
@@ -1187,7 +1229,7 @@ export function defineStoreAcceptance(
     // The writer's half of the hold: a roster statement for an
     // organization with no document is refused by name and
     // lands nothing. The same row seats the seeded one.
-    Deno.test(name + ': a roster write for an absent'
+    test(name + ': a roster write for an absent'
     + ' organization is refused', async () => {
         const { db } = await ready();
         const identity = generateIdentifier();

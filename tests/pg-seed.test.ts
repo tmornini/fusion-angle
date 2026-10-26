@@ -33,9 +33,9 @@ import {
     PublicStillHoldsError,
 } from '../api/backend-postgres.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
-import { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { testHashPassword } from './mock-seed.ts';
 import {
     createOwnerSchema,
@@ -245,116 +245,148 @@ Deno.test('formatSeededCredentials is terminal text', () => {
 
 Deno.test('non-empty refuses without seeding or printing',
 async () => {
-    const db = memoryDbAdapter();
-    const nonempty = fakeClient([{
-        message_pairs: true,
-    }]);
-    let wrote = false;
-    const error = await assertRejects(
-        () => seedPostgres(
-            nonempty.sql, db, 'bootstrap', {
-                hashPassword: testHashPassword,
-                write: () => {
-                    wrote = true;
+    const db = sqliteDbAdapter();
+    try {
+
+        const nonempty = fakeClient([{
+            message_pairs: true,
+        }]);
+        let wrote = false;
+        const error = await assertRejects(
+            () => seedPostgres(
+                nonempty.sql, db, 'bootstrap', {
+                    hashPassword: testHashPassword,
+                    write: () => {
+                        wrote = true;
+                    },
                 },
-            },
-        ),
-    ) as Error;
-    assertInstanceOf(error, Error);
-    assertStrictEquals(error.message, SEED_NONEMPTY);
-    assertStrictEquals(wrote, false);
-    assertStrictEquals(await db.hasSchema(), false);
+            ),
+        ) as Error;
+        assertInstanceOf(error, Error);
+        assertStrictEquals(error.message, SEED_NONEMPTY);
+        assertStrictEquals(wrote, false);
+        assertStrictEquals(await db.hasSchema(), false);
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
-Deno.test('a failed landing prints no credential',
-async () => {
-    const backend = new MemoryStorageBackend();
-    const db = new BackedDbAdapter(
-        backend, async () => {}, () => {},
-    );
-    const empty = fakeClient([{ message_pairs: false }]);
-    backend.refuseNextSuccessions(1);
-    let wrote = false;
-    await assertRejects(
-        () => seedPostgres(empty.sql, db, 'bootstrap', {
-            hashPassword: testHashPassword,
-            write: () => {
-                wrote = true;
-            },
-        }),
-    );
-    assertStrictEquals(wrote, false);
-    assertStrictEquals(await db.hasSchema(), false);
-});
+Deno.test(
+    'a failed landing prints no credential',
+    async () => {
+        const backend = new SqliteBackend();
+        const db = new BackedDbAdapter(
+            backend, async () => {}, () => {},
+        );
+        try {
+            const empty = fakeClient([{
+                message_pairs: false,
+            }]);
+            backend.refuseNextSuccessions(1);
+            let wrote = false;
+            await assertRejects(
+                () => seedPostgres(
+                    empty.sql, db, 'bootstrap', {
+                        hashPassword: testHashPassword,
+                        write: () => {
+                            wrote = true;
+                        },
+                    },
+                ),
+            );
+            assertStrictEquals(wrote, false);
+            assertStrictEquals(
+                await db.hasSchema(), false,
+            );
+        } finally {
+            await backend.close();
+        }
+    },
+);
 
 Deno.test('seedPostgres seeds when mode is required',
 async () => {
-    const db = memoryDbAdapter();
-    const empty = fakeClient([{
-        message_pairs: false,
-    }]);
-    const chunks: string[] = [];
-    await seedPostgres(
-        empty.sql, db, 'bootstrap', {
-            hashPassword: testHashPassword,
-            write: (chunk) => {
-                chunks.push(chunk);
+    const db = sqliteDbAdapter();
+    try {
+
+        const empty = fakeClient([{
+            message_pairs: false,
+        }]);
+        const chunks: string[] = [];
+        await seedPostgres(
+            empty.sql, db, 'bootstrap', {
+                hashPassword: testHashPassword,
+                write: (chunk) => {
+                    chunks.push(chunk);
+                },
             },
-        },
-    );
-    const printed = chunks.join('');
-    assertMatch(printed, /demo@example.com\t/);
-    assert(printed.includes(SEED_REVEAL_HEADER));
-    assertStrictEquals(await db.hasSchema(), true);
-    assertStrictEquals(chunks.length, 1);
+        );
+        const printed = chunks.join('');
+        assertMatch(printed, /demo@example.com\t/);
+        assert(printed.includes(SEED_REVEAL_HEADER));
+        assertStrictEquals(await db.hasSchema(), true);
+        assertStrictEquals(chunks.length, 1);
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
 Deno.test('bootstrap seed prints credentials once',
 async () => {
-    const db = memoryDbAdapter();
-    const empty = fakeClient([{
-        message_pairs: false,
-    }]);
-    const chunks: string[] = [];
-    await seedPostgres(
-        empty.sql, db, 'bootstrap', {
-            hashPassword: testHashPassword,
-            write: (chunk) => {
-                chunks.push(chunk);
+    const db = sqliteDbAdapter();
+    try {
+
+        const empty = fakeClient([{
+            message_pairs: false,
+        }]);
+        const chunks: string[] = [];
+        await seedPostgres(
+            empty.sql, db, 'bootstrap', {
+                hashPassword: testHashPassword,
+                write: (chunk) => {
+                    chunks.push(chunk);
+                },
             },
-        },
-    );
-    const printed = chunks.join('');
-    assertMatch(printed, /demo@example.com\t/);
-    assert(printed.includes(SEED_REVEAL_HEADER));
-    assertStrictEquals(await db.hasSchema(), true);
-    assertStrictEquals(chunks.length, 1);
+        );
+        const printed = chunks.join('');
+        assertMatch(printed, /demo@example.com\t/);
+        assert(printed.includes(SEED_REVEAL_HEADER));
+        assertStrictEquals(await db.hasSchema(), true);
+        assertStrictEquals(chunks.length, 1);
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
 Deno.test('mock-data seed prints every human sign-in',
 async () => {
-    const db = memoryDbAdapter();
-    const empty = fakeClient([{
-        message_pairs: false,
-    }]);
-    const chunks: string[] = [];
-    await seedPostgres(
-        empty.sql, db, 'mock-data', {
-            hashPassword: testHashPassword,
-            write: (chunk) => {
-                chunks.push(chunk);
+    const db = sqliteDbAdapter();
+    try {
+
+        const empty = fakeClient([{
+            message_pairs: false,
+        }]);
+        const chunks: string[] = [];
+        await seedPostgres(
+            empty.sql, db, 'mock-data', {
+                hashPassword: testHashPassword,
+                write: (chunk) => {
+                    chunks.push(chunk);
+                },
             },
-        },
-    );
-    const printed = chunks.join('');
-    assertStrictEquals(
-        printed.split('\n').filter((line) =>
-            line.includes('\t'),
-        ).length,
-        12,
-    );
-    assert(printed.includes(SEED_REVEAL_HEADER));
-    assertStrictEquals(await db.hasSchema(), true);
+        );
+        const printed = chunks.join('');
+        assertStrictEquals(
+            printed.split('\n').filter((line) =>
+                line.includes('\t'),
+            ).length,
+            12,
+        );
+        assert(printed.includes(SEED_REVEAL_HEADER));
+        assertStrictEquals(await db.hasSchema(), true);
+    } finally {
+        await (db.backend as SqliteBackend).close();
+    }
 });
 
 if (OWNER_URL === undefined || OWNER_URL === '') {
@@ -418,26 +450,41 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
 
 // The seed's oracle: neither mode reads the environment.
 // A Deno.test permission set denies what it omits, so
-// `env: false` is the whole environment gone; the memory
-// path does no I/O, and access-token.ts's signingKey()
-// memoizes only when something mints — nothing here does,
-// so a key read cannot be masked by an earlier test.
+// `env: false` is the whole environment gone. read and
+// write are only so the temp file can open, and
+// access-token.ts's signingKey() memoizes only when
+// something mints — nothing here does, so a key read
+// cannot be masked by an earlier test.
 Deno.test({
-    name: 'seedPostgres needs no environment in either mode',
-    permissions: { env: false },
+    name: 'seedPostgres needs no environment in'
+        + ' either mode',
+    permissions: {
+        env: false,
+        read: true,
+        write: true,
+    },
     fn: async () => {
         for (const mode of [
             'bootstrap', 'mock-data',
         ] as const) {
-            const db = memoryDbAdapter();
-            const empty = fakeClient([{ message_pairs: false }]);
-            await seedPostgres(
-                empty.sql, db, mode, {
-                    hashPassword: testHashPassword,
-                    write: () => {},
-                },
-            );
-            assertStrictEquals(await db.hasSchema(), true);
+            const db = sqliteDbAdapter();
+            try {
+                const empty = fakeClient([{
+                    message_pairs: false,
+                }]);
+                await seedPostgres(
+                    empty.sql, db, mode, {
+                        hashPassword: testHashPassword,
+                        write: () => {},
+                    },
+                );
+                assertStrictEquals(
+                    await db.hasSchema(), true,
+                );
+            } finally {
+                await (db.backend as SqliteBackend)
+                    .close();
+            }
         }
     },
 });

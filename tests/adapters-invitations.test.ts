@@ -10,12 +10,10 @@ import {
     withLocalStorage,
     withLocalStorageAsync,
 } from './fixtures/local-storage.ts';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { SqliteBackend } from '../api/backend-sqlite.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import {
     handleRequest,
     type ClientFacadeAdapter,
@@ -87,6 +85,35 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { framedRequest } from './http-fixtures.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
+
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
 
 const AT = '2026-01-01T00:00:00.000000Z';
 const PAST_EXPIRES = '2026-01-02T00:00:00.000000Z';
@@ -201,22 +228,25 @@ async function seedRows(
 }
 
 async function seed(): Promise<{
-    db: MemoryDbAdapter;
+    db: BackedDbAdapter;
     daveId: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     const { daveId } = await seedRows(db);
     return { db, daveId };
 }
 
 // The same world, over a BackedDbAdapter constructed directly
 // so the notify hook (its 3rd ctor arg) can be a counting spy —
-// MemoryDbAdapter's preset always wires a no-op there.
+// sqliteDbAdapter's preset always wires a no-op there.
 async function seedWithNotify(
     notify: (event: NotificationEvent) => void,
 ): Promise<{ db: BackedDbAdapter; daveId: string }> {
+    const backend = new SqliteBackend();
+    track(backend);
     const db = new BackedDbAdapter(
-        new MemoryStorageBackend(),
+        backend,
         async () => {},
         notify,
     );
@@ -421,7 +451,7 @@ async function eraseIdentityPii(
     assertStrictEquals(response.status, 204);
 }
 
-Deno.test('validateInvitationEntity accepts a full body',
+test('validateInvitationEntity accepts a full body',
 () => withLocalStorage(freshStorage(), () => {
     assertEquals(
         validateInvitationEntity({
@@ -437,7 +467,7 @@ Deno.test('validateInvitationEntity accepts a full body',
     );
 }));
 
-Deno.test('validateInvitationEntity rejects an extra key',
+test('validateInvitationEntity rejects an extra key',
 () => withLocalStorage(freshStorage(), () => {
     assertThrows(() =>
         validateInvitationEntity({
@@ -447,7 +477,7 @@ Deno.test('validateInvitationEntity rejects an extra key',
         }));
 }));
 
-Deno.test('validateInvitationEntity rejects a bad timestamp',
+test('validateInvitationEntity rejects a bad timestamp',
 () => withLocalStorage(freshStorage(), () => {
     assertThrows(() =>
         validateInvitationEntity({
@@ -457,7 +487,7 @@ Deno.test('validateInvitationEntity rejects a bad timestamp',
         }));
 }));
 
-Deno.test('validateInvitationEntity rejects a missing state',
+test('validateInvitationEntity rejects a missing state',
     () => {
         assertThrows(() => validateInvitationEntity({
             organization_id: 'AjdvjuECVZEgZoFajaIEkg',
@@ -466,7 +496,7 @@ Deno.test('validateInvitationEntity rejects a missing state',
         }));
     });
 
-Deno.test('validateInvitationEntity rejects an unknown state',
+test('validateInvitationEntity rejects an unknown state',
     () => {
         assertThrows(() => validateInvitationEntity({
             organization_id: 'AjdvjuECVZEgZoFajaIEkg',
@@ -479,7 +509,7 @@ Deno.test('validateInvitationEntity rejects an unknown state',
 // Phase Final Stage B: invitations table retired — store
 // round-trip pins live on message-plane document tests.
 
-Deno.test('grant by email appends a pending invitation',
+test('grant by email appends a pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -495,7 +525,7 @@ Deno.test('grant by email appends a pending invitation',
     // Phase Final Stage B: roster tables retired.
 }));
 
-Deno.test('grant stamps the org from the verified token',
+test('grant stamps the org from the verified token',
 () => withLocalStorageAsync(freshStorage(), async () => {
     // Tony is admin of both, but his token is scoped to Wayne;
     // the invitation must land in Wayne, never Stark.
@@ -506,7 +536,7 @@ Deno.test('grant stamps the org from the verified token',
     assertStrictEquals(grant.organization_id, WAYNE);
 }));
 
-Deno.test('grant by unknown email returns no-identity',
+test('grant by unknown email returns no-identity',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -515,7 +545,7 @@ Deno.test('grant by unknown email returns no-identity',
         'no-identity');
 }));
 
-Deno.test('grant for an existing member returns already-member',
+test('grant for an existing member returns already-member',
 () => withLocalStorageAsync(freshStorage(), async () => {
     // The seeded seat is the accepted membership.
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
@@ -525,7 +555,7 @@ Deno.test('grant for an existing member returns already-member',
         'already-member');
 }));
 
-Deno.test('a non-admin cannot grant',
+test('a non-admin cannot grant',
 () => withLocalStorageAsync(freshStorage(), async () => {
     // Sarah is a Stark member but not an admin.
     const { ctx } = await ctxFor('toccYYkLEABmlbpHJalgtQ'
@@ -534,7 +564,7 @@ Deno.test('a non-admin cannot grant',
         async () => postInvitation(ctx, 'dave@x.com'));
 }));
 
-Deno.test('the invitee reads their own pending invitation',
+test('the invitee reads their own pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -559,7 +589,7 @@ Deno.test('the invitee reads their own pending invitation',
     assertStrictEquals(stark.state, 'accepted');
 }));
 
-Deno.test('the view omits the inviter name when PII is deleted',
+test('the view omits the inviter name when PII is deleted',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -580,7 +610,7 @@ Deno.test('the view omits the inviter name when PII is deleted',
     assert(!('invitedByName' in wayne));
 }));
 
-Deno.test('accept writes a membership in the invitation org',
+test('accept writes a membership in the invitation org',
 () => withLocalStorageAsync(freshStorage(), async () => {
     // THE security crux: Sarah is scoped to Stark, but accepting
     // a Wayne invite must write a WAYNE membership, never Stark.
@@ -619,7 +649,7 @@ Deno.test('accept writes a membership in the invitation org',
         views.find(v => v.id === inv.id)?.state, 'accepted');
 }));
 
-Deno.test('accept by a non-invitee is rejected',
+test('accept by a non-invitee is rejected',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, daveId } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -636,7 +666,7 @@ Deno.test('accept by a non-invitee is rejected',
         async () => postInvitationAcceptance(dave, held));
 }));
 
-Deno.test('decline records declined and writes no membership',
+test('decline records declined and writes no membership',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, daveId } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -670,7 +700,7 @@ Deno.test('decline records declined and writes no membership',
     assertStrictEquals(memberships.length, 0);
 }));
 
-Deno.test('revoke records revoked (admin only)',
+test('revoke records revoked (admin only)',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -700,7 +730,7 @@ Deno.test('revoke records revoked (admin only)',
         views.find(v => v.id === inv.id)?.state, 'revoked');
 }));
 
-Deno.test('a non-admin cannot revoke',
+test('a non-admin cannot revoke',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -717,7 +747,7 @@ Deno.test('a non-admin cannot revoke',
         ));
 }));
 
-Deno.test('accept after revoke is rejected, no membership',
+test('accept after revoke is rejected, no membership',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -745,7 +775,7 @@ Deno.test('accept after revoke is rejected, no membership',
     assertStrictEquals(wayne.length, 0);
 }));
 
-Deno.test('a stale accept refuses with the invitation'
+test('a stale accept refuses with the invitation'
 + ' as it stands',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
@@ -779,7 +809,7 @@ Deno.test('a stale accept refuses with the invitation'
     assertStrictEquals(wayne.length, 0);
 }));
 
-Deno.test('accept after decline is rejected',
+test('accept after decline is rejected',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -802,7 +832,7 @@ Deno.test('accept after decline is rejected',
     assertStrictEquals(err.status, HTTP_CONFLICT);
 }));
 
-Deno.test('decline after accept is rejected',
+test('decline after accept is rejected',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -825,7 +855,7 @@ Deno.test('decline after accept is rejected',
     assertStrictEquals(err.status, HTTP_CONFLICT);
 }));
 
-Deno.test('granting the same email twice is idempotent',
+test('granting the same email twice is idempotent',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -838,7 +868,7 @@ Deno.test('granting the same email twice is idempotent',
 
 // A declined membership is the same document. A later grant
 // lands pending on it.
-Deno.test('re-inviting a declined invitee lands pending on the'
+test('re-inviting a declined invitee lands pending on the'
 + ' same membership',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
@@ -867,7 +897,7 @@ Deno.test('re-inviting a declined invitee lands pending on the'
         mine.find(v => v.id === first.id)?.state, 'pending');
 }));
 
-Deno.test('getSentInvitations reads ?state=declined',
+test('getSentInvitations reads ?state=declined',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await seed();
     const urls: string[] = [];
@@ -897,7 +927,7 @@ Deno.test('getSentInvitations reads ?state=declined',
     );
 }));
 
-Deno.test('sent invitations list the active org pending only',
+test('sent invitations list the active org pending only',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -924,7 +954,7 @@ Deno.test('sent invitations list the active org pending only',
     );
 }));
 
-Deno.test('getInvitations omits an expired pending invitation',
+test('getInvitations omits an expired pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -953,7 +983,7 @@ Deno.test('getInvitations omits an expired pending invitation',
         message.body().toValue().organization_id === WAYNE));
 }));
 
-Deno.test(
+test(
     'getSentInvitations omits an expired pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
@@ -977,7 +1007,7 @@ Deno.test(
     assertStrictEquals(parts.length, 1);
 }));
 
-Deno.test('the sent view omits the email when PII is deleted',
+test('the sent view omits the email when PII is deleted',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1001,7 +1031,7 @@ Deno.test('the sent view omits the email when PII is deleted',
 // POST twice), where the exact id is controllable — see
 // tests/api-invitations-fence.test.ts.
 
-Deno.test('grant: entity lands and event author is server-derived',
+test('grant: entity lands and event author is server-derived',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1021,7 +1051,7 @@ Deno.test('grant: entity lands and event author is server-derived',
     assertStrictEquals(ev.member_id, 'XXZruirZyAOoRpNxaDnpSA');
 }));
 
-Deno.test('accept: event author is server-derived, membership lands',
+test('accept: event author is server-derived, membership lands',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1050,7 +1080,7 @@ Deno.test('accept: event author is server-derived, membership lands',
     assert(wayne[0]!.id !== '');
 }));
 
-Deno.test('decline: event author is server-derived',
+test('decline: event author is server-derived',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, daveId } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1070,7 +1100,7 @@ Deno.test('decline: event author is server-derived',
     assertStrictEquals(ev.member_id, daveId);
 }));
 
-Deno.test('revoke: event author is server-derived',
+test('revoke: event author is server-derived',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1092,7 +1122,7 @@ Deno.test('revoke: event author is server-derived',
 // A notify fires only after a write commits — an idempotent
 // no-op writes nothing, so it must ring nothing.
 
-Deno.test('a repeated grant (existing pending) posts no notification',
+test('a repeated grant (existing pending) posts no notification',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const posted: NotificationEvent[] = [];
     const { db } = await seedWithNotify(e => posted.push(e));
@@ -1104,7 +1134,7 @@ Deno.test('a repeated grant (existing pending) posts no notification',
     assertStrictEquals(posted.length, 1);
 }));
 
-Deno.test('a repeated accept posts no notification',
+test('a repeated accept posts no notification',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const posted: NotificationEvent[] = [];
     const { db } = await seedWithNotify(e => posted.push(e));
@@ -1139,7 +1169,7 @@ Deno.test('a repeated accept posts no notification',
     assertStrictEquals(posted.length, 2);
 }));
 
-Deno.test('a repeated decline posts no notification',
+test('a repeated decline posts no notification',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const posted: NotificationEvent[] = [];
     const { db, daveId } = await seedWithNotify(
@@ -1164,7 +1194,7 @@ Deno.test('a repeated decline posts no notification',
     assertStrictEquals(posted.length, 2);
 }));
 
-Deno.test('a repeated revoke posts no notification',
+test('a repeated revoke posts no notification',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const posted: NotificationEvent[] = [];
     const { db } = await seedWithNotify(e => posted.push(e));
@@ -1186,7 +1216,7 @@ Deno.test('a repeated revoke posts no notification',
     assertStrictEquals(posted.length, 2);
 }));
 
-Deno.test('cookie-session accept remints via refresh POST',
+test('cookie-session accept remints via refresh POST',
 () => withLocalStorageAsync(freshStorage(), async () => {
     let session: ClientSession | undefined;
     try {
@@ -1236,7 +1266,7 @@ Deno.test('cookie-session accept remints via refresh POST',
     }
 }));
 
-Deno.test('a failed re-mint after accept surfaces, seat kept',
+test('a failed re-mint after accept surfaces, seat kept',
 () => withLocalStorageAsync(freshStorage(), async () => {
     let session: ClientSession | undefined;
     try {
@@ -1297,7 +1327,7 @@ Deno.test('a failed re-mint after accept surfaces, seat kept',
 // mutex with a grant only the test can settle, start the
 // accept, and prove the remint has not presented a jti
 // while the flight is open; settle, and it runs once.
-Deno.test('the remint waits for an in-flight facade refresh',
+test('the remint waits for an in-flight facade refresh',
 () => withLocalStorageAsync(freshStorage(), async () => {
     let session: ClientSession | undefined;
     let releaseFlight = (): void => {};
@@ -1372,7 +1402,7 @@ Deno.test('the remint waits for an in-flight facade refresh',
 
 // A peer tab's broadcast can hand the mutex a token minted
 // before the seat: the remint runs once more, then stops.
-Deno.test('a re-minted token without the seat earns one more'
+test('a re-minted token without the seat earns one more'
 + ' attempt',
 () => withLocalStorageAsync(freshStorage(), async () => {
     let session: ClientSession | undefined;
@@ -1427,7 +1457,7 @@ Deno.test('a re-minted token without the seat earns one more'
     }
 }));
 
-Deno.test('two re-minted tokens without the seat surface a'
+test('two re-minted tokens without the seat surface a'
 + ' named failure',
 () => withLocalStorageAsync(freshStorage(), async () => {
     let session: ClientSession | undefined;
@@ -1479,7 +1509,7 @@ Deno.test('two re-minted tokens without the seat surface a'
 // Another tab revoked the invitation this tab still holds.
 // The accept names that part as the invitation now stands,
 // and the revoked head stays the head.
-Deno.test('a stale held invitation answers 412'
+test('a stale held invitation answers 412'
     + ' and stores nothing',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
@@ -1509,7 +1539,7 @@ Deno.test('a stale held invitation answers 412'
     );
 }));
 
-Deno.test('a membership write notifies both channels',
+test('a membership write notifies both channels',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');

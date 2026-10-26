@@ -8,12 +8,11 @@ import {
 } from '@std/assert';
 import { handleRequest, RequestError } from '../api/api.ts';
 import { POST, PUT } from './in-page-facade.ts';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
-import type { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import type { BackedDbAdapter } from '../api/db-backed.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { DEV_TOKEN, organizationToken } from
     './token-fixtures.ts';
@@ -32,6 +31,35 @@ import { generateIdentifier } from
 import { operationIdHeader } from
     './operation-id-header.ts';
 
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
+
 
 // POST identity-tokens/:jti/rotation decides and appends in
 // ONE transaction: a live jti returns its successor; a
@@ -44,8 +72,9 @@ import { operationIdHeader } from
 const ROOT_JTI = generateIdentifier();
 const ROOT_CHAIN = generateIdentifier();
 
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<BackedDbAdapter> {
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await seedAdminSchema(db);
     // Seeded via the PUT route (not a raw store write): both
     // PRE-TX and IN-TX chain lookups read the message ledger
@@ -63,7 +92,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
 }
 
 async function rotate(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     jti: string,
 ): Promise<{ jti: string }> {
     return (await POST<{ jti: string }>(
@@ -72,7 +101,7 @@ async function rotate(
         operationIdHeader())).body().toValue();
 }
 
-Deno.test(
+test(
     'rotating a live jti returns its successor',
     async () => {
         const db = await seededDb();
@@ -90,7 +119,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'replaying a rotated-away jti is a 409 that revokes'
         + ' the chain',
     async () => {
@@ -111,7 +140,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'rotating an unknown jti is a 409 that appends nothing',
     async () => {
         const db = await seededDb();
@@ -127,7 +156,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'revocation kills every jti in the chain',
     async () => {
         const db = await seededDb();
@@ -147,7 +176,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'revoking an unknown jti is a 404 that appends nothing',
     async () => {
         const db = await seededDb();
@@ -180,7 +209,7 @@ function outside(method: string, path: string): string {
         + ' organization';
 }
 
-Deno.test(
+test(
     'rotating an unseated identity is forbidden, and'
         + ' the owning chain stays live',
     async () => {
@@ -210,7 +239,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'revoking an unseated identity is forbidden, and'
         + ' the owning chain stays live',
     async () => {
@@ -243,7 +272,7 @@ Deno.test(
 const IDENTITY = 'XXZruirZyAOoRpNxaDnpSA';
 
 function tokenOperation(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     jti: string,
     operation: 'rotation' | 'revocation',
 ): Promise<Response> {
@@ -256,7 +285,7 @@ function tokenOperation(
     }));
 }
 
-Deno.test('a rotation answers the successor\'s state', async () => {
+test('a rotation answers the successor\'s state', async () => {
     const db = await seededDb();
     const res = await tokenOperation(db, ROOT_JTI, 'rotation');
     assertStrictEquals(res.status, 201);
@@ -276,7 +305,7 @@ Deno.test('a rotation answers the successor\'s state', async () => {
     });
 });
 
-Deno.test('a rotated token\'s head keeps its parent', async () => {
+test('a rotated token\'s head keeps its parent', async () => {
     const db = await seededDb();
     const { jti: middle } = await rotate(db, ROOT_JTI);
     const { jti: last } = await rotate(db, middle);
@@ -289,9 +318,10 @@ Deno.test('a rotated token\'s head keeps its parent', async () => {
     assertStrictEquals(lastHead.entity.parent_jti, middle);
 });
 
-Deno.test('a refused rotation is not a rotation', async () => {
+test('a refused rotation is not a rotation', async () => {
     const db = await seededDb();
-    (db.backend as MemoryStorageBackend).refuseNextSuccessions(6);
+    (db.backend as SqliteBackend)
+        .refuseNextSuccessions(6);
     const res = await tokenOperation(db, ROOT_JTI, 'rotation');
     await res.body?.cancel();
     assertStrictEquals(res.status, 409);
@@ -302,7 +332,7 @@ Deno.test('a refused rotation is not a rotation', async () => {
     assertStrictEquals(rows.length, 1);
 });
 
-Deno.test('a revocation answers the presented token\'s state',
+test('a revocation answers the presented token\'s state',
 async () => {
     const db = await seededDb();
     const res = await tokenOperation(db, ROOT_JTI, 'revocation');
@@ -318,7 +348,7 @@ async () => {
 // known or not. An admin still names any identity.
 const MEMBER_ID = 'nkgaOHZISTQrILTfPThWCA';
 
-async function memberSeededDb(): Promise<MemoryDbAdapter> {
+async function memberSeededDb(): Promise<BackedDbAdapter> {
     const db = await seededDb();
     await seedOrganizationMember(db, MEMBER_ID);
     return db;
@@ -332,7 +362,7 @@ function memberTokenPath(
         + '/' + operation;
 }
 
-Deno.test(
+test(
     "a member rotating another identity's jti is 403,"
         + " byte-pinned to the PUT guard's wording, and stores"
         + ' no pair, leaving the victim\'s jti head issued',
@@ -358,7 +388,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     "a member revoking another identity's jti is 403,"
         + " byte-pinned to the PUT guard's wording, and stores"
         + ' no pair, leaving the victim\'s jti head issued',
@@ -384,7 +414,7 @@ Deno.test(
     },
 );
 
-Deno.test(
+test(
     'a member revoking an unknown jti under another identity'
         + ' is 403, not 404',
     async () => {

@@ -8,8 +8,9 @@ import { connectPostgres } from
 import { PostgresBackend } from
     '../api/backend-postgres.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { memoryDbAdapter } from
-    '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
 import type { DbAdapter } from
     '../api/db.ts';
 import {
@@ -155,20 +156,20 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                 async () => {},
                 () => {},
             );
-            const memory = memoryDbAdapter();
-            await memory.postSchemaCreation();
-            for (const id of ids) {
-                await putPair(postgres, id);
-                await putPair(memory, id);
+            const sqlite = sqliteDbAdapter();
+            try {
+                await sqlite.postSchemaCreation();
+                for (const id of ids) {
+                    await putPair(postgres, id);
+                    await putPair(sqlite, id);
+                }
+                const pgIds = await idsAtDocument(postgres);
+                const sqliteIds = await idsAtDocument(sqlite);
+                assertEquals(pgIds, identifierOrder);
+                assertEquals(sqliteIds, identifierOrder);
+            } finally {
+                await (sqlite.backend as SqliteBackend).close();
             }
-            const pgIds = await idsAtDocument(
-                postgres,
-            );
-            const memIds = await idsAtDocument(
-                memory,
-            );
-            assertEquals(pgIds, identifierOrder);
-            assertEquals(memIds, identifierOrder);
         },
     );
 }

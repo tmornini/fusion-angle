@@ -4,12 +4,10 @@ import {
     assertNotStrictEquals,
     assertStrictEquals,
 } from '@std/assert';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { SqliteBackend } from '../api/backend-sqlite.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { basicAuthorization } from
@@ -45,6 +43,35 @@ import {
     withoutCredentialFields,
 } from './http-fixtures.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
 
 // C1 discharge under the verbatim-storage contract: the
 // /authentication/{token,authorize} message pairs carry live
@@ -108,8 +135,9 @@ async function seedPasswordUser(
     }, phc);
 }
 
-async function dbWithPasswordUser(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function dbWithPasswordUser(): Promise<BackedDbAdapter> {
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await db.postSchemaCreation();
     await seedPasswordUser(db);
     return db;
@@ -117,13 +145,15 @@ async function dbWithPasswordUser(): Promise<MemoryDbAdapter> {
 
 // The same world, over a BackedDbAdapter constructed directly so
 // the notify hook (its 3rd ctor arg) can be a counting/collecting
-// spy — MemoryDbAdapter's preset always wires a no-op there (the
+// spy — sqliteDbAdapter's preset always wires a no-op there (the
 // adapters-invitations.test.ts precedent).
 async function dbWithPasswordUserAndNotify(
     notify: (event: NotificationEvent) => void,
 ): Promise<BackedDbAdapter> {
+    const backend = new SqliteBackend();
+    track(backend);
     const db = new BackedDbAdapter(
-        new MemoryStorageBackend(),
+        backend,
         async () => {},
         notify,
     );
@@ -182,7 +212,7 @@ async function fullLoginFlow(db: DbAdapter): Promise<{
     };
 }
 
-Deno.test('live secrets land in the auth-flow ledger rows',
+test('live secrets land in the auth-flow ledger rows',
 async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
@@ -260,7 +290,7 @@ async () => {
     );
 });
 
-Deno.test('a full login flow keeps requests/responses balanced,'
+test('a full login flow keeps requests/responses balanced,'
 + ' one genesis pair per hop plus the token grant\'s own'
 + ' identity_tokens row event pair', async () => {
     const db = await dbWithPasswordUser();
@@ -331,7 +361,7 @@ Deno.test('a full login flow keeps requests/responses balanced,'
     }
 });
 
-Deno.test('stored messages verify against their hashes', async () => {
+test('stored messages verify against their hashes', async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
     await fullLoginFlow(db);
@@ -343,7 +373,7 @@ Deno.test('stored messages verify against their hashes', async () => {
     }
 });
 
-Deno.test('a wrong password stores no NEW pair beyond the'
+test('a wrong password stores no NEW pair beyond the'
 + " fixture's own pii + credential seed", async () => {
     const db = await dbWithPasswordUser();
     const pkce = await s256Fields();
@@ -363,7 +393,7 @@ Deno.test('a wrong password stores no NEW pair beyond the'
     assertStrictEquals((await db.messagePairs.getAll()).length, 4);
 });
 
-Deno.test('a double-spent authorization code stores nothing on'
+test('a double-spent authorization code stores nothing on'
 + ' the replay — the domain guard, not a stored-response'
 + ' replay, governs',
 async () => {
@@ -386,7 +416,7 @@ async () => {
         (await db.messagePairs.getAll()).length, before);
 });
 
-Deno.test('the wire response on a 2xx carries an ETag and'
+test('the wire response on a 2xx carries an ETag and'
 + ' Date header derived from the stored pair',
 async () => {
     const db = await dbWithPasswordUser();
@@ -404,7 +434,7 @@ async () => {
     assert(res.headers.get('Date'));
 });
 
-Deno.test('an unsupported grant_type stores no NEW pair beyond the'
+test('an unsupported grant_type stores no NEW pair beyond the'
 + " fixture's own pii + credential seed", async () => {
     const db = await dbWithPasswordUser();
     const res = await handleRequest(db, jsonPost(
@@ -416,7 +446,7 @@ Deno.test('an unsupported grant_type stores no NEW pair beyond the'
     assertStrictEquals((await db.messagePairs.getAll()).length, 4);
 });
 
-Deno.test('a refresh grant stores its own pair with live secrets',
+test('a refresh grant stores its own pair with live secrets',
 async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
@@ -475,7 +505,7 @@ async () => {
     );
 });
 
-Deno.test('a token-exchange grant stores its own pair with live'
+test('a token-exchange grant stores its own pair with live'
 + ' secrets', async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
@@ -549,7 +579,7 @@ async function seedMembershipMessagePair(
 }
 
 
-Deno.test('a client_credentials grant stores its own pair with live'
+test('a client_credentials grant stores its own pair with live'
 + ' secrets', async () => {
     const db = await dbWithPasswordUser();
     await seedServiceIdentity(db, 'uYaHKbNeVUcsFjuooOjMew');
@@ -628,7 +658,7 @@ Deno.test('a client_credentials grant stores its own pair with live'
 // pre-existing authentication/token notification block (it does
 // NOT return early — only a failed grant does) — see api.ts's
 // POST arm. Pins that a real grant fires a real notification.
-Deno.test('a successful authentication/token POST posts a scoped'
+test('a successful authentication/token POST posts a scoped'
 + ' notification carrying the minted sub', async () => {
     const posted: NotificationEvent[] = [];
     const db = await dbWithPasswordUserAndNotify(
@@ -644,7 +674,7 @@ Deno.test('a successful authentication/token POST posts a scoped'
     }]);
 });
 
-Deno.test('the code grant Basic line is stored in request_secrets',
+test('the code grant Basic line is stored in request_secrets',
 async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
@@ -688,7 +718,7 @@ async () => {
     );
 });
 
-Deno.test('a reused (already-rotated-away) refresh token grant is a'
+test('a reused (already-rotated-away) refresh token grant is a'
 + ' 401 that stores NO further operation message pair — but its'
 + ' replay-branch chain-revocation DOES grow the ledger by its'
 + ' own event pairs (Phase 13 Task 5: revocationAppends is not'

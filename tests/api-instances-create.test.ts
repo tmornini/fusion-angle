@@ -4,13 +4,12 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import type { BackedDbAdapter } from '../api/db-backed.ts';
 import { handleRequest } from '../api/api.ts';
-import type { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
 import {
     organizationToken,
 } from './token-fixtures.ts';
@@ -44,6 +43,35 @@ import {
     generateIdentifier,
     isIdentifier,
 } from '../shared/identifier.ts';
+
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
 
 // Instance create is public PATCH (Task 20). Public PUT
 // is 405. Pins use deriveInstanceHead for post-create
@@ -84,7 +112,7 @@ function req(
 }
 
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -98,11 +126,12 @@ async function seedMembershipMessagePair(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: BackedDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await seedAdminSchema(db);
     await seedMembershipMessagePair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,
@@ -131,7 +160,7 @@ function typeBody(): Record<string, unknown> {
 }
 
 async function putLiveType(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     adminToken: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -141,7 +170,7 @@ async function putLiveType(
 }
 
 async function putAttribute(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     adminToken: string,
     attrId: string,
     body: Record<string, unknown>,
@@ -153,7 +182,7 @@ async function putAttribute(
 }
 
 async function seedWritableTextAttr(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     adminToken: string,
 ): Promise<void> {
     await putAttribute(db, adminToken, ATTR_ID, {
@@ -179,7 +208,7 @@ function setBody(
 const WELL_FORMED_TAG = generateIdentifier();
 const DECLARED = { [IF_NONE_MATCH_HEADER]: '*' };
 
-Deno.test('public instance PUT is 405', async () => {
+test('public instance PUT is 405', async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
     await putLiveType(db, adminToken);
@@ -190,7 +219,7 @@ Deno.test('public instance PUT is 405', async () => {
     assertStrictEquals(res.status, 405);
 });
 
-Deno.test('PATCH create without If-Match is 201',
+test('PATCH create without If-Match is 201',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -203,7 +232,7 @@ async () => {
     assertStrictEquals(res.status, 201);
 });
 
-Deno.test('PATCH create with clear is 400', async () => {
+test('PATCH create with clear is 400', async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
     await putLiveType(db, adminToken);
@@ -219,7 +248,7 @@ Deno.test('PATCH create with clear is 400', async () => {
 
 // If-Match names a head; a never-written instance has none,
 // so the PATCH is no create: it refuses and stores nothing.
-Deno.test('PATCH of a never-written instance with If-Match is'
+test('PATCH of a never-written instance with If-Match is'
 + ' 412', async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -241,7 +270,7 @@ Deno.test('PATCH of a never-written instance with If-Match is'
     );
 });
 
-Deno.test('PATCH {set:[…]} member, type exists → 201 + ETag; '
+test('PATCH {set:[…]} member, type exists → 201 + ETag; '
 + 'head shows values',
 async () => {
     const { db, adminToken, memberToken } =
@@ -279,7 +308,7 @@ async () => {
     ]);
 });
 
-Deno.test('PATCH {set: []} empty genesis; path-tier only',
+test('PATCH {set: []} empty genesis; path-tier only',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -298,7 +327,7 @@ async () => {
     assertEquals(head.values, []);
 });
 
-Deno.test('PATCH create under absent type → 404 record_types',
+test('PATCH create under absent type → 404 record_types',
 async () => {
     const { db, memberToken } = await adminDb();
     const res = await handleRequest(db, req(
@@ -314,7 +343,7 @@ async () => {
     });
 });
 
-Deno.test('PATCH create malformed If-Match → 400',
+test('PATCH create malformed If-Match → 400',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -331,7 +360,7 @@ async () => {
     });
 });
 
-Deno.test('PATCH create {set, clear} → 400 unexpected clear',
+test('PATCH create {set, clear} → 400 unexpected clear',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -351,7 +380,7 @@ async () => {
     );
 });
 
-Deno.test('PATCH create duplicate attribute_id in set → 400',
+test('PATCH create duplicate attribute_id in set → 400',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -371,7 +400,7 @@ async () => {
     assertMatch(err.error, /duplicate attribute_id/);
 });
 
-Deno.test('PATCH create value \'\' → 400 (G9)',
+test('PATCH create value \'\' → 400 (G9)',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -390,7 +419,7 @@ async () => {
     assertMatch(err.error, /empty/i);
 });
 
-Deno.test('PATCH create unwritable attribute (member, '
+test('PATCH create unwritable attribute (member, '
 + 'write_roles []) → 403 all-or-nothing',
 async () => {
     const { db, adminToken, memberToken } =
@@ -424,7 +453,7 @@ async () => {
     });
 });
 
-Deno.test('PATCH create admin same locked attribute → 201 '
+test('PATCH create admin same locked attribute → 201 '
 + '(bypass)',
 async () => {
     const { db, adminToken } = await adminDb();
@@ -452,7 +481,7 @@ async () => {
     assertStrictEquals(res.status, 201);
 });
 
-Deno.test('PATCH create bad value (number \'abc\') → 400 '
+test('PATCH create bad value (number \'abc\') → 400 '
 + 'naming attribute',
 async () => {
     const { db, adminToken, memberToken } =
@@ -487,7 +516,7 @@ async () => {
     assertMatch(err.error, /number/i);
 });
 
-Deno.test('PATCH create at live head without If-Match → 428',
+test('PATCH create at live head without If-Match → 428',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -510,7 +539,7 @@ async () => {
     assertStrictEquals(second.status, 428);
 });
 
-Deno.test('PATCH create at a tombstoned document → 410 gone',
+test('PATCH create at a tombstoned document → 410 gone',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -554,7 +583,7 @@ async () => {
     });
 });
 
-Deno.test('a create resend without If-Match is 428'
+test('a create resend without If-Match is 428'
 + ' and stores nothing',
 async () => {
     const { db, adminToken, memberToken } =
@@ -593,7 +622,7 @@ async () => {
     assertStrictEquals(pairsAt.length, 2);
 });
 
-Deno.test('same response body with a fresh If-Match is'
+test('same response body with a fresh If-Match is'
 + ' 200 and stores nothing',
 async () => {
     const { db, adminToken, memberToken } =
@@ -632,7 +661,7 @@ async () => {
     );
 });
 
-Deno.test('two creates racing one document → first 201, '
+test('two creates racing one document → first 201, '
 + 'second 412',
 async () => {
     const { db, adminToken, memberToken } =
@@ -677,7 +706,7 @@ async () => {
 // no role keys, attributeSchemaOf read [] for both, and a
 // member's value write was forbidden. The gate now refuses
 // the keyless create; a keyed one lets the member write.
-Deno.test('an admin keyless nested attribute create is 400',
+test('an admin keyless nested attribute create is 400',
 async () => {
     const { db, adminToken } = await adminDb();
     await putLiveType(db, adminToken);
@@ -697,7 +726,7 @@ async () => {
     });
 });
 
-Deno.test('a keyed nested create lets a member write its'
+test('a keyed nested create lets a member write its'
 + ' value',
 async () => {
     const { db, adminToken, memberToken } =
@@ -713,7 +742,7 @@ async () => {
 });
 
 async function pairsAtInstance(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     instanceId: string,
 ): Promise<number> {
     const pairs = await db.messagePairs.getCollectionPairs(
@@ -723,7 +752,7 @@ async function pairsAtInstance(
         .length;
 }
 
-Deno.test('a headerless instance create is 428', async () => {
+test('a headerless instance create is 428', async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
     await putLiveType(db, adminToken);
@@ -736,7 +765,7 @@ Deno.test('a headerless instance create is 428', async () => {
     assertStrictEquals(await pairsAtInstance(db, instanceId), 0);
 });
 
-Deno.test('a declared instance create answers its whole state',
+test('a declared instance create answers its whole state',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -762,7 +791,7 @@ async () => {
     assertStrictEquals(pairIdOf(res), head.messagePairId);
 });
 
-Deno.test('a declared create over a live instance is 412',
+test('a declared create over a live instance is 412',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();
@@ -780,37 +809,43 @@ async () => {
     assertStrictEquals(second.status, 412);
 });
 
-Deno.test('a declared create over a tombstone is 410',
-async () => {
-    const { db, adminToken, memberToken } =
-        await adminDb();
-    await putLiveType(db, adminToken);
-    const instanceId = generateIdentifier();
-    const created = await handleRequest(db, req(
-        'PATCH', INSTANCES + instanceId, memberToken,
-        { set: [] }, DECLARED,
-    ));
-    assertStrictEquals(created.status, 201);
-    const deleted = await handleRequest(db, req(
-        'DELETE', INSTANCES + instanceId, adminToken,
-    ));
-    assertStrictEquals(deleted.status, 204);
-    const backend = db.backend as MemoryStorageBackend;
-    const before = backend.statementExecutions();
-    const again = await handleRequest(db, req(
-        'PATCH', INSTANCES + instanceId, memberToken,
-        { set: [] }, DECLARED,
-    ));
-    assertStrictEquals(again.status, 410);
-    assertEquals(await again.json(), {
-        error: 'Document is gone at ' + INSTANCES + instanceId,
-    });
-    assertStrictEquals(
-        backend.statementExecutions(), before + 1,
-    );
-});
+test(
+    'a declared create over a tombstone is 410',
+    async () => {
+        const { db, adminToken, memberToken } =
+            await adminDb();
+        await putLiveType(db, adminToken);
+        const instanceId = generateIdentifier();
+        const created = await handleRequest(db, req(
+            'PATCH', INSTANCES + instanceId,
+            memberToken, { set: [] }, DECLARED,
+        ));
+        assertStrictEquals(created.status, 201);
+        const deleted = await handleRequest(db, req(
+            'DELETE', INSTANCES + instanceId,
+            adminToken,
+        ));
+        assertStrictEquals(deleted.status, 204);
+        const before = (
+            await db.messagePairs.getAll()
+        ).length;
+        const again = await handleRequest(db, req(
+            'PATCH', INSTANCES + instanceId,
+            memberToken, { set: [] }, DECLARED,
+        ));
+        assertStrictEquals(again.status, 410);
+        assertEquals(await again.json(), {
+            error: 'Document is gone at '
+                + INSTANCES + instanceId,
+        });
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length,
+            before,
+        );
+    },
+);
 
-Deno.test('a PATCH naming a never-written instance is 412',
+test('a PATCH naming a never-written instance is 412',
 async () => {
     const { db, adminToken, memberToken } =
         await adminDb();

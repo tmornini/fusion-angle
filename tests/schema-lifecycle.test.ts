@@ -2,8 +2,9 @@ import {
     assertEquals,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from
-    '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
 import { ledgerFields } from './ledger-row.ts';
 import { connectPostgres } from
     '../api/postgres-client.ts';
@@ -15,75 +16,93 @@ import {
     OWNER_URL,
 } from './fixtures/postgres-logins.ts';
 
+const PAIR_ID = 'syWUUcdBSbBgMwBiCrgbDw';
+
 Deno.test(
     'postSchemaCreation/hasSchema/deleteSchema'
-    + ' lifecycle',
+        + ' lifecycle',
     async () => {
-        const adapter = memoryDbAdapter();
-        assertStrictEquals(
-            await adapter.hasSchema(), false,
-            'fresh storage has no schema',
-        );
-        await adapter.postSchemaCreation();
-        assertStrictEquals(
-            await adapter.hasSchema(), true,
-            'postSchemaCreation makes hasSchema true',
-        );
-        await adapter.deleteSchema();
-        assertStrictEquals(
-            await adapter.hasSchema(), false,
-            'deleteSchema returns to empty',
-        );
+        const adapter = sqliteDbAdapter();
+        try {
+            assertStrictEquals(
+                await adapter.hasSchema(), false,
+                'fresh storage has no schema',
+            );
+            await adapter.postSchemaCreation();
+            assertStrictEquals(
+                await adapter.hasSchema(), true,
+                'postSchemaCreation makes hasSchema true',
+            );
+            await adapter.deleteSchema();
+            assertStrictEquals(
+                await adapter.hasSchema(), false,
+                'deleteSchema returns to empty',
+            );
+        } finally {
+            await (adapter.backend as SqliteBackend)
+                .close();
+        }
     },
 );
 
 Deno.test(
     'postSchemaCreation is idempotent on re-run',
     async () => {
-        const adapter = memoryDbAdapter();
-        await adapter.postSchemaCreation();
-        await adapter.messagePairs.append(
-            'u1',
-            await ledgerFields({
-                id: 'u1',
-                path:
-                    '/organizations/'
-                    + 'AjdvjuECVZEgZoFajaIEkg/ideas/',
-                name: '42',
-                requester_identity_id:
-                    'XXZruirZyAOoRpNxaDnpSA',
-                method: 'PUT',
-                response_at:
-                    '2026-01-01T00:00:00.000001Z',
-                request:
-                    'PUT /organizations/'
-                    + 'AjdvjuECVZEgZoFajaIEkg/ideas/42'
-                    + ' HTTP/1.1\r\n\r\n',
-                response: 'HTTP/1.1 200 OK\r\n\r\n',
-                operation_id: '0123456789ABCDEFGHIJKw',
-            }),
-        );
-        await adapter.postSchemaCreation();
-        const requests =
-            await adapter.messagePairs.getAll();
-        assertStrictEquals(
-            requests.length, 2,
-            'second postSchemaCreation preserves'
-            + ' data',
-        );
+        const adapter = sqliteDbAdapter();
+        try {
+            await adapter.postSchemaCreation();
+            await adapter.messagePairs.append(
+                PAIR_ID,
+                await ledgerFields({
+                    id: PAIR_ID,
+                    path: '/organizations/'
+                        + 'AjdvjuECVZEgZoFajaIEkg/ideas/',
+                    name: '42',
+                    requester_identity_id:
+                        'XXZruirZyAOoRpNxaDnpSA',
+                    method: 'PUT',
+                    response_at:
+                        '2026-01-01T00:00:00.000001Z',
+                    request: 'PUT /organizations/'
+                        + 'AjdvjuECVZEgZoFajaIEkg/ideas/42'
+                        + ' HTTP/1.1\r\n\r\n',
+                    response: 'HTTP/1.1 200 OK\r\n\r\n',
+                    operation_id:
+                        '0123456789ABCDEFGHIJKw',
+                }),
+            );
+            await adapter.postSchemaCreation();
+            const requests =
+                await adapter.messagePairs.getAll();
+            assertStrictEquals(
+                requests.length, 2,
+                'second postSchemaCreation preserves'
+                    + ' data',
+            );
+        } finally {
+            await (adapter.backend as SqliteBackend)
+                .close();
+        }
     },
 );
 
-Deno.test('DbAdapter has no snapshot dump or restore',
-() => {
-    const adapter = memoryDbAdapter();
-    assertStrictEquals(
-        'getSnapshot' in adapter, false,
-    );
-    assertStrictEquals(
-        'putSnapshot' in adapter, false,
-    );
-});
+Deno.test(
+    'DbAdapter has no snapshot dump or restore',
+    async () => {
+        const adapter = sqliteDbAdapter();
+        try {
+            assertStrictEquals(
+                'getSnapshot' in adapter, false,
+            );
+            assertStrictEquals(
+                'putSnapshot' in adapter, false,
+            );
+        } finally {
+            await (adapter.backend as SqliteBackend)
+                .close();
+        }
+    },
+);
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

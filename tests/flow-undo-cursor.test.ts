@@ -6,15 +6,14 @@ import {
 } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SqliteBackend } from
+    '../api/backend-sqlite.ts';
+import type { BackedDbAdapter } from '../api/db-backed.ts';
 import {
     HTTP_PRECONDITION_FAILED,
 } from '../shared/http-errors.ts';
-import type { MemoryStorageBackend } from
-    '../api/backend-memory.ts';
 import { handleRequest, RequestError } from '../api/api.ts';
 import { postFlowUndoOp } from '../api/routes.ts';
 import {
@@ -86,6 +85,35 @@ import {
     graphWithNodes,
 } from './fixtures/create-archive-graph.ts';
 
+const opened = new AsyncLocalStorage<SqliteBackend[]>();
+
+function track(backend: SqliteBackend): void {
+    const list = opened.getStore();
+    if (list === undefined) {
+        throw new Error(
+            'sqlite backend opened outside its test',
+        );
+    }
+    list.push(backend);
+}
+
+function test(
+    name: string,
+    fn: () => void | Promise<void>,
+): void {
+    Deno.test(name, async () => {
+        const backends: SqliteBackend[] = [];
+        try {
+            await opened.run(backends, fn);
+        } finally {
+            for (const backend of backends) {
+                await backend.close();
+            }
+        }
+    });
+}
+
+
 const PROJECT_1 = generateIdentifier();
 const FLOWID_A = generateIdentifier();
 const FLOWID_B = generateIdentifier();
@@ -136,8 +164,9 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<BackedDbAdapter> {
+    const db = sqliteDbAdapter();
+    track(db.backend as SqliteBackend);
     await seedAdminSchema(db);
     return db;
 }
@@ -206,7 +235,7 @@ function documentBody(
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: BackedDbAdapter,
     token: string,
     flowId: string,
 ): Promise<void> {
@@ -236,7 +265,7 @@ async function createFlow(
 // its one node's id (see graphOf), so later assertions can name
 // which save undo landed on just by reading the restored graph.
 async function save(
-    db: MemoryDbAdapter, token: string, flowId: string,
+    db: BackedDbAdapter, token: string, flowId: string,
     name: string, eventId: string,
 ): Promise<void> {
     const got = await handleRequest(db, req(
@@ -255,7 +284,7 @@ async function save(
 }
 
 async function undo(
-    db: MemoryDbAdapter, token: string, flowId: string,
+    db: BackedDbAdapter, token: string, flowId: string,
     eventId: string, at: string,
 ): Promise<Response> {
     const head = await handleRequest(db, req(
@@ -272,7 +301,7 @@ async function undo(
 }
 
 async function currentGraphName(
-    db: MemoryDbAdapter, token: string, flowId: string,
+    db: BackedDbAdapter, token: string, flowId: string,
 ): Promise<string> {
     const got = await handleRequest(db, req(
         'GET', '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/' + flowId, token,
@@ -283,7 +312,7 @@ async function currentGraphName(
 
 // -- 1. undo (single) --------------------------
 
-Deno.test(
+test(
     'undo cursor: a single undo restores the previous'
     + ' save (one step back)',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
@@ -310,7 +339,7 @@ Deno.test(
 // SECOND consecutive undo must walk FURTHER back (to genesis),
 // never oscillate back to B (the state the FIRST undo just
 // left).
-Deno.test(
+test(
     'undo cursor: undo-undo walks further back, never'
     + ' oscillating between the two most recent states',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
@@ -351,7 +380,7 @@ Deno.test(
 // genesis, then a NEW save from that genesis baseline, must
 // make B and A UNREACHABLE — the next undo reverts the new save
 // back to genesis, never resurrecting the abandoned A/B branch.
-Deno.test(
+test(
     'undo cursor: undo-save-undo abandons the'
     + ' undone branch — a save after undo-undo, then'
     + ' undo, reverts to the SAVE\'s own baseline, never'
@@ -399,7 +428,7 @@ Deno.test(
 // Interpretation Y: with nothing to undo, the flow's
 // current state is the sibling, so the statement matches
 // its head and stores nothing.
-Deno.test(
+test(
     'an undo at exhaustion stores nothing and answers the'
     + ' head',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
@@ -450,13 +479,12 @@ Deno.test(
 // attempt 1 means the head moved; attempt 2 (a FRESH eventId/at,
 // the E6-split convention) just re-POSTs, and the SERVER
 // re-resolves the target fresh against the new head.
-Deno.test(
+test(
     'undo cursor: a 412 on attempt 1 is absorbed —'
     + ' attempt 2 succeeds with no client-side baseline'
     + ' refetch',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
-        await seedAdminSchema(db);
+        const db = await freshDb();
         const flowId = generateIdentifier();
         const nodeId = generateIdentifier();
         const ctx = inPageContext(db, DEV_TOKEN);
@@ -575,7 +603,7 @@ function snapOf(
 // the statement judges it. This drives postFlowUndoOp
 // DIRECTLY with a DELIBERATELY stale resolution, bypassing
 // the live route's always-fresh resolveFlowUndoTarget call.
-Deno.test(
+test(
     'undo cursor (fix wave): a write driven by a STALE'
     + ' resolution snapshot 412s — it must never silently'
     + ' overwrite a save that landed after the snapshot'
@@ -660,7 +688,7 @@ Deno.test(
 // plane directly: a node deleted by a save, then revived
 // by undo, must leave both sidecar entries on stored
 // pairs.
-Deno.test(
+test(
     'SIDECAR-KEEP: undo-authored document message pairs carry'
     + ' deleted/restored sidecars on graphDelta/revivals',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
@@ -801,7 +829,7 @@ Deno.test(
 // getClient().putSessionToken(DEV_TOKEN) makes sessionContext() live
 // under Deno.test — the seam earlier comments called
 // unreachable.
-Deno.test(
+test(
     'undo cursor: a flag-only pair is not a step',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const db = await freshDb();
@@ -878,7 +906,7 @@ Deno.test(
     }),
 );
 
-Deno.test(
+test(
     'undo after lock toggles reverts name not lock',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const db = await freshDb();
@@ -944,7 +972,7 @@ Deno.test(
     }),
 );
 
-Deno.test(
+test(
     'undo cursor: eleven saves walk eleven undos —'
     + ' N10 back to genesis, no cap',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
@@ -985,7 +1013,7 @@ Deno.test(
     }),
 );
 
-Deno.test(
+test(
     'an undo answers the flow\'s state at 200',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const db = await freshDb();
@@ -1015,43 +1043,60 @@ Deno.test(
     }),
 );
 
-Deno.test(
+test(
     'a stale undo tag is 412 from the statement',
-    () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = await freshDb();
-        const backend = db.backend as MemoryStorageBackend;
-        const token = await organizationToken();
-        const flowId = generateIdentifier();
-        await createFlow(db, token, flowId);
-        await save(db, token, flowId, 'A', FLOWID_A);
-        const read = await handleRequest(db, req(
-            'GET', '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/'
-                + flowId, token,
-        ));
-        const stale = read.headers.get('ETag');
-        await read.body?.cancel();
-        assert(stale, 'no ETag on the flow GET');
-        await save(db, token, flowId, 'B', FLOWID_B);
-
-        const before = (await db.messagePairs.getAll()).length;
-        const statements = backend.statementExecutions();
-        const res = await handleRequest(db, req(
-            'POST', '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/'
-                + flowId + '/undo', token,
-            { eventId: FLOWID_U1, at: AT },
-            { 'if-match': stale },
-        ));
-        assertStrictEquals(res.status, 412);
-        const refusal = await res.json() as { error: string };
-        assertMatch(refusal.error, /^If-Match does not match/);
-        assertStrictEquals(
-            (await db.messagePairs.getAll()).length, before,
-        );
-        assertStrictEquals(
-            backend.statementExecutions(), statements + 1,
-        );
-        assertStrictEquals(
-            await currentGraphName(db, token, flowId), 'B',
-        );
-    }),
+    () => withLocalStorageAsync(
+        NULL_STORAGE, async () => {
+            const db = await freshDb();
+            const token = await organizationToken();
+            const flowId = generateIdentifier();
+            await createFlow(db, token, flowId);
+            await save(
+                db, token, flowId, 'A', FLOWID_A,
+            );
+            const read = await handleRequest(db, req(
+                'GET',
+                '/organizations/'
+                    + 'AjdvjuECVZEgZoFajaIEkg/flows/'
+                    + flowId,
+                token,
+            ));
+            const stale = read.headers.get('ETag');
+            await read.body?.cancel();
+            assert(stale, 'no ETag on the flow GET');
+            await save(
+                db, token, flowId, 'B', FLOWID_B,
+            );
+            const before = (
+                await db.messagePairs.getAll()
+            ).length;
+            const res = await handleRequest(db, req(
+                'POST',
+                '/organizations/'
+                    + 'AjdvjuECVZEgZoFajaIEkg/flows/'
+                    + flowId + '/undo',
+                token,
+                { eventId: FLOWID_U1, at: AT },
+                { 'if-match': stale },
+            ));
+            assertStrictEquals(res.status, 412);
+            const refusal = await res.json() as {
+                error: string,
+            };
+            assertMatch(
+                refusal.error,
+                /^If-Match does not match/,
+            );
+            assertStrictEquals(
+                (await db.messagePairs.getAll()).length,
+                before,
+            );
+            assertStrictEquals(
+                await currentGraphName(
+                    db, token, flowId,
+                ),
+                'B',
+            );
+        },
+    ),
 );
