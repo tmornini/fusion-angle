@@ -5,6 +5,8 @@ import {
     sqliteDbAdapter,
 } from '../api/db-sqlite.ts';
 import { ledgerFields } from './ledger-row.ts';
+import { generateIdentifier } from
+    '../shared/identifier.ts';
 
 // Phase Final Stage B Task 4: TABLE_NAMES shrinks as doomed
 // tables delete. Pin permanent survivors and tables this
@@ -72,8 +74,9 @@ Deno.test(
 Deno.test('SqliteDbAdapter exposes message stores', async () => {
     const db = sqliteDbAdapter();
     await db.postSchemaCreation();
-    await db.messagePairs.append('pair-1', await ledgerFields({
-        id: 'pair-1',
+    const id = generateIdentifier();
+    await db.messagePairs.append(id, await ledgerFields({
+        id,
         path: '/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/',
         name: '42',
         requester_identity_id: 'XXZruirZyAOoRpNxaDnpSA',
@@ -86,7 +89,7 @@ Deno.test('SqliteDbAdapter exposes message stores', async () => {
     const rows = await db.messagePairs.getAll();
     assertStrictEquals(rows.length, 2);
     assertStrictEquals(
-        rows.some((row) => row.id === 'pair-1'),
+        rows.some((row) => row.id === id),
         true,
     );
 });
