@@ -23,8 +23,11 @@ operation. The ledger stores writes only — no GET rows. The
 table is named once, here, and anchored to `TABLE_NAMES` in
 `api/db.ts` (length 1). The name is `fa_message_pairs`.
 
-The memory backend (`api/backend-memory.ts`) holds the
-same rows in an in-process Map keyed by table name.
+The product table stays Postgres. `SqliteBackend` holds
+the same rows in SQLite, not in an in-process map.
+`fa_message_pairs_body_entry` is SQLite's stand-in for
+the GIN, not a second product table. Postgres keeps
+`fa_message_body_json` GIN `jsonb_path_ops`.
 
 ## What the DDL buys you
 
@@ -252,7 +255,7 @@ tombstone.
 `./bin/postgres-seed` (`--bootstrap`, `--mock-data`) runs
 in-process on a database with no `fa_message_pairs`, as a
 member of `fa_owner`. It rehearses the seed on scratch
-memory, then, in one owner transaction, creates the absent
+SQLite, then, in one owner transaction, creates the absent
 `fa_` roles, takes CONNECT, TEMPORARY, and the schema from
 PUBLIC (refusing if PUBLIC still holds one), and lands the
 DDL, the fence, the root, and every pair;

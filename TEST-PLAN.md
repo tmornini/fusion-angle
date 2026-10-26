@@ -760,7 +760,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   ./tests/worker-name-prefix.ts tests/browser/*.test.ts`
   with its `TMPDIR` inside the run's: `Deno.test` suites
   against `@std/assert`, each test against an in-process
-  origin on the memory backend, one Chrome per file,
+  origin on the SQLite backend, one Chrome per file,
   four files at a time unless `DENO_JOBS` names another
   count, one Chrome browser context per test. Under
   `FA_CHROME_DEBUG_URL` every file attaches to that one

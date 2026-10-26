@@ -81,10 +81,9 @@ export class MissingTableError extends Error {
     }
 }
 
-// A unique-column collision on a declared unique column;
-// the memory backend scans the declared unique columns
-// before buffering. No table declares one today.
-// handleRequest maps it to 412.
+// A unique-column collision on a declared unique column.
+// No table declares one today. handleRequest maps it
+// to 412. SQLite's unique indexes are SQL constraints.
 export class UniqueConstraintError extends Error {
     readonly table: string;
     readonly column: string;
@@ -199,9 +198,8 @@ export type EntityValidator = (
 export type TxMode = 'readonly' | 'readwrite';
 
 // The row-granular handle over one transaction. Postgres
-// fulfills it with a native transaction; the memory backend
-// simulates it (copy the table, adopt on success, discard
-// on throw).
+// fulfills it with a native transaction. SQLite does too
+// (`BEGIN` or `BEGIN IMMEDIATE` on its worker).
 // `getById` returns null for an absent row — absence is
 // modeled at the call site, never via a sentinel.
 export interface Tx {

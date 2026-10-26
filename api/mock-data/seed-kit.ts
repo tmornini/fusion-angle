@@ -221,19 +221,17 @@ export function deterministicScore(
 // pair before any transaction opens, so it has nothing to read
 // back; this computes the identical pool straight from the
 // seed's own membership assignment (member -> assignOrganization
-// (index), 'XXZruirZyAOoRpNxaDnpSA' -> both orgs — see postMockDataLoadIn's
+// (index), 'XXZruirZyAOoRpNxaDnpSA' -> both
+// organizations — see postMockDataLoadIn's
 // membership Promise.all) instead of a DB round trip.
 //
-// The two computations are proven to agree: the buffered-tx
-// backend's getAll() is insertion-order (backend-buffer-tx.ts),
-// and every put the membership Promise.all issues resolves
-// synchronously in call order, so "read back what was just
-// written" and "recompute from the same static inputs, in the
-// same order" are the same list. tests/mock-data-pairs.test.ts
-// spot-checks a seeded objective's pair-embedded member_id
-// against the written revision row, so a future divergence
-// (e.g. a reordered membership Promise.all) fails loudly there
-// instead of silently.
+// The function does not read `getAll`. `getAll` is
+// `response_at` then `id`. The two pools agree because
+// both follow the seed's membership assignment.
+// tests/mock-data-pairs.test.ts spot-checks a seeded
+// objective's pair-embedded member_id against the
+// written revision row, so a reordered membership
+// Promise.all fails there instead of silently.
 export function humanMemberPoolsByOrganization(
     members: readonly SeedHumanMember[],
 ): ReadonlyMap<Id, readonly Id[]> {

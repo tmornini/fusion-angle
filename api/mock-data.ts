@@ -360,8 +360,8 @@ export interface MockDataSeedInput {
 }
 
 // Hash, form, and rehearse (Sequence, steps 1 to 3). The
-// live ops run on scratch memory; nothing touches the
-// target.
+// live ops run on a scratch SQLite backend; nothing
+// touches the target.
 export async function rehearseMockData(
     options?: PostMockDataLoadOptions,
 ): Promise<RehearsedSeed> {

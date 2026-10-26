@@ -77,7 +77,7 @@ probe container, members of the roles the SQL creates.
 
 ## mock-data/ (2026-09-19)
 
-Run from the repository root under the memory backend.
+Run from the repository root under the SQLite backend.
 
 - `list-size-probe.ts` to `list-size-probe-4.ts` — item 1:
   a part's cost, the list growth, and the gzipped shapes.
@@ -121,12 +121,12 @@ database `probe`, tmpfs on `/var/lib/postgresql`, the
 compose shape, on host port 55433, named by
 `FA_PROBE_POSTGRES_URL`.
 
-- `shape.ts` — the seed on the memory backend: pairs by
+- `shape.ts` — the seed on the SQLite backend: pairs by
   method, chain depth, re-creations after a DELETE,
   operation ids, bytes, and the POST whose body equals the
   document it shares a name with.
 - `landing.ts` — the seed spec's sequence: rehearse the
-  mock-data seed on a scratch memory backend, record each
+  mock-data seed on a scratch SQLite backend, record each
   statement, and land the recordings by depth in one
   Postgres transaction with the DDL and the root. `fail`
   breaks the last batch; `full` pads the first batch to
@@ -137,7 +137,7 @@ compose shape, on host port 55433, named by
   figures, as they ran at its base and its head: the
   rehearsal's recorded statements replayed through a
   fresh rehearsal by depth, the rehearsal alone, and a
-  memory seed, medians of seven; with
+  SQLite seed, medians of seven; with
   `FA_PROBE_POSTGRES_URL`, a Postgres seed on a fresh
   public schema, medians of three. It no longer runs:
   at `c36020172` its replay throws "no document for

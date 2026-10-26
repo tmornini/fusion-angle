@@ -466,7 +466,7 @@ path.
 ## Layers
 
 Five directories. `api/` is the server REST and schema
-handlers (Deno over Postgres on the product path; memory
+handlers (Deno over Postgres on the product path; SQLite
 in `./bin/test`). `shared/` is the one-way chasm: the wire
 contract — domain types, status codes and error classes,
 the bell's wire, claim and token-chain derivation,
@@ -489,7 +489,7 @@ transport (`createAppClient`, `web-app/app/client.ts`),
 puts it, and calls `bootApp()`. `web-app/app/root-redirect.ts`
 builds one for the apex probe. `tests/client-init.ts` is
 the test composition root (`initAdapter()` /
-`getDbAdapter()` over memory, behind
+`getDbAdapter()` over SQLite, behind
 `tests/in-page-facade.ts`). `routes[]` (`api/routes.ts`)
 is the HTTP surface; if a URI is not on the table, it
 does not exist. Browse it at `/api-documentation/`.

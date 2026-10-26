@@ -5,12 +5,12 @@ Claude Code reads it through `CLAUDE.md`, a one-line
 `@AGENTS.md` import stub.
 
 ```bash
-./bin/test                 # memory suite
+./bin/test                 # SQLite suite
 ./bin/test validate        # Layer 1, after the squash
 ./bin/test validate --syntax # per-commit deno check
 ./bin/test validate browser  # Layer 2
 ./bin/test postgres        # AT4; own Docker Postgres
-./bin/test browser         # AT5; Chrome, in-process memory
+./bin/test browser         # AT5; Chrome, in-process SQLite
 ./bin/test check|lint|schema|api-docs
 ./bin/deploy --local PORT --postgres mock-data|bootstrap
 ./bin/deploy --render TOKEN --commit SHA
@@ -532,7 +532,7 @@ when asked.
 - `measurements/` — budgets, history, measure-viz
 - `server/` — boot, HTTP adapter, seed/wipe, throttle
 - `shared/` — wire schema + utilities; never imports `api/`
-- `tests/` — `Deno.test` (memory; `tests/tz/` TZ pass);
+- `tests/` — `Deno.test` (SQLite; `tests/tz/` TZ pass);
   `tests/fixtures/` holds the shared per-test seams:
   `console-capture.ts` (swap a `console` method for a
   recording stub for one body), `local-storage.ts`
@@ -685,11 +685,14 @@ writes with 410.
 
 ### node:crypto scrypt
 
-`server/scrypt-hash.ts` is the one product-process `node:` import
-(`node:crypto` scrypt). A Deno or `@std` scrypt landing retires
-the import, not the algorithm: credentials written since the
-scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
-verification must outlive the swap. Older `$pbkdf2-sha256$`
+`api/sqlite-worker.ts` imports `node:sqlite` and
+`node:crypto`. `server/scrypt-hash.ts` imports
+`node:crypto` for scrypt, and scrypt stays the
+credential hash. A Deno or `@std` scrypt landing
+retires the scrypt import, not the algorithm:
+credentials written since the scrypt cutover read
+`$scrypt$ln=17,r=8,p=1$…`, so scrypt verification
+must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
 (`api/authentication.ts:1808`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
@@ -703,13 +706,12 @@ grep -rnE "['\"]node:|\bprocess\b" web-app/app/*.ts \
     server/ api/ shared/
 ```
 
-Fifteen lines. One is the `node:crypto` import above. Two are
-`api/access-token.ts:31` and `:35`, where the Node-compat
-`process` global is typed and then read through optional
-chaining (`runtime.process?.env?.[…]`) — a real reader that
-the narrower `process\.` pattern silently clears, leaving a
-one-line false all-clear. The remaining twelve are the English
-word: eleven in comments, one in the page keyword string
+`api/access-token.ts:31` and `:35` type the Node-compat
+`process` global and then read it through optional
+chaining (`runtime.process?.env?.[…]`) — a real reader
+that the narrower `process\.` pattern silently clears,
+leaving a false all-clear. The English word `process`
+also matches, including the page keyword string
 `'flow, process,'` at `web-app/app/page-registry.ts:194`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
@@ -854,15 +856,15 @@ validators, crypto, hash, `serializeWire`, and scrypt
 run OUTSIDE the tx. Sync compute between row ops is
 fine. Nested `view.transaction` re-enters the same tx.
 The seed's rehearsal is the one exception: it holds a
-transaction on its scratch memory backend for its
+transaction on its scratch SQLite backend for its
 whole run, on an instance nothing else uses, so the
 ops' validators and hashes run inside it.
 A transaction holds its pooled connection and the row
 locks it takes — its organization's genesis row, FOR
 SHARE in a flow write and FOR UPDATE in a roster write
-— for its whole body; the memory backend serializes
-whole transactions, so a long body stalls every other
-op.
+— for its whole body. On the SQLite seat one writer
+holds the file until commit, so a long write body
+stalls other writes. There is no JavaScript serializer.
 
 ## Read next
 

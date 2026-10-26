@@ -2417,12 +2417,6 @@ Off the critical path; each with its oracle.
   dependent reads it gone; each RESTRICT refuses a
   racing delete under one statement; no reference is
   unlisted.
-- The memory backend's sort coerces `response_at`
-  with `?? ''` on a NOT NULL column
-  (`byResponseAtThenId`, `api/backend-buffer-tx.ts:
-  35-36`; examination report). Oracle: the sort
-  helper takes the same string the keyed path does;
-  a missing stamp throws
 - Roster map mints `{ deleted: true }` before the PII
   fill. `buildHumanMemberMap` plants a tombstone on
   every seat (`client/members.ts:128`);
@@ -3362,48 +3356,27 @@ Off the critical path; each with its oracle.
   `FA_LATENCY=200` under `local` lifts every
   `./bin/measure` median by about 200 ms; unset leaves
   the no-op.
-- One rehearsal per test process: decided for the memory
-  suite, and built per test file. The operator's ruling,
-  2026-11-23: "I'll take your recommendations on per-file
-  seeding and hold node:crypto." `seededMockDb()`
-  (`tests/mock-seed.ts`) seeds once per test file, in
-  module state, and hands each call a copy of that seed,
-  so a run seeds 48 times through it where it seeded 278
-  times in 48 files, about 1.2 s a seed
-  (`docs/superpowers/specs/faster-layer-one-design.md`,
-  change 5). `sharedMockDb()` is one copy per file.
-  `tests/mock-seed.test.ts` pins each copy a world of its
-  own and the seed's rows. Under the suite lock on four
-  workers, `./bin/test` took 188.85 s at `c36020172`, about
-  127.7 s at `6981d40aa`, and about 53.4 s with per-file
-  seeding. Left alone: the routes outside
-  `seededMockDb()`, which rehearse the mock seed 41 times
-  a run in process, 26 of them the API documentation's
-  replay stages and 15 direct `postMockDataLoad` or
+- One rehearsal per test file, on the SQLite seat.
+  The operator's ruling, 2026-11-23: "I'll take your
+  recommendations on per-file seeding and hold
+  node:crypto." `seededMockDb()` (`tests/mock-seed.ts`)
+  loads a new backend on every call. `sharedMockDb()`
+  memoizes one backend for the module, for readers.
+  Under the suite lock on four workers, `./bin/test`
+  took 188.85 s at `c36020172`, about 127.7 s at
+  `6981d40aa`, and about 53.4 s with per-file seeding.
+  Left alone: the routes outside `seededMockDb()`,
+  which rehearse the mock seed 41 times a run in
+  process, 26 of them the API documentation's replay
+  stages and 15 direct `postMockDataLoad` or
   `rehearseMockData` calls. The seed's own cost is the
   synchronous digest's entry under
-  `## Critical functionality path`, measured again with
-  per-file seeding in place.
+  `## Critical functionality path`.
   The earlier medians came from
   `measurements/probes/seed/rehearsal.ts`, which no
   longer runs.
   Oracle: `./bin/test` measured under the suite lock
-  before and after those 41 rehearsals share a seed, by
-  a probe that seeds directly (`seed-time.ts` and
-  `seed-pair.ts` time copies from the per-file change
-  on)
-- The memory backend copies its whole table for every
-  bare statement (`const copy = [...this.#rows]`,
-  `api/backend-memory.ts:154`), a cost every test write
-  outside a transaction pays: 0.8 to 1.9 µs to copy
-  2,300 rows, about a seeded table, so tens of
-  milliseconds over a run's 7,318 requests
-  (`faster-layer-one-design.md`, by a script not kept)
-  (`docs/superpowers/specs/`
-  `2026-09-24-rehearsal-transaction-design.md:189-191`).
-  Oracle: `./bin/test` measured before and after a copy
-  only a failing statement pays, and the change lands
-  only if that number earns it
+  before and after those 41 rehearsals share a seed
 - `selectHead` filters on method after the index.
   The document index is `(path, name, response_at,
   id)` (`api/schema-postgres.ts:262-263`) and the
@@ -3424,8 +3397,7 @@ Off the critical path; each with its oracle.
   the product backend still carries. The postgres
   read selects every column of every row
   (`selectAll`, `api/backend-postgres.ts:543-560`,
-  called at `:271-273`); the buffer copies its
-  whole table (`api/backend-buffer-tx.ts:243-246`);
+  called at `:271-273`);
   the store exposes it
   (`api/store-history-entity.ts:32-36`). The
   adapter keeps the method for a test that holds

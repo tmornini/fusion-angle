@@ -1,6 +1,6 @@
 // The seed beneath the adapter: rehearse the live ops on
-// scratch memory, plan the recorded rows by depth, and
-// land them in one transaction.
+// a scratch SQLite backend, plan the recorded rows by
+// depth, and land them on Postgres in one transaction.
 
 import {
     LEADING_PARAMETERS,
@@ -272,9 +272,9 @@ export class RehearsalBackend implements StorageBackend {
         return this.#scratch.probe();
     }
 
-    // Each of the three takes the scratch's serializer,
-    // which the open run holds until it ends: a crash in
-    // place of a hang.
+    // Each of the three throws while the rehearsal holds
+    // the scratch SQLite writer, so a caller crashes
+    // instead of waiting out the reserved lock.
     #refuseWhileOpen(method: string): void {
         if (this.#open !== undefined) {
             throw new Error(
