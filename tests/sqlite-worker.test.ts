@@ -1,5 +1,6 @@
 import {
     assertEquals,
+    assertInstanceOf,
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
@@ -7,6 +8,7 @@ import {
     SQLITE_READER_BUSY_TIMEOUT_MS,
     SQLITE_WRITER_BUSY_TIMEOUT_MS,
     SqliteConnection,
+    SqliteDriverError,
     type SqliteBind,
     type SqliteRow,
 } from '../api/sqlite-protocol.ts';
@@ -258,6 +260,88 @@ Deno.test('sqlite close unlinks only after the'
         await removeIfPresent(file + '-wal');
         await removeIfPresent(file + '-shm');
         if (closeError !== undefined) throw closeError;
+    }
+});
+
+Deno.test('a guarded query rejects a bad'
+    + ' savepoint name before rollback', async () => {
+    const file = await Deno.makeTempFile({
+        prefix: 'fa-sqlite-',
+    });
+    let writer: SqliteConnection | undefined;
+    try {
+        writer = await SqliteConnection.open(
+            file,
+            'writer',
+            SQLITE_WRITER_BUSY_TIMEOUT_MS,
+        );
+        const connection = writer;
+        const error = await assertRejects(
+            () => connection.guardedQuery(
+                '9bad',
+                'SELECT 1',
+                [],
+            ),
+            SqliteDriverError,
+            'savepoint name is not an identifier',
+        );
+        assertEquals(
+            error.message.startsWith(
+                'sqlite savepoint rollback failed:',
+            ),
+            false,
+        );
+    } finally {
+        await closeBoth(undefined, writer);
+        await removeIfPresent(file);
+        await removeIfPresent(file + '-wal');
+        await removeIfPresent(file + '-shm');
+    }
+});
+
+Deno.test('a failed savepoint undo keeps the'
+    + ' statement error', async () => {
+    const file = await Deno.makeTempFile({
+        prefix: 'fa-sqlite-',
+    });
+    let writer: SqliteConnection | undefined;
+    try {
+        writer = await SqliteConnection.open(
+            file,
+            'writer',
+            SQLITE_WRITER_BUSY_TIMEOUT_MS,
+        );
+        const connection = writer;
+        const name = 'fa_gone';
+        // The statement releases the savepoint, so
+        // ROLLBACK TO cannot find it. That undo
+        // failure must still carry the release.
+        const error = await assertRejects(
+            () => connection.guardedQuery(
+                name,
+                'RELEASE ' + name,
+                [],
+            ),
+            SqliteDriverError,
+            'sqlite savepoint rollback failed:',
+        );
+        const released = 'no such savepoint: ' + name;
+        assertEquals(
+            error.message,
+            'sqlite savepoint rollback failed: '
+            + released,
+        );
+        assertStrictEquals(error.errcode, 0);
+        assertInstanceOf(
+            error.cause, SqliteDriverError,
+        );
+        assertEquals(error.cause.message, released);
+        assertStrictEquals(error.cause.errcode, 0);
+    } finally {
+        await closeBoth(undefined, writer);
+        await removeIfPresent(file);
+        await removeIfPresent(file + '-wal');
+        await removeIfPresent(file + '-shm');
     }
 });
 

@@ -166,6 +166,41 @@ function errcodeOf(caught: unknown): number {
     return ERRCODE_UNREPORTED;
 }
 
+function causeOf(
+    caught: unknown,
+): {
+    readonly message: string;
+    readonly errcode: number;
+} | undefined {
+    if (!(caught instanceof Error)) return undefined;
+    const cause = caught.cause;
+    if (cause === undefined) return undefined;
+    return {
+        message: messageOf(cause),
+        errcode: errcodeOf(cause),
+    };
+}
+
+function failureReply(
+    id: number,
+    caught: unknown,
+): SqliteWorkerReply {
+    const message = messageOf(caught);
+    const errcode = errcodeOf(caught);
+    const cause = causeOf(caught);
+    if (cause === undefined) {
+        return { id, ok: false, message, errcode };
+    }
+    return {
+        id,
+        ok: false,
+        message,
+        errcode,
+        causeMessage: cause.message,
+        causeErrcode: cause.errcode,
+    };
+}
+
 function requestId(data: unknown): number {
     if (
         typeof data === 'object'
@@ -713,8 +748,10 @@ function rowsOf(
             // No await. Another post stays queued
             // until this savepoint closes, so two
             // nested statements cannot release
-            // each other.
-            const open = savepointSql(
+            // each other. The open stays outside
+            // the undo: a savepoint that did not
+            // open has nothing to roll back.
+            const openSql = savepointSql(
                 'SAVEPOINT', request.name,
             );
             const done = savepointSql(
@@ -724,8 +761,8 @@ function rowsOf(
                 'ROLLBACK TO', request.name,
             );
             const current = requireSeat();
+            current.execLiteral(openSql);
             try {
-                current.execLiteral(open);
                 const rows = current.query(
                     request.sql,
                     request.params,
@@ -775,12 +812,6 @@ scope.onmessage = (event: MessageEvent): void => {
         };
         scope.postMessage(reply);
     } catch (caught) {
-        const reply: SqliteWorkerReply = {
-            id,
-            ok: false,
-            message: messageOf(caught),
-            errcode: errcodeOf(caught),
-        };
-        scope.postMessage(reply);
+        scope.postMessage(failureReply(id, caught));
     }
 };

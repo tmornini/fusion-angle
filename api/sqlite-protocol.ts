@@ -81,6 +81,8 @@ export type SqliteWorkerReply =
         ok: false;
         message: string;
         errcode: number;
+        causeMessage?: string;
+        causeErrcode?: number;
     };
 
 export class SqliteDriverError extends Error {
@@ -146,7 +148,46 @@ function replyOf(data: unknown): SqliteWorkerReply {
     ) {
         throw new Error('sqlite reply is malformed');
     }
-    return { id, ok: false, message, errcode };
+    const cause = causePair(data);
+    if (cause === undefined) {
+        return { id, ok: false, message, errcode };
+    }
+    return {
+        id,
+        ok: false,
+        message,
+        errcode,
+        causeMessage: cause.message,
+        causeErrcode: cause.errcode,
+    };
+}
+
+// Both cause fields travel together. A half
+// pair, or a field of the wrong type, is not a
+// statement failure.
+function causePair(
+    data: Record<string, unknown>,
+): {
+    readonly message: string;
+    readonly errcode: number;
+} | undefined {
+    const hasMessage = 'causeMessage' in data;
+    const hasErrcode = 'causeErrcode' in data;
+    if (!hasMessage && !hasErrcode) return undefined;
+    const causeMessage = data['causeMessage'];
+    const causeErrcode = data['causeErrcode'];
+    if (
+        !hasMessage
+        || !hasErrcode
+        || typeof causeMessage !== 'string'
+        || typeof causeErrcode !== 'number'
+    ) {
+        throw new Error('sqlite reply is malformed');
+    }
+    return {
+        message: causeMessage,
+        errcode: causeErrcode,
+    };
 }
 
 async function unlinkIfPresent(
@@ -403,10 +444,20 @@ export class SqliteConnection {
             waiter.resolve(reply.rows);
             return;
         }
-        waiter.reject(new SqliteDriverError(
+        const error = new SqliteDriverError(
             reply.message,
             reply.errcode,
-        ));
+        );
+        if (
+            reply.causeMessage !== undefined
+            && reply.causeErrcode !== undefined
+        ) {
+            error.cause = new SqliteDriverError(
+                reply.causeMessage,
+                reply.causeErrcode,
+            );
+        }
+        waiter.reject(error);
     }
 
     #fail(caught: unknown): void {
