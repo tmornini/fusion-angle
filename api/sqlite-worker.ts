@@ -64,19 +64,42 @@ class SqliteWorkerSeat {
         sql: string,
         params: readonly SqliteBind[],
     ): readonly SqliteRow[] {
+        insertFailure = undefined;
         const prepared = this.#statement(sql);
-        return prepared.all(
-            ...binds(params),
-        ) as readonly SqliteRow[];
+        try {
+            if (sql.includes('$1')) {
+                return prepared.all(
+                    namedBinds(params),
+                ) as readonly SqliteRow[];
+            }
+            return prepared.all(
+                ...binds(params),
+            ) as readonly SqliteRow[];
+        } finally {
+            raiseInsertFailure();
+        }
     }
 
     exec(
         sql: string,
         params: readonly SqliteBind[],
     ): readonly SqliteRow[] {
-        const prepared = this.#statement(sql);
-        prepared.run(...binds(params));
-        return [];
+        insertFailure = undefined;
+        try {
+            if (params.length === 0) {
+                this.#database.exec(sql);
+                return [];
+            }
+            const prepared = this.#statement(sql);
+            if (sql.includes('$1')) {
+                prepared.run(namedBinds(params));
+                return [];
+            }
+            prepared.run(...binds(params));
+            return [];
+        } finally {
+            raiseInsertFailure();
+        }
     }
 
     execLiteral(sql: string): readonly SqliteRow[] {
@@ -99,6 +122,21 @@ class SqliteWorkerSeat {
 }
 
 let seat: SqliteWorkerSeat | undefined;
+
+// Deno's node:sqlite sets ignore_next_sqlite_error
+// when a function throws, then the calling
+// statement returns success. The insert keeps
+// that error. query raises it afterward, so the
+// SQLite message and errcode stay intact.
+let insertFailure: unknown;
+
+function raiseInsertFailure(): void {
+    const caught = insertFailure;
+    insertFailure = undefined;
+    if (caught !== undefined) {
+        throw caught;
+    }
+}
 
 function knownKind(
     kind: string,
@@ -179,6 +217,23 @@ function binds(
             'sqlite bind is not a value',
         );
     });
+}
+
+function namedBinds(
+    params: readonly SqliteBind[],
+): Record<string, SqliteBind> {
+    const named: Record<string, SqliteBind> = {};
+    const values = binds(params);
+    for (let i = 0; i < values.length; i++) {
+        const value = values[i];
+        if (value === undefined) {
+            throw new Error(
+                'sqlite bind is not a value',
+            );
+        }
+        named['$' + String(i + 1)] = value;
+    }
+    return named;
 }
 
 function requireTimeout(
@@ -437,6 +492,95 @@ function registerLedgerFunctions(
         requestIdOfRow,
     );
     db.function('fa_later_stamp', laterStampOf);
+    // One call per answer row. The formal count is
+    // the registered arity. The INSERT is prepared
+    // on first land, on this connection, so it joins
+    // the open transaction. A constraint error keeps
+    // the SQLite message and errcode. Throwing here
+    // is swallowed by the statement, so the error is
+    // held and raised when that statement returns.
+    const insertSql =
+        'INSERT INTO fa_message_pairs ('
+        + 'id, operation_id, path, name, supersedes, '
+        + 'requester_identity_id, method, '
+        + 'response_at, request, request_salt, '
+        + 'request_hash, request_secrets, '
+        + 'request_secrets_hash, response, '
+        + 'response_salt, response_hash, '
+        + 'response_secrets, '
+        + 'response_secrets_hash, pair_hash'
+        + ') VALUES ('
+        + '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
+        + '?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    let insertPair:
+        | ReturnType<DatabaseSync['prepare']>
+        | undefined;
+    function insertMessagePair(
+        outcome: SQLOutputValue,
+        rawOutcome: SQLOutputValue,
+        id: SQLOutputValue,
+        operationId: SQLOutputValue,
+        path: SQLOutputValue,
+        name: SQLOutputValue,
+        supersedes: SQLOutputValue,
+        requesterIdentityId: SQLOutputValue,
+        method: SQLOutputValue,
+        responseAt: SQLOutputValue,
+        request: SQLOutputValue,
+        requestSalt: SQLOutputValue,
+        requestHash: SQLOutputValue,
+        requestSecrets: SQLOutputValue,
+        requestSecretsHash: SQLOutputValue,
+        response: SQLOutputValue,
+        responseSalt: SQLOutputValue,
+        responseHash: SQLOutputValue,
+        responseSecrets: SQLOutputValue,
+        responseSecretsHash: SQLOutputValue,
+        pairHash: SQLOutputValue,
+    ): SQLInputValue {
+        if (
+            outcome !== 'land'
+            || rawOutcome !== 'land'
+        ) {
+            return 0;
+        }
+        if (insertPair === undefined) {
+            insertPair = db.prepare(insertSql);
+        }
+        try {
+            insertPair.run(
+                id,
+                operationId,
+                path,
+                name,
+                supersedes,
+                requesterIdentityId,
+                method,
+                responseAt,
+                request,
+                requestSalt,
+                requestHash,
+                requestSecrets,
+                requestSecretsHash,
+                response,
+                responseSalt,
+                responseHash,
+                responseSecrets,
+                responseSecretsHash,
+                pairHash,
+            );
+        } catch (caught) {
+            if (insertFailure === undefined) {
+                insertFailure = caught;
+            }
+            return 0;
+        }
+        return 0;
+    }
+    db.function(
+        'fa_insert_message_pair',
+        insertMessagePair,
+    );
 }
 
 function requireSeat(): SqliteWorkerSeat {

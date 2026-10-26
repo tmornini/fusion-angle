@@ -259,3 +259,263 @@ export function stampText(
     );
     return laterStamp(now, head);
 }
+
+export const SQLITE_LEADING_PARAMETERS = 1;
+export const SQLITE_PARAMETERS_PER_ROW = 15;
+
+const NIL_BLOB =
+    "x'00000000000000000000000000000000'";
+const NEVER_BLOB =
+    "x'ffffffffffffffffffffffffffffffff'";
+
+// SQLite WITH accepts only SELECT, so the land
+// write is fa_insert_message_pair in the final
+// WHERE. Head reads are materialized first: a
+// row this statement inserts is not a head.
+// node:sqlite binds $n by name, so $1 is the
+// first token. The IMF date is text and ||
+// yields text; CAST the response to BLOB for
+// the STRICT column.
+
+function sqliteTuples(rowCount: number): string {
+    const rows: string[] = [];
+    for (let row = 0; row < rowCount; row++) {
+        const binds: string[] = [];
+        for (
+            let field = 0;
+            field < SQLITE_PARAMETERS_PER_ROW;
+            field++
+        ) {
+            const n = SQLITE_LEADING_PARAMETERS + 1
+                + row * SQLITE_PARAMETERS_PER_ROW
+                + field;
+            binds.push('$' + String(n));
+        }
+        rows.push(
+            '        (' + String(row + 1) + ',\n'
+            + '            '
+            + binds.slice(0, 4).join(', ')
+            + ',\n'
+            + '            '
+            + binds.slice(4, 8).join(', ')
+            + ',\n'
+            + '            '
+            + binds.slice(8, 12).join(', ')
+            + ',\n'
+            + '            '
+            + binds.slice(12).join(', ')
+            + ')',
+        );
+    }
+    return rows.join(',\n');
+}
+
+export function sqliteStatementText(
+    rowCount: number,
+): string {
+    if (rowCount < 1) {
+        throw new Error(
+            'ledger statement requires a row',
+        );
+    }
+    return [
+        'WITH attempt AS (',
+        '    SELECT $1 AS class',
+        '),',
+        'input(',
+        '    ord, id, operation_id, path, name,',
+        '    requester_identity_id, method,',
+        '    request, request_salt, request_secrets,',
+        '    response_prefix, response_suffix,',
+        '    response_salt, response_secrets,',
+        '    if_match, notify',
+        ') AS (',
+        '    VALUES',
+        sqliteTuples(rowCount),
+        '),',
+        'headed AS MATERIALIZED (',
+        '    SELECT i.*,',
+        '        h.id AS head_id,',
+        '        h.response_at AS head_response_at,',
+        '        h.response AS head_response,',
+        '        h.method AS head_method,',
+        '        h.requester_identity_id',
+        '            AS head_requester_identity_id',
+        '    FROM input i',
+        '    LEFT JOIN fa_message_pairs h',
+        '        ON h.id = (',
+        '            SELECT p.id',
+        '            FROM fa_message_pairs p',
+        '            WHERE p.path = i.path',
+        '              AND p.name = i.name',
+        "              AND p.method IN ('PUT', 'DELETE')",
+        '            ORDER BY p.response_at DESC,',
+        '                p.id DESC',
+        '            LIMIT 1',
+        '        )',
+        '),',
+        'stamped AS (',
+        '    SELECT h.*,',
+        '        CASE',
+        '            WHEN h.head_id IS NULL',
+        '                AND (',
+        '                    SELECT class FROM attempt',
+        "                ) = 'blind'",
+        '            THEN fa_later_stamp(NULL)',
+        '            ELSE fa_later_stamp(',
+        '                h.head_response_at',
+        '            )',
+        '        END AS stamp',
+        '    FROM headed h',
+        '),',
+        'spliced AS (',
+        '    SELECT s.*,',
+        '        CAST(',
+        '            CASE',
+        "                WHEN s.method <> 'PUT'",
+        '                    OR s.head_id IS NULL',
+        "                    OR s.head_method = 'DELETE'",
+        '                THEN s.response_prefix',
+        '                ELSE fa_overlay_put_status(',
+        '                    s.response_prefix',
+        '                )',
+        '            END',
+        '            || fa_imf_fixdate(s.stamp)',
+        '            || s.response_suffix',
+        '            AS BLOB',
+        '        ) AS response,',
+        '        COALESCE(s.head_id, ' + NIL_BLOB + ')',
+        '            AS supersedes',
+        '    FROM stamped s',
+        '),',
+        'hashed AS (',
+        '    SELECT sp.*,',
+        '        fa_leaf_hash(',
+        '            sp.request_salt, sp.request',
+        '        ) AS request_hash,',
+        '        fa_secrets_hash(sp.request_secrets)',
+        '            AS request_secrets_hash,',
+        '        fa_leaf_hash(',
+        '            sp.response_salt, sp.response',
+        '        ) AS response_hash,',
+        '        fa_secrets_hash(sp.response_secrets)',
+        '            AS response_secrets_hash',
+        '    FROM spliced sp',
+        '),',
+        'rooted AS (',
+        '    SELECT hs.*,',
+        '        fa_pair_root(',
+        '            hs.id, hs.operation_id,',
+        '            hs.path, hs.name, hs.supersedes,',
+        '            hs.requester_identity_id,',
+        '            hs.method, hs.stamp,',
+        '            hs.request_hash,',
+        '            hs.request_secrets_hash,',
+        '            hs.response_hash,',
+        '            hs.response_secrets_hash',
+        '        ) AS pair_hash',
+        '    FROM hashed hs',
+        '),',
+        'classed AS (',
+        '    SELECT r.*,',
+        '        CASE',
+        '            WHEN r.if_match = ' + NEVER_BLOB,
+        '                AND r.head_id IS NOT NULL',
+        "            THEN 'stale'",
+        '            WHEN r.if_match = ' + NEVER_BLOB,
+        "            THEN 'land'",
+        '            WHEN r.if_match = ' + NIL_BLOB,
+        "                AND r.head_method = 'PUT'",
+        "            THEN 'stale'",
+        '            WHEN r.if_match = ' + NIL_BLOB,
+        "            THEN 'land'",
+        '            WHEN r.if_match IS NOT NULL',
+        '                AND (',
+        '                    r.head_id IS NULL',
+        '                    OR r.head_id',
+        '                        IS NOT r.if_match',
+        '                )',
+        "            THEN 'stale'",
+        '            WHEN r.head_id IS NOT NULL',
+        "                AND r.method IN ('PUT', 'DELETE')",
+        '                AND fa_message_body_bytes(',
+        '                    r.head_response',
+        '                ) = fa_message_body_bytes(',
+        '                    r.response',
+        '                )',
+        "            THEN 'matched'",
+        "            ELSE 'land'",
+        '        END AS raw_outcome,',
+        '        r.if_match IS NOT NULL',
+        '            AS document_row',
+        '    FROM rooted r',
+        '),',
+        'reported AS (',
+        '    SELECT c.*,',
+        '        CASE',
+        '            WHEN max(CASE',
+        "                WHEN c.raw_outcome = 'stale'",
+        '                THEN 1 ELSE 0 END) OVER ()',
+        "            THEN 'stale'",
+        '            WHEN max(CASE',
+        "                WHEN c.raw_outcome = 'matched'",
+        '                THEN 1 ELSE 0 END) OVER ()',
+        '                AND NOT max(CASE',
+        "                    WHEN c.raw_outcome = 'land'",
+        '                        AND c.document_row',
+        '                    THEN 1 ELSE 0 END)',
+        '                    OVER ()',
+        "            THEN 'matched'",
+        "            ELSE 'land'",
+        '        END AS outcome',
+        '    FROM classed c',
+        ')',
+        'SELECT',
+        '    rep.id,',
+        '    rep.path,',
+        '    rep.name,',
+        '    rep.method,',
+        '    rep.outcome,',
+        '    rep.raw_outcome,',
+        '    rep.stamp,',
+        '    rep.response,',
+        '    rep.head_id,',
+        '    rep.head_response,',
+        '    rep.head_method,',
+        '    rep.supersedes,',
+        '    rep.request_hash,',
+        '    rep.request_secrets_hash,',
+        '    rep.response_hash,',
+        '    rep.response_secrets_hash,',
+        '    rep.pair_hash,',
+        '    rep.requester_identity_id,',
+        '    rep.head_response_at,',
+        '    rep.head_requester_identity_id,',
+        '    rep.ord',
+        'FROM reported rep',
+        'WHERE fa_insert_message_pair(',
+        '    rep.outcome,',
+        '    rep.raw_outcome,',
+        '    rep.id,',
+        '    rep.operation_id,',
+        '    rep.path,',
+        '    rep.name,',
+        '    rep.supersedes,',
+        '    rep.requester_identity_id,',
+        '    rep.method,',
+        '    rep.stamp,',
+        '    rep.request,',
+        '    rep.request_salt,',
+        '    rep.request_hash,',
+        '    rep.request_secrets,',
+        '    rep.request_secrets_hash,',
+        '    rep.response,',
+        '    rep.response_salt,',
+        '    rep.response_hash,',
+        '    rep.response_secrets,',
+        '    rep.response_secrets_hash,',
+        '    rep.pair_hash',
+        ') >= 0',
+        'ORDER BY rep.ord',
+    ].join('\n');
+}
