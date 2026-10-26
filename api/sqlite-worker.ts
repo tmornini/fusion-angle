@@ -40,6 +40,7 @@ const KINDS = [
     'savepoint',
     'release',
     'rollbackTo',
+    'guardedQuery',
     'close',
 ] as const;
 
@@ -708,6 +709,43 @@ function rowsOf(
                     request.name,
                 ),
             );
+        case 'guardedQuery': {
+            // No await. Another post stays queued
+            // until this savepoint closes, so two
+            // nested statements cannot release
+            // each other.
+            const open = savepointSql(
+                'SAVEPOINT', request.name,
+            );
+            const done = savepointSql(
+                'RELEASE', request.name,
+            );
+            const back = savepointSql(
+                'ROLLBACK TO', request.name,
+            );
+            const current = requireSeat();
+            try {
+                current.execLiteral(open);
+                const rows = current.query(
+                    request.sql,
+                    request.params,
+                );
+                current.execLiteral(done);
+                return rows;
+            } catch (caught) {
+                try {
+                    current.execLiteral(back);
+                    current.execLiteral(done);
+                } catch (rollbackError) {
+                    throw new Error(
+                        'sqlite savepoint rollback failed: '
+                        + messageOf(rollbackError),
+                        { cause: caught },
+                    );
+                }
+                throw caught;
+            }
+        }
         case 'close': {
             const open = seat;
             seat = undefined;

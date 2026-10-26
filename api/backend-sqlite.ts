@@ -433,8 +433,10 @@ export class SqliteBackend
     }
 
     // A failed statement must not abort the caller's
-    // transaction. SQLite keeps it open; the savepoint
-    // drops the statement's rows.
+    // transaction. One worker turn opens the
+    // savepoint, runs the statement, and releases
+    // it, so two nested statements cannot release
+    // each other's savepoint.
     async #ledgerNested(
         writer: SqliteConnection,
         attempt: Attempt,
@@ -442,15 +444,19 @@ export class SqliteBackend
     ): Promise<StatementAnswer[]> {
         this.#savepoints += 1;
         const name = 'fa_sp_' + String(this.#savepoints);
-        await writer.savepoint(name);
         try {
-            const answers = await statementOn(
-                writer, attempt, rows,
+            const text = sqliteStatementText(rows.length);
+            const parameters = parametersOf(
+                attempt, rows,
             );
-            await writer.release(name);
-            return answers;
+            const result = await writer.guardedQuery(
+                name, text, parameters,
+            );
+            return answersOf(rows, result);
         } catch (error) {
-            await undoSavepoint(writer, name, error);
+            if (savepointRollbackFailed(error)) {
+                throw error;
+            }
             throw mapLedger(error);
         }
     }
@@ -1210,21 +1216,13 @@ async function rollback(
     }
 }
 
-async function undoSavepoint(
-    connection: SqliteConnection,
-    name: string,
+function savepointRollbackFailed(
     error: unknown,
-): Promise<void> {
-    try {
-        await connection.rollbackTo(name);
-        await connection.release(name);
-    } catch (rollbackError) {
-        throw new Error(
-            'sqlite savepoint rollback failed: '
-            + errorText(rollbackError),
-            { cause: error },
+): boolean {
+    return error instanceof Error
+        && error.message.startsWith(
+            'sqlite savepoint rollback failed:',
         );
-    }
 }
 
 function mapAccess(error: unknown): unknown {

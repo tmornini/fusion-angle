@@ -1212,3 +1212,51 @@ Deno.test(
         });
     },
 );
+
+Deno.test(
+    'two nested ledger statements in one'
+    + ' transaction both land',
+    async () => {
+        await withBackend(async (backend) => {
+            await backend.postSchemaCreation();
+            const leftId = generateIdentifier();
+            const rightId = generateIdentifier();
+            await backend.transaction(
+                'readwrite',
+                async (tx) => {
+                    const answers = await Promise.all([
+                        backend.executeLedger(
+                            'blind',
+                            [bind(leftId, 'left')],
+                            undefined,
+                            tx,
+                        ),
+                        backend.executeLedger(
+                            'blind',
+                            [bind(rightId, 'right')],
+                            undefined,
+                            tx,
+                        ),
+                    ]);
+                    assertEquals(answers[0]?.length, 1);
+                    assertEquals(
+                        answers[0]?.[0]?.rawOutcome,
+                        'land',
+                    );
+                    assertEquals(answers[1]?.length, 1);
+                    assertEquals(
+                        answers[1]?.[0]?.rawOutcome,
+                        'land',
+                    );
+                },
+            );
+            const seen = await backend.read(
+                async (tx) => [
+                    (await tx.getById(leftId))?.id,
+                    (await tx.getById(rightId))?.id,
+                ],
+            );
+            assertEquals(seen, [leftId, rightId]);
+        });
+    },
+);

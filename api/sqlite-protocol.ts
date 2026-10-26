@@ -61,6 +61,13 @@ export type SqliteWorkerRequest =
         kind: 'rollbackTo';
         name: string;
     }
+    | {
+        id: number;
+        kind: 'guardedQuery';
+        name: string;
+        sql: string;
+        params: readonly SqliteBind[];
+    }
     | { id: number; kind: 'close' };
 
 export type SqliteWorkerReply =
@@ -313,6 +320,20 @@ export class SqliteConnection {
         await this.#post({
             kind: 'rollbackTo',
             name,
+        });
+    }
+
+    async guardedQuery(
+        name: string,
+        sql: string,
+        params: readonly SqliteBind[] = [],
+    ): Promise<readonly SqliteRow[]> {
+        this.#requireOpen();
+        return await this.#post({
+            kind: 'guardedQuery',
+            name,
+            sql,
+            params,
         });
     }
 
