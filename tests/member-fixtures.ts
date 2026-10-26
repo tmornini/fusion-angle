@@ -1,4 +1,4 @@
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     HumanMember,
     AIMember,
@@ -195,7 +195,7 @@ async function identityPiiDocumentMessagePair(
 }
 
 export async function seedHumanMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
 ): Promise<void> {
@@ -227,7 +227,7 @@ export async function seedHumanMember(
 // one: a service identity, an accepted membership, and the
 // organization's AI document under one id.
 export async function seedAIMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
 ): Promise<void> {
@@ -253,7 +253,7 @@ export async function seedAIMember(
 }
 
 export async function seedCurrentMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<void> {
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
 }

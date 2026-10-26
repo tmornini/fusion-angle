@@ -1,7 +1,7 @@
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -14,10 +14,10 @@ import { seedAdminSchema } from './test-fixtures.ts';
 // bearing an org-scoped token. One home for the idiom the adapter
 // suites repeat — seed further rows on `db` after the call.
 export async function adminContext(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const ctx = inPageContext(
         db, await organizationToken(),

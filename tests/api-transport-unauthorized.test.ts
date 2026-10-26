@@ -5,14 +5,14 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { UnauthorizedError, RequestError } from '../api/api.ts';
 import { GET } from './in-page-facade.ts';
 import { devToken, expiredToken } from './token-fixtures.ts';
 import { operationIdHeader } from './operation-id-header.ts';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }

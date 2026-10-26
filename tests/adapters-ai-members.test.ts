@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     inPageContext,
     recordedContext,
@@ -50,7 +50,7 @@ function aiDraft(name: string) {
 Deno.test(
     'postAIMemberCreation posts the memberships statement',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const { ctx, sent } = recordedContext(
@@ -89,7 +89,7 @@ Deno.test(
 Deno.test(
     'putAIMember updates the agent document',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const agentId = generateIdentifier();
@@ -112,7 +112,7 @@ Deno.test(
     'an AI member save latches its read and answers the'
     + ' new head',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const agentId = generateIdentifier();
@@ -133,7 +133,7 @@ Deno.test(
 // The statement's answer names the membership head its
 // removal latches.
 async function postMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     body: Record<string, unknown>,
 ): Promise<string> {
     const response = await handleRequest(db, apiRequest({
@@ -152,7 +152,7 @@ async function postMember(
 Deno.test(
     'getAIMembers omits an AI whose membership is removed',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const agentId = generateIdentifier();
         const etag = await postMember(db, {

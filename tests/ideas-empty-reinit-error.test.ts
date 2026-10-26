@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStrictEquals } from
     '@std/assert';
 import './hmac-test-key.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -127,7 +127,7 @@ Deno.test(
             const { getClient } = await import(
                 '../web-app/app/client.ts'
             );
-            const db = memoryDbAdapter();
+            const db = sqliteDbAdapter();
             await seedAdminSchema(db);
             await seedHumanMember(db, MEMBER_ID, 'Demo Test');
             assertStrictEquals(

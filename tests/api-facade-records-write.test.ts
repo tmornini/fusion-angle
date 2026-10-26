@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from
     './token-fixtures.ts';
@@ -51,7 +51,7 @@ function editBody(organization: string) {
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -70,11 +70,11 @@ async function seedMembershipPair(
 }
 
 async function oneOrganization(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
     organizationB: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();

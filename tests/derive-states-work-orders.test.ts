@@ -1,8 +1,8 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
@@ -76,7 +76,7 @@ const SEEDED_STATES = [N_START, N_START, 'claimed', 'claim_released'];
 
 // An operation on a work order names the head it read.
 async function headTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     workOrderId: string,
 ): Promise<Record<string, string>> {
@@ -105,7 +105,7 @@ Deno.test.afterEach(() => {
 // value stays IDENTICAL to the raw puts these replace — only the
 // write mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -118,8 +118,8 @@ async function seedMembershipPair(
     );
 }
 
-async function seed(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seed(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     // A real organizations/:id document (Phase 13 Task 3's fixture
     // prerequisite) — a raw db.organizations.put leaves A

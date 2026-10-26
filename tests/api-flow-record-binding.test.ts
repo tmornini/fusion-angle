@@ -2,9 +2,9 @@ import { assertEquals, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -49,13 +49,13 @@ function req(
 }
 
 async function messagePairCount(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<number> {
     return (await db.messagePairs.getAll()).length;
 }
 
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -87,7 +87,7 @@ async function seedFlow(
 }
 
 async function seedRecord(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -106,10 +106,10 @@ async function seedRecord(
 }
 
 async function seededDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     token: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     const token = await organizationToken(

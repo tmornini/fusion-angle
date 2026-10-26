@@ -2,7 +2,7 @@ import { assertStrictEquals } from '@std/assert';
 import { deriveFlowStateHistory } from
     '../api/derive-flows.ts';
 import { GET, GETCollection, POST } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import {
     seedAdminSchema,
@@ -20,7 +20,7 @@ import { operationIdHeader } from
 
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

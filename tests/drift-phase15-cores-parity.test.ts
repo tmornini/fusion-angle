@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { TABLE_NAMES } from '../api/db.ts';
 import { nowUtc } from '../shared/types.ts';
@@ -132,7 +132,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -147,7 +147,7 @@ function wiringOf(family: string): DocumentFamilyWiring {
 }
 
 async function getCollection(
-    db: MemoryDbAdapter, family: string, organization: string,
+    db: SqliteDbAdapter, family: string, organization: string,
 ): Promise<{ id: string; state: string }[]> {
     const rows = await documentCollectionGetHandler(
         wiringOf(family),
@@ -443,7 +443,7 @@ const LATER = '2026-06-05T00:00:00.000000Z';
 
 Deno.test('resolveOwningOrganization holds an accepted'
 + ' membership with no seat', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organization = generateIdentifier();
     const identity = generateIdentifier();
@@ -462,7 +462,7 @@ Deno.test('resolveOwningOrganization holds an accepted'
 Deno.test('resolveOwningOrganization holds nothing when'
 + ' the membership is removed',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organization = generateIdentifier();
     const identity = generateIdentifier();
@@ -487,7 +487,7 @@ async () => {
 
 Deno.test('resolveOwningOrganization holds nothing for a'
 + ' non-accepted membership', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organization = generateIdentifier();
     const states = [
@@ -512,7 +512,7 @@ Deno.test('resolveOwningOrganization holds nothing for a'
 Deno.test('resolveOwningOrganization holds nothing for an'
 + ' accepted version under a removed head',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organization = generateIdentifier();
     const identity = generateIdentifier();
@@ -534,7 +534,7 @@ async () => {
 
 Deno.test('resolveOwningOrganization prefers the bound'
 + ' accepted membership', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const bound = generateIdentifier();
     const other = generateIdentifier();
@@ -556,7 +556,7 @@ Deno.test('resolveOwningOrganization prefers the bound'
 Deno.test('resolveOwningOrganization returns another'
 + ' accepted membership when the bound one misses',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const bound = generateIdentifier();
     const other = generateIdentifier();
@@ -1215,7 +1215,7 @@ Deno.test('residual pin: soft-deleted node drops from'
 // with ONE folded field-value. Op-born transitionEventId has
 // no states/:id pair — visibility rides tier (ii)/(iii).
 async function transitionWithFieldValue(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     workOrderId: string,
     transitionEventId: string,
     fieldValueId: string,

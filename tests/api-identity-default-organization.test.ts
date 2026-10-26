@@ -2,9 +2,9 @@ import {
     assert, assertEquals, assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { routes, matchRoute } from
     '../api/routes.ts';
@@ -34,7 +34,7 @@ const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const OTHER = 'BBjWJsjYIDkTRKIIPrzWRw';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }
@@ -43,7 +43,7 @@ async function freshDb() {
 // PUT identities/:id/default-organization requires an
 // accepted membership, and seedSeat mirrors one.
 async function seedMembership(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     identityId: string,
     organization: string,
 ) {

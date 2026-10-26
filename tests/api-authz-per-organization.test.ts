@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     claimToken,
@@ -36,7 +36,7 @@ function req(
 // Membership type is privilege; claim roles bake at mint /
 // exchange. Seed type:"admin" in A and type:"member" in B.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -57,11 +57,11 @@ async function seedMembershipPair(
 // Facade exchange re-bakes claim roles from membership type,
 // so admin surfaces in B stay denied while content works.
 async function memberOfBothAdminInA(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
     organizationB: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
@@ -137,7 +137,7 @@ async () => {
 
 Deno.test('a flat token authorizes via its resolved membership',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg',

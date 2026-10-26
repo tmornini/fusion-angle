@@ -1,7 +1,7 @@
 import { assertEquals, assertStrictEquals } from
     '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { claimToken, DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -22,7 +22,7 @@ function servicePath(organization: string, id = ''): string {
 }
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

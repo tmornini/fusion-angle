@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { PUT } from './in-page-facade.ts';
 import type { DbAdapter } from '../api/db.ts';
@@ -83,8 +83,8 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -436,7 +436,7 @@ Deno.test('SECURITY NAMED COVENANT: a revoked chain\'s ACCESS'
 + ' token still passes the gate until exp; its REFRESH'
 + ' grant is 401ed (per-request revocation retired;'
 + ' mint-path checks remain)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedRootAdmin(db);
     await seedPersonIdentity(db, 'XXZruirZyAOoRpNxaDnpSA', {

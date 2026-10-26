@@ -9,7 +9,7 @@ import { RequestError } from '../shared/http-errors.ts';
 import {
     validateIdentityTokenRevocationEntity,
 } from '../api/validators.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageContext } from './in-page-facade.ts';
 import { devToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -52,7 +52,7 @@ Deno.test('rejects an unparseable timestamp', () => {
 });
 
 async function setup() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return { db, ctx: inPageContext(db, await devToken()) };
 }

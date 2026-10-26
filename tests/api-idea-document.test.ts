@@ -6,9 +6,9 @@ import {
 } from '@std/assert';
 import { ideaEntityOf } from '../api/derive-ideas.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -60,14 +60,14 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function versionsOf(
-    db: MemoryDbAdapter, token: string,
+    db: SqliteDbAdapter, token: string,
     family: string, id: string,
 ): Promise<{ state: string; member_id: string }[]> {
     const res = await handleRequest(db, req(
@@ -87,7 +87,7 @@ async function versionsOf(
 }
 
 async function getWire(
-    db: MemoryDbAdapter, token: string,
+    db: SqliteDbAdapter, token: string,
     family: string, id: string,
 ): Promise<Record<string, unknown>> {
     const res = await handleRequest(db, req(

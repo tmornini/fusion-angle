@@ -2,7 +2,7 @@ import { assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
@@ -79,7 +79,7 @@ function flowGraph(): Record<string, unknown> {
 
 Deno.test('a work order\'s /history is a router 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = DEV_TOKEN;
     const id = generateIdentifier();
@@ -109,7 +109,7 @@ Deno.test(
     'an unknown work-order id under /work-orders/ is 404,'
     + ' with and without a stored work order',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCreatedWorkOrder(db, {
             organization: 'AjdvjuECVZEgZoFajaIEkg',
@@ -133,7 +133,7 @@ Deno.test(
         );
         assertStrictEquals(collection.status, 404);
 
-        const emptyDb = memoryDbAdapter();
+        const emptyDb = sqliteDbAdapter();
         await seedAdminSchema(emptyDb);
         const empty = await handleRequest(
             emptyDb,

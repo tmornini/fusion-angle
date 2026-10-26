@@ -1,9 +1,9 @@
 import { assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from
     './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -47,7 +47,7 @@ function objectiveBody(state: string) {
 }
 
 async function putObjective(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
     state: string,
@@ -72,7 +72,7 @@ Deno.test(
     'GET organizations/.../objectives/versions is 400;'
     + ' trailing slash is 404',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const id = generateIdentifier();
         await putObjective(
@@ -114,7 +114,7 @@ Deno.test(
     'GET organizations/:id/objectives/:id/versions/ is 200;'
     + ' archive/reactivate/re-archive keeps both archived',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const id = generateIdentifier();
 

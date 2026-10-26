@@ -1,5 +1,5 @@
 import { assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { membershipOf } from '../api/memberships.ts';
 import { ORGANIZATION_TWO } from '../api/mock-data/seed-constants.ts';
@@ -50,12 +50,12 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
 async function assertMembershipExistsWritePathParity(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     identityId: string,
 ): Promise<boolean> {

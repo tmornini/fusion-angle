@@ -11,6 +11,12 @@ import {
     type MemoryDbAdapter,
 } from '../../api/db-memory.ts';
 import {
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../../api/db-sqlite.ts';
+import { SqliteBackend } from
+    '../../api/backend-sqlite.ts';
+import {
     postMockDataLoad,
     type SeededCredentials,
 } from '../../api/mock-data.ts';
@@ -63,7 +69,7 @@ const DIRECTORY_NOT_EMPTY = 'ENOTEMPTY';
 
 export type Origin = {
     readonly baseUrl: string;
-    readonly db: MemoryDbAdapter;
+    readonly db: SqliteDbAdapter;
     readonly credentials: SeededCredentials;
     close(): Promise<void>;
 };
@@ -271,7 +277,17 @@ export async function startOrigin(
         );
     }
     const seed = await seededOnce();
-    const db = memoryDbAdapterOver(seed.backend.copy());
+    const db = sqliteDbAdapter();
+    const rows = await storedRowsOf(seed.backend);
+    await db.backend.seedTransaction(async (tx) => {
+        for (const row of rows) {
+            if (!await tx.append(row)) {
+                throw new Error(
+                    `seed repeats row ${row.id}`,
+                );
+            }
+        }
+    });
     const listener = await listenHttp({
         adapter: db,
         staticRoot,
@@ -283,7 +299,10 @@ export async function startOrigin(
         baseUrl: `http://127.0.0.1:${listener.port}`,
         db,
         credentials: seed.credentials,
-        close: () => listener.close(),
+        close: async () => {
+            await listener.close();
+            await (db.backend as SqliteBackend).close();
+        },
     };
 }
 

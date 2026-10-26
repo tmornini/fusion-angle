@@ -1,5 +1,5 @@
 import { assert } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     postBootstrap,
 } from '../api/mock-data.ts';
@@ -11,7 +11,7 @@ import { seededMockDb } from './mock-seed.ts';
 // from that type at mint. No role-grants family.
 
 Deno.test('bootstrap seeds current as admin', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postBootstrap(db);
     const rows = await membershipsOfIdentity(
         db, 'XXZruirZyAOoRpNxaDnpSA',

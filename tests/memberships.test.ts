@@ -18,7 +18,7 @@ import {
     buildResponseModel,
     storedWire,
 } from '../api/message-form.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     generateIdentifier,
 } from '../shared/identifier.ts';
@@ -97,7 +97,7 @@ function expectRefused(
 }
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

@@ -1,6 +1,6 @@
 import { assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageContext } from './in-page-facade.ts';
 import {
     mintAccessToken,
@@ -19,7 +19,7 @@ async function tokenFor(sub: string): Promise<string> {
 
 Deno.test('identity is resolved once from the token', async () => {
     const ctx = inPageContext(
-        memoryDbAdapter(), await tokenFor('XXZruirZyAOoRpNxaDnpSA'));
+        sqliteDbAdapter(), await tokenFor('XXZruirZyAOoRpNxaDnpSA'));
     assertStrictEquals(ctx.identity.id, 'XXZruirZyAOoRpNxaDnpSA');
     assertStrictEquals(ctx.identity, ctx.identity);
 });
@@ -27,6 +27,6 @@ Deno.test('identity is resolved once from the token', async () => {
 Deno.test('an anonymous token yields the anonymous principal',
 async () => {
     const ctx = inPageContext(
-        memoryDbAdapter(), await tokenFor(ANONYMOUS_ID));
+        sqliteDbAdapter(), await tokenFor(ANONYMOUS_ID));
     assertStrictEquals(ctx.identity.id, ANONYMOUS_ID);
 });

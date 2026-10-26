@@ -3,7 +3,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationRow,
@@ -48,7 +48,7 @@ async () => {
 // derivation-invisible. Every id/field value stays IDENTICAL to
 // the raw put this replaces — only the write mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     organization: string,
     identityId: string,
@@ -104,7 +104,7 @@ async () => {
 const ROOT = '/organizations/AjdvjuECVZEgZoFajaIEkg';
 
 async function put(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -116,7 +116,7 @@ async function put(
 }
 
 async function idea(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     title: string,
 ): Promise<string> {
     const id = generateIdentifier();

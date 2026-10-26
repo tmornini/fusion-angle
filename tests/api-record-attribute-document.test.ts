@@ -1,9 +1,9 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import { PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
@@ -51,7 +51,7 @@ function documentFields() {
 Deno.test('a byte-identical PUT resend to nested attributes/:id'
 + ' converges to one stored request/response pair',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     // Parent type must exist for nested attribute PUT.
     await PUT(db
@@ -99,7 +99,7 @@ async () => {
 // so this case stays red until that commit lands). ------------
 
 async function putDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -139,7 +139,7 @@ async function putDocumentMessagePair(
 }
 
 async function deleteDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     typeId: string,
 ): Promise<void> {
@@ -177,7 +177,7 @@ async function deleteDocumentMessagePair(
 
 Deno.test('a DELETE-head derives absent on the nested attributes'
 + ' prefix (Task 8 storage)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const typeId = documentFields().record_id;
     const deletedId = generateIdentifier();

@@ -4,9 +4,9 @@ import {
 } from '@std/assert';
 import './hmac-test-key.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { PUT } from './in-page-facade.ts';
 import {
     postToken,
@@ -100,7 +100,7 @@ function tokenRequestSeed(): AuthMessagePairSeed {
 // to the raw put this replaces — only the write mechanism
 // changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     organization: string,
     identityId: string,
@@ -131,7 +131,7 @@ async function seedMembershipPair(
 // session. Nested PUT is admin-or-self (ROUTE_POLICY +
 // Region B); the writer is seedRootAdmin's 'XXZruirZyAOoRpNxaDnpSA'.
 async function seedTokenRevocationPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     identityId: string,
     at: string,
@@ -144,8 +144,8 @@ async function seedTokenRevocationPair(
         operationIdHeader());
 }
 
-async function memberDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function memberDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedRootAdmin(db);
     await seedOrganizationDocument(db, ORGANIZATION_A, 'Acme');
@@ -160,7 +160,7 @@ async function memberDb(): Promise<MemoryDbAdapter> {
     return db;
 }
 
-async function revokedDb(): Promise<MemoryDbAdapter> {
+async function revokedDb(): Promise<SqliteDbAdapter> {
     const db = await memberDb();
     // logout-everywhere as of now: every USER_1 token minted
     // before this stamp is dead.
@@ -177,7 +177,7 @@ async function revokedDb(): Promise<MemoryDbAdapter> {
 // writes at all) — memberDb already grants
 // 'XXZruirZyAOoRpNxaDnpSA' admin, the role this route needs.
 async function seedLiveJti(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     jti: string,
     chainId: string,
 ): Promise<void> {
@@ -191,7 +191,7 @@ async function seedLiveJti(
 
 // The refresh grant on the cookie a jar holding `jti` sends.
 async function refreshWith(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     jti: string,
 ): Promise<TokenResult> {
     const iat = Math.floor(Date.parse(LIVE_JTI_ISSUED_AT) / 1000);
@@ -253,7 +253,7 @@ Deno.test(
     'token-exchange rejects a revoked actor jti'
         + ' with a live same-subject token',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         await seedRootAdmin(db);
         await seedOrganizationDocument(

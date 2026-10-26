@@ -3,9 +3,9 @@ import { IF_NONE_MATCH_HEADER } from '../api/message-pair.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -56,7 +56,7 @@ function req(
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -70,11 +70,11 @@ async function seedMembershipPair(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,
@@ -103,7 +103,7 @@ function typeBody(): Record<string, unknown> {
 }
 
 async function putLiveType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -113,7 +113,7 @@ async function putLiveType(
 }
 
 async function seedWritableTextAttr(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -131,7 +131,7 @@ async function seedWritableTextAttr(
 }
 
 async function putLiveInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(

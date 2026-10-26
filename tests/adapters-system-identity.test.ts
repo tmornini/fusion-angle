@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import type { RequestContext } from
     '../client/request-context.ts';
 import { adminContext } from './context-fixtures.ts';
@@ -23,7 +23,7 @@ const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 // identity heads would list it. Each also lists a seated
 // member, so a reader that lists nothing fails.
 async function setup(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
     const { db, ctx } = await adminContext();

@@ -1,6 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import { GETCollection, PUT } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { DEV_TOKEN, devToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedHumanMember } from './member-fixtures.ts';
@@ -20,7 +20,7 @@ const ALICE = identifierOfUuidText(
 Deno.test(
     'a person identity write is authored by the token',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo');
         await PUT(db, 'identities/XXZruirZyAOoRpNxaDnpSA', {
@@ -44,7 +44,7 @@ Deno.test(
 Deno.test(
     'the token sub is the caller identity',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         await seedHumanMember(db, ALICE, 'Alice');
         await seedOrganizationMember(db, ALICE);

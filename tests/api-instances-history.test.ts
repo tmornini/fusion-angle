@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -80,7 +80,7 @@ function req(
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -94,11 +94,11 @@ async function seedMembershipPair(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,
@@ -127,7 +127,7 @@ function typeBody(): Record<string, unknown> {
 }
 
 async function putLiveType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -137,7 +137,7 @@ async function putLiveType(
 }
 
 async function putAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
     attrId: string,
     body: Record<string, unknown>,
@@ -149,7 +149,7 @@ async function putAttribute(
 }
 
 async function seedPublicAndSecretAttrs(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     await putAttribute(db, adminToken, ATTR_PUBLIC, {
@@ -173,7 +173,7 @@ async function seedPublicAndSecretAttrs(
 }
 
 async function putInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     set: readonly {
         attribute_id: string;
@@ -188,7 +188,7 @@ async function putInstance(
 }
 
 async function patchInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     ifMatch: string,
     body: Record<string, unknown>,
@@ -200,7 +200,7 @@ async function patchInstance(
 }
 
 async function appendInstancePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     typeId: string,
     instanceId: string,

@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -27,7 +27,7 @@ import { generateIdentifier } from
 // type exists for the collection probe.
 
 async function seededCtx() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     const ctx = inPageContext(

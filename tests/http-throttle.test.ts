@@ -1,5 +1,5 @@
 import { assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { HTTP_TOO_MANY_REQUESTS } from
     '../shared/http-errors.ts';
 import {
@@ -23,7 +23,7 @@ async function withServer(
     let listener: HttpListener | undefined;
     try {
         listener = await listenHttp({
-            adapter: memoryDbAdapter(),
+            adapter: sqliteDbAdapter(),
             staticRoot: root,
             port: 0,
             host: '127.0.0.1',

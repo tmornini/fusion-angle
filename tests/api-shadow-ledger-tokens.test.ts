@@ -6,9 +6,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { requestHashOfStored } from './ledger-row.ts';
@@ -82,13 +82,13 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     const db = await freshDb();
     // Seeded via the PUT route (not a raw store write): Phase 13
     // Task 6 flips rotateRefreshJti/revokeTokenChain's PRE-TX
@@ -445,7 +445,7 @@ Deno.test('a reused rotation 409s and a token-revocations PUT'
 // forms.
 
 function postToken(
-    db: MemoryDbAdapter, body: unknown,
+    db: SqliteDbAdapter, body: unknown,
 ): Promise<Response> {
     const record = body !== null
         && typeof body === 'object'
@@ -471,7 +471,7 @@ function postToken(
 // the jti's first version — whose stored response deep-equals
 // the derived event itself.
 async function assertRootEventMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     identityId: string,
 ): Promise<void> {
     const rows = await deriveIdentityTokensFor(db, identityId);
@@ -589,7 +589,7 @@ Deno.test('a client_credentials grant appends its root\'s own'
 // now carries its WHOLE history, so the head is the LAST pair
 // at that name, never the first.
 async function assertEventMessagePairForRow(
-    db: MemoryDbAdapter, jti: string,
+    db: SqliteDbAdapter, jti: string,
 ): Promise<void> {
     const row = await deriveIdentityToken(
         db, 'XXZruirZyAOoRpNxaDnpSA', jti,
@@ -858,7 +858,7 @@ Deno.test('revokeTokenChain racing a concurrent rotateRefreshJti on'
 // outcome / revocation's silent void success).
 
 function adapterWithFaultingStatement(
-    real: MemoryDbAdapter, fault: Error,
+    real: SqliteDbAdapter, fault: Error,
 ): { readonly adapter: DbAdapter; readonly calls: () => number } {
     let calls = 0;
     real.executeLedger = () => {

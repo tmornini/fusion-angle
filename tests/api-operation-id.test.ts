@@ -5,7 +5,7 @@ import {
 } from '@std/assert';
 import { IF_NONE_MATCH_HEADER } from '../api/message-pair.ts';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     DEV_TOKEN,
     organizationToken,
@@ -30,7 +30,7 @@ const validIdea = {
 
 Deno.test('public PUT without Operation-ID is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const raw = JSON.stringify(validIdea);
     const res = await handleRequest(
@@ -53,7 +53,7 @@ async () => {
 
 Deno.test('public PUT with a short Operation-ID is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -72,7 +72,7 @@ async () => {
 Deno.test('public PUT with non-canonical Operation-ID'
 + ' is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -92,7 +92,7 @@ async () => {
 
 Deno.test('GET without Operation-ID is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -113,7 +113,7 @@ async () => {
 
 Deno.test('public PUT with Operation-ID stores both columns',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const operationId = generateIdentifier();
     const res = await handleRequest(
@@ -146,7 +146,7 @@ const ROTATION_OP = 'RotationOpId000000000w';
 Deno.test('rotation envelope copies Operation-ID onto every'
 + ' token-event pair',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const seed = await handleRequest(
         db,
@@ -200,7 +200,7 @@ async () => {
 
 Deno.test('unauthenticated invitation write is 401, not 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const raw = JSON.stringify({});
     const res = await handleRequest(
@@ -234,7 +234,7 @@ async () => {
 Deno.test('identical helper-shaped writes each reach the'
 + ' domain',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const organization = 'AjdvjuECVZEgZoFajaIEkg';
     const admin = await organizationToken(

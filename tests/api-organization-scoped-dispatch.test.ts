@@ -1,9 +1,9 @@
 import { assertEquals } from '@std/assert';
 import './hmac-test-key.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { GETCollection, PUT } from './in-page-facade.ts';
 import {
     mintAccessToken,
@@ -32,8 +32,8 @@ async function organizationToken(organization: string): Promise<string> {
     });
 }
 
-async function twoOrganizationIdeas(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function twoOrganizationIdeas(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);   // current = admin (global)
     // Seeded through the live document PUT so UQTJZvCoKlFjEoDlDUwekw's
     // message

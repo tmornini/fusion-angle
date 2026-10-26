@@ -1,5 +1,5 @@
 import { assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageContext } from './in-page-facade.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { adminContext } from './context-fixtures.ts';
@@ -149,7 +149,7 @@ Deno.test('ctx.PUT rejects out-of-range actual scores',
 
 Deno.test('postProjectBaselineScoring rejects bad scores',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const ctx = inPageContext(db, await organizationToken());
@@ -170,7 +170,7 @@ Deno.test('postProjectBaselineScoring rejects bad scores',
 
 Deno.test('postProjectActualMeasurement rejects bad scores',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const ctx = inPageContext(db, await organizationToken());
@@ -187,7 +187,7 @@ Deno.test('postProjectActualMeasurement rejects bad scores',
 
 Deno.test('postProjectBaselineScoring accepts valid scores',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const ctx = inPageContext(db, await organizationToken());

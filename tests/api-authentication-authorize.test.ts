@@ -6,9 +6,9 @@ import {
 } from '@std/assert';
 import './hmac-test-key.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { GET } from './in-page-facade.ts';
 import { generateIdentifier } from
@@ -110,7 +110,7 @@ async function s256Fields(): Promise<{
 // first), so a miss here is the SAME covenant the row-plane count
 // used to pin.
 async function noStoredAuthorizeResponse(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<boolean> {
     const responses = await db.messagePairs.getCollectionPairs(
         canonicalPath(undefined, '/authentication/authorize/'),
@@ -118,8 +118,8 @@ async function noStoredAuthorizeResponse(
     return responses.length === 0;
 }
 
-async function dbWithPasswordUser(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function dbWithPasswordUser(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedPersonIdentity(db, 'XXZruirZyAOoRpNxaDnpSA', {
         name: 'Demo', email: 'demo@example.com',
@@ -234,7 +234,7 @@ async () => {
 // through.
 Deno.test('a revoked password credential is the same 401',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedPersonIdentity(db, 'XXZruirZyAOoRpNxaDnpSA', {
         name: 'Demo', email: 'demo@example.com',

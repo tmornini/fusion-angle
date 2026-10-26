@@ -33,7 +33,7 @@ import {
     ORGANIZATION_TWO_OBJECTIVE,
 } from '../api/mock-data/seed-message-pairs.ts';
 import { sharedMockDb } from './mock-seed.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     documentCollectionGetHandler,
     documentFamilyWiring,
@@ -58,7 +58,7 @@ function wiringOf(family: string): DocumentFamilyWiring {
 }
 
 async function getCollection(
-    db: MemoryDbAdapter, family: string, organization: Id,
+    db: SqliteDbAdapter, family: string, organization: Id,
 ): Promise<{ id: Id; state: string }[]> {
     const rows = await documentCollectionGetHandler(
         wiringOf(family),

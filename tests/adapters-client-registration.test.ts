@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { claimToken } from './token-fixtures.ts';
 import {
@@ -27,7 +27,7 @@ const SERVICE = 'uWzjNIEeEtVWqZoJMLeYpw';
 const ROOT = 'AjdvjuECVZEgZoFajaIEkg';
 
 async function seededDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedServiceIdentity(db, SERVICE);
     return db;

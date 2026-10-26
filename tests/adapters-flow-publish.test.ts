@@ -3,7 +3,7 @@ import {
     withLocalStorage,
     withLocalStorageAsync,
 } from './fixtures/local-storage.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -293,7 +293,7 @@ Deno.test(
     'getFlowsForCreation partitions ready and'
     + ' notReady flows',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         const goodId = generateIdentifier();
@@ -350,7 +350,7 @@ Deno.test(
     'getFlowsForCreation filters out locked flows'
     + ' entirely (regardless of readiness)',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         const lockedId = generateIdentifier();

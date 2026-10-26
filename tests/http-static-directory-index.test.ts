@@ -1,6 +1,6 @@
 import { assertMatch, assertStrictEquals } from '@std/assert';
 import { join } from '@std/path';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     HTTP_NOT_FOUND,
     HTTP_UNAUTHORIZED,
@@ -38,7 +38,7 @@ async function withServer(
             await Deno.writeTextFile(path, body);
         }
         const options = {
-            adapter: memoryDbAdapter(),
+            adapter: sqliteDbAdapter(),
             staticRoot: root,
             port: 0,
             host: '127.0.0.1',

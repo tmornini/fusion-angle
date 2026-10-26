@@ -1,5 +1,5 @@
 import { assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { devToken } from './token-fixtures.ts';
@@ -14,7 +14,7 @@ const BASE = 'http://localhost';
 // returns 401, never a route-topology 404.
 
 Deno.test('no token + unknown path → 401', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -26,7 +26,7 @@ Deno.test('no token + unknown path → 401', async () => {
 });
 
 Deno.test('no token + unknown nested path → 401', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -38,7 +38,7 @@ Deno.test('no token + unknown nested path → 401', async () => {
 });
 
 Deno.test('bearer + unknown path → 404', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await devToken();
     const res = await handleRequest(
@@ -54,7 +54,7 @@ Deno.test('bearer + unknown path → 404', async () => {
 
 Deno.test('no token + malformed identifier on a real'
 + ' route → 401', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(
         db,
@@ -70,7 +70,7 @@ Deno.test('no token + malformed identifier on a real'
 
 Deno.test('authenticated miss ladder: 404 then 400 then'
 + ' 403 then 404', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await devToken();
     const org = 'AjdvjuECVZEgZoFajaIEkg';

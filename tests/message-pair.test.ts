@@ -1,5 +1,5 @@
 import { assert, assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { requestMessageHash } from '../api/message-form.ts';
 import {
     runWrite,
@@ -165,7 +165,7 @@ async () => {
 });
 
 Deno.test('append then head-read round-trips', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const messagePair = await formWriteMessagePair({ ...INPUT });
     await runWrite(
@@ -188,7 +188,7 @@ Deno.test('append then head-read round-trips', async () => {
 });
 
 Deno.test('a same-body re-append writes nothing', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const messagePair = await formWriteMessagePair({ ...INPUT });
     const replay = {

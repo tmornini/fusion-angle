@@ -3,9 +3,9 @@ import {
     GET, GETCollection, POST, PUT,
 } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import {
     seedAdminSchema,
@@ -92,8 +92,8 @@ const EV_PROJECT_INIT = generateIdentifier();
 const EV_IDEA_PROMOTED_9 = generateIdentifier();
 const EV_PROJECT_INIT_9 = generateIdentifier();
 
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     // The source idea, already approved — seeded through the
     // wire (Phase 15 Task 7): bare per-entity current-state

@@ -10,7 +10,7 @@ import { RequestError, handleRequest } from '../api/api.ts';
 import {
     GET, GETCollection, PUT, POST,
 } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     seedHumanMember,
     seedAIMember,
@@ -31,7 +31,7 @@ import { framedRequest } from './http-fixtures.ts';
 
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

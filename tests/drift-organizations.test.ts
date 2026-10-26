@@ -6,9 +6,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { EntityNotFoundError } from '../api/db.ts';
 import type { DbAdapter } from '../api/db.ts';
@@ -73,12 +73,12 @@ function sortById<T extends { id: string }>(
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
-async function bootstrappedDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function bootstrappedDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await postBootstrap(db);
     return db;
 }
@@ -133,7 +133,7 @@ async function derivedReachableOrganizations(
 }
 
 async function wireReachableOrganizations(
-    db: MemoryDbAdapter, identityId: Id,
+    db: SqliteDbAdapter, identityId: Id,
 ): Promise<OrganizationEntity[]> {
     const res = await handleRequest(db, req(
         'GET',

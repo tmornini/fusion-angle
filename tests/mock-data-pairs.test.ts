@@ -4,7 +4,7 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { postBootstrap } from '../api/mock-data.ts';
 import { handleRequest } from '../api/api.ts';
 import {
@@ -1048,7 +1048,7 @@ Deno.test('seed pairs verify against their hashes', async () => {
 Deno.test('a bootstrap seed populates exactly eight balanced,'
 + ' hash-verified pairs for the current identity and the'
 + ' system identity', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postBootstrap(db, {
         hashPassword: testHashPassword,
     });

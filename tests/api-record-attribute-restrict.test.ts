@@ -10,9 +10,9 @@ import { generateIdentifier } from
 import { RequestError } from '../api/api.ts';
 import { DELETE, GET, PATCH, POST, PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { TABLE_NAMES } from '../api/db.ts';
 import type {
     GraphEdge,
@@ -59,8 +59,8 @@ const FNA_2 = generateIdentifier();
 const FLOW_HOST = generateIdentifier();
 const PROJECT_ID = generateIdentifier();
 
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     // Phase Final Stage B: records family retired — seed
@@ -87,7 +87,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
 // the wire-reachable POST /flows graphDelta. Returns after
 // the create succeeds so the caller can continue.
 async function seedFlowNodeAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     opts: {
         flowId: string;
         nodeId: string;
@@ -302,7 +302,7 @@ Deno.test(
 // name `attributeId` — the fourth RESTRICT leg (spec
 // 2026-09-15 § 4: values live on the instance document).
 async function seedInstanceReferrer(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     attributeId: string,
     value: string,
 ): Promise<void> {

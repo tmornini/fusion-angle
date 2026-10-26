@@ -7,9 +7,9 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -91,14 +91,14 @@ function documentBody(
     };
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<Response> {
@@ -124,7 +124,7 @@ async function createFlow(
 }
 
 async function headResponseId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<string> {

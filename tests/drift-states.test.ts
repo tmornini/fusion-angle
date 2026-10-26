@@ -3,7 +3,7 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
 import type { Id, StateEntity } from '../shared/types.ts';
@@ -123,13 +123,13 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
 // An operation on a work order names the head it read.
 async function headTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     workOrderId: string,
 ): Promise<Record<string, string>> {
@@ -190,7 +190,7 @@ function ideaDocument(
 // the identities/:id document and its PII, so email resolution
 // finds the person.
 async function person(
-    db: MemoryDbAdapter, id: string, name: string, email: string,
+    db: SqliteDbAdapter, id: string, name: string, email: string,
 ): Promise<void> {
     await seedPersonIdentity(db, id, {
         name, email, phone: '', bio: '',
@@ -228,7 +228,7 @@ function nodeRowBody(id: string, flowId: string, at: string) {
 }
 
 async function headResponseId(
-    db: MemoryDbAdapter, token: string, flowId: string,
+    db: SqliteDbAdapter, token: string, flowId: string,
 ): Promise<string> {
     const got = await handleRequest(
         db, req('GET', '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/'

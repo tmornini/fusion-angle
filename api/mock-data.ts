@@ -1,7 +1,7 @@
 import type { DbAdapter, VisiblePair } from './db.ts';
 import type { BackedDbAdapter } from './db-backed.ts';
-import { MemoryStorageBackend } from
-    './backend-memory.ts';
+import { SqliteBackend } from
+    './backend-sqlite.ts';
 import {
     postSeedLanding,
     rehearse,
@@ -390,19 +390,24 @@ export async function rehearseMockData(
             await formInstanceChainSeedInput(requestAt),
         requestAt,
     };
-    const statements = await rehearse(
-        new MemoryStorageBackend(),
-        async (db) => {
-            await postMockDataLoadIn(db, input);
-            await postSeedCredentialsIn(
-                db, credentials, credentialPairs,
-            );
-        },
-    );
-    return {
-        rehearsal: { seedRunId, statements },
-        credentials: revealedCredentials(credentials),
-    };
+    const scratch = new SqliteBackend();
+    try {
+        const statements = await rehearse(
+            scratch,
+            async (db) => {
+                await postMockDataLoadIn(db, input);
+                await postSeedCredentialsIn(
+                    db, credentials, credentialPairs,
+                );
+            },
+        );
+        return {
+            rehearsal: { seedRunId, statements },
+            credentials: revealedCredentials(credentials),
+        };
+    } finally {
+        await scratch.close();
+    }
 }
 
 // Plan and land (steps 4 and 5) in one transaction
@@ -1274,27 +1279,32 @@ export async function rehearseBootstrap(
         await formSeedCredentialMessagePairs(
             credentials.humans, requestAt,
         );
-    const statements = await rehearse(
-        new MemoryStorageBackend(),
-        async (db) => {
-            await postBootstrapIn(
-                db,
-                bootstrap.identityMessagePair,
-                bootstrap.membershipMessagePair,
-                bootstrap.piiMessagePair,
-                bootstrap.systemIdentityMessagePair,
-                bootstrap.defaultOrganizationMessagePair,
-                bootstrap.organizationMessagePair,
-            );
-            await postSeedCredentialsIn(
-                db, credentials, credentialPairs,
-            );
-        },
-    );
-    return {
-        rehearsal: { seedRunId, statements },
-        credentials: revealedCredentials(credentials),
-    };
+    const scratch = new SqliteBackend();
+    try {
+        const statements = await rehearse(
+            scratch,
+            async (db) => {
+                await postBootstrapIn(
+                    db,
+                    bootstrap.identityMessagePair,
+                    bootstrap.membershipMessagePair,
+                    bootstrap.piiMessagePair,
+                    bootstrap.systemIdentityMessagePair,
+                    bootstrap.defaultOrganizationMessagePair,
+                    bootstrap.organizationMessagePair,
+                );
+                await postSeedCredentialsIn(
+                    db, credentials, credentialPairs,
+                );
+            },
+        );
+        return {
+            rehearsal: { seedRunId, statements },
+            credentials: revealedCredentials(credentials),
+        };
+    } finally {
+        await scratch.close();
+    }
 }
 
 export async function postBootstrap(

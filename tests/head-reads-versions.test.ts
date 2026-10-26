@@ -6,9 +6,9 @@ import {
     assertThrows,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     EntityNotFoundError,
     RetiredEntityError,
@@ -93,14 +93,14 @@ function pairRow(
     });
 }
 
-async function open(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function open(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }
 
 async function land(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
     method: string,
@@ -268,7 +268,7 @@ async () => {
 });
 
 async function assertUnknownTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     name: string,
     tag: string,
     label: string,

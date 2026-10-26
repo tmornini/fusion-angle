@@ -11,9 +11,9 @@ import {
     validateIdentityPiiEntity,
 } from '../api/validators.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { PUT, GET, DELETE } from './in-page-facade.ts';
 import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
@@ -101,7 +101,7 @@ Deno.test('validateIdentityPiiEntity rejects missing field', () => {
 });
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -149,7 +149,7 @@ Deno.test('an admin cannot round-trip a membership-less'
 Deno.test('bootstrap keeps the caller identity and fences'
     + ' the system identity',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const { postBootstrap } =
         await import('../api/mock-data.ts');
     await postBootstrap(db);
@@ -189,7 +189,7 @@ const PII = {
 // derivation-invisible. Every id/field value stays IDENTICAL to
 // the raw put this replaces — only the write mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     organization: string,
     identityId: string,
@@ -212,7 +212,7 @@ async function seedMembershipPair(
 }
 
 async function dbWithMember() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipPair(
         db, generateIdentifier(), 'AjdvjuECVZEgZoFajaIEkg',

@@ -10,9 +10,9 @@ import {
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type Latch,
     type RequestContext,
@@ -249,10 +249,10 @@ function withNoSelection(
 }
 
 async function setupFlow(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
     const ctx = inPageContext(db, DEV_TOKEN);
@@ -271,14 +271,14 @@ async function setupFlow(): Promise<{
 // ctx.GET('organizations/AjdvjuECVZEgZoFajaIEkg/flows/aEsGMmBEFaVdWihhHXwCbw'
 // ) which 404s, driving the catch
 // → failOp(...).
-async function setupNoFlow(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function setupNoFlow(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function persistedGraph(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<StoredGraph> {
     const flow = (await inPageContext(db, DEV_TOKEN)
         .GET<{ graph: Record<string, unknown> }>(
@@ -290,7 +290,7 @@ async function persistedGraph(
 // Phase Final Stage B: flow_versions table retired with flows.
 // Live ops leave no residual version table; pin always 0.
 async function flowVersionCount(
-    _db: MemoryDbAdapter,
+    _db: SqliteDbAdapter,
 ): Promise<number> {
     return 0;
 }

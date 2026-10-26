@@ -1,8 +1,8 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { postBootstrap } from '../api/mock-data.ts';
 import {
     SYSTEM_MEMBER_ID,
@@ -16,8 +16,8 @@ import { deriveOrganization } from
 // Sample Records are browsable demo content, not required, so
 // pristine leaves the Records tables empty.
 
-async function bootstrappedDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function bootstrappedDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await postBootstrap(db);
     return db;
 }

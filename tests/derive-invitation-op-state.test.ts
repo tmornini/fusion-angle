@@ -1,5 +1,5 @@
 import { assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import type { Id, MembershipEntity } from '../shared/types.ts';
 import {
@@ -40,7 +40,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -49,7 +49,7 @@ function nameOf(identity: Id): string {
 }
 
 async function readState(
-    db: MemoryDbAdapter, id: Id,
+    db: SqliteDbAdapter, id: Id,
 ): Promise<string | undefined> {
     const body = await adminRead(db, id) as
         { state: string } | undefined;
@@ -58,7 +58,7 @@ async function readState(
 
 // The newest version is the last part.
 async function newestVersionState(
-    db: MemoryDbAdapter, id: Id,
+    db: SqliteDbAdapter, id: Id,
 ): Promise<string | undefined> {
     const admin = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', ORGANIZATION_TWO,
@@ -77,7 +77,7 @@ async function newestVersionState(
 }
 
 async function adminRead(
-    db: MemoryDbAdapter, resource: string,
+    db: SqliteDbAdapter, resource: string,
 ): Promise<unknown> {
     const admin = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', ORGANIZATION_TWO,
@@ -95,7 +95,7 @@ async function adminRead(
 }
 
 async function invite(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     email: string,
 ): Promise<void> {
     const admin = await organizationToken(

@@ -1,8 +1,8 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
@@ -24,7 +24,7 @@ function nextRequestAt(): string {
 }
 
 async function writePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     input: {
         readonly method: string;
         readonly name: string;
@@ -60,8 +60,8 @@ async function writePair(
     };
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }

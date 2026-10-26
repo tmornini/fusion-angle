@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     inPageContext, GETCollection,
 } from './in-page-facade.ts';
@@ -23,7 +23,7 @@ import { operationIdHeader } from './operation-id-header.ts';
 // is
 // hidden from org 'BBjWJsjYIDkTRKIIPrzWRw'.
 
-async function seeded(): Promise<MemoryDbAdapter> {
+async function seeded(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 

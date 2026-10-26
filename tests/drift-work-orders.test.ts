@@ -5,7 +5,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { NIL_IDENTIFIER } from
     '../shared/identifier.ts';
 import { handleRequest } from '../api/api.ts';
@@ -146,7 +146,7 @@ Deno.test.afterEach(() => {
     resetClock();
 });
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -225,7 +225,7 @@ async function derivedWorkOrder(
 
 // An operation on a work order names the head it read.
 async function headTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     workOrderId: string,
 ): Promise<Record<string, string>> {
@@ -451,7 +451,7 @@ function createWorkOrderBody(
 // only; row plane empty post-strip): the entity by value,
 // the joins as their heads and by value.
 async function assertEntityAndJoinParity(
-    db: MemoryDbAdapter, workOrderId: string, flowId: string,
+    db: SqliteDbAdapter, workOrderId: string, flowId: string,
 ): Promise<void> {
     const token = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', STARK_ORGANIZATION,

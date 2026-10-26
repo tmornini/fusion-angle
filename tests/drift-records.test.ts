@@ -5,7 +5,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     EntityNotFoundError,
@@ -111,7 +111,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -212,7 +212,7 @@ async function derivedRecordAttributes(
 // the whole plane answers. Every caller holds the seeded
 // memory adapter.
 async function resolveAttributePath(
-    db: MemoryDbAdapter, organization: Id, id: Id,
+    db: SqliteDbAdapter, organization: Id, id: Id,
 ): Promise<string | null> {
     const hits = (await db.messagePairs.getAll()).filter(
         (row) => row.name === id,
@@ -238,7 +238,7 @@ async function resolveAttributePath(
 }
 
 async function derivedRecordAttribute(
-    db: MemoryDbAdapter, organization: Id, id: Id,
+    db: SqliteDbAdapter, organization: Id, id: Id,
 ): Promise<RecordAttributeEntity> {
     const token = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', organization,

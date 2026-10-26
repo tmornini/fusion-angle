@@ -7,7 +7,7 @@ import {
 } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { EntityNotFoundError } from '../api/db.ts';
 import type { DbAdapter } from '../api/db.ts';
@@ -133,7 +133,7 @@ function sortById<T extends { id: string }>(
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 

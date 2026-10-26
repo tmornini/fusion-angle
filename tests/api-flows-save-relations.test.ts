@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type Latch,
     type RequestContext,
@@ -53,10 +53,10 @@ const MEMBER_TWO = generateIdentifier();
 // document-message-pair graphDelta member/attribute event ledgers.
 
 async function setupMemDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
     await seedHumanMember(db, 'mFNSxZqywTSMXhgUTdTqtA', 'Member One');
@@ -151,7 +151,7 @@ function norm(g: StoredGraph): StoredGraph {
 // graphDelta member/attribute events across every document
 // message pair at this flow (SIDECAR-KEEP append-only ledger).
 async function messagePairGraphDeltaEvents(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
 ): Promise<{
     memberEvents: {

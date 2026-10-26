@@ -5,7 +5,7 @@ import {
 } from '@std/assert';
 import { RequestError } from '../shared/http-errors.ts';
 import { GETCollection } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { devToken } from './token-fixtures.ts';
 import {
     seedAdminSchema,
@@ -62,7 +62,7 @@ Deno.test(
     'GET identities/:id/organizations/ on an outsider'
     + ' is forbidden',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const route = 'identities/' + ANY_ID + '/organizations/';
         const token = await devToken();
@@ -85,7 +85,7 @@ for (const route of SERVED_COLLECTIONS) {
     Deno.test(
         `GET ${route} selects nothing on an empty db`,
         async () => {
-            const db = memoryDbAdapter();
+            const db = sqliteDbAdapter();
             await seedAdminSchema(db);
             const parts = await GETCollection(
                 db, route, await devToken(), operationIdHeader(),
@@ -102,7 +102,7 @@ Deno.test(
     + '/memberships/?state=accepted serves the'
     + ' admin membership on an empty db',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const parts = await GETCollection(
             db, 'organizations/' + STARK

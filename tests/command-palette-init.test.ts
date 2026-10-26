@@ -1,6 +1,6 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 
@@ -30,7 +30,7 @@ Deno.test(
                 );
             const hasSchema =
                 await initAdapter(
-                    () => memoryDbAdapter(),
+                    () => sqliteDbAdapter(),
                 );
             assertStrictEquals(
                 hasSchema, false,

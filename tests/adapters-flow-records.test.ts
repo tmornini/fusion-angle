@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { adminContext } from './context-fixtures.ts';
 import {
     inPageContext,
@@ -41,7 +41,7 @@ const CREATE_NODE = generateIdentifier();
 // is irrelevant here — every caller in this file reads only
 // the flow's id/name.
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
 ): Promise<void> {
@@ -55,7 +55,7 @@ async function seedFlow(
 }
 
 async function seedWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     flowId: string,
     position: number,
@@ -94,7 +94,7 @@ async function seedWorkOrder(
 // it replaces), same precedent as seedFlow/seedWorkOrder
 // above.
 async function seedRecord(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<void> {
     const ctx = inPageContext(db, await organizationToken());

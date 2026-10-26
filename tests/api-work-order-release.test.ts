@@ -6,9 +6,9 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { GET, PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN, devToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedCurrentMember } from './member-fixtures.ts';
@@ -55,7 +55,7 @@ function req(
 
 // An operation on a work order names the head it read.
 async function headTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     workOrderId = WO_ID,
 ): Promise<string> {
     const read = await GET(
@@ -71,13 +71,13 @@ async function headTag(
 }
 
 async function ifMatch(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<Record<string, string>> {
     return { 'If-Match': '"' + await headTag(db) + '"' };
 }
 
 async function latched(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<readonly (readonly [string, string])[]> {
     return operationIdHeader(Object.entries(await ifMatch(db)));
 }
@@ -98,8 +98,8 @@ function graphJson(): Record<string, unknown> {
 // so it carries a genuine organizations/:id/work-orders/:id
 // document message pair —
 // same fixture posture as api-work-order-claim.test.ts.
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedCreatedWorkOrder(db, {
@@ -123,7 +123,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
 const SEEDED_EVENTS = 4;
 
 async function claimEventsFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<{
     id: string;
     state: string;

@@ -15,7 +15,7 @@ import {
     putBellSession,
     subscribeOnce,
 } from '../client/channels.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageClient } from './in-page-facade.ts';
 import {
     organizationToken,
@@ -36,7 +36,7 @@ Deno.test.afterEach(() => {
 
 // The bell reads this tab's session from the client the app
 // puts; each test below puts this one, holding its token.
-const client = inPageClient(memoryDbAdapter());
+const client = inPageClient(sqliteDbAdapter());
 
 Deno.test('subscribe receives subsequent send', () => {
     const ch = createChannel<number>();

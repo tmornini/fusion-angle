@@ -2,8 +2,8 @@ import { assert, assertStrictEquals } from '@std/assert';
 import { TABLE_NAMES } from
     '../api/db.ts';
 import {
-    memoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { ledgerFields } from './ledger-row.ts';
 
 // Phase Final Stage B Task 4: TABLE_NAMES shrinks as doomed
@@ -69,8 +69,8 @@ Deno.test(
     },
 );
 
-Deno.test('MemoryDbAdapter exposes message stores', async () => {
-    const db = memoryDbAdapter();
+Deno.test('SqliteDbAdapter exposes message stores', async () => {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await db.messagePairs.append('pair-1', await ledgerFields({
         id: 'pair-1',

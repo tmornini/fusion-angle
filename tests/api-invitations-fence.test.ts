@@ -4,9 +4,9 @@ import {
     resolveOwningOrganization,
 } from '../api/derive-states.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
@@ -41,7 +41,7 @@ const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const SARAH_WAYNE = membershipNameOf(WAYNE, SARAH);
 const SARAH_STARK = membershipNameOf(STARK, SARAH);
 // Phase Final Task 2: memberships on the message plane.
-async function allMemberships(db: MemoryDbAdapter) {
+async function allMemberships(db: SqliteDbAdapter) {
     const organizations = await deriveOrganizations(db);
     const rows: Array<{
         id: string;
@@ -82,7 +82,7 @@ const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
 // derivation-invisible. Every id/field value stays IDENTICAL to
 // the raw puts these replace — only the write mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -115,7 +115,7 @@ function req(
 // them: oldest first. The etag is the stored pair. `at` is
 // the body's moment, and the author is that pair's requester.
 async function versionsOf(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<{
     etag: string;
@@ -152,8 +152,8 @@ async function versionsOf(
 // of both; Sarah is a role-LESS Stark-only member — the
 // deny-by-default policy forbids her on gated routes, which is
 // exactly why the invitation facade must stand outside it.
-async function seed(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seed(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     // Real organizations/:id documents (Phase 13 Task 3's fixture
     // prerequisite) — a raw db.organizations.put leaves
@@ -184,7 +184,7 @@ async function seed(): Promise<MemoryDbAdapter> {
 // Person identities ride the live identities + PII documents.
 // GET /invitations enriches invited_by_name from identity_pii.
 async function person(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
     email: string,
@@ -197,7 +197,7 @@ async function person(
 // Grant via the gate as Tony scoped to Wayne, returning the new
 // invitation id straight from storage.
 async function inviteSarahToWayne(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<string> {
     const res = await handleRequest(db, req(
         'POST', '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
@@ -318,7 +318,7 @@ Deno.test('a pending invitee is absent from the roster', async () => {
 });
 
 async function rosterIds(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<Set<string>> {
     const res = await handleRequest(db, req(
         'GET', '/organizations/' + WAYNE

@@ -5,9 +5,9 @@ import { fromFileUrl, join, relative } from '@std/path';
 import { handleRequest } from '../api/api.ts';
 import { GET } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedCurrentMember } from './member-fixtures.ts';
@@ -93,7 +93,7 @@ function req(
 
 // An operation on a work order names the head it read.
 async function workOrderTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<Record<string, string>> {
     const read = await GET(
         db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID,
@@ -111,8 +111,8 @@ function graphJson(): Record<string, unknown> {
     };
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedCreatedWorkOrder(db, {

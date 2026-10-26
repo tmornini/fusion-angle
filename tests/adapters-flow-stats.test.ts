@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -289,7 +289,7 @@ Deno.test(
     'getFlowStats only includes this flow\'s'
     + ' work orders',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
 
@@ -399,7 +399,7 @@ Deno.test(
     'a rejected getFlowStats leaves none of its reads in'
     + ' flight',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const flowId = generateIdentifier();
         const inner = inProcessFetch(db);
@@ -447,7 +447,7 @@ Deno.test(
 
 Deno.test('a rejected versions read leaves none in flight',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const flowId = generateIdentifier();
@@ -516,7 +516,7 @@ Deno.test(
     + ' returned graph and the stats drawn over it are not'
     + ' degenerate',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         // seedFlow saves is_auto_layout true; buildTestGraph

@@ -5,9 +5,9 @@ import {
     assertStringIncludes,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     organizationItem,
     type RequestContext,
@@ -137,7 +137,7 @@ function buildLinearGraph(): StoredGraph {
 // postFlowCreation seeds a default start/complete graph; the
 // immediate putFlow overwrites it with the caller's own graph.
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     graph: StoredGraph,
 ): Promise<void> {
@@ -162,19 +162,19 @@ async function seedFlow(
 type WoTables = InboxRows;
 
 async function collectTables(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<WoTables> {
     const ctx = inPageContext(db, await organizationToken());
     return await getInboxRows(ctx);
 }
 
 async function setupOneWorkOrder(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
     woId: string;
     tables: () => Promise<WoTables>;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test');
     const ctx = inPageContext(db, await organizationToken());
@@ -278,7 +278,7 @@ Deno.test(
 Deno.test(
     'another member\'s live claim is omitted',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const otherId = generateIdentifier();
@@ -351,7 +351,7 @@ Deno.test(
 Deno.test(
     'another member\'s archive is omitted',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const otherId = generateIdentifier();
@@ -435,7 +435,7 @@ Deno.test(
 Deno.test(
     'available sorts by transition.at ascending',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const ctx = inPageContext(
@@ -471,7 +471,7 @@ Deno.test(
     'archived-by-me sorts by transition.at'
     + ' descending',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const ctx = inPageContext(
@@ -534,7 +534,7 @@ Deno.test(
     'buildInboxItems carries the current'
     + " node's task instructions",
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const ctx = inPageContext(
@@ -654,7 +654,7 @@ Deno.test(
     'a former member\'s live claim is omitted'
     + ' and derivation does not throw (WB3)',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const leaverId = generateIdentifier();
@@ -751,7 +751,7 @@ Deno.test(
 Deno.test(
     'a lapsed claim is available, not claimed',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, DEMO, 'Demo Test');
         const ctx = inPageContext(

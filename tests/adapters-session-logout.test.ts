@@ -12,7 +12,7 @@ import {
 import {
     postSessionLogout,
 } from '../client/session-logout.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageClient } from './in-page-facade.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
 import { adminContext } from './context-fixtures.ts';
@@ -63,7 +63,7 @@ Deno.test('logout revokes this identity and clears credentials',
 
 Deno.test('logout scrubs locally even when the revoke fails',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const client = inPageClient(memoryDbAdapter());
+    const client = inPageClient(sqliteDbAdapter());
     client.putSessionCredentials({
         accessToken: await devToken(),
         refreshToken: await organizationToken(),

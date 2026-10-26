@@ -5,7 +5,7 @@ import {
     assertThrows,
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { routes, type Route } from '../api/routes.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
@@ -64,7 +64,7 @@ function pathOf(
 
 Deno.test('malformed identifier path params are 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const failures: string[] = [];
     for (const route of routes) {
@@ -126,7 +126,7 @@ async () => {
 
 Deno.test('malformed :etag is the identifier-gate 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const org = 'AjdvjuECVZEgZoFajaIEkg';
     const res = await handleRequest(
@@ -148,7 +148,7 @@ async () => {
 
 Deno.test('malformed :name is not the identifier-gate 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const org = 'AjdvjuECVZEgZoFajaIEkg';
     const flow = generateIdentifier();
@@ -171,7 +171,7 @@ async () => {
 
 Deno.test('malformed instance :etag is the identifier-gate 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const org = 'AjdvjuECVZEgZoFajaIEkg';
     const typeId = generateIdentifier();
@@ -197,7 +197,7 @@ async () => {
 
 Deno.test('incomingContext mints when request-id is absent',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const ctx = await incomingContext(
         db,
         framedRequest('http://localhost/ideas/'),
@@ -208,7 +208,7 @@ async () => {
 Deno.test(
     'incomingContext mints past a carried request-id',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const id = generateIdentifier();
     const ctx = await incomingContext(
         db,
@@ -222,7 +222,7 @@ async () => {
 
 Deno.test('incomingContext mints a malformed request-id',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const ctx = await incomingContext(
         db,
         framedRequest('http://localhost/ideas/', {
@@ -239,7 +239,7 @@ async () => {
 
 Deno.test('a carried Request-ID is 400 before auth',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const org = 'AjdvjuECVZEgZoFajaIEkg';
     const res = await handleRequest(
@@ -263,7 +263,7 @@ async () => {
 
 Deno.test('unauthenticated carried Request-ID is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const org = 'AjdvjuECVZEgZoFajaIEkg';
     const res = await handleRequest(

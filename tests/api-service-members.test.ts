@@ -2,9 +2,9 @@ import { assert, assertEquals, assertStrictEquals } from
     '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { decodeAccessToken } from '../api/access-token.ts';
 import {
     apiRequest,
@@ -32,9 +32,9 @@ const AT = '2026-01-01T00:00:00.000000Z';
 // co-member: the identity fence admits the organization
 // admin, and its token's claims name the organization.
 async function serviceMember(): Promise<{
-    db: MemoryDbAdapter; admin: string; id: string;
+    db: SqliteDbAdapter; admin: string; id: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const admin = await organizationToken();
     const id = generateIdentifier();

@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
 import {
@@ -132,7 +132,7 @@ function wireIdeaGet(
     };
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -549,7 +549,7 @@ function conversionBody(title: string): Record<string, unknown> {
 const IDEAS = '/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/';
 
 async function approvedIdea(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     title: string,
 ): Promise<{ id: string, etag: string }> {

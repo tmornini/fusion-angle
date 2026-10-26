@@ -11,7 +11,7 @@ import {
 } from '../shared/identifier.ts';
 import { seedIdentifier } from
     '../api/mock-data/seed-kit.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     EntityNotFoundError,
@@ -123,7 +123,7 @@ function sortById<T extends { id: string }>(
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -251,7 +251,7 @@ function documentBody(
 }
 
 async function headResponseId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<string> {
@@ -266,7 +266,7 @@ async function headResponseId(
 }
 
 async function headEtag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<string> {
@@ -281,7 +281,7 @@ async function headEtag(
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
     projectFlowId: string,
@@ -310,7 +310,7 @@ async function createFlow(
 
 // Wire-byte GET helper: the octets a flow GET answers.
 async function wireFlowText(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     flowId: string,
 ): Promise<string> {
@@ -334,7 +334,7 @@ type ServedFlowBody = { id: string } & Record<string, unknown>;
 // The list's part bodies, each part its head's stored
 // response served.
 async function wireFlowBodies(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
 ): Promise<ServedFlowBody[]> {
     const token = await organizationToken(
@@ -360,7 +360,7 @@ async function wireFlowBodies(
 // flow is the flow the list serves: read as a document, the
 // body must derive to what deriveFlow derives.
 async function assertWireEqualsDerived(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     flowId: string,
     wireText: string,
@@ -388,7 +388,7 @@ async function assertWireEqualsDerived(
 // assert the Follows-chain terminal reaches EXACTLY this pair
 // id, not merely "a flow that looks right".
 async function derivedHeadMessagePairId(
-    db: MemoryDbAdapter, organization: string, flowId: string,
+    db: SqliteDbAdapter, organization: string, flowId: string,
 ): Promise<string> {
     const prefix = canonicalPath(organization, '/flows/');
     const [requests] = await Promise.all([

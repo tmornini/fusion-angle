@@ -6,9 +6,9 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { GET, POST } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN, devToken } from './token-fixtures.ts';
 import {
     seedAdminSchema,
@@ -32,7 +32,7 @@ import { operationIdHeader } from
 const MEMBER = generateIdentifier();
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -67,7 +67,7 @@ function outside(method: string, path: string): string {
 }
 
 async function assertForbidden(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     method: string,
     path: string,
     body?: unknown,
@@ -179,7 +179,7 @@ Deno.test(
             }));
         assertStrictEquals(create.status, 201);
 
-        const memberDb = memoryDbAdapter();
+        const memberDb = sqliteDbAdapter();
         await memberDb.postSchemaCreation();
         await seedOrganizationMember(memberDb, MEMBER);
         const token = await devToken(MEMBER);

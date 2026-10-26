@@ -1,9 +1,9 @@
 import { assert, assertEquals, assertStrictEquals } from
     '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -46,11 +46,11 @@ function nest(
 }
 
 async function seeded(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     admin: string;
     member: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedPersonIdentity(db, SARAH, {
         name: 'Sarah',
@@ -86,7 +86,7 @@ async function seeded(): Promise<{
 }
 
 async function statesOf(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
 ): Promise<{ status: number; states: string[] }> {
@@ -133,7 +133,7 @@ function serviceBody(id: string) {
 }
 
 async function post(
-    db: MemoryDbAdapter, token: string, body: unknown,
+    db: SqliteDbAdapter, token: string, body: unknown,
 ): Promise<Response> {
     return handleRequest(db, apiRequest({
         method: 'POST', path: nest('memberships'),
@@ -142,7 +142,7 @@ async function post(
 }
 
 async function read(
-    db: MemoryDbAdapter, token: string, path: string,
+    db: SqliteDbAdapter, token: string, path: string,
 ): Promise<Response> {
     return handleRequest(db, apiRequest({
         method: 'GET', path, token,

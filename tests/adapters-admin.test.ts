@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type RequestContext,
     organizationItem,
@@ -135,7 +135,7 @@ async function seedIdea(
 }
 
 async function seedMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<void> {
     await seedHumanMember(
@@ -250,7 +250,7 @@ Deno.test(
     'getOrganization derives seat usage from the'
     + ' memberships ledger',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(
             db, await organizationToken(),
@@ -338,7 +338,7 @@ async () => {
 });
 
 async function postMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     body: Record<string, unknown>,
 ): Promise<void> {
     const response = await handleRequest(db, apiRequest({

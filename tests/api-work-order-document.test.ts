@@ -10,8 +10,8 @@ import type { VisiblePair } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { GET, PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     DEV_TOKEN,
     organizationToken,
@@ -75,7 +75,7 @@ const FLOW_C4 = generateIdentifier();
 // posts no states event of its own.
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -214,13 +214,13 @@ Deno.test('validateWorkOrderDocumentBody rejects a JSON-encoded'
     );
 });
 
-// -- 2. postWorkOrderDocumentOp (below-gate, MemoryDbAdapter) --
+// -- 2. postWorkOrderDocumentOp (below-gate, SqliteDbAdapter) --
 
 // Only the POST creates: the op reads the head first, so an
 // absent work order is the head read's miss and nothing lands.
 Deno.test('the document op refuses an absent work order',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = documentFields();
     const messagePair = await formWriteMessagePair({

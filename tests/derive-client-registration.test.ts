@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { EntityNotFoundError } from '../api/db.ts';
 import {
     deriveClientRegistration,
@@ -26,7 +26,7 @@ const REGISTRATION = {
 };
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }

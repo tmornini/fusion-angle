@@ -1,4 +1,4 @@
-// Rehearse the mock-data seed on a scratch memory backend,
+// Rehearse the mock-data seed on a scratch sqlite backend,
 // record each statement's rows, then land the recordings by
 // depth on Postgres in one transaction: the DDL, the root,
 // and the batches. `fail` duplicates a row id in the last
@@ -6,8 +6,8 @@
 // `full` pads the first batch to the row limit with copies
 // of its rows under fresh ids and names.
 import { BackedDbAdapter } from '../../../api/db-backed.ts';
-import { MemoryStorageBackend } from
-    '../../../api/backend-memory.ts';
+import { SqliteBackend } from
+    '../../../api/backend-sqlite.ts';
 import { postMockDataLoad } from '../../../api/mock-data.ts';
 import { testHashPassword } from '../../../tests/mock-seed.ts';
 import { connectPostgres } from '../../../api/postgres-client.ts';
@@ -40,23 +40,28 @@ const ROWS_PER_STATEMENT = Math.floor(
 
 type Recorded = { rows: StatementBind[]; supersedes: string[] };
 const recorded: Recorded[] = [];
-const backend = new MemoryStorageBackend();
-const execute = backend.executeLedger.bind(backend);
-backend.executeLedger = async (attempt, rows, now, tx) => {
-    const answers = await execute(attempt, rows, now, tx);
-    if (rows[0]?.path !== '/migrations/') {
-        recorded.push({
-            rows: [...rows],
-            supersedes: answers.map((a) => a.supersedes),
-        });
-    }
-    return answers;
-};
-const adapter = new BackedDbAdapter(
-    backend, async () => {}, () => {});
-const rehearsalStarted = performance.now();
-await postMockDataLoad(adapter, { hashPassword: testHashPassword });
-const rehearsalMs = performance.now() - rehearsalStarted;
+const backend = new SqliteBackend();
+let rehearsalMs = 0;
+try {
+    const execute = backend.executeLedger.bind(backend);
+    backend.executeLedger = async (attempt, rows, now, tx) => {
+        const answers = await execute(attempt, rows, now, tx);
+        if (rows[0]?.path !== '/migrations/') {
+            recorded.push({
+                rows: [...rows],
+                supersedes: answers.map((a) => a.supersedes),
+            });
+        }
+        return answers;
+    };
+    const adapter = new BackedDbAdapter(
+        backend, async () => {}, () => {});
+    const rehearsalStarted = performance.now();
+    await postMockDataLoad(adapter, { hashPassword: testHashPassword });
+    rehearsalMs = performance.now() - rehearsalStarted;
+} finally {
+    await backend.close();
+}
 
 const depthOfRow = new Map<string, number>();
 const depthOf: number[] = recorded.map((statement) => {

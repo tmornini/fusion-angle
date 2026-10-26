@@ -16,9 +16,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest, UnauthorizedError } from '../api/api.ts';
 import type { Client } from '../client/create-client.ts';
 import { createAppClient } from '../web-app/app/client.ts';
@@ -122,12 +122,12 @@ function freshStorage(): Partial<Storage> {
 }
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
-async function issuePair(db: MemoryDbAdapter): Promise<{
+async function issuePair(db: SqliteDbAdapter): Promise<{
     access_token: string; refresh_token: string;
 }> {
     await seedAuthorizationCodeMessagePair(
@@ -163,7 +163,7 @@ async function issuePair(db: MemoryDbAdapter): Promise<{
 // id/field value stays IDENTICAL to the raw puts these replace —
 // only the write mechanism changes.
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -180,7 +180,7 @@ async function seedMembershipMessagePair(
 // membership the gate fences on — the per-org grant the
 // facade reads (mirrors api-org-isolation's twoOrganizations).
 async function seedOrganizationAdmin(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
 ): Promise<void> {
     // A real organizations/:id document (Phase 13 Task 3's
     // fixture prerequisite; idempotent — a no-op on a repeat
@@ -208,7 +208,7 @@ async function seedOrganizationAdmin(
 // admin role seedOrganizationAdmin already grants `current` in
 // `organization` authorizes the write.
 async function seedOrganizationDocument(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
 ): Promise<void> {
     await handleRequest(db, framedRequest(
         `${BASE}/organizations/${organization}`, {

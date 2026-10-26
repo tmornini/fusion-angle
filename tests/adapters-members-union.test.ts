@@ -9,9 +9,9 @@ import { RequestError } from '../shared/http-errors.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     IN_PROCESS_ORIGIN,
     inPageContext,
@@ -85,11 +85,11 @@ const NULL_STORAGE: Partial<Storage> = {
 };
 
 async function setupSeeded(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     humanId: string;
     aiId: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const humanId = generateIdentifier();
     const aiId = generateIdentifier();
     await seedAdminSchema(db);
@@ -106,7 +106,7 @@ Deno.test(
     'getMembers omits system; getMemberMap'
     + ' resolves it as an author',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(
             db, generateIdentifier(), 'Sarah Chen',
@@ -275,7 +275,7 @@ Deno.test(
     'memberName degrades visibly when a human'
     + ' has no identity_pii row (deleted)',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const { seedSeat } = await import(
             './root-admin-fixture.ts'
@@ -497,7 +497,7 @@ Deno.test(
 Deno.test(
     'getFormerMembers reads ?state=removed once',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const urls: string[] = [];
         const inner = inProcessFetch(db);
@@ -530,7 +530,7 @@ Deno.test(
 // The statement's answer names the membership head its
 // removal latches.
 async function postMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     body: Record<string, unknown>,
 ): Promise<string> {
     const response = await handleRequest(db, apiRequest({

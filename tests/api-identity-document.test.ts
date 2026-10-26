@@ -9,9 +9,9 @@ import { handleRequest } from '../api/api.ts';
 import { RequestError } from '../shared/http-errors.ts';
 import { PUT, GET } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { ValidationError } from '../shared/types.ts';
@@ -146,12 +146,12 @@ Deno.test('validateIdentityDocumentBody rejects an unknown kind,'
     assertStrictEquals(documentMessage, entityMessage);
 });
 
-// -- 2. the op (below-gate, MemoryDbAdapter) -------------------
+// -- 2. the op (below-gate, SqliteDbAdapter) -------------------
 
 Deno.test('postIdentityDocumentOp writes exactly the pair'
 + ' (Phase Final Task 2: identities ROW half stripped)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = identityFields();
     const messagePair = await formWriteMessagePair({
@@ -184,7 +184,7 @@ async () => {
 
 Deno.test('a byte-identical PUT resend to identities/:id converges'
 + ' to one stored request/response pair', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const body = identityFields();
     const id = 'XXZruirZyAOoRpNxaDnpSA';
@@ -201,7 +201,7 @@ Deno.test('a byte-identical PUT resend to identities/:id converges'
 
 Deno.test('a membership-less identity PUT is forbidden'
 + ' and stores nothing', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const before = (await db.messagePairs.getAll()).length;
@@ -233,7 +233,7 @@ Deno.test('a membership-less identity PUT is forbidden'
 // precedent established. -------------------------------------
 
 async function putDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     body: Record<string, unknown>,
     requestAt: string,
@@ -261,7 +261,7 @@ async function putDocumentMessagePair(
 }
 
 async function deleteDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     requestAt: string,
 ): Promise<void> {
@@ -289,7 +289,7 @@ async function deleteDocumentMessagePair(
 Deno.test('a PUT chain Supersedes-chains and the head derives the'
 + ' LATEST body, through the generic document handlers'
 + ' (identities)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const wiring = documentFamilyWiring('identities')!;
     const first = identityFields();
@@ -323,7 +323,7 @@ Deno.test('a PUT chain Supersedes-chains and the head derives the'
 
 Deno.test('a DELETE-head derives absent through the generic document'
 + ' handlers, carrying notFoundTable (identities)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const wiring = documentFamilyWiring('identities')!;
     const id = generateIdentifier();
@@ -351,7 +351,7 @@ Deno.test('a DELETE-head derives absent through the generic document'
 
 Deno.test('a membership-less identity document write'
 + ' is forbidden', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const before = (await db.messagePairs.getAll()).length;
@@ -374,7 +374,7 @@ Deno.test('a membership-less identity document write'
 
 Deno.test('a membership-less identity stores no document',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const path = '/identities/' + id;
@@ -410,7 +410,7 @@ const PII_FACET = {
 
 Deno.test('a membership-less service document is forbidden',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const path = '/identities/uYxxmcHuFJghfKLveLDneg';
     const res = await handleRequest(
@@ -430,7 +430,7 @@ async () => {
 
 Deno.test('a membership-less partial profile is forbidden',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const path = '/identities/qUceZILomWDFIEtnAaLHKg';
     const res = await handleRequest(
@@ -450,7 +450,7 @@ async () => {
 
 Deno.test('an admin cannot read a membership-less profile',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const path = '/identities/' + id;
@@ -492,7 +492,7 @@ async () => {
 
 Deno.test('PUT pii does not require title; GET pii has no title',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const profile = await handleRequest(
         db,

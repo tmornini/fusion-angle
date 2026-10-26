@@ -8,9 +8,9 @@ import {
     assertThrows,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     RetiredEntityError,
 } from '../api/db.ts';
@@ -97,8 +97,8 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -198,7 +198,7 @@ Deno.test('documentWriteResponseSpec produces the ai-agents'
 
 Deno.test('documentEntityRoute (simple arm) PUTs through the'
 + ' wiring documentOp and GETs the derived entity', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const wiring = documentFamilyWiring('ideas')!;
     const route = documentEntityRoute(wiring);
@@ -699,7 +699,7 @@ Deno.test('required arm: a fresh-keyed replay echoing a superseded'
 
 Deno.test('required arm: two writers racing the SAME echo — the'
 + ' second aborts via the in-tx head re-read', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const genesis = await formWriteMessagePair({
         method: 'PUT', pathname: '/' + TEST_PATTERN,
@@ -921,7 +921,7 @@ async function deleteStatelessDocumentMessagePair(
 
 Deno.test('stateless lifecycle: a stateless document PUT derives'
 + ' through documentGetHandler with no throw', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await putStatelessDocumentMessagePair(db, SL_1, { v: 'first' });
     const got = await documentGetHandler(statelessWiring)(
@@ -935,7 +935,7 @@ Deno.test('stateless lifecycle: a stateless document PUT derives'
 
 Deno.test('stateless lifecycle: documentCollectionGetHandler'
 + ' derives a stateless body', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await putStatelessDocumentMessagePair(db, SL_2, { v: 'listed' });
     const rows = await documentCollectionGetHandler(
@@ -949,7 +949,7 @@ Deno.test('stateless lifecycle: documentCollectionGetHandler'
 
 Deno.test('stateless lifecycle: a DELETE head is Gone carrying'
 + ' notFoundTable, never the family', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await putStatelessDocumentMessagePair(db, SL_3, { v: 'first' });
     await deleteStatelessDocumentMessagePair(db, SL_3);
@@ -971,7 +971,7 @@ Deno.test('stateless lifecycle: a DELETE head is Gone carrying'
 
 Deno.test('stateless lifecycle: a DELETE head is absent from the'
 + ' collection too', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await putStatelessDocumentMessagePair(db, SL_4, { v: 'first' });
     await deleteStatelessDocumentMessagePair(db, SL_4);

@@ -4,9 +4,9 @@ import { routes, matchRoute } from
 import { pathSegmentsOf } from
     '../api/path-segments.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken, reachableToken } from
@@ -118,8 +118,8 @@ async function seedPerson(
     });
 }
 
-async function seedWorld(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seedWorld(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, 'AjdvjuECVZEgZoFajaIEkg', 'Stark');
     await seedOrganizationDocument(db, 'BBjWJsjYIDkTRKIIPrzWRw', 'Wayne');

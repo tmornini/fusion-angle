@@ -4,7 +4,7 @@ import {
     assertStrictEquals,
     assertThrows,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageContext } from './in-page-facade.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import {
@@ -60,7 +60,7 @@ Deno.test('memberName throws for unknown id', () => {
 Deno.test(
     'getHumanMemberMap fetches members via adapter',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const u1 = generateIdentifier();
         await seedHumanMember(db, u1, 'Alice Adams');
@@ -80,7 +80,7 @@ Deno.test(
 );
 
 Deno.test('Fresh ctx re-fetches each call', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const u1 = generateIdentifier();
     const u2 = generateIdentifier();
@@ -102,7 +102,7 @@ Deno.test('Fresh ctx re-fetches each call', async () => {
 Deno.test(
     'getCurrentHumanMember returns the identity',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(
             db, 'XXZruirZyAOoRpNxaDnpSA', 'Alice Adams',
@@ -118,7 +118,7 @@ Deno.test(
     'RequestContext operationId is stable'
     + ' and unique',
     () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         const a = inPageContext(db, DEV_TOKEN);
         const b = inPageContext(db, DEV_TOKEN);
         assertStrictEquals(
@@ -142,7 +142,7 @@ Deno.test(
 Deno.test(
     'one context sends one operation-id',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, DEV_TOKEN);
         const pii = 'identities/'

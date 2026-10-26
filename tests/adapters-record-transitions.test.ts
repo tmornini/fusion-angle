@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -54,7 +54,7 @@ const WO_ID = generateIdentifier();
 const AT_CREATED = '2026-05-01T10:00:00.000000Z';
 
 async function seedSystemMember(
-    _db: MemoryDbAdapter,
+    _db: SqliteDbAdapter,
 ): Promise<void> {
     // Phase Final Stage B: states table retired.
 }
@@ -106,7 +106,7 @@ function buildFlowGraph(
 // events: the work order lands through the live create,
 // its three births carrying the node it sits at.
 async function seedWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     flowGraph: WorkOrderFlowGraph,
     currentNodeId: string,
@@ -163,7 +163,7 @@ async function ensureRecord(
 // this document, so the binding must land through the
 // SAME wire-reachable PUT the live route serves.
 async function seedBinding(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     recordId: string,
 ): Promise<void> {
@@ -191,7 +191,7 @@ async function seedBinding(
 // through the SAME document PUT the live route uses
 // (postFlowCreation) so a pair exists at this flow's document.
 async function seedFlowLink(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     workOrderId: string,
 ): Promise<void> {
@@ -225,7 +225,7 @@ async function seedFlowLink(
 // the collection probe; attribute lands at the nested
 // detail document the flipped adapter GETs.
 async function seedAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     recordId: string,
     options: {
@@ -262,7 +262,7 @@ Deno.test(
     'validateRecordTransition returns an empty'
     + ' array for a flow with no record binding',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -287,7 +287,7 @@ Deno.test(
 
 Deno.test('validateRecordTransition reads the head, no'
 + ' history', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedSystemMember(db);
     const flowGraph = buildFlowGraph(
@@ -317,7 +317,7 @@ Deno.test(
     + ' violation when the CURRENT node has a'
     + ' required attribute with no stored value',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -366,7 +366,7 @@ Deno.test(
     + ' required ref when storedValues is null'
     + ' (unbound A3 mirror)',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -414,7 +414,7 @@ Deno.test(
     + ' TARGET-node attributes when the current'
     + ' node is clean',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -456,7 +456,7 @@ Deno.test(
     + ' required CURRENT attribute has a'
     + ' satisfying stored value',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -508,7 +508,7 @@ Deno.test(
     + ' override stored values to satisfy a'
     + ' required check on the CURRENT node',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -552,7 +552,7 @@ Deno.test(
     'validateRecordTransition surfaces a regex'
     + ' constraint violation from the runner',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(
@@ -604,7 +604,7 @@ Deno.test(
     + ' current node id does not exist on the'
     + ' work order flow graph',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedSystemMember(db);
         const flowGraph = buildFlowGraph(

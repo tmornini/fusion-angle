@@ -6,7 +6,7 @@ import {
 import {
     SessionCredentialsCorruptError,
 } from '../client/session-credentials.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { inPageClient } from './in-page-facade.ts';
 import { STORAGE_KEY_AUTHORIZATION } from '../client/session-storage-keys.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
@@ -14,7 +14,7 @@ import { devToken, organizationToken } from './token-fixtures.ts';
 const KEY = STORAGE_KEY_AUTHORIZATION;
 
 // The session under test: one client's credential store.
-const client = inPageClient(memoryDbAdapter());
+const client = inPageClient(sqliteDbAdapter());
 
 // A fresh Map-backed fake per test — bodies below call
 // localStorage.getItem/setItem directly; clear() is the

@@ -1,8 +1,8 @@
 import { assert, assertEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { PUT } from './in-page-facade.ts';
 import { DEV_TOKEN, organizationToken } from
     './token-fixtures.ts';
@@ -57,8 +57,8 @@ function graphJson(): Record<string, unknown> {
 }
 
 // Seed via the live create so the WO carries its pairs.
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedCreatedWorkOrder(db, {

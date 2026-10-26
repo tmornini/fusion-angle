@@ -3,9 +3,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { canonicalPath } from '../api/message-pair.ts';
 import { credentialsPrefixFor } from
@@ -37,7 +37,7 @@ const SERVICE_KIND =
     + " kind-'service' identity";
 
 type World = {
-    readonly db: MemoryDbAdapter;
+    readonly db: SqliteDbAdapter;
     readonly organizationA: string;
     readonly organizationB: string;
     readonly adminA: string;
@@ -55,7 +55,7 @@ function outside(method: string, path: string): string {
 }
 
 async function pairCount(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<number> {
     return (await db.messagePairs.getAll()).length;
 }
@@ -71,7 +71,7 @@ async function memberToken(
 }
 
 async function world(): Promise<World> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
@@ -110,7 +110,7 @@ async function world(): Promise<World> {
 }
 
 async function call(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     method: string,
     path: string,
     token: string,

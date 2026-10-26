@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { asWorkOrderFlowGraph } from '../shared/flow-graph-body.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -42,7 +42,7 @@ import { framedRequest, partBodiesOf } from './http-fixtures.ts';
 // Phase Final Task 2: records(+attributes+flow_records) seed
 // row halves stripped — assertions ride the message plane.
 
-async function seeded(): Promise<MemoryDbAdapter> {
+async function seeded(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -66,7 +66,7 @@ const RECORDS_WIRING: DocumentFamilyWiring = {
 };
 
 async function allRecords(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<RecordEntity[]> {
     const out: RecordEntity[] = [];
     for (const organization of [
@@ -86,7 +86,7 @@ async function allRecords(
 
 // Task 23: nested attributes — collect per type under each org.
 async function allAttributes(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<RecordAttributeEntity[]> {
     const out: RecordAttributeEntity[] = [];
     for (const organization of [

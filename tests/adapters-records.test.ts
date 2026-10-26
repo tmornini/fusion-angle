@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     inPageContext,
     recordedContext,
@@ -31,7 +31,7 @@ Deno.test(
     'postRecordChange create writes the row and'
     + ' the initial state event',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -57,7 +57,7 @@ Deno.test(
 Deno.test(
     'a record save then a state change both latch',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const { ctx, sent } = recordedContext(
@@ -90,7 +90,7 @@ Deno.test(
 Deno.test(
     'a record edit latches its held head with no read',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const { ctx, sent } = recordedContext(
@@ -129,7 +129,7 @@ Deno.test(
 Deno.test(
     'a record-type change answers the type\'s new head',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -175,7 +175,7 @@ Deno.test(
     'postRecordChange create writes attributes'
     + ' alongside the record',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -214,7 +214,7 @@ Deno.test(
 Deno.test(
     'putRecord overwrites an existing row',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -249,7 +249,7 @@ Deno.test(
     'postRecordChange edit replaces removed'
     + ' attributes with new ones',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -314,7 +314,7 @@ Deno.test(
     'getRecords excludes records whose latest'
     + ' state event is deleted',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -354,7 +354,7 @@ Deno.test(
     'postRecordStateChange changes state without'
     + ' changing entity fields on GET',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -396,7 +396,7 @@ Deno.test(
 Deno.test(
     'getRecordModel rejects a missing record',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await assertRejects(
@@ -413,7 +413,7 @@ Deno.test(
 Deno.test(
     'getRecords excludes a same-valued idea',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(

@@ -9,7 +9,7 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { seedIdentifier } from
     '../api/mock-data/seed-kit.ts';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     EntityNotFoundError,
@@ -107,7 +107,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -133,7 +133,7 @@ const OBJECTIVEID_REV_2 = generateIdentifier();
 const OBJECTIVEID_REV_3 = generateIdentifier();
 
 async function derivedObjectives(
-    db: MemoryDbAdapter, organization: Id,
+    db: SqliteDbAdapter, organization: Id,
 ): Promise<ObjectiveEntity[]> {
     return documentCollectionGetHandler(OBJECTIVES_TEST_WIRING)(
         db, [], READER_ACTOR, organization, [],
@@ -141,7 +141,7 @@ async function derivedObjectives(
 }
 
 async function derivedObjective(
-    db: MemoryDbAdapter, organization: Id, id: Id,
+    db: SqliteDbAdapter, organization: Id, id: Id,
 ): Promise<ObjectiveEntity> {
     return documentGetHandler(OBJECTIVES_TEST_WIRING)(
         db, [organization, id], READER_ACTOR, organization, [],

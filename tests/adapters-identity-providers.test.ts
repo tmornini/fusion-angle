@@ -18,7 +18,7 @@ import { RequestError } from '../shared/http-errors.ts';
 import {
     validateIdentityProviderEntity,
 } from '../api/validators.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     inPageClient,
@@ -42,7 +42,7 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 
 async function adminCtx() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return {
         db, ctx: inPageContext(db, await devToken()),
@@ -81,7 +81,7 @@ Deno.test('rejects an extra key', () => {
 
 Deno.test('an anonymous principal cannot read providers',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const client = inPageClient(db);
     const anon = client.requestContext(
@@ -136,7 +136,7 @@ async () => {
 // G4: stored PUT = identityProviderEntityOf (GET derive).
 Deno.test('stored PUT body equals identityProviderEntityOf',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const put = await handleRequest(db, apiRequest({
@@ -168,7 +168,7 @@ async () => {
 
 Deno.test('GET stamps identity_id from the path when PUT omits it',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const withoutIdentity = {
@@ -211,7 +211,7 @@ async () => {
 
 Deno.test('PUT 400s when identity_id disagrees with the path',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const res = await handleRequest(db, apiRequest({
         method: 'PUT',

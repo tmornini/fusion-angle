@@ -1,7 +1,7 @@
 // The seed's shape on the memory backend: pairs, chain
 // depth, re-creations after a DELETE, operation ids, bytes,
 // and the rows a depth batch would classify as matched.
-import { memoryDbAdapter } from '../../../api/db-memory.ts';
+import { sqliteDbAdapter } from '../../../api/db-sqlite.ts';
 import {
     postBootstrap,
     postMockDataLoad,
@@ -37,7 +37,7 @@ const histogram = (values: number[]) => {
 };
 
 async function shape(label: string, seed: 'mock-data' | 'bootstrap') {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     if (seed === 'mock-data') {
         await postMockDataLoad(db, { hashPassword: testHashPassword });
     } else {

@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { devToken } from './token-fixtures.ts';
 import { seedOrganizationMember } from './root-admin-fixture.ts';
@@ -30,8 +30,8 @@ function req(
     });
 }
 
-async function memberDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function memberDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationMember(db, MEMBER);
     return db;
@@ -100,7 +100,7 @@ async () => {
 
 Deno.test('GET /identity-pii is retired for an admin'
 + ' (router 404)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await devToken();
     const res = await handleRequest(

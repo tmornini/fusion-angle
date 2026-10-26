@@ -2,9 +2,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { identityDefaultOrganization } from '../api/authentication.ts';
 import { membershipOf } from '../api/memberships.ts';
 import {
@@ -28,7 +28,7 @@ const STARK_ORGANIZATION = 'AjdvjuECVZEgZoFajaIEkg';
 const ORGANIZATION_TWO = 'BBjWJsjYIDkTRKIIPrzWRw';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }
@@ -37,7 +37,7 @@ async function freshDb() {
 // what this file reads. seedSeat's mirror still wants
 // the organization document.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     organizationId: string,
     identityId: string,
@@ -53,7 +53,7 @@ async function seedMembershipPair(
 
 // A SET default-organization document at the live document.
 async function seedDefaultOrganizationEvent(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     identityId: string,
     organizationId: string,
     at: string,

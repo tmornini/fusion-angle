@@ -6,9 +6,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { GET } from './in-page-facade.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
@@ -70,7 +70,7 @@ const BASE = 'http://localhost';
 const INVALID_CODE_ERROR = 'invalid_grant';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }
@@ -82,7 +82,7 @@ async function freshDb() {
 // id/field value stays IDENTICAL to the raw puts these replace —
 // only the write mechanism changes.
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -527,7 +527,7 @@ Deno.test(
 );
 
 async function initialPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<{ access_token: string; refresh_token: string }> {
     await seedAuthorizationCodeMessagePair(
         db, 'the-code', 'XXZruirZyAOoRpNxaDnpSA', 'web');

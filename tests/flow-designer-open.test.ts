@@ -4,9 +4,9 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     documentMessagePairsAt,
@@ -86,8 +86,8 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -103,7 +103,7 @@ function flowFields(name: string) {
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<void> {
@@ -132,7 +132,7 @@ async function createFlow(
 }
 
 async function flowDocumentPairCount(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
 ): Promise<number> {
     const prefix = canonicalPath(

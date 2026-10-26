@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { adminContext } from './context-fixtures.ts';
@@ -473,7 +473,7 @@ Deno.test(
 );
 
 async function postMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     body: Record<string, unknown>,
 ): Promise<void> {
     const response = await handleRequest(db, apiRequest({
@@ -621,7 +621,7 @@ Deno.test(
 // the item PUT, with no ai-agents/ or services/ document in
 // the organization.
 async function seatServiceIdentity(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<void> {
     await seedServiceIdentity(db, id);

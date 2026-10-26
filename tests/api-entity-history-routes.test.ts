@@ -6,9 +6,9 @@ import {
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN, organizationToken } from
     './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -65,8 +65,8 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -87,7 +87,7 @@ function ideaBody(title: string, state: string) {
 }
 
 async function seedIdeaLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
 ): Promise<void> {
@@ -364,7 +364,7 @@ function projectBody(title: string, state: string) {
 }
 
 async function seedProjectLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
 ): Promise<void> {
@@ -598,7 +598,7 @@ function recordBody(name: string, state: string) {
 }
 
 async function seedRecordLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
 ): Promise<void> {
@@ -910,7 +910,7 @@ function flowDocBody(
 }
 
 async function seedFlowLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
 ): Promise<{ ev1: string; ev2: string }> {
@@ -1319,7 +1319,7 @@ function objectiveBody(state: string) {
 }
 
 async function seedObjectiveLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     token: string,
 ): Promise<void> {

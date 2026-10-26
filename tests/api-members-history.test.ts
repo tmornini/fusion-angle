@@ -1,6 +1,6 @@
 import { assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedHumanMember } from './member-fixtures.ts';
@@ -25,7 +25,7 @@ function req(
 Deno.test(
     'GET members/:id/versions is retired 404',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo');
         const res = await handleRequest(
@@ -43,7 +43,7 @@ Deno.test(
 Deno.test(
     'GET members/:id/versions absent is retired 404',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const res = await handleRequest(
             db,

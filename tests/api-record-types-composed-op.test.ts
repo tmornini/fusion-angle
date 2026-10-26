@@ -12,9 +12,9 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     handleRequest,
 } from '../api/api.ts';
@@ -64,7 +64,7 @@ function req(
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -78,11 +78,11 @@ async function seedMembershipPair(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,
@@ -155,7 +155,7 @@ function editBody(
 // name `attributeId` — the fourth RESTRICT leg (spec
 // 2026-09-15 § 4: values live on the instance document).
 async function seedInstanceReferrer(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     attributeId: string,
 ): Promise<void> {
@@ -798,7 +798,7 @@ function taggedEdit(
 }
 
 async function createdType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     typeId: string,
     name: string,

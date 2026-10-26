@@ -1,8 +1,8 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     postBootstrap,
 } from '../api/mock-data.ts';
@@ -14,7 +14,7 @@ import { membershipsOfIdentity } from
 import { buildMembers } from '../api/mock-data/members.ts';
 import { seededMockDb } from './mock-seed.ts';
 
-async function mockSeeded(): Promise<MemoryDbAdapter> {
+async function mockSeeded(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -52,7 +52,7 @@ async () => {
 Deno.test("bootstrap seeds 'XXZruirZyAOoRpNxaDnpSA' a default-organization"
 + ' document for organization 1',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postBootstrap(db);
     const defaults = await deriveDefaultOrganization(
         db, 'XXZruirZyAOoRpNxaDnpSA',

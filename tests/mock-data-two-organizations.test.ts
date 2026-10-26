@@ -5,7 +5,7 @@ import {
     assertNotStrictEquals,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     deriveIdeaSubmissions,
 } from '../api/derive-ideas.ts';
@@ -80,7 +80,7 @@ const RECORDS_WIRING: DocumentFamilyWiring = {
 };
 
 async function derivedRecords(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
 ): Promise<RecordEntity[]> {
     return documentCollectionGetHandler(RECORDS_WIRING)(
         db, [], 'XXZruirZyAOoRpNxaDnpSA', organization, [],
@@ -90,7 +90,7 @@ async function derivedRecords(
 // Task 8: flat alias window re-points attributes to nested
 // storage — read through the live GET.
 async function derivedRecordAttributes(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
 ): Promise<RecordAttributeEntity[]> {
     const token = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', organization,
@@ -158,7 +158,7 @@ const OBJECTIVES_WIRING: DocumentFamilyWiring = {
 };
 
 async function derivedObjectives(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
 ): Promise<ObjectiveEntity[]> {
     return documentCollectionGetHandler(OBJECTIVES_WIRING)(
         db, [], 'XXZruirZyAOoRpNxaDnpSA', organization, [],
@@ -179,7 +179,7 @@ function wiringOf(family: string): DocumentFamilyWiring {
 }
 
 async function getCollection(
-    db: MemoryDbAdapter, family: string, organization: string,
+    db: SqliteDbAdapter, family: string, organization: string,
 ): Promise<{ id: string; state: string }[]> {
     const rows = await documentCollectionGetHandler(
         wiringOf(family),
@@ -195,7 +195,7 @@ async function seed() {
 // message plane (both orgs), keyed by identity. Identities
 // ROW half stripped — parents alone enumerate directory ids.
 async function liveIdentityIds(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<string[]> {
     const [requests] = await Promise.all([
         db.messagePairs.getCollectionPairs('/identities/',
@@ -207,7 +207,7 @@ async function liveIdentityIds(
 }
 
 async function membershipsByIdentity(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<Map<string, Set<string>>> {
     const ids = await liveIdentityIds(db);
     const byIdentity = new Map<string, Set<string>>();

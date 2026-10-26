@@ -3,9 +3,9 @@ import { IF_NONE_MATCH_HEADER } from '../api/message-pair.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -81,7 +81,7 @@ function req(
 
 // An operation on a work order names the head it read.
 async function workOrderTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
 ): Promise<Record<string, string>> {
@@ -138,7 +138,7 @@ function flowGraph(): Record<string, unknown> {
 }
 
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -167,7 +167,7 @@ async function seedFlow(
 }
 
 async function seedWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
 ): Promise<void> {
@@ -187,7 +187,7 @@ async function seedWorkOrder(
 }
 
 async function seedLiveType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -202,7 +202,7 @@ async function seedLiveType(
 }
 
 async function seedAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -220,7 +220,7 @@ async function seedAttribute(
 }
 
 async function seedInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     instanceId: string,
 ): Promise<void> {
@@ -243,7 +243,7 @@ async function seedInstance(
 }
 
 async function seedFlowTypeJoin(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -262,7 +262,7 @@ async function seedFlowTypeJoin(
 }
 
 async function bindInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
     instanceId: string = INSTANCE_ID,
@@ -284,7 +284,7 @@ async function bindInstance(
 }
 
 async function transitionTo(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
     targetState: string,
@@ -311,10 +311,10 @@ async function transitionTo(
 // Fixture: type + instance + flow join + TWO WOs both
 // bound; WO-A at mid (in-flight), WO-B at terminal.
 async function seededInFlightDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     token: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     const token = await organizationToken(

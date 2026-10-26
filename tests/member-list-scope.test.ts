@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import type { RequestContext } from
     '../client/request-context.ts';
@@ -46,7 +46,7 @@ const FOREIGN_PATH =
     + ' token organization';
 
 interface TwoOrganizations {
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationB: string;
     bPerson: string;
     bAi: string;
@@ -57,7 +57,7 @@ interface TwoOrganizations {
 }
 
 async function person(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     email: string,
 ): Promise<string> {
     const id = generateIdentifier();
@@ -68,7 +68,7 @@ async function person(
 }
 
 async function created(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
     body: unknown,
@@ -85,7 +85,7 @@ async function created(
 // person by email; A's admin invites another, so A's own
 // pending list is non-empty.
 async function twoOrganizations(): Promise<TwoOrganizations> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const organizationB = generateIdentifier();
     await seedOrganizationDocument(db, organizationB, 'Wayne');

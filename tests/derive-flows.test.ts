@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { DEFAULT_LOCK_TIMEOUT } from '../shared/types.ts';
@@ -52,7 +52,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -100,7 +100,7 @@ function flowDocument(
 }
 
 function putFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     id: string,
     name: string,

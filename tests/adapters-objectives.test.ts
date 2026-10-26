@@ -7,9 +7,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     organizationItem,
     type Latch,
@@ -47,7 +47,7 @@ import { seedAdminSchema } from './test-fixtures.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 
-function ctxFor(db: MemoryDbAdapter) {
+function ctxFor(db: SqliteDbAdapter) {
     return inPageContext(db, DEV_TOKEN);
 }
 
@@ -61,7 +61,7 @@ function objectiveDoc(position: number, state: 'active' | 'archived') {
 }
 
 Deno.test('getObjectives returns all', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const ctx = ctxFor(db);
     const o2 = generateIdentifier();
@@ -96,7 +96,7 @@ function revision(
 Deno.test(
     'getObjectiveRevisionsByObjective groups one read',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = ctxFor(db);
         const o2 = generateIdentifier();
@@ -153,7 +153,7 @@ Deno.test(
     'getCurrentObjectiveDefinitions picks the latest'
     + ' revision per requested id',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = ctxFor(db);
         const o2 = generateIdentifier();
@@ -200,7 +200,7 @@ Deno.test(
     'getCurrentObjectiveDefinitions throws on an'
     + ' objective with no revisions',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ghost = generateIdentifier();
         const err = await assertRejects(
@@ -216,7 +216,7 @@ Deno.test(
 );
 
 Deno.test('getArchivedObjectiveIds returns a Set', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const ctx = ctxFor(db);
     // Seed archived via the document PUT — GET objectives
@@ -235,7 +235,7 @@ Deno.test(
     'getObjectiveLifecycleEvents streams dated'
     + ' transitions oldest-first',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = ctxFor(db);
@@ -283,7 +283,7 @@ Deno.test(
     'a position echo while archived adds no'
     + ' lifecycle event',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = ctxFor(db);
@@ -324,7 +324,7 @@ Deno.test(
     'postObjectiveCreation writes via GET the objective'
     + ' and its first revision through POST /objectives',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = ctxFor(db);
@@ -365,7 +365,7 @@ Deno.test(
     + ' wedge an item into the middle without'
     + ' renumbering anyone',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = ctxFor(db);
@@ -412,7 +412,7 @@ Deno.test(
     + ' fractional values across sequential'
     + ' reorders',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = ctxFor(db);
@@ -455,7 +455,7 @@ Deno.test(
 Deno.test(
     'a stale archival PUT surfaces 412',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = ctxFor(db);
         const id = 'ohqxgUBEaFQwYbXsonRPmg';
@@ -598,7 +598,7 @@ Deno.test(
 
 Deno.test('a reactivation on the archival answer lands',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const { ctx, sent } = recordedContext(db, DEV_TOKEN);
     const id = generateIdentifier();

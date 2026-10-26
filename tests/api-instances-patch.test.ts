@@ -6,9 +6,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -103,7 +103,7 @@ function req(
 }
 
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -117,11 +117,11 @@ async function seedMembershipMessagePair(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipMessagePair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,
@@ -150,7 +150,7 @@ function typeBody(): Record<string, unknown> {
 }
 
 async function putLiveType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -160,7 +160,7 @@ async function putLiveType(
 }
 
 async function putAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
     attrId: string,
     body: Record<string, unknown>,
@@ -172,7 +172,7 @@ async function putAttribute(
 }
 
 async function seedWritableTextAttr(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
 ): Promise<void> {
     await putAttribute(db, adminToken, ATTR_ID, {
@@ -187,7 +187,7 @@ async function seedWritableTextAttr(
 }
 
 async function putInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     set: readonly {
         attribute_id: string;
@@ -202,7 +202,7 @@ async function putInstance(
 }
 
 async function countInstanceMessagePairs(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<number> {
     const prefix = instancesUriPrefix(
         ORGANIZATION, TYPE_ID,
@@ -215,7 +215,7 @@ async function countInstanceMessagePairs(
 }
 
 async function appendInstanceMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     typeId: string,
     instanceId: string,

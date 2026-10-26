@@ -7,7 +7,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     inPageContext,
     recordedContext,
@@ -48,7 +48,7 @@ const ATTR_ID = generateIdentifier();
 const INSTANCE_ID = generateIdentifier();
 
 async function seededCtx() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     const token = await organizationToken();

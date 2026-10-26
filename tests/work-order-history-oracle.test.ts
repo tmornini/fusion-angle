@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { postMockDataLoad } from '../api/mock-data.ts';
 import { testHashPassword } from './mock-seed.ts';
 import {
@@ -82,7 +82,7 @@ const shifted = Object.fromEntries(
 
 Deno.test('every seeded work order keeps its history,'
 + ' born with its claim', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postMockDataLoad(db, {
         hashPassword: testHashPassword,
     });
@@ -98,7 +98,7 @@ Deno.test('every seeded work order keeps its history,'
 
 Deno.test('every seeded history holds exactly one claimed'
 + ' birth, at its second event', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postMockDataLoad(db, {
         hashPassword: testHashPassword,
     });

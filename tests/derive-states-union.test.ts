@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     claimToken,
@@ -103,7 +103,7 @@ function req(
 // value stays IDENTICAL to the raw puts these replace — only the
 // write mechanism changes.
 async function leftoverMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -129,7 +129,7 @@ async function leftoverMembershipMessagePair(
 }
 
 async function leftoverMemberParent(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<void> {
     const body = {
@@ -159,7 +159,7 @@ async function leftoverMemberParent(
 }
 
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -177,13 +177,13 @@ async function seedMembershipMessagePair(
 // ai-members, work-orders, flows, invitations, memberships) rides
 // through ONE identity per org.
 async function seed(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
     organizationB: string;
     adminA: string;
     adminB: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
     const adminA = generateIdentifier();
@@ -212,7 +212,7 @@ async function seed(): Promise<{
 // the identities/:id document and its PII, so email resolution
 // finds the person.
 async function person(
-    db: MemoryDbAdapter, id: string, name: string, email: string,
+    db: SqliteDbAdapter, id: string, name: string, email: string,
 ): Promise<void> {
     await seedPersonIdentity(db, id, {
         name, email, phone: '', bio: '',
@@ -237,7 +237,7 @@ function aiMemberDetail(name: string) {
 }
 
 async function createAiMember(
-    db: MemoryDbAdapter, token: string, organizationA: string,
+    db: SqliteDbAdapter, token: string, organizationA: string,
     id: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -270,7 +270,7 @@ function nodeRowBody(id: string, flowId: string) {
 }
 
 async function createFlowWithNodes(
-    db: MemoryDbAdapter, token: string, organizationA: string,
+    db: SqliteDbAdapter, token: string, organizationA: string,
     flowId: string, nodeIds: readonly string[],
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -308,7 +308,7 @@ interface GraphSidecar {
 }
 
 async function saveFlowWithSidecars(
-    db: MemoryDbAdapter, token: string, organizationA: string,
+    db: SqliteDbAdapter, token: string, organizationA: string,
     flowId: string,
     deletions: readonly GraphSidecar[],
     revivals: readonly GraphSidecar[],
@@ -375,7 +375,7 @@ function workOrderBody(
 }
 
 async function createWorkOrder(
-    db: MemoryDbAdapter, token: string, organizationA: string,
+    db: SqliteDbAdapter, token: string, organizationA: string,
     id: string,
 ): Promise<{
     stateEventIds: readonly string[];
@@ -406,7 +406,7 @@ async function createWorkOrder(
 }
 
 async function inviteAndAccept(
-    db: MemoryDbAdapter, adminToken: string,
+    db: SqliteDbAdapter, adminToken: string,
     inviteeToken: string, inviteeId: string,
     inviteeEmail: string, at: string,
     acceptAt: string, organization: string,
@@ -438,7 +438,7 @@ async function inviteAndAccept(
 }
 
 interface UnionFixture {
-    readonly db: MemoryDbAdapter;
+    readonly db: SqliteDbAdapter;
     readonly organizationA: string;
     readonly organizationB: string;
     readonly adminA: string;
@@ -569,7 +569,7 @@ async function buildUnionFixture(): Promise<UnionFixture> {
 Deno.test('a leftover /memberships/ pair without a seat'
 + ' does not own the identity',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const ghost = generateIdentifier();
     await db.postSchemaCreation();
@@ -587,7 +587,7 @@ async () => {
 Deno.test('deriveMembers is memberships ∩ identities: leftover'
 + ' /members/ and /memberships/ do not join',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const ghost = generateIdentifier();
     await db.postSchemaCreation();
@@ -629,7 +629,7 @@ const PERSON = {
 
 Deno.test('deriveMembers holds an accepted membership'
 + ' of either type with no seat', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const member = generateIdentifier();
     const admin = generateIdentifier();
@@ -661,7 +661,7 @@ Deno.test('deriveMembers holds an accepted membership'
 
 Deno.test('deriveMembers holds nothing for a removed'
 + ' membership head whose seat remains', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const identity = generateIdentifier();
     await db.postSchemaCreation();
@@ -686,7 +686,7 @@ Deno.test('deriveMembers holds nothing for a removed'
 
 Deno.test('deriveMembers holds nothing for a non-accepted'
 + ' membership', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, organizationA, 'Acme');
@@ -713,7 +713,7 @@ Deno.test('deriveMembers holds nothing for a non-accepted'
 
 Deno.test('deriveMembers holds nothing for an accepted'
 + ' version under a removed head', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const identity = generateIdentifier();
     await db.postSchemaCreation();

@@ -7,7 +7,7 @@ import {
 } from '@std/assert';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     incomingContext,
 } from '../api/request-context.ts';
@@ -202,7 +202,7 @@ function storedStatus(response: string): number {
 Deno.test(
     'a document PUT after a DELETE lands 201',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const path = '/organizations/'
@@ -250,7 +250,7 @@ Deno.test(
     'a genesis PUT stores 201 and a live PUT'
         + ' stores 200',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const id = generateIdentifier();
@@ -782,7 +782,7 @@ async function gateOutcome(request: Request): Promise<{
     readonly requestId: string | null;
     readonly landed: boolean;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const before = (await db.messagePairs.getAll()).length;
     const response = await handleRequest(db, request);
@@ -986,7 +986,7 @@ Deno.test(
 Deno.test(
     'incomingContext mints past a carried request-id',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         const carried = generateIdentifier();
         const ctx = await incomingContext(
             db,
@@ -1036,7 +1036,7 @@ Deno.test(
     'a received document keeps its body bytes'
         + ' and both ids',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const operationId = generateIdentifier();
@@ -1110,7 +1110,7 @@ Deno.test(
 Deno.test(
     'a received body keeps digits past 2^53',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const operationId = generateIdentifier();
@@ -1195,7 +1195,7 @@ Deno.test(
     'one request\'s received row keeps the'
         + ' received body and both ids',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const operationId = generateIdentifier();
@@ -1271,7 +1271,7 @@ Deno.test(
 Deno.test(
     'a token event stores the ids it was given',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const operationId = generateIdentifier();
         const requestId = generateIdentifier();
@@ -1356,7 +1356,7 @@ Deno.test(
     'an authenticated PUT hoists the bearer'
         + ' into request_secrets',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const operationId = generateIdentifier();
@@ -1491,7 +1491,7 @@ Deno.test(
 Deno.test(
     'each message keeps its credential lines beside it',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const bearer = 'Bearer t0k3n';
         const cookie = 'refresh_token=r; HttpOnly';
@@ -1600,7 +1600,7 @@ Deno.test(
     'a request\'s set-cookie stays in its own secrets'
         + ' and is never echoed',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const id = generateIdentifier();
@@ -1689,7 +1689,7 @@ Deno.test(
     'a served answer is the same bytes whatever the'
         + ' stored field order',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const pair = await formWriteMessagePair({
             ...probeWrite(generateIdentifier()),
@@ -1742,7 +1742,7 @@ Deno.test(
     'a pair with no credential line stores'
         + ' empty secrets',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await db.postSchemaCreation();
         const pair = await formWriteMessagePair(
             probeWrite(generateIdentifier()),
@@ -1807,7 +1807,7 @@ Deno.test(
     'a second PUT with the same body answers'
         + ' this transmission',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const id = generateIdentifier();
@@ -1902,7 +1902,7 @@ Deno.test(
     'a resent latch answers 412 when the body'
         + ' equals the head',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const id = generateIdentifier();
@@ -1993,7 +1993,7 @@ const SECRET_BODY_NAMES = [
 ] as const;
 
 async function passwordDoorDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedPersonIdentity(db, DOOR_IDENTITY, {
         name: 'Demo',
@@ -2706,7 +2706,7 @@ Deno.test(
 Deno.test(
     'a PATCH etag names the revision',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const typeId = generateIdentifier();

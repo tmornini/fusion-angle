@@ -9,9 +9,9 @@ import { routes, matchRoute } from
 import { pathSegmentsOf } from
     '../api/path-segments.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import {
@@ -222,7 +222,7 @@ function req(
 }
 
 async function seedInviteeWorld(): Promise<DbAdapter> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, 'AjdvjuECVZEgZoFajaIEkg', 'Stark');
     await seedOrganizationDocument(db, 'BBjWJsjYIDkTRKIIPrzWRw', 'Wayne');
@@ -261,7 +261,7 @@ async function inviteDave(db: DbAdapter): Promise<string> {
 }
 
 async function seedMemberOrganizations(): Promise<DbAdapter> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, ORGANIZATION_A, 'Acme');
     await seedOrganizationDocument(db, ORGANIZATION_B, 'Wayne');
@@ -505,7 +505,7 @@ async () => {
 Deno.test(
     'a membership-less identity version list is forbidden',
     async () => {
-        const db = (await seedInviteeWorld()) as MemoryDbAdapter;
+        const db = (await seedInviteeWorld()) as SqliteDbAdapter;
         const token = await organizationToken();
         const id = generateIdentifier();
         const tag = generateIdentifier();

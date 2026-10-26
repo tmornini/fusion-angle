@@ -5,7 +5,7 @@ import { handleRequest } from '../api/api.ts';
 import { GET, GETCollection, POST } from './in-page-facade.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import {
     seedAdminSchema,
@@ -34,7 +34,7 @@ const EV_2 = generateIdentifier();
 const EV_3 = generateIdentifier();
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

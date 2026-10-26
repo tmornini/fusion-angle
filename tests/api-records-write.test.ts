@@ -4,7 +4,7 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { GET, GETCollection, POST } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     seedCurrentMember,
 } from './member-fixtures.ts';
@@ -19,7 +19,7 @@ import { operationIdHeader } from
 
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

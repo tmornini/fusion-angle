@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     inPageContext,
     recordedContext,
@@ -97,7 +97,7 @@ Deno.test('archival validator: not ready when actuals missing',
 
 Deno.test('postProjectApproval moves state to approved',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const { ctx, sent } = recordedContext(
@@ -161,7 +161,7 @@ Deno.test('postProjectApproval moves state to approved',
 
 Deno.test('postProjectApproval throws when not ready',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());
@@ -188,7 +188,7 @@ Deno.test('postProjectApproval throws when not ready',
 
 Deno.test('postProjectArchival moves state to archived',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedCurrentMember(db);
         const ctx = inPageContext(db, await organizationToken());

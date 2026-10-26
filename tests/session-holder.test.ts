@@ -1,6 +1,6 @@
 import { assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { postSessionSeed } from './client-init.ts';
 import { putClient } from '../web-app/app/client.ts';
 import { inPageClient } from './in-page-facade.ts';
@@ -15,7 +15,7 @@ import {
 } from './token-fixtures.ts';
 
 // postSessionSeed seeds the app's one client.
-const client = inPageClient(memoryDbAdapter());
+const client = inPageClient(sqliteDbAdapter());
 putClient(client);
 
 Deno.test('defaults to an anonymous-principal token', async () => {

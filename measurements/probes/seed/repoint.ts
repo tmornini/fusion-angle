@@ -2,7 +2,7 @@
 // route stores a 204 with no body, so the statement's
 // sameness test sees the head's empty body and answers
 // matched: the default never moves.
-import { memoryDbAdapter } from '../../../api/db-memory.ts';
+import { sqliteDbAdapter } from '../../../api/db-sqlite.ts';
 import { handleRequest } from '../../../api/api.ts';
 import { devToken } from '../../../tests/token-fixtures.ts';
 import { seedOrganizationDocument } from
@@ -16,7 +16,7 @@ const IDENTITY = 'XXZruirZyAOoRpNxaDnpSA';
 const FIRST = 'AjdvjuECVZEgZoFajaIEkg';
 const SECOND = 'BBjWJsjYIDkTRKIIPrzWRw';
 
-const db = memoryDbAdapter();
+const db = sqliteDbAdapter();
 await db.postSchemaCreation();
 for (const organization of [FIRST, SECOND]) {
     await seedOrganizationDocument(db, organization, organization);

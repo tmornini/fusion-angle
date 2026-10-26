@@ -5,7 +5,7 @@ import {
     assertStrictEquals,
     assertThrows,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { UnauthorizedError } from '../shared/http-errors.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import {
@@ -47,8 +47,8 @@ Deno.test('two clients hold two sessions', () =>
     withoutCrossTabRefresh(async () => {
         const ada = 'XXZruirZyAOoRpNxaDnpSA';
         const bea = generateIdentifier();
-        const a = inPageClient(memoryDbAdapter());
-        const b = inPageClient(memoryDbAdapter());
+        const a = inPageClient(sqliteDbAdapter());
+        const b = inPageClient(sqliteDbAdapter());
         a.putSessionToken(await reachableToken(ada, []));
         b.putSessionToken(await reachableToken(bea, []));
         assertStrictEquals(a.sessionContext().identity.id, ada);
@@ -78,7 +78,7 @@ Deno.test('two clients hold two sessions', () =>
 Deno.test('a failed recovery calls the injected navigation',
 async () => {
     const calls: string[] = [];
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const client = createClient({
         facade: wrapInPageAdapter(db),
@@ -114,7 +114,7 @@ async () => {
 Deno.test('a client is never built without navigation', () => {
     assertThrows(
         () => createClient({
-            facade: wrapInPageAdapter(memoryDbAdapter()),
+            facade: wrapInPageAdapter(sqliteDbAdapter()),
             ...quiet,
         } as unknown as ClientDeps),
         Error,
@@ -123,7 +123,7 @@ Deno.test('a client is never built without navigation', () => {
 });
 
 Deno.test('the test root builds a working client', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await initAdapter(() => db);
     assertStrictEquals(getDbAdapter(), db);
@@ -136,7 +136,7 @@ Deno.test('the test root builds a working client', async () => {
 
 Deno.test('sign-out then sign-in reads the new identity',
 async () => {
-    const client = inPageClient(memoryDbAdapter());
+    const client = inPageClient(sqliteDbAdapter());
     client.putSessionToken(
         await reachableToken('XXZruirZyAOoRpNxaDnpSA', []),
     );
@@ -354,7 +354,7 @@ Deno.test('a failed cookie refresh calls the injected navigation',
 
 Deno.test('a cookie refresh on one client leaves another',
 () => withoutCrossTabRefresh(async () => {
-    const other = inPageClient(memoryDbAdapter());
+    const other = inPageClient(sqliteDbAdapter());
     const kept = await reachableToken(generateIdentifier(), []);
     other.putSessionToken(kept);
     const fresh = await reachableToken(generateIdentifier(), []);

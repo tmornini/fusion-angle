@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     runWrite,
     attemptFor,
@@ -56,7 +56,7 @@ function pathOf(instanceId: string): string {
 }
 
 async function appendInstancePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     instanceId: string,
     method: 'PUT' | 'DELETE',
     body: Record<string, unknown> | undefined,
@@ -91,8 +91,8 @@ async function appendInstancePair(
     return messagePair.id;
 }
 
-async function emptyDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function emptyDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }

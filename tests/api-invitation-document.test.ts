@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { documentMessagePairsAt } from '../api/derive-documents.ts';
@@ -70,7 +70,7 @@ function req(
 // identities/:id document alongside it. seedPersonIdentity
 // writes both.
 async function person(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     name: string,
     email: string,
@@ -87,7 +87,7 @@ async function person(
 // IDENTICAL to the raw puts these replace — only the write
 // mechanism changes.
 async function seedMembershipMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -100,8 +100,8 @@ async function seedMembershipMessagePair(
     );
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     // Phase Final Stage B: organizations table retired —
     // seed the tenant root on the message plane.
@@ -120,7 +120,7 @@ async function freshDb(): Promise<MemoryDbAdapter> {
 }
 
 async function invite(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     email = 'sarah@x.com',
 ): Promise<Response> {
     return handleRequest(db, req(
@@ -243,7 +243,7 @@ Deno.test('a grant of an accepted membership is 409'
 // rather than genuinely proving which branch ran.
 
 async function accept(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     acceptAt: string,
 ): Promise<Response> {
     return handleRequest(db, await invitationLatched(db, req(
@@ -391,7 +391,7 @@ async () => {
 // ── deriveInvitations: the message-plane reduction ──
 
 async function declineFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     invitee: string,
     name: string,
     declineAt: string,
@@ -405,7 +405,7 @@ async function declineFor(
 }
 
 async function revokeFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     name: string,
     revokeAt: string,
 ): Promise<Response> {
@@ -586,7 +586,7 @@ const ORGANIZATION_NEST =
     '/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/';
 
 async function invited(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<{ id: string, etag: string }> {
     const res = await invite(db);
     assertStrictEquals(res.status, 201);

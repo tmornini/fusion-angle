@@ -1,8 +1,8 @@
-import { memoryDbAdapter } from '../../../api/db-memory.ts';
+import { sqliteDbAdapter } from '../../../api/db-sqlite.ts';
 import { postMockDataLoad } from '../../../api/mock-data.ts';
 import { testHashPassword } from '../../../tests/mock-seed.ts';
 
-const db = memoryDbAdapter();
+const db = sqliteDbAdapter();
 await postMockDataLoad(db, { hashPassword: testHashPassword });
 const pairs = await db.messagePairs.getAll() as unknown as
     { path: string; name: string; method: string }[];

@@ -1,6 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { DEFAULT_LOCK_TIMEOUT } from '../shared/types.ts';
@@ -55,7 +55,7 @@ function flowBody() {
 
 Deno.test('pair-chain GET flow versions; table-backed vid 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const put = await handleRequest(

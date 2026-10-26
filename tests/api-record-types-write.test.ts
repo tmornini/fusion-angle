@@ -2,9 +2,9 @@ import { assertEquals, assertMatch, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -88,7 +88,7 @@ function typeBody(
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -102,7 +102,7 @@ async function seedMembershipPair(
 }
 
 async function seedRecordTypeBelowGate(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     id: string,
     body: Record<string, unknown>,
@@ -141,11 +141,11 @@ async function seedRecordTypeBelowGate(
 }
 
 async function adminDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: ORGANIZATION,

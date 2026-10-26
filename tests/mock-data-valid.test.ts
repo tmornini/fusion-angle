@@ -4,7 +4,7 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { membershipsOfIdentity } from
     '../api/memberships.ts';
 import { deriveDocumentsAt } from
@@ -94,7 +94,7 @@ function withoutId(
 
 type Validator = (b: Record<string, unknown>) => unknown;
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -105,7 +105,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
 // An event names no work order (the path does), so each row
 // carries the id the read named, as a StateEntity does.
 async function seededWorkOrderLifecycle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<StateEntity[]> {
     const rows: StateEntity[] = [];
     for (const organization of [
@@ -148,7 +148,7 @@ function wiringOf(family: string): DocumentFamilyWiring {
 }
 
 function getDocument(
-    db: MemoryDbAdapter, family: string, organization: Id,
+    db: SqliteDbAdapter, family: string, organization: Id,
     id: Id,
 ): Promise<unknown> {
     return documentGetHandler(wiringOf(family))(
@@ -157,7 +157,7 @@ function getDocument(
 }
 
 async function getCollection(
-    db: MemoryDbAdapter, family: string, organization: Id,
+    db: SqliteDbAdapter, family: string, organization: Id,
 ): Promise<{ id: Id; state: string }[]> {
     const rows = await documentCollectionGetHandler(
         wiringOf(family),
@@ -171,7 +171,7 @@ async function getCollection(
 // tables; message-plane coverage lives in drift-roster.
 const TABLES: ReadonlyArray<[
     string,
-    (db: MemoryDbAdapter) => Promise<{ id: string }[]>,
+    (db: SqliteDbAdapter) => Promise<{ id: string }[]>,
     Validator,
 ]> = [
     // states re-homed below (Phase Final Task 2:

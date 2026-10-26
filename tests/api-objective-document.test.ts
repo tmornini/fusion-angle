@@ -8,9 +8,9 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     DEV_TOKEN,
     organizationToken,
@@ -157,7 +157,7 @@ Deno.test('validateObjectiveDocumentBody rejects a state outside'
 
 Deno.test('PUT organizations/:id/objectives/:id accepts state and'
 + ' echoes the entity fields', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -179,7 +179,7 @@ Deno.test('PUT organizations/:id/objectives/:id accepts state and'
 
 Deno.test('PUT organizations/:id/objectives/:id without state is 400',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -192,7 +192,7 @@ async () => {
 
 Deno.test('PUT organizations/:id/objectives/:id rejects a state outside the'
 + ' objective alphabet', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -205,12 +205,12 @@ Deno.test('PUT organizations/:id/objectives/:id rejects a state outside the'
     assertStrictEquals(res.status, 400);
 });
 
-// -- 2. postObjectiveDocumentOp (below-gate, MemoryDbAdapter) -
+// -- 2. postObjectiveDocumentOp (below-gate, SqliteDbAdapter) -
 
 Deno.test('postObjectiveDocumentOp writes exactly the pair and'
 + ' reconstructs the entity return (row half stripped)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = {
         ...documentFields(),
@@ -255,7 +255,7 @@ async () => {
 Deno.test('a byte-identical PUT resend to'
     + ' organizations/:id/objectives/:id converges'
 + ' to one stored request/response pair', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const body = documentFields();
@@ -280,7 +280,7 @@ Deno.test('a byte-identical PUT resend to'
 // derives absent, carrying notFoundTable, never the family. --
 
 async function putDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     body: Record<string, unknown>,
     at: string,
@@ -307,7 +307,7 @@ async function putDocumentMessagePair(
 }
 
 async function deleteDocumentMessagePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
     at: string,
 ): Promise<void> {
@@ -335,7 +335,7 @@ async function deleteDocumentMessagePair(
 Deno.test('a PUT chain at one objective document Supersedes-chains,'
 + ' and documentGetHandler derives the LATEST head',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const id = generateIdentifier();
     await putDocumentMessagePair(
@@ -365,7 +365,7 @@ async () => {
 Deno.test('a DELETE-head derives absent through the generic'
 + ' document handlers, carrying notFoundTable, never the'
 + ' family', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const id = generateIdentifier();
     await putDocumentMessagePair(
@@ -390,7 +390,7 @@ Deno.test('a DELETE-head derives absent through the generic'
 
 Deno.test('stored PUT body equals objectiveDocumentEntityOf of'
 + ' the same chain', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const id = generateIdentifier();

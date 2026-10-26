@@ -7,9 +7,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     organizationItem,
     type RequestContext,
@@ -211,7 +211,7 @@ function buildLinearGraph(): StoredGraph {
 // straight over the existing flow via putFlow alone — postFlowCreation
 // is genesis-only.
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     graph: StoredGraph,
 ): Promise<void> {
@@ -244,10 +244,10 @@ async function seedFlow(
 }
 
 async function setupDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test');
     const ctx = inPageContext(db, await organizationToken());
@@ -302,7 +302,7 @@ async function seedRelease(
 }
 
 async function seedReleasedWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     workOrderId: string,
 ): Promise<void> {
@@ -783,10 +783,10 @@ const INST_ID = generateIdentifier();
 // Instance adapters need an org-scoped token
 // (activeOrganization on the vessel).
 async function setupScopedDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(
         db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test',
@@ -1251,7 +1251,7 @@ Deno.test(
     'getFlowWorkOrderEntities returns the seeded '
     + 'flow-work-order rows for the asked flow only',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         // NAMED re-pin (Task 7, the organizations/:id/projects/:id/flows
@@ -1307,7 +1307,7 @@ Deno.test(
     'the twin treats a stale '
     + 'claimed event as implicitly expired',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(
             db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test',
@@ -1336,7 +1336,7 @@ Deno.test(
     'the twin shows the fresh '
     + 'claim when within the lock window',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(
             db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test',

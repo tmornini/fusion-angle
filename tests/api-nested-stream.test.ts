@@ -2,9 +2,9 @@ import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -71,10 +71,10 @@ function req(
 }
 
 async function freshDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     token: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return { db, token: await organizationToken() };
 }
@@ -93,7 +93,7 @@ function ideaDocument(title: string) {
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
     projectId: string,

@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     devToken,
@@ -18,7 +18,7 @@ const BASE = 'http://localhost';
 const AT = '2026-06-04T00:00:00.000000Z';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }
@@ -32,7 +32,7 @@ async function freshDb() {
 // only the write mechanism changes.
 
 async function join(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     identityId: string,
     organization: string,
     type: 'admin' | 'member' = 'admin',

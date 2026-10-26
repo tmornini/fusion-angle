@@ -7,9 +7,9 @@ import {
 import { RequestError, handleRequest } from '../api/api.ts';
 import { DELETE, GET, PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN, devToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedCurrentMember } from './member-fixtures.ts';
@@ -60,7 +60,7 @@ function req(
 
 // An operation on a work order names the head it read.
 async function headTag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     workOrderId = 'yNSSnbrpacodQTzUEcdEVA',
 ): Promise<string> {
     const read = await GET(
@@ -76,7 +76,7 @@ async function headTag(
 }
 
 async function latched(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     workOrderId?: string,
 ): Promise<readonly (readonly [string, string])[]> {
     return operationIdHeader([[
@@ -107,8 +107,8 @@ function graphJson(): Record<string, unknown> {
 // (never a raw db.workOrders.put), so it carries a genuine
 // head: every claim reads and latches the work order's head.
 // A raw row poke has no real-world analog.
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedCreatedWorkOrder(db, {
@@ -134,7 +134,7 @@ const SEEDED_EVENTS = 4;
 // The claim events the version chain recorded. Releases ride
 // DELETE organizations/:id/work-orders/:id/claim.
 async function claimEventsFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<WorkOrderEventEntity[]> {
     const all = await getWorkOrderEvents(
         db, DEV_TOKEN, STARK_ORGANIZATION, 'yNSSnbrpacodQTzUEcdEVA',

@@ -7,8 +7,8 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     DEV_TOKEN,
     organizationToken,
@@ -109,7 +109,7 @@ function humanMemberFields() {
 // -- 1. PUT members/:id is retired ---------------------------
 
 Deno.test('PUT members/:id is retired 404', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -125,7 +125,7 @@ Deno.test('PUT members/:id is retired 404', async () => {
 
 Deno.test('PUT members/:id with {type} alone is retired 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -137,7 +137,7 @@ async () => {
 
 Deno.test('PUT members/:id outside alphabet is retired 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db, req(
@@ -304,12 +304,12 @@ Deno.test('validateHumanMemberDocumentBody rejects each missing'
     }
 });
 
-// -- 2. the ops (below-gate, MemoryDbAdapter) ------------------
+// -- 2. the ops (below-gate, SqliteDbAdapter) ------------------
 
 Deno.test('postMemberDocumentOp writes exactly the pair and'
 + ' reconstructs the entity return (row half stripped)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = memberFields();
     const messagePair = await formWriteMessagePair({
@@ -343,7 +343,7 @@ async () => {
 Deno.test('postAiMemberDocumentOp writes exactly the pair and'
 + ' reconstructs the entity return (row half stripped)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = aiMemberFields();
     const messagePair = await formWriteMessagePair({
@@ -373,7 +373,7 @@ async () => {
 Deno.test('postHumanMemberDocumentOp writes exactly the pair and'
 + ' reconstructs the entity return (row half stripped;'
 + ' below-gate only — no live PUT route)', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = humanMemberFields();
     const messagePair = await formWriteMessagePair({
@@ -407,7 +407,7 @@ Deno.test('postHumanMemberDocumentOp writes exactly the pair and'
 
 Deno.test('a PUT resend to retired members/:id is 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await assertRejects(
         () => PUT(
@@ -421,7 +421,7 @@ async () => {
 
 Deno.test('a PUT resend to retired ai-members/:id is 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await assertRejects(
         () => PUT(
@@ -448,7 +448,7 @@ Deno.test('leftover roster families have no document wiring',
 
 Deno.test('stored PUT body members/:id route is retired',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const id = generateIdentifier();
@@ -464,7 +464,7 @@ async () => {
 Deno.test('stored PUT body equals aiMemberDocumentEntityOf'
 + ' route is retired',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const id = generateIdentifier();
     const body = aiMemberFields();
@@ -476,7 +476,7 @@ async () => {
 
 Deno.test('a PUT to retired human-members/:id is 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const put = await handleRequest(
         db,

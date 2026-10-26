@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { testHashPassword } from './mock-seed.ts';
 import { decodeAccessToken } from '../api/access-token.ts';
 import {
@@ -37,7 +37,7 @@ const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 // Every id/field value stays IDENTICAL to the raw puts these
 // replace — only the write mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -60,7 +60,7 @@ async function seedMembershipPair(
 }
 
 async function passwordUserCtx() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedMembershipPair(db, 'm', {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg',
@@ -135,7 +135,7 @@ async () => {
     // An upstream 500 / network fault is a BUG, not a wrong
     // password — it must surface, not collapse to null.
     const ctx = {
-        session: inPageClient(memoryDbAdapter()),
+        session: inPageClient(sqliteDbAdapter()),
         POSTUnauthenticated: async () => {
             throw new Error('upstream 500');
         },
@@ -154,7 +154,7 @@ async () => {
         headers?: readonly (readonly [string, string])[];
     }[] = [];
     const ctx = {
-        session: inPageClient(memoryDbAdapter()),
+        session: inPageClient(sqliteDbAdapter()),
         POSTUnauthenticated: async (
             _path: string,
             body: Record<string, unknown>,

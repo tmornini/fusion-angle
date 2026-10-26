@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest, UnauthorizedError } from '../api/api.ts';
 import { inPageContext, GET } from './in-page-facade.ts';
 import {
@@ -29,14 +29,14 @@ import { operationIdHeader } from './operation-id-header.ts';
 const BASE = 'http://localhost';
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 // Drive the real authorization_code grant to mint a genuine
 // token chain — there is no shortcut fixture for refresh tokens.
-async function issuePair(db: MemoryDbAdapter): Promise<{
+async function issuePair(db: SqliteDbAdapter): Promise<{
     access_token: string; refresh_token: string;
 }> {
     await seedAuthorizationCodeMessagePair(

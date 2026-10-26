@@ -2,9 +2,9 @@ import { assertEquals, assertMatch, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     organizationToken,
@@ -88,7 +88,7 @@ function req(
 // of the head it read, then the instance's when it bears
 // values.
 async function latched(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
     instanceEtag?: string,
@@ -246,7 +246,7 @@ function valueBody(
 }
 
 async function seedMember1(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<void> {
     const memBody = {
         organization_id: ORGANIZATION,
@@ -265,7 +265,7 @@ async function seedMember1(
 }
 
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -294,7 +294,7 @@ async function seedFlow(
 }
 
 async function seedWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string,
     flowGraph: Record<string, unknown>,
@@ -316,7 +316,7 @@ async function seedWorkOrder(
 }
 
 async function seedLiveType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -331,7 +331,7 @@ async function seedLiveType(
 }
 
 async function seedAttribute(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     attrId: string,
     body: Record<string, unknown>,
@@ -343,7 +343,7 @@ async function seedAttribute(
 }
 
 async function seedWritableText(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     await seedAttribute(db, token, ATTR_ID, {
@@ -358,7 +358,7 @@ async function seedWritableText(
 }
 
 async function seedInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     set: readonly {
         attribute_id: string;
@@ -378,7 +378,7 @@ async function seedInstance(
 // created before its flow's record join is unbound, which
 // is the state these pins start from.
 async function seedFlowTypeJoin(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -397,7 +397,7 @@ async function seedFlowTypeJoin(
 }
 
 async function bindInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     woId: string = WO_ID,
 ): Promise<void> {
@@ -417,11 +417,11 @@ async function bindInstance(
 }
 
 async function baseSeed(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     adminToken: string;
     memberToken: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedMember1(db);

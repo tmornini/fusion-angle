@@ -7,9 +7,9 @@ import {
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { seededMockDb } from './mock-seed.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
 import {
@@ -90,7 +90,7 @@ for (const [collection, documentOf] of STREAM) {
 }
 
 Deno.test('an empty collection answers 204', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const got = await handleRequest(db, apiRequest({
@@ -464,7 +464,7 @@ const RECORD_TYPES = '/organizations/' + STARK + '/record-types/';
 const CUSTOMER_PROFILE = 'sJxkGGTrPegHqFbQAkXnjw';
 
 async function putRecordType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     id: string,
     state: string,

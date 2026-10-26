@@ -2,9 +2,9 @@ import { assert, assertStrictEquals } from '@std/assert';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -74,10 +74,10 @@ const NULL_STORAGE: Partial<Storage> = {
 };
 
 async function setupMemDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     ctx: RequestContext;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
     await seedHumanMember(db, 'mFNSxZqywTSMXhgUTdTqtA', 'Member One');
@@ -202,7 +202,7 @@ async function messagePairGraph(
 // flow document-message-pair body (graphDelta.deletions /
 // revivals), not a bulk states derive (C3 retired that).
 async function latestSidecarStateFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     entityId: string,
 ): Promise<string> {
     const [requests] = await Promise.all([

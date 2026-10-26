@@ -4,9 +4,9 @@ import {
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { seedPersonIdentity } from
     './identity-fixtures.ts';
@@ -56,8 +56,8 @@ function req(
     return apiRequest({ method, path, token, body });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedSeat(db, STARK, TONY, 'admin', AT);
@@ -77,7 +77,7 @@ async function freshDb(): Promise<MemoryDbAdapter> {
 }
 
 async function invite(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     body: Record<string, unknown>,
 ): Promise<Response> {
     return handleRequest(db, req(
@@ -89,7 +89,7 @@ async function invite(
 }
 
 async function answer(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     state: 'accepted' | 'declined' | 'revoked',
     at: string,
 ): Promise<Response> {
@@ -107,7 +107,7 @@ async function answer(
 }
 
 async function headBody(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<Record<string, unknown>> {
     const head = await db.messagePairs.getHeadPair(
         '/invitations/', NAME,

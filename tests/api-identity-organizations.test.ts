@@ -2,7 +2,7 @@ import { operationIdHeader } from './operation-id-header.ts';
 import { assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { GETCollection } from './in-page-facade.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { routes, matchRoute } from
     '../api/routes.ts';
 import { pathSegmentsOf } from
@@ -46,7 +46,7 @@ Deno.test('GET /identities/:id/organizations/ lists'
 
 Deno.test('GET /organizations 404s when authenticated',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     for (const path of [
@@ -129,7 +129,7 @@ Deno.test('caller claims do not shape an identity\'s'
 
 Deno.test('org-less GET identities/:id/organizations/'
     + ' answers 204', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const res = await handleRequest(
         db,

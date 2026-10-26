@@ -5,8 +5,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { requestHashOfStored } from './ledger-row.ts';
 import { buildIdeas } from '../api/mock-data/ideas.ts';
@@ -236,7 +236,7 @@ function createRecordBody(
 // a genesis POST needs no headers, so this addition is purely
 // additive) — five families beyond the seed's own, spanning
 // both seeded orgs.
-async function seededWithMixedBatch(): Promise<MemoryDbAdapter> {
+async function seededWithMixedBatch(): Promise<SqliteDbAdapter> {
     const db = await seededMockDb();
     const org1Token = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', STARK_ORGANIZATION);

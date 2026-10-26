@@ -1,8 +1,8 @@
 import { assertRejects, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { inPageContext } from './in-page-facade.ts';
 import { devToken } from './token-fixtures.ts';
 import { principalFromToken } from '../api/access-token.ts';
@@ -28,7 +28,7 @@ const OTHER = 'BBjWJsjYIDkTRKIIPrzWRw';
 // IDENTICAL to the raw put this replaces — only the write
 // mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     organization: string,
     identityId: string,
@@ -57,7 +57,7 @@ async function seedMembershipPair(
 }
 
 async function memberOf(organizations: string[]) {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     for (const [i, organization] of organizations.entries()) {
         await seedMembershipPair(

@@ -1,6 +1,6 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { apiRequest } from './http-fixtures.ts';
@@ -17,7 +17,7 @@ const BODY = {
 const STATE_KEYS = ['at', 'id', 'identity_id', 'kind', 'status'];
 
 async function put(body: unknown) {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const response = await handleRequest(db, apiRequest({
         method: 'PUT',

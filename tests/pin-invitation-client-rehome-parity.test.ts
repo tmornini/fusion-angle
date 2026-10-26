@@ -1,5 +1,5 @@
 import { assert, assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { deriveIdentityPiiRows } from
     '../api/derive-identity-spine.ts';
 import { seededMockDb } from './mock-seed.ts';
@@ -13,7 +13,7 @@ import { seededMockDb } from './mock-seed.ts';
 // the clients table (rawReadRow + clients store gone;
 // registration facet is the sole oracle).
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 

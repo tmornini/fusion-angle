@@ -1,7 +1,7 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { decodeAccessToken } from '../api/access-token.ts';
 import { bodyOf } from '../api/derive-documents.ts';
@@ -131,7 +131,7 @@ Deno.test('accept writes the seat at the invitation'
 
 Deno.test('mint bakes claim roles from a seat, not a'
 + ' memberships/:id row', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedSeat(db, STARK, TONY, 'admin', AT);
@@ -170,7 +170,7 @@ Deno.test('mint bakes claim roles from a seat, not a'
 // state forbids — 409, the domain conflict, never the
 // wrong-actor 403.
 Deno.test('the last admin seat refuses removal', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const admin = await organizationToken(TONY, STARK);
     const path = membershipPath(STARK, TONY);
@@ -199,7 +199,7 @@ Deno.test('the last admin seat refuses removal', async () => {
 // accepted admin is the last.
 Deno.test('a removed co-admin membership refuses the'
 + ' last admin seat', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const second = generateIdentifier();
     await seedSeat(db, STARK, second, 'admin', AT);
@@ -228,7 +228,7 @@ Deno.test('a removed co-admin membership refuses the'
 Deno.test('an admin seat beside another admin is removable,'
 + ' the actor\'s own included',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const second = generateIdentifier();
     await seedSeat(db, STARK, second, 'admin', AT);

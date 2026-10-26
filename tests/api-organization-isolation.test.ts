@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     claimToken,
@@ -77,11 +77,11 @@ function req(
 // enumerate
 // test authorized.
 async function twoOrganizations(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
     organizationB: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
     await seedAdminSchema(db);
@@ -206,10 +206,10 @@ Deno.test('the facade requires a bearer token', async () => {
 // admin-gated. Content surfaces (ideas) are member-permitted.
 
 async function contentMemberDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     // GET /identities/:id/organizations/ derives from the
     // ledger, so org A needs its document pair; it is written
@@ -418,7 +418,7 @@ function mintChainIds(): ChainIds {
 // `organization` (deepDb grants 'XXZruirZyAOoRpNxaDnpSA' admin in A and pb
 // admin in B, solely for this).
 async function seedChain(
-    db: MemoryDbAdapter, organization: string,
+    db: SqliteDbAdapter, organization: string,
     identity: string,
 ): Promise<ChainIds> {
     const ids = mintChainIds();
@@ -726,7 +726,7 @@ async function seedChain(
 // IDENTICAL to the raw put this replaces — only the write
 // mechanism changes.
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _membershipId: string,
     organization: string,
     identityId: string,
@@ -742,7 +742,7 @@ async function seedMembershipPair(
 }
 
 interface DeepDb {
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationA: string;
     organizationB: string;
     pa: string;
@@ -754,7 +754,7 @@ interface DeepDb {
 }
 
 async function deepDb(): Promise<DeepDb> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
     const pa = generateIdentifier();
@@ -864,7 +864,7 @@ async function deepDb(): Promise<DeepDb> {
 }
 
 async function facadeGet(
-    db: MemoryDbAdapter, organizationA: string, path: string,
+    db: SqliteDbAdapter, organizationA: string, path: string,
 ): Promise<Response> {
     return handleRequest(db, req(
         'GET', '/organizations/' + organizationA + path,

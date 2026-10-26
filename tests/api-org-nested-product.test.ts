@@ -1,6 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from
-    '../api/db-memory.ts';
+import { sqliteDbAdapter } from
+    '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedAdminSchema } from
     './test-fixtures.ts';
@@ -33,7 +33,7 @@ Deno.test('GET /organizations/:id/ideas/ is the'
 
 Deno.test('GET /organizations/:id/identities is 404',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db,
@@ -50,7 +50,7 @@ async () => {
 
 Deno.test('GET /organizations/:id/authentication/token'
     + ' is 404', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const token = await organizationToken();
     const res = await handleRequest(db,

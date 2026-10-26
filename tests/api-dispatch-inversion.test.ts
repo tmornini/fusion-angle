@@ -1,5 +1,5 @@
 import { assertStrictEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { routes, route } from '../api/routes.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -37,7 +37,7 @@ Deno.test('an in-table nested organizations route matches',
         );
         routes.push(probe);
         try {
-            const db = memoryDbAdapter();
+            const db = sqliteDbAdapter();
             await seedAdminSchema(db);
             const token = await organizationToken();
             const res = await handleRequest(db, req(
@@ -55,7 +55,7 @@ Deno.test('an in-table nested organizations route matches',
 
 Deno.test('unmatched slashless organizations ideas is 404',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const res = await handleRequest(db, req(
@@ -66,7 +66,7 @@ Deno.test('unmatched slashless organizations ideas is 404',
 
 Deno.test('in-table slashed organizations ideas is 204',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const token = await organizationToken();
         const res = await handleRequest(db, req(
@@ -90,7 +90,7 @@ Deno.test('unauthenticated in-table nested path answers the '
     );
     routes.push(probe);
     try {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const res = await handleRequest(db, req(
             'GET', '/organizations/AjdvjuECVZEgZoFajaIEkg/'
@@ -113,7 +113,7 @@ async () => {
     );
     routes.push(probe);
     try {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const res = await handleRequest(db, req(
             'GET', '/organizations/AjdvjuECVZEgZoFajaIEkg/'

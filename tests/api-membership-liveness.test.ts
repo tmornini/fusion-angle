@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
 import { seedRootAdmin, seedSeat } from './root-admin-fixture.ts';
@@ -29,7 +29,7 @@ function req(path: string, token: string): Request {
 // access-token expiry. Live membership is not re-read on
 // every request.
 async function removeMembership(
-    db: MemoryDbAdapter, id: string,
+    db: SqliteDbAdapter, id: string,
 ): Promise<void> {
     const organization = 'AjdvjuECVZEgZoFajaIEkg';
     const name = membershipNameOf(organization, id);
@@ -79,8 +79,8 @@ function putDefaultOrganization(
 // functionality path).
 const SECOND_ADMIN_ID = 'uTGrEpVpODbNhDhDVdWeqQ';
 
-async function adminDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function adminDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedRootAdmin(db);
     await seedSeat(

@@ -1,7 +1,7 @@
 import { assert, assertRejects, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { MissingTableError } from '../api/db.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { reachableToken } from
     './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -20,7 +20,7 @@ import { framedRequest } from './http-fixtures.ts';
 // is a failed request; product boot does not recover it.
 
 async function freshDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }

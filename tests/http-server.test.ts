@@ -7,7 +7,7 @@ import {
     assertStringIncludes,
 } from '@std/assert';
 import { join } from '@std/path';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     HTTP_NOT_FOUND,
     HTTP_OK,
@@ -188,7 +188,7 @@ async function withServer(
                 await Deno.writeTextFile(path, body);
             }
         }
-        const adapter = memoryDbAdapter();
+        const adapter = sqliteDbAdapter();
         if (probe !== undefined) adapter.probe = probe;
         const options = {
             adapter,

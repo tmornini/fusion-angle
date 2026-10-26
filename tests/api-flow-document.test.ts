@@ -16,9 +16,9 @@ import {
     documentMessagePairsAt,
 } from '../api/derive-documents.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     postFlowDocumentOp,
@@ -132,14 +132,14 @@ function documentBody(
     };
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function createFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
     ids?: {
@@ -175,7 +175,7 @@ async function createFlow(
 // as the real client (buildFlowPutBody's ctx.GET)
 // does.
 async function headResponseId(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<string> {
@@ -190,7 +190,7 @@ async function headResponseId(
 }
 
 async function headEtag(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     flowId: string,
 ): Promise<string> {
@@ -1270,7 +1270,7 @@ Deno.test('e2e: an undo landing before a save on the same tag'
 const FLOW_PREFIX = '/organizations/AjdvjuECVZEgZoFajaIEkg/flows/';
 
 async function documentMessagePairCount(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
 ): Promise<number> {
     const messagePairs = await messageStore(db)
@@ -1282,7 +1282,7 @@ async function documentMessagePairCount(
 }
 
 async function latestPutResponseBody(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
 ): Promise<Record<string, unknown>> {
     const messagePairs = await messageStore(db)
@@ -1299,7 +1299,7 @@ async function latestPutResponseBody(
 // body for a received PUT, the stored state for a sibling
 // the former wrote (its request stores nothing).
 async function assertStoredPutOmitsUndoHistory(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     body: Record<string, unknown>,
     token: string,

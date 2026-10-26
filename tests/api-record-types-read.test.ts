@@ -2,9 +2,9 @@ import { assertEquals, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from
@@ -59,7 +59,7 @@ function req(
 }
 
 async function seedMembershipPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     _id: string,
     body: Record<string, unknown>,
 ): Promise<void> {
@@ -86,7 +86,7 @@ function recordTypeBody(
 }
 
 async function seedRecordTypePair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     id: string,
     body: Record<string, unknown>,
@@ -123,7 +123,7 @@ async function seedRecordTypePair(
 }
 
 async function seedOrganizationWithMember(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     identityId: string,
     name: string,
@@ -144,7 +144,7 @@ async function seedOrganizationWithMember(
 
 Deno.test('GET .../record-types → 204 on empty org',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -160,7 +160,7 @@ async () => {
 Deno.test('GET .../record-types → 200 oldest live head '
 + '(at, id) first, state embedded, member token',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -197,7 +197,7 @@ async () => {
 
 Deno.test('GET .../record-types/:id → 200, no attribute embed',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -231,7 +231,7 @@ async () => {
 Deno.test('GET .../record-types/:id → 404 absent '
 + "('record_types/soZTXQotovDGOpdZulttTQ')",
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -252,7 +252,7 @@ async () => {
 Deno.test('GET .../record-types/:id/versions → 200'
 + ' oldest first',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -290,7 +290,7 @@ async () => {
 Deno.test('GET path org ≠ token org → 403 (member of A '
 + 'probing /organizations/B/...)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const organizationA = generateIdentifier();
     const organizationB = generateIdentifier();
@@ -319,7 +319,7 @@ async () => {
 
 Deno.test('GET nonexistent path org → 403 (same arm, same body)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, generateIdentifier(), generateIdentifier(),
@@ -338,7 +338,7 @@ async () => {
 
 Deno.test('GET member token → 200 (member READ tier)',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA', 'Org One'
@@ -370,7 +370,7 @@ async () => {
 
 Deno.test('the record-type GET carries its head\'s ETag',
 async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const token = await seedOrganizationWithMember(
         db, 'AjdvjuECVZEgZoFajaIEkg', 'nkgaOHZISTQrILTfPThWCA',

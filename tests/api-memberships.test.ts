@@ -4,9 +4,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { seedOrganizationDocument } from
@@ -71,10 +71,10 @@ function req(
 }
 
 async function basis(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     admin: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, ORG, 'Stark');
     await seedPersonIdentity(db, TONY, {
@@ -90,7 +90,7 @@ async function basis(): Promise<{
 }
 
 async function person(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     email: string,
 ): Promise<{
     id: string;
@@ -163,7 +163,7 @@ function expected(
 }
 
 async function invite(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     email: string,
     at: string,
@@ -178,7 +178,7 @@ async function invite(
 }
 
 async function putState(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     nest: 'organizations' | 'identities',
     owner: string,
     name: string,
@@ -193,7 +193,7 @@ async function putState(
 }
 
 async function directSeat(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     admin: string,
     identity: string,
     type: MembershipEntity['type'],
@@ -210,7 +210,7 @@ async function directSeat(
 }
 
 async function putCount(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     name: string,
 ): Promise<number> {
     const rows = await db.messagePairs.getDocumentHistory(
@@ -220,7 +220,7 @@ async function putCount(
 }
 
 async function seatHead(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     identity: string,
 ): Promise<{ method: string; type?: string } | null> {
     const head = await db.messagePairs.getHeadPair(

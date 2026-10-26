@@ -4,7 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import {
     inPageContext,
     recordedContext,
@@ -31,7 +31,7 @@ function outside(method: string, path: string): string {
 }
 
 async function setup() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return { db, ctx: inPageContext(db, await devToken()) };
 }
@@ -40,7 +40,7 @@ async function setup() {
 // mints every verifier, so the client sends none (spec
 // decision 6).
 Deno.test('a revocation sends no secret', async () => {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     const { ctx, sent } = recordedContext(db, await devToken());
     await postIdentityCredentialRevocation(ctx, SELF, 'password');

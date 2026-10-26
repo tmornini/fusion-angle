@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { NIL_IDENTIFIER } from
     '../shared/identifier.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { postMockDataLoad } from '../api/mock-data.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -51,7 +51,7 @@ function req(
 }
 
 async function seededDb() {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await postMockDataLoad(db, {
         hashPassword: testHashPassword,
     });

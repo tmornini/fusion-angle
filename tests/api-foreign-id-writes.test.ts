@@ -1,8 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -56,10 +56,10 @@ function ideaDocument(title: string) {
 // B token against an A-owned document. Privilege is membership
 // type:"admin" (claim roles bake at mint).
 async function twoOrganizationDb(): Promise<{
-    db: MemoryDbAdapter;
+    db: SqliteDbAdapter;
     organizationB: string;
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     const organizationB = generateIdentifier();
     await seedAdminSchema(db);
     await seedOrganizationDocument(db, organizationB, 'Beta');

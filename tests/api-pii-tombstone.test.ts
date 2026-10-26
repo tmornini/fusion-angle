@@ -6,9 +6,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import {
@@ -60,8 +60,8 @@ function req(
     });
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
@@ -80,7 +80,7 @@ function piiPath(id: string): string {
 }
 
 async function pairsAtPii(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ) {
     const messagePairs = await ownerPairsOf(db);
@@ -96,7 +96,7 @@ function outside(method: string, path: string): string {
 }
 
 async function assertOrphanPiiForbidden(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     id: string,
 ): Promise<void> {
     const before = (await db.messagePairs.getAll()).length;
@@ -115,7 +115,7 @@ async function assertOrphanPiiForbidden(
 }
 
 async function loginPassword(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     username: string,
 ): Promise<Response> {
     return handleRequest(db, framedRequest(

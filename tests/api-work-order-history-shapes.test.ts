@@ -5,9 +5,9 @@ import {
 } from '../shared/identifier.ts';
 import { handleRequest } from '../api/api.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedCurrentMember } from './member-fixtures.ts';
@@ -143,8 +143,8 @@ function createBody(workOrderId: string) {
     };
 }
 
-async function seedBaseDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seedBaseDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedMemberReadableAttributes(
@@ -159,7 +159,7 @@ async function seedBaseDb(): Promise<MemoryDbAdapter> {
 }
 
 async function createWorkOrder(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     workOrderId: string,
 ): Promise<void> {
     const created = await handleRequest(
@@ -177,7 +177,7 @@ async function createWorkOrder(
 // Below-gate transition through the seed op: it lands the
 // work order's version with this event's own field values.
 async function appendTransitionPair(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     organization: string,
     workOrderId: string,
     body: Record<string, unknown>,

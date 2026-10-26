@@ -10,9 +10,9 @@
 // dropped and re-created before each run. The probe calls
 // no API the spec adds, so it runs at the base and the head
 // alike.
-import { memoryDbAdapter } from '../../../api/db-memory.ts';
-import { MemoryStorageBackend } from
-    '../../../api/backend-memory.ts';
+import { sqliteDbAdapter } from '../../../api/db-sqlite.ts';
+import { SqliteBackend } from
+    '../../../api/backend-sqlite.ts';
 import { BackedDbAdapter } from '../../../api/db-backed.ts';
 import { PostgresBackend } from
     '../../../api/backend-postgres.ts';
@@ -61,16 +61,21 @@ const statements = rehearsal.statements;
 const depths = depthsOf(statements);
 const deepest = Math.max(...depths);
 
-function replay(): Promise<unknown> {
-    return rehearse(new MemoryStorageBackend(), async (db) => {
-        for (let depth = 1; depth <= deepest; depth++) {
-            await Promise.all(statements
-                .filter((_, index) => depths[index] === depth)
-                .map((statement) => db.executeLedger(
-                    'composed', statement.rows,
-                )));
-        }
-    });
+async function replay(): Promise<unknown> {
+    const scratch = new SqliteBackend();
+    try {
+        return await rehearse(scratch, async (db) => {
+            for (let depth = 1; depth <= deepest; depth++) {
+                await Promise.all(statements
+                    .filter((_, index) => depths[index] === depth)
+                    .map((statement) => db.executeLedger(
+                        'composed', statement.rows,
+                    )));
+            }
+        });
+    } finally {
+        await scratch.close();
+    }
 }
 
 const figures: Record<string, number> = {
@@ -81,7 +86,7 @@ const figures: Record<string, number> = {
         timedMs(() => rehearseMockData(options))),
     memorySeedMs: await medianMs(RUNS, () =>
         timedMs(() => postMockDataLoad(
-            memoryDbAdapter(), options,
+            sqliteDbAdapter(), options,
         ))),
 };
 

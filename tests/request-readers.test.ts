@@ -15,6 +15,7 @@ const EXCLUDED: ReadonlySet<string> = new Set([
     'api/message-form.ts',
     'api/backend-memory.ts',
     'api/backend-postgres.ts',
+    'api/backend-sqlite.ts',
     'api/ledger-statement-sql.ts',
     'api/schema-postgres.ts',
     'api/validators.ts',

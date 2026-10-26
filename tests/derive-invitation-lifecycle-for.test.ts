@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import type { SqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import {
     deriveInvitationStates,
@@ -46,7 +46,7 @@ function req(
     });
 }
 
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(): Promise<SqliteDbAdapter> {
     return seededMockDb();
 }
 
@@ -55,7 +55,7 @@ function nameOf(identity: string): string {
 }
 
 async function invite(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     email: string,
 ): Promise<string> {
     const admin = await organizationToken(
@@ -82,7 +82,7 @@ async function invite(
 // The derive is id-lex. Arrival order is (at, id), which
 // is the version list's order.
 async function bulkStates(
-    db: MemoryDbAdapter, id: string,
+    db: SqliteDbAdapter, id: string,
 ): Promise<string[]> {
     return (await deriveInvitationStates(db))
         .filter((row) => row.entity_id === id)
@@ -92,7 +92,7 @@ async function bulkStates(
 
 // Oldest first. Null when the read answers 404.
 async function versionStates(
-    db: MemoryDbAdapter, id: string,
+    db: SqliteDbAdapter, id: string,
 ): Promise<string[] | null> {
     const admin = await organizationToken(
         ADMIN, ORGANIZATION_TWO,

@@ -10,9 +10,9 @@ import { getWorkOrderEvents } from
 import { RequestError } from '../api/api.ts';
 import { GET, POST, PUT } from './in-page-facade.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedCurrentMember } from './member-fixtures.ts';
@@ -64,8 +64,8 @@ function graphJson(): Record<string, unknown> {
 // Seed through the live create so the WO carries its pairs
 // (row half stripped; claim/transition gates read the
 // message plane).
-async function seededDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function seededDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedCreatedWorkOrder(db, {
@@ -86,7 +86,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
 
 // An operation on a work order names the head it read.
 async function latched(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<readonly (readonly [string, string])[]> {
     const read = await GET(
         db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/'
@@ -103,7 +103,7 @@ async function latched(
 const SEEDED_EVENTS = 4;
 
 async function eventsFor(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
 ): Promise<{ state: string; member_id: string; at: string }[]> {
     const all = await getWorkOrderEvents(
         db, DEV_TOKEN, 'AjdvjuECVZEgZoFajaIEkg',

@@ -5,9 +5,9 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import {
     type RequestContext,
 } from '../client/request-context.ts';
@@ -41,7 +41,7 @@ import { generateIdentifier } from
 
 Deno.test('getBaselineScoresForProject returns project rows',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await ctx.PUT(
@@ -77,7 +77,7 @@ Deno.test('getBaselineScoresForProject returns project rows',
 
 Deno.test('getActualScoresForProject returns project rows',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await ctx.PUT(
@@ -101,7 +101,7 @@ Deno.test('getActualScoresForProject returns project rows',
 
 Deno.test('getProjectScoring returns both lists',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await ctx.PUT(
@@ -149,7 +149,7 @@ Deno.test('getProjectScoring returns both lists',
 // organizations/:id/projects/:id/objective-baseline-
 // scores routes now derive from the ledger, not the old tables.
 async function seedTwoApprovedProjects(
-    _db: MemoryDbAdapter,
+    _db: SqliteDbAdapter,
     ctx: RequestContext,
 ): Promise<void> {
     const projectBody = {
@@ -212,7 +212,7 @@ async function seedTwoApprovedProjects(
 
 Deno.test('getPortfolioImpactSummary averages project averages',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -225,7 +225,7 @@ Deno.test('getPortfolioImpactSummary averages project averages',
 
 Deno.test('buildObjectiveAggregates returns per-objective rows',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -242,7 +242,7 @@ Deno.test('buildObjectiveAggregates returns per-objective rows',
 
 Deno.test('getProjectsScoreColumn returns per-project rollup',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -261,7 +261,7 @@ Deno.test('getProjectsScoreColumn returns per-project rollup',
 Deno.test(
     'buildObjectiveTrendlines: baseline + two actuals',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -318,7 +318,7 @@ Deno.test(
 Deno.test(
     'buildObjectiveTrendlines: baseline + one actual',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -353,7 +353,7 @@ Deno.test(
 Deno.test(
     'buildObjectiveTrendlines: same-at batch is one point',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await seedTwoApprovedProjects(db, ctx);
@@ -400,7 +400,7 @@ Deno.test(
 Deno.test(
     'buildObjectiveTrendlines: no baseline returns empty',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         const ctx = inPageContext(db, await organizationToken());
         await ctx.PUT('organizations/AjdvjuECVZEgZoFajaIEkg/objectives/'
@@ -427,7 +427,7 @@ Deno.test(
 
 Deno.test('postProjectBaselineScoring appends via GET scores',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const ctx = inPageContext(db, await organizationToken());
@@ -453,7 +453,7 @@ Deno.test(
     'postProjectBaselineScoring lands 3 rows with'
     + ' distinct ids and one shared at',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(
             db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User',
@@ -479,7 +479,7 @@ Deno.test(
 
 Deno.test('postProjectActualMeasurement appends via GET scores',
     async () => {
-        const db = memoryDbAdapter();
+        const db = sqliteDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
         const ctx = inPageContext(db, await organizationToken());
