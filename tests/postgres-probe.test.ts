@@ -1,7 +1,7 @@
 import { assertEquals } from '@std/assert';
 import type { SqlClient } from
     '../api/postgres-client.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { probePostgres } from '../api/postgres-probe.ts';
 
 function recordingClient(
@@ -104,9 +104,9 @@ async () => {
     );
 });
 
-Deno.test('the memory adapter probe is up, in a view too',
+Deno.test('the SQLite adapter probe is up, in a view too',
 async () => {
-    const adapter = memoryDbAdapter();
+    const adapter = sqliteDbAdapter();
     await adapter.ensureTable();
     assertEquals(await adapter.probe(), 'up');
     assertEquals(

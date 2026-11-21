@@ -3,7 +3,7 @@ import {
     handleRequest,
     requestHandlerFor,
 } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import type { ComponentState } from
@@ -22,7 +22,7 @@ const STATUS_URL = 'http://x/status';
 Deno.test('GET /status answers the commit and its components',
 async () => {
     const response = await requestHandlerFor(COMMIT)(
-        memoryDbAdapter(), new Request(STATUS_URL),
+        sqliteDbAdapter(), new Request(STATUS_URL),
     );
     assertEquals(response.status, 200);
     assertEquals(await response.json(), {
@@ -38,7 +38,7 @@ async () => {
     const subject = `<b>"it's" \\ \${x} é`;
     const response = await requestHandlerFor(
         { sha: COMMIT.sha, subject },
-    )(memoryDbAdapter(), new Request(STATUS_URL));
+    )(sqliteDbAdapter(), new Request(STATUS_URL));
     assertEquals(response.status, 200);
     const document = await response.json();
     assertEquals(document, {
@@ -56,7 +56,7 @@ async () => {
 for (const state of ['down', 'timeout'] as const) {
     Deno.test('GET /status is 503 when postgres is ' + state,
     async () => {
-        const adapter = memoryDbAdapter();
+        const adapter = sqliteDbAdapter();
         adapter.probe = async () => state;
         const response = await requestHandlerFor(COMMIT)(
             adapter, new Request(STATUS_URL),
@@ -74,7 +74,7 @@ for (const state of ['down', 'timeout'] as const) {
 Deno.test('GET /status with no commit is 500 and probes nothing',
 async () => {
     let probes = 0;
-    const adapter = memoryDbAdapter();
+    const adapter = sqliteDbAdapter();
     adapter.probe = async (): Promise<ComponentState> => {
         probes += 1;
         return 'up';
@@ -93,7 +93,7 @@ async () => {
 Deno.test('GET /status refuses a carried Request-ID',
 async () => {
     const response = await requestHandlerFor(COMMIT)(
-        memoryDbAdapter(),
+        sqliteDbAdapter(),
         new Request(STATUS_URL, {
             headers: { 'Request-ID': generateIdentifier() },
         }),
@@ -109,7 +109,7 @@ for (const method of ['POST', 'PUT', 'DELETE']) {
     Deno.test(method + ' /status is 405 and allows GET',
     async () => {
         let probes = 0;
-        const adapter = memoryDbAdapter();
+        const adapter = sqliteDbAdapter();
         adapter.probe = async (): Promise<ComponentState> => {
             probes += 1;
             return 'up';
@@ -129,7 +129,7 @@ for (const method of ['POST', 'PUT', 'DELETE']) {
 Deno.test('GET /status reads neither Operation-ID nor a bearer',
 async () => {
     const response = await requestHandlerFor(COMMIT)(
-        memoryDbAdapter(),
+        sqliteDbAdapter(),
         new Request(STATUS_URL, {
             headers: {
                 'Operation-ID': 'not an identifier',
@@ -146,7 +146,7 @@ async () => {
 });
 
 Deno.test('GET /status stores nothing', async () => {
-    const adapter = memoryDbAdapter();
+    const adapter = sqliteDbAdapter();
     await adapter.postSchemaCreation();
     const before = (await adapter.messagePairs.getAll()).length;
     const response = await requestHandlerFor(COMMIT)(

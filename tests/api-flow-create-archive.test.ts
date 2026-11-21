@@ -1,9 +1,9 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import { generateIdentifier } from '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -65,14 +65,14 @@ function emptyDelta() {
     };
 }
 
-async function freshDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function freshDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     return db;
 }
 
 async function putGenesis(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     flowId: string,
     kinds: readonly NodeKind[],
 ): Promise<Response> {

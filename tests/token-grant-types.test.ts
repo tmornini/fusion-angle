@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { GRANT_TYPES } from '../api/authentication.ts';
 import { framedRequest } from './http-fixtures.ts';
@@ -10,7 +10,7 @@ const BASE = 'http://localhost';
 async function postGrantType(
     grantType: unknown,
 ): Promise<{ status: number; error: unknown }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     const body = new TextEncoder().encode(
         JSON.stringify({ grant_type: grantType }),

@@ -5,9 +5,9 @@ import {
     isIdentifier,
 } from '../shared/identifier.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { handleRequest } from '../api/api.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -161,7 +161,7 @@ function bound(
 }
 
 async function seedFlow(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const res = await handleRequest(db, req(
@@ -191,7 +191,7 @@ async function seedFlow(
 }
 
 async function seedType(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     typeId: string,
 ): Promise<void> {
@@ -208,7 +208,7 @@ async function seedType(
 }
 
 async function seedTitle(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
 ): Promise<void> {
     const put = await handleRequest(db, req(
@@ -229,7 +229,7 @@ async function seedTitle(
 }
 
 async function joinFlowTo(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     typeId: string,
     flowId: string = FLOW_ID,
@@ -246,7 +246,7 @@ async function joinFlowTo(
 }
 
 async function createInstance(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     typeId: string,
     instanceId: string,
@@ -260,7 +260,7 @@ async function createInstance(
 
 // The ids the type's instance collection lists.
 async function instanceIds(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     typeId: string,
 ): Promise<string[]> {
@@ -271,12 +271,12 @@ async function instanceIds(
         .map((row) => row.id);
 }
 
-async function pairCount(db: MemoryDbAdapter): Promise<number> {
+async function pairCount(db: SqliteDbAdapter): Promise<number> {
     return (await db.messagePairs.getAll()).length;
 }
 
 async function statusOf(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     path: string,
     token: string,
 ): Promise<number> {
@@ -287,11 +287,11 @@ async function statusOf(
 
 // A flow with no record join: the unjoined state.
 async function unjoined(): Promise<{
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
     memberToken: string,
 }> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
     await seedSeat(db, ORGANIZATION, MEMBER, 'member', AT);
@@ -309,7 +309,7 @@ async function unjoined(): Promise<{
 
 // The reporter's setup: the flow names a record type.
 async function joined(): Promise<{
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     adminToken: string,
     memberToken: string,
 }> {
@@ -319,7 +319,7 @@ async function joined(): Promise<{
 }
 
 async function refused(
-    db: MemoryDbAdapter,
+    db: SqliteDbAdapter,
     token: string,
     body: Record<string, unknown>,
     status: number,

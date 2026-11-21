@@ -13,7 +13,7 @@ import {
     guardCatalog,
     roomsTsOf,
 } from '../web-app/app/generate-api-documentation.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { postMockDataLoad } from '../api/mock-data.ts';
 import { testHashPassword } from './mock-seed.ts';
 
@@ -95,7 +95,7 @@ Deno.test('a planted PHC string is found', () => {
 
 Deno.test('a planted seeded password is found', async () => {
     const { identities } = await postMockDataLoad(
-        memoryDbAdapter(), { hashPassword: testHashPassword },
+        sqliteDbAdapter(), { hashPassword: testHashPassword },
     );
     const passwords = identities.map((i) => i.password);
     const planted = sampleWith(

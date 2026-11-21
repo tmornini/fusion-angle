@@ -2,7 +2,7 @@
 // the gate answers. Each request kind — a route and verb the
 // route table offers, the token route once per grant type and
 // once more for a grant_type it does not take — is driven
-// through handleRequest's gate on the memory backend, for every
+// through handleRequest's gate on the SQLite backend, for every
 // declared header handleRequest reads: the endpoint and
 // transport declarations, less forwarded and x-forwarded-for,
 // which the server reads before handleRequest.
@@ -60,9 +60,9 @@ import {
     type GrantType,
 } from '../api/authentication.ts';
 import {
-    memoryDbAdapter,
-    type MemoryDbAdapter,
-} from '../api/db-memory.ts';
+    sqliteDbAdapter,
+    type SqliteDbAdapter,
+} from '../api/db-sqlite.ts';
 import { AUTHENTICATION_ROUTES } from '../api/request-auth.ts';
 import { REQUEST_HEADERS } from '../api/request-header-names.ts';
 import {
@@ -196,7 +196,7 @@ function pathOf(routePattern: string): string {
 }
 
 interface World {
-    readonly db: MemoryDbAdapter;
+    readonly db: SqliteDbAdapter;
     readonly body: Record<string, unknown>;
     // The two credential lines as this world's kind takes them:
     // the credential the kind's route accepts, or a line the
@@ -213,8 +213,8 @@ interface SentCredential {
     readonly value: string;
 }
 
-async function emptyDb(): Promise<MemoryDbAdapter> {
-    const db = memoryDbAdapter();
+async function emptyDb(): Promise<SqliteDbAdapter> {
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     return db;
 }

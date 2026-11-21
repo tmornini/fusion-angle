@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { membershipNameOf } from '../shared/membership-name.ts';
 import { apiRequest, invitationLatched } from './http-fixtures.ts';
@@ -30,7 +30,7 @@ const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const HTTP_PRECONDITION_FAILED = 412;
 
 async function seedWorld(): Promise<DbAdapter> {
-    const db = memoryDbAdapter();
+    const db = sqliteDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedOrganizationDocument(db, WAYNE, 'Wayne');

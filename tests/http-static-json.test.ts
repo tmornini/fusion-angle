@@ -1,6 +1,6 @@
 import { assertStrictEquals } from '@std/assert';
 import { join } from '@std/path';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import { sqliteDbAdapter } from '../api/db-sqlite.ts';
 import { HTTP_OK } from '../shared/http-errors.ts';
 import { listenHttp } from '../server/http-server.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
@@ -18,7 +18,7 @@ async () => {
         await Deno.mkdir(join(path, '..'), { recursive: true });
         await Deno.writeTextFile(path, SAMPLE_JSON);
         const listener = await listenHttp({
-            adapter: memoryDbAdapter(),
+            adapter: sqliteDbAdapter(),
             staticRoot: root,
             port: 0,
             host: '127.0.0.1',
