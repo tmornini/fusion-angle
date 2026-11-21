@@ -1,10 +1,22 @@
 import { assert, assertStrictEquals } from '@std/assert';
+import { dirname } from '@std/path';
+
+// The seed's scratch SQLite file lands in the system temp
+// directory, as Deno.makeTempFile places it.
+const SCRATCH = scratchDirectory();
+
+function scratchDirectory(): string {
+    const file = Deno.makeTempFileSync();
+    Deno.removeSync(file);
+    return dirname(file);
+}
 
 async function probe(): Promise<{
     digest: string; rows: number;
 }> {
     const out = await new Deno.Command('deno', {
         args: ['run', '--frozen', '--allow-read',
+            '--allow-write=' + SCRATCH,
             '--allow-env', 'tests/seed-determinism-probe.ts'],
         stdout: 'piped', stderr: 'piped',
     }).output();
