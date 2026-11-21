@@ -32,6 +32,7 @@ import {
 import { serializeRecord } from './storage-serialize.ts';
 import { mapPostgresError } from './errors-postgres.ts';
 import { Octets } from '../shared/http-message/octets.ts';
+import { nowUtc } from '../shared/types.ts';
 import type { ComponentState } from
     '../shared/system-status.ts';
 import { ApiError } from '../shared/http-errors.ts';
@@ -296,7 +297,7 @@ export class SqliteBackend
     async executeLedger(
         attempt: Attempt,
         rows: readonly StatementBind[],
-        _now: string | undefined,
+        now: string | undefined,
         tx: Tx | undefined,
     ): Promise<StatementAnswer[]> {
         await this.#ready;
@@ -304,12 +305,18 @@ export class SqliteBackend
             this.#refusals -= 1;
             throw new SuccessionConflict();
         }
+        // One mint per statement, in this isolate. An
+        // injected stamp still wins, so a successor pin
+        // can sit behind the head.
+        const mint = now ?? nowUtc();
         if (tx === undefined) {
-            return this.#ledgerAlone(attempt, rows);
+            return this.#ledgerAlone(attempt, mint, rows);
         }
         const writer = writerOf(tx);
         await gate(writer, rows);
-        return this.#ledgerNested(writer, attempt, rows);
+        return this.#ledgerNested(
+            writer, attempt, mint, rows,
+        );
     }
 
     async hasSchema(): Promise<boolean> {
@@ -478,6 +485,7 @@ export class SqliteBackend
 
     async #ledgerAlone(
         attempt: Attempt,
+        mint: string,
         rows: readonly StatementBind[],
     ): Promise<StatementAnswer[]> {
         const writer = await this.#writers.checkout();
@@ -486,7 +494,7 @@ export class SqliteBackend
             try {
                 await gate(writer, rows);
                 const answers = await statementOn(
-                    writer, attempt, rows,
+                    writer, attempt, mint, rows,
                 );
                 await writer.commit();
                 return answers;
@@ -507,6 +515,7 @@ export class SqliteBackend
     async #ledgerNested(
         writer: SqliteConnection,
         attempt: Attempt,
+        mint: string,
         rows: readonly StatementBind[],
     ): Promise<StatementAnswer[]> {
         this.#savepoints += 1;
@@ -514,7 +523,7 @@ export class SqliteBackend
         try {
             const text = sqliteStatementText(rows.length);
             const parameters = parametersOf(
-                attempt, rows,
+                attempt, mint, rows,
             );
             const result = await writer.guardedQuery(
                 name, text, parameters,
@@ -1073,19 +1082,21 @@ async function organizationRow(
 async function statementOn(
     connection: SqliteConnection,
     attempt: Attempt,
+    mint: string,
     rows: readonly StatementBind[],
 ): Promise<StatementAnswer[]> {
     const text = sqliteStatementText(rows.length);
-    const parameters = parametersOf(attempt, rows);
+    const parameters = parametersOf(attempt, mint, rows);
     const result = await connection.query(text, parameters);
     return answersOf(rows, result);
 }
 
 function parametersOf(
     attempt: Attempt,
+    mint: string,
     rows: readonly StatementBind[],
 ): SqliteBind[] {
-    const parameters: SqliteBind[] = [attempt];
+    const parameters: SqliteBind[] = [attempt, mint];
     for (const row of rows) {
         parameters.push(
             blobOfIdentifier(row.id),

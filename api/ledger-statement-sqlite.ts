@@ -2,10 +2,7 @@
 // The worker registers them. pairRootHex is
 // async, so the worker hashes this plaintext.
 
-import {
-    laterStamp,
-    stampOfMicros,
-} from '../shared/pair-root.ts';
+import { laterStamp } from '../shared/pair-root.ts';
 
 const CR = 13;
 const LF = 10;
@@ -249,18 +246,18 @@ export function requestIdOf(
     return value === undefined ? null : value;
 }
 
-// Milliseconds padded to six digits. nowUtc's
-// process-local counter is not this clock.
+// The statement's mint, or one microsecond past the
+// head. The mint is $2, read in the request isolate
+// by nowUtc, as the memory backend read it: a worker
+// clock is not the product clock a pin replaces.
 export function stampText(
+    now: string,
     head: string | null,
 ): string {
-    const now = stampOfMicros(
-        BigInt(Date.now()) * 1000n,
-    );
     return laterStamp(now, head);
 }
 
-export const SQLITE_LEADING_PARAMETERS = 1;
+export const SQLITE_LEADING_PARAMETERS = 2;
 export const SQLITE_PARAMETERS_PER_ROW = 15;
 
 const NIL_BLOB =
@@ -273,7 +270,7 @@ const NEVER_BLOB =
 // WHERE. Head reads are materialized first: a
 // row this statement inserts is not a head.
 // node:sqlite binds $n by name, so $1 is the
-// first token. The IMF date is text and ||
+// first token: $1 the attempt, $2 the mint. The IMF date is text and ||
 // yields text; CAST the response to BLOB for
 // the STRICT column.
 
@@ -361,9 +358,9 @@ export function sqliteStatementText(
         '                AND (',
         '                    SELECT class FROM attempt',
         "                ) = 'blind'",
-        '            THEN fa_later_stamp(NULL)',
+        '            THEN fa_later_stamp($2, NULL)',
         '            ELSE fa_later_stamp(',
-        '                h.head_response_at',
+        '                $2, h.head_response_at',
         '            )',
         '        END AS stamp',
         '    FROM headed h',

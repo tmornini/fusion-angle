@@ -482,17 +482,18 @@ function requestIdOfRow(
 }
 
 function laterStampOf(
+    now: SQLOutputValue,
     head: SQLOutputValue,
 ): SQLInputValue {
-    if (head === null) {
-        return stampText(null);
-    }
-    return stampText(asText(head));
+    return stampText(
+        asText(now),
+        head === null ? null : asText(head),
+    );
 }
 
 // directOnly stays off: the invitation trigger
 // calls fa_message_body_json. fa_later_stamp
-// reads the clock, so it is not deterministic.
+// takes the mint as $2, so it reads no clock.
 function registerLedgerFunctions(
     db: DatabaseSync,
 ): void {
@@ -536,7 +537,11 @@ function registerLedgerFunctions(
         { deterministic: true },
         requestIdOfRow,
     );
-    db.function('fa_later_stamp', laterStampOf);
+    db.function(
+        'fa_later_stamp',
+        { deterministic: true },
+        laterStampOf,
+    );
     // One call per answer row. The formal count is
     // the registered arity. The INSERT is prepared
     // on first land, on this connection, so it joins

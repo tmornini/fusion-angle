@@ -47,6 +47,7 @@ const METHOD = 'PUT';
 const STAMP = '2026-09-23T00:00:00.000000Z';
 const FUTURE_HEAD = '2999-01-01T00:00:00.000000Z';
 const FUTURE_NEXT = '2999-01-01T00:00:00.000001Z';
+const PAST_MINT = '2020-01-01T00:00:00.000000Z';
 
 const NIL = new Uint8Array(16);
 const SALT = new Uint8Array(16);
@@ -555,14 +556,22 @@ Deno.test(
             assertEquals(
                 await cell(
                     db,
-                    'SELECT fa_later_stamp(?) AS stamp',
-                    [FUTURE_HEAD],
+                    'SELECT fa_later_stamp(?, ?) AS stamp',
+                    [PAST_MINT, FUTURE_HEAD],
                 ),
                 FUTURE_NEXT,
             );
             assertEquals(
-                stampText(FUTURE_HEAD),
+                stampText(PAST_MINT, FUTURE_HEAD),
                 FUTURE_NEXT,
+            );
+            assertEquals(
+                await cell(
+                    db,
+                    'SELECT fa_later_stamp(?, NULL) AS stamp',
+                    [PAST_MINT],
+                ),
+                PAST_MINT,
             );
         });
     },

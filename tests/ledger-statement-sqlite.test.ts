@@ -33,6 +33,8 @@ const RESPONSE_SALT = new Uint8Array(16).fill(0x22);
 const CLOCK = '1111-01-01T00:00:00.000000Z';
 const FUTURE = '2999-01-01T00:00:00.000000Z';
 const FUTURE_NEXT = '2999-01-01T00:00:00.000001Z';
+// The request isolate's mint, bound as $2.
+const MINT = '2020-01-01T00:00:00.000000Z';
 const NIL = decodeIdentifier(NIL_IDENTIFIER);
 const NEVER = decodeIdentifier(
     NEVER_WRITTEN_IDENTIFIER,
@@ -115,7 +117,7 @@ function binds(
     attempt: string,
     rows: readonly LedgerRow[],
 ): SqliteBind[] {
-    const params: SqliteBind[] = [attempt];
+    const params: SqliteBind[] = [attempt, MINT];
     for (const row of rows) {
         params.push(
             row.id,
@@ -352,11 +354,11 @@ Deno.test(
 );
 
 Deno.test(
-    'the attempt class is the only leading bind',
+    'the attempt class and the mint lead the binds',
     () => {
         assertStrictEquals(
             SQLITE_LEADING_PARAMETERS,
-            1,
+            2,
         );
         assertStrictEquals(
             SQLITE_PARAMETERS_PER_ROW,
@@ -368,11 +370,15 @@ Deno.test(
             oneRow,
             'SELECT $1 AS class',
         );
-        assertStringIncludes(oneRow, '$16');
-        assertStrictEquals(oneRow.includes('$17'), false);
-        assertStringIncludes(twoRows, '$31');
+        assertStringIncludes(
+            oneRow,
+            'fa_later_stamp($2, NULL)',
+        );
+        assertStringIncludes(oneRow, '$17');
+        assertStrictEquals(oneRow.includes('$18'), false);
+        assertStringIncludes(twoRows, '$32');
         assertStrictEquals(
-            twoRows.includes('$32'),
+            twoRows.includes('$33'),
             false,
         );
         for (const sql of [oneRow, twoRows]) {
