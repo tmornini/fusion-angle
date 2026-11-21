@@ -32,6 +32,8 @@ import {
 import { serializeRecord } from './storage-serialize.ts';
 import { mapPostgresError } from './errors-postgres.ts';
 import { Octets } from '../shared/http-message/octets.ts';
+import type { ComponentState } from
+    '../shared/system-status.ts';
 import { ApiError } from '../shared/http-errors.ts';
 import {
     decodeIdentifier,
@@ -352,6 +354,29 @@ export class SqliteBackend
         return this.#file;
     }
 
+    // SELECT 1 on one reader. A reader that cannot be
+    // had within the acquire budget is a timeout; any
+    // other failure is down. Only the state leaves.
+    async probe(): Promise<ComponentState> {
+        try {
+            await this.#ready;
+            const readers = this.#readerPool();
+            const reader = await readers.checkout();
+            try {
+                const rows = await reader.query(
+                    'SELECT 1 AS up', [],
+                );
+                return rows.length === 1 ? 'up' : 'down';
+            } finally {
+                readers.release(reader);
+            }
+        } catch (error) {
+            return isAcquireTimeout(error)
+                ? 'timeout'
+                : 'down';
+        }
+    }
+
     async close(): Promise<void> {
         if (this.#finished === undefined) {
             this.#closed = true;
@@ -559,6 +584,11 @@ class SeatPool {
             ? 'sqlite writer acquire timed out'
             : 'sqlite reader acquire timed out';
     }
+}
+
+function isAcquireTimeout(error: unknown): boolean {
+    return error instanceof Error
+        && error.message.endsWith('acquire timed out');
 }
 
 function closedError(): Error {
