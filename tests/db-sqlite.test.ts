@@ -55,3 +55,42 @@ Deno.test(
         }
     },
 );
+
+Deno.test(
+    'a SQLite copy starts with the rows and diverges',
+    async () => {
+        const base = new SqliteBackend();
+        try {
+            await base.postSchemaCreation();
+            const copy = base.copy();
+            try {
+                assert(copy.path !== base.path);
+                assertStrictEquals(
+                    await copy.hasSchema(), true,
+                );
+                await copy.deleteSchema();
+                assertStrictEquals(
+                    await copy.hasSchema(), false,
+                );
+                assertStrictEquals(
+                    await base.hasSchema(), true,
+                );
+            } finally {
+                await copy.close();
+            }
+        } finally {
+            await base.close();
+        }
+    },
+);
+
+Deno.test('the SQLite probe is up, then down once closed',
+async () => {
+    const backend = new SqliteBackend();
+    try {
+        assertStrictEquals(await backend.probe(), 'up');
+    } finally {
+        await backend.close();
+    }
+    assertStrictEquals(await backend.probe(), 'down');
+});

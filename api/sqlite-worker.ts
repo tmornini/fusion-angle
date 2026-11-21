@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import {
+    backup,
     DatabaseSync,
     type SQLInputValue,
     type SQLOutputValue,
@@ -41,6 +42,7 @@ const KINDS = [
     'release',
     'rollbackTo',
     'guardedQuery',
+    'backup',
     'close',
 ] as const;
 
@@ -105,6 +107,13 @@ class SqliteWorkerSeat {
 
     execLiteral(sql: string): readonly SqliteRow[] {
         this.#database.exec(sql);
+        return [];
+    }
+
+    // Deno's node:sqlite refuses ATTACH, and with it
+    // VACUUM INTO, so a copy rides the backup API.
+    async backup(file: string): Promise<readonly SqliteRow[]> {
+        await backup(this.#database, file);
         return [];
     }
 
@@ -670,9 +679,12 @@ function openSeat(
     seat = new SqliteWorkerSeat(database);
 }
 
+// Every kind answers in the turn it arrives in but a
+// backup, which steps through pages. Its caller holds
+// the seat checked out, so no post interleaves.
 function rowsOf(
     request: SqliteWorkerRequest,
-): readonly SqliteRow[] {
+): readonly SqliteRow[] | Promise<readonly SqliteRow[]> {
     if (!knownKind(request.kind)) {
         throw new Error(
             'sqlite request kind is unknown',
@@ -783,6 +795,13 @@ function rowsOf(
                 throw caught;
             }
         }
+        case 'backup':
+            if (typeof request.file !== 'string') {
+                throw new Error(
+                    'sqlite backup file is not a string',
+                );
+            }
+            return requireSeat().backup(request.file);
         case 'close': {
             const open = seat;
             seat = undefined;
@@ -796,7 +815,9 @@ function rowsOf(
 
 const scope = self as unknown as Worker;
 
-scope.onmessage = (event: MessageEvent): void => {
+scope.onmessage = async (
+    event: MessageEvent,
+): Promise<void> => {
     const data: unknown = event.data;
     const id = requestId(data);
     try {
@@ -808,7 +829,7 @@ scope.onmessage = (event: MessageEvent): void => {
         const reply: SqliteWorkerReply = {
             id: data.id,
             ok: true,
-            rows: rowsOf(data),
+            rows: await rowsOf(data),
         };
         scope.postMessage(reply);
     } catch (caught) {

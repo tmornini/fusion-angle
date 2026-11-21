@@ -13,8 +13,16 @@ import { SqliteBackend } from './backend-sqlite.ts';
 // keeps `getAll()` as its whole-plane oracle. Every face
 // the product passes around still hides it.
 export function sqliteDbAdapter(): BackedDbAdapter {
+    return sqliteDbAdapterOver(new SqliteBackend());
+}
+
+// The same preset over a backend the caller holds, such as
+// a copy of another's rows.
+export function sqliteDbAdapterOver(
+    backend: SqliteBackend,
+): BackedDbAdapter {
     return new BackedDbAdapter(
-        new SqliteBackend(),
+        backend,
         async () => {},
         () => {},
     );

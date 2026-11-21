@@ -125,9 +125,20 @@ const ORGANIZATION_ROW_SQL =
     + "  AND method = 'PUT'\n"
     + 'LIMIT 1';
 
+// A copy's seed: the backend whose rows it starts with.
+// Not exported, so only copy() can pass one.
+class SnapshotOf {
+    readonly source: SqliteBackend;
+
+    constructor(source: SqliteBackend) {
+        this.source = source;
+    }
+}
+
 export class SqliteBackend
     implements StorageBackend, Disposable
 {
+    readonly #options: SqliteBackendOptions | undefined;
     readonly #file: string;
     readonly #writers: SeatPool;
     readonly #readerCount: number;
@@ -142,7 +153,11 @@ export class SqliteBackend
     #savepoints = 0;
     #closed = false;
 
-    constructor(options?: SqliteBackendOptions) {
+    constructor(
+        options?: SqliteBackendOptions,
+        snapshot?: SnapshotOf,
+    ) {
+        this.#options = options;
         const writerCount = options?.writerCount
             ?? SQLITE_WRITER_COUNT;
         const readerCount = options?.readerCount
@@ -167,7 +182,21 @@ export class SqliteBackend
             writerBusy,
             acquire,
         );
-        this.#ready = this.#open();
+        this.#ready = snapshot === undefined
+            ? this.#open()
+            : snapshot.source.#snapshotInto(this.#file)
+                .then(() => this.#open());
+    }
+
+    // The committed rows under a backend of its own, on
+    // a file of its own: a write on either is never seen
+    // by the other. The copy opens once the snapshot
+    // lands, so its first op waits on it; close it like
+    // any other backend.
+    copy(): SqliteBackend {
+        return new SqliteBackend(
+            this.#options, new SnapshotOf(this),
+        );
     }
 
     // The next `count` statement executions throw
@@ -417,6 +446,19 @@ export class SqliteBackend
         await removeFile(this.#file + '-shm');
         if (openError !== undefined) {
             throw openError;
+        }
+    }
+
+    // The backup reads committed pages into the empty
+    // file. A writer is checked out for it, so no other
+    // post reaches that seat while the backup steps.
+    async #snapshotInto(file: string): Promise<void> {
+        await this.#ready;
+        const writer = await this.#writers.checkout();
+        try {
+            await writer.backup(file);
+        } finally {
+            this.#writers.release(writer);
         }
     }
 

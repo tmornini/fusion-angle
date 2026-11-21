@@ -68,6 +68,11 @@ export type SqliteWorkerRequest =
         sql: string;
         params: readonly SqliteBind[];
     }
+    | {
+        id: number;
+        kind: 'backup';
+        file: string;
+    }
     | { id: number; kind: 'close' };
 
 export type SqliteWorkerReply =
@@ -376,6 +381,13 @@ export class SqliteConnection {
             sql,
             params,
         });
+    }
+
+    // An online backup of this connection's database
+    // into `file`, which exists and is empty.
+    async backup(file: string): Promise<void> {
+        this.#requireOpen();
+        await this.#post({ kind: 'backup', file });
     }
 
     async close(): Promise<void> {
