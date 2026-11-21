@@ -1,5 +1,5 @@
 // The documentation's replay (spec, Replay): the mock seed
-// on a memory backend, and requests sent to the gate in
+// on a SQLite backend, and requests sent to the gate in
 // process, each recorded whole. A sample is replayed,
 // never typed, so what one shows is what the API answered,
 // with the defaults the server places on an answer under
@@ -8,21 +8,24 @@
 //
 // Every replay runs on its own copy of the base state,
 // taken after the sign-ins, so a sample depends only on
-// the seeded rows and those sign-ins (plan D4).
+// the seeded rows and those sign-ins (plan D4). A copy is
+// a file and its workers, so it closes when its body
+// settles.
 //
 // Nothing here reads the environment or sets a timer. The
 // generator runs this under pins that leave a fake clock
-// installed, where a timer would never fire.
+// installed, where a timer would never fire. The SQLite
+// pool arms one only while a caller waits for a seat, and
+// a replay sends one request at a time.
 
 import { requestHandlerFor } from '../../api/api.ts';
 import { isSystemStatusPath } from '../../api/system-status.ts';
 import { EXAMPLE_COMMIT } from
     '../../api/http-status-documents.ts';
 import type { GrantType } from '../../api/authentication.ts';
-import { MemoryStorageBackend } from
-    '../../api/backend-memory.ts';
+import { SqliteBackend } from '../../api/backend-sqlite.ts';
 import type { BackedDbAdapter } from '../../api/db-backed.ts';
-import { memoryDbAdapterOver } from '../../api/db-memory.ts';
+import { sqliteDbAdapterOver } from '../../api/db-sqlite.ts';
 import { postSeedLanding } from '../../api/ledger-seed.ts';
 import {
     rehearseMockData,
@@ -103,8 +106,11 @@ export interface RecordedPart {
 export interface ReplayStage {
     readonly credentials: SeededCredentials;
     readonly base: ReplayState;
-    // The base state's rows under a state of their own.
-    copy(): ReplayState;
+    // The base state's rows under a state of their own, for
+    // the body alone: the copy closes once it settles.
+    onCopy<R>(body: (on: ReplayState) => Promise<R>): Promise<R>;
+    // The base state's backend; every copy has closed.
+    close(): Promise<void>;
     send(
         on: ReplayState,
         request: ReplayRequest,
@@ -140,7 +146,7 @@ const SUCCESSFUL_FROM = 200;
 const SUCCESSFUL_BELOW = 300;
 
 // The mock seed, rehearsed once under the throwaway hasher
-// and landed once on a fresh memory backend.
+// and landed once on a fresh SQLite backend.
 //
 // The gate's password sign-in hashes with the hasher its
 // process registered, as the server's boot registers
@@ -152,14 +158,27 @@ export async function openReplayStage(): Promise<ReplayStage> {
     const seed = await rehearseMockData({
         hashPassword: throwawayPasswordHash,
     });
-    const backend = new MemoryStorageBackend();
-    await postSeedLanding(backend, seed.rehearsal);
+    const backend = new SqliteBackend();
+    try {
+        await postSeedLanding(backend, seed.rehearsal);
+    } catch (error) {
+        await backend.close();
+        throw error;
+    }
     return {
         credentials: seed.credentials,
-        base: { adapter: memoryDbAdapterOver(backend) },
-        copy: () => ({
-            adapter: memoryDbAdapterOver(backend.copy()),
-        }),
+        base: { adapter: sqliteDbAdapterOver(backend) },
+        onCopy: async (body) => {
+            const copy = backend.copy();
+            try {
+                return await body({
+                    adapter: sqliteDbAdapterOver(copy),
+                });
+            } finally {
+                await copy.close();
+            }
+        },
+        close: () => backend.close(),
         send,
         signIn,
     };

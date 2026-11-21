@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { join } from '@std/path';
+import { dirname, join } from '@std/path';
 import { routes } from '../api/routes.ts';
 import {
     endpointsOf,
@@ -41,7 +41,9 @@ async function generateInto(
     const result = await new Deno.Command('deno', {
         args: [
             'run', '--frozen', '--allow-read',
-            '--allow-write=' + out,
+            // The replay's SQLite files: out sits in the
+            // system temp directory beside them.
+            '--allow-write=' + out + ',' + dirname(out),
             '--allow-env=FA_JWT_HMAC_SIGNING_KEY',
             MAIN_ENTRY, '--out', out,
         ],

@@ -778,8 +778,8 @@ async function successfulRead(
     target: string,
     reader: SignedIn,
 ): Promise<RecordedResponse> {
-    return succeeded(await stage.send(
-        stage.copy(), readOf(target, reader),
+    return succeeded(await stage.onCopy(
+        (on) => stage.send(on, readOf(target, reader)),
     )).response;
 }
 
@@ -940,12 +940,13 @@ export async function sendPlan(
     plan: PlannedReplay,
     transform: (request: ReplayRequest) => ReplayRequest,
 ): Promise<RecordedExchange> {
-    const on = stage.copy();
-    for (const request of plan.setup) {
-        succeeded(await stage.send(on, request));
-    }
-    const request = await latchedRequestOf(stage, on, plan);
-    return await stage.send(on, transform(request));
+    return await stage.onCopy(async (on) => {
+        for (const request of plan.setup) {
+            succeeded(await stage.send(on, request));
+        }
+        const request = await latchedRequestOf(stage, on, plan);
+        return await stage.send(on, transform(request));
+    });
 }
 
 // A sent plan's path ids: its pathIds, then the `:etag` an

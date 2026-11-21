@@ -266,10 +266,9 @@ Deno.test('credentials become placeholders in both directions',
         const stage = await openReplayStage();
         const seeded = stage.credentials.identities[0];
         if (seeded === undefined) throw new Error('no seeded sign-in');
-        const signedIn = await stage.signIn(
-            stage.copy(), seeded.username, seeded.password,
-            generateSecret(),
-        );
+        const signedIn = await stage.onCopy((on) => stage.signIn(
+            on, seeded.username, seeded.password, generateSecret(),
+        ));
         const ledger = new SecretLedger();
         const signInJson = sampleJsonOf(sampleOf(
             'start/sign-in',

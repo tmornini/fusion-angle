@@ -26,6 +26,7 @@ import { credentialFindingsOf } from
     './api-documentation-credentials.ts';
 import {
     openReplayStage,
+    type ReplayStage,
     succeeded,
 } from './api-documentation-replay.ts';
 import {
@@ -944,6 +945,14 @@ interface Replayed {
 // A replay answered with anything but 2xx fails the run.
 async function replayedOf(): Promise<Replayed> {
     const stage = await openReplayStage();
+    try {
+        return await replayedOn(stage);
+    } finally {
+        await stage.close();
+    }
+}
+
+async function replayedOn(stage: ReplayStage): Promise<Replayed> {
     const cast = await castOf(stage);
     const ledger = new SecretLedger();
     const files = new Map<string, string>();

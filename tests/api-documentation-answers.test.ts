@@ -248,24 +248,25 @@ async function replacedAfterCreate(
         throw new Error(endpoint.hash + ': a creating sample is'
             + ' unlatched');
     }
-    const on = stage.copy();
-    for (const request of plan.setup) {
-        successful(
-            (await stage.send(on, request)).response,
-            endpoint.hash + ' setup',
+    return await stage.onCopy(async (on) => {
+        for (const request of plan.setup) {
+            successful(
+                (await stage.send(on, request)).response,
+                endpoint.hash + ' setup',
+            );
+        }
+        const created = successful(
+            (await stage.send(on, plan.request)).response,
+            endpoint.hash + ' create',
         );
-    }
-    const created = successful(
-        (await stage.send(on, plan.request)).response,
-        endpoint.hash + ' create',
-    );
-    const etag = created.headers.find(([name]) => name === ETAG);
-    if (etag === undefined) {
-        throw new Error(endpoint.hash + ': a create names no etag');
-    }
-    return (await stage.send(on, withHeader(
-        withoutPreconditions(plan.request), IF_MATCH, etag[1],
-    ))).response;
+        const etag = created.headers.find(([name]) => name === ETAG);
+        if (etag === undefined) {
+            throw new Error(endpoint.hash + ': a create names no etag');
+        }
+        return (await stage.send(on, withHeader(
+            withoutPreconditions(plan.request), IF_MATCH, etag[1],
+        ))).response;
+    });
 }
 
 Deno.test('every provocation stands for its own code', () => {

@@ -211,7 +211,9 @@ Deno.test('a read is recorded whole', async () => {
     const stage = await openReplayStage();
     const { bearer } = await signInOrganizationAdmin(stage);
     const sent = readOf(ORGANIZATION, bearer);
-    const exchange = await stage.send(stage.copy(), sent);
+    const exchange = await stage.onCopy(
+        (on) => stage.send(on, sent),
+    );
     assertEquals(exchange.response.status, 200);
     assertEquals(exchange.request.method, sent.method);
     assertEquals(exchange.request.target, sent.target);
@@ -237,73 +239,75 @@ Deno.test(
     async () => {
         const stage = await openReplayStage();
         const { bearer } = await signInOrganizationAdmin(stage);
-        const copy = stage.copy();
-        const { target, before, body, written } =
-            await renameFirstFlow(stage, copy, bearer);
-        assertEquals(written.response.status, 200);
-        assertEquals(namesOf(written.request.headers), [
-            'authorization',
-            'if-match',
-            'content-type',
-            'operation-id',
-            'content-length',
-        ]);
-        assertEquals(
-            valueOf(written.request.headers, 'content-length'),
-            octetLengthOf(body),
-        );
-        const etag = valueOf(before.response.headers, 'etag');
-        const writtenEtag = valueOf(
-            written.response.headers, 'etag',
-        );
-        assertNotEquals(writtenEtag, etag);
-        const onBase = await stage.send(
-            stage.base, readOf(target, bearer),
-        );
-        assertEquals(
-            valueOf(onBase.response.headers, 'etag'), etag,
-        );
-        assertEquals(onBase.response.body, before.response.body);
-        const onCopy = await stage.send(
-            copy, readOf(target, bearer),
-        );
-        assertEquals(
-            valueOf(onCopy.response.headers, 'etag'),
-            writtenEtag,
-        );
-        assertEquals(
-            documentOf(onCopy.response.body).name, FLOW_NAME,
-        );
+        await stage.onCopy(async (copy) => {
+            const { target, before, body, written } =
+                await renameFirstFlow(stage, copy, bearer);
+            assertEquals(written.response.status, 200);
+            assertEquals(namesOf(written.request.headers), [
+                'authorization',
+                'if-match',
+                'content-type',
+                'operation-id',
+                'content-length',
+            ]);
+            assertEquals(
+                valueOf(written.request.headers, 'content-length'),
+                octetLengthOf(body),
+            );
+            const etag = valueOf(before.response.headers, 'etag');
+            const writtenEtag = valueOf(
+                written.response.headers, 'etag',
+            );
+            assertNotEquals(writtenEtag, etag);
+            const onBase = await stage.send(
+                stage.base, readOf(target, bearer),
+            );
+            assertEquals(
+                valueOf(onBase.response.headers, 'etag'), etag,
+            );
+            assertEquals(onBase.response.body, before.response.body);
+            const onCopy = await stage.send(
+                copy, readOf(target, bearer),
+            );
+            assertEquals(
+                valueOf(onCopy.response.headers, 'etag'),
+                writtenEtag,
+            );
+            assertEquals(
+                documentOf(onCopy.response.body).name, FLOW_NAME,
+            );
+        });
     },
 );
 
 Deno.test("a collection's parts are parsed", async () => {
     const stage = await openReplayStage();
     const { bearer } = await signInOrganizationAdmin(stage);
-    const copy = stage.copy();
-    await renameFirstFlow(stage, copy, bearer);
-    const listing = await stage.send(copy, readOf(FLOWS, bearer));
-    const parts = partsOf(listing.response);
-    assertEquals(parts.length >= 1, true);
-    for (const part of parts) {
-        assertEquals(part.status, 200);
-        assertEquals(namesOf(part.headers).includes('etag'), true);
+    await stage.onCopy(async (copy) => {
+        await renameFirstFlow(stage, copy, bearer);
+        const listing = await stage.send(copy, readOf(FLOWS, bearer));
+        const parts = partsOf(listing.response);
+        assertEquals(parts.length >= 1, true);
+        for (const part of parts) {
+            assertEquals(part.status, 200);
+            assertEquals(namesOf(part.headers).includes('etag'), true);
+            assertEquals(
+                valueOf(part.headers, 'content-length'),
+                octetLengthOf(part.body),
+            );
+            assertEquals(isIdentifier(idOf(part.body)), true);
+        }
         assertEquals(
-            valueOf(part.headers, 'content-length'),
-            octetLengthOf(part.body),
+            parts.filter(
+                (part) => documentOf(part.body).name === FLOW_NAME,
+            ).length,
+            1,
         );
-        assertEquals(isIdentifier(idOf(part.body)), true);
-    }
-    assertEquals(
-        parts.filter(
-            (part) => documentOf(part.body).name === FLOW_NAME,
-        ).length,
-        1,
-    );
-    const document = await stage.send(
-        copy, readOf(ORGANIZATION, bearer),
-    );
-    assertEquals(partsOf(document.response), []);
+        const document = await stage.send(
+            copy, readOf(ORGANIZATION, bearer),
+        );
+        assertEquals(partsOf(document.response), []);
+    });
 });
 
 Deno.test('the server applies the same API defaults', () => {

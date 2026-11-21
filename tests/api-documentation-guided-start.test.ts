@@ -226,9 +226,9 @@ Deno.test('the sign-in lines sign the member in', async () => {
         (identity) => identity.identityId === cast.member.identityId,
     );
     if (seeded === undefined) throw new Error('no member sign-in');
-    const signedIn = await stage.signIn(
-        stage.copy(), seeded.username, seeded.password, verifier,
-    );
+    const signedIn = await stage.onCopy((on) => stage.signIn(
+        on, seeded.username, seeded.password, verifier,
+    ));
     const [authorized, granted] = signedIn.exchanges;
     if (authorized === undefined || granted === undefined) {
         throw new Error('the sign-in made no two calls');

@@ -5,7 +5,12 @@ BIN="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$BIN/.." && pwd)"
 cd "$ROOT"
 
+# The replay's SQLite backends write their files under
+# the system temp directory, as Deno.makeTempFile does.
+SCRATCH="${TMPDIR:-/tmp}"
+SCRATCH="${SCRATCH%/}"
+
 deno run --frozen --allow-read \
     --allow-env=FA_JWT_HMAC_SIGNING_KEY \
-    --allow-write=web-app/api-documentation \
+    --allow-write=web-app/api-documentation,"$SCRATCH" \
     web-app/app/generate-api-documentation-main.ts "$@"

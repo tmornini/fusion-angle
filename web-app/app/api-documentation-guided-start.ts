@@ -292,10 +292,9 @@ async function signInStep(
     if (seeded === undefined) {
         throw new Error('the seed holds no sign-in for the member');
     }
-    const signedIn = await stage.signIn(
-        stage.copy(), seeded.username, seeded.password,
-        generateSecret(),
-    );
+    const signedIn = await stage.onCopy((on) => stage.signIn(
+        on, seeded.username, seeded.password, generateSecret(),
+    ));
     return {
         pathIds: [],
         sent: signedIn.exchanges.map((exchange) => ({
@@ -350,16 +349,21 @@ async function changeStep(
         throw new Error(FLOW_READ + ' is no read the member sends'
             + ' alone');
     }
-    const on = stage.copy();
-    const read = succeeded(await stage.send(on, plan.request));
-    const etag = read.response.headers.find(([name]) => name === ETAG);
-    if (etag === undefined) {
-        throw new Error(FLOW_READ + ' answered no ' + ETAG);
-    }
-    const write = succeeded(await stage.send(on, writeRequestOf(
-        'PUT', plan.request.target, cast.member, [[IF_MATCH, etag[1]]],
-        draftOf(documentOf(read.response.body)),
-    )));
+    const [read, write] = await stage.onCopy(async (on) => {
+        const read = succeeded(await stage.send(on, plan.request));
+        const etag = read.response.headers.find(
+            ([name]) => name === ETAG,
+        );
+        if (etag === undefined) {
+            throw new Error(FLOW_READ + ' answered no ' + ETAG);
+        }
+        const write = succeeded(await stage.send(on, writeRequestOf(
+            'PUT', plan.request.target, cast.member,
+            [[IF_MATCH, etag[1]]],
+            draftOf(documentOf(read.response.body)),
+        )));
+        return [read, write] as const;
+    });
     return {
         pathIds: plan.pathIds,
         sent: [
@@ -386,39 +390,43 @@ async function unattendedStep(
         'jwk', pair.publicKey,
     );
     const serviceId = generateIdentifier();
-    const on = stage.copy();
-    const created = succeeded(await stage.send(
-        on, serviceCreationOf(cast.admin, serviceId),
-    ));
-    const registered = succeeded(await stage.send(
-        on, registrationPutOf(
-            cast.admin, serviceId,
-            JSON.stringify({ keys: [{ kty, crv, x, y }] }),
-        ),
-    ));
-    const audience = documentOf(registered.response.body)['aud'];
-    if (typeof audience !== 'string') {
-        throw new Error('the registration names no audience');
-    }
-    const assertion = await assertionOf(pair.privateKey, {
-        iss: serviceId,
-        sub: serviceId,
-        aud: audience,
-        exp: nowEpochSeconds() + ASSERTION_LIFETIME_SECONDS,
-        jti: generateIdentifier(),
-    });
-    const exchanged = succeeded(await stage.send(on, {
-        method: 'POST',
-        target: TOKEN_TARGET,
-        headers: [
-            [AUTHORIZATION, BEARER_SCHEME + assertion],
-            [CONTENT_TYPE, JSON_MEDIA_TYPE],
-        ],
-        body: JSON.stringify({
-            grant_type: CLIENT_CREDENTIALS,
-            client_id: serviceId,
-        }),
-    }));
+    const { created, registered, exchanged } = await stage.onCopy(
+        async (on) => {
+            const created = succeeded(await stage.send(
+                on, serviceCreationOf(cast.admin, serviceId),
+            ));
+            const registered = succeeded(await stage.send(
+                on, registrationPutOf(
+                    cast.admin, serviceId,
+                    JSON.stringify({ keys: [{ kty, crv, x, y }] }),
+                ),
+            ));
+            const audience = documentOf(registered.response.body)['aud'];
+            if (typeof audience !== 'string') {
+                throw new Error('the registration names no audience');
+            }
+            const assertion = await assertionOf(pair.privateKey, {
+                iss: serviceId,
+                sub: serviceId,
+                aud: audience,
+                exp: nowEpochSeconds() + ASSERTION_LIFETIME_SECONDS,
+                jti: generateIdentifier(),
+            });
+            const exchanged = succeeded(await stage.send(on, {
+                method: 'POST',
+                target: TOKEN_TARGET,
+                headers: [
+                    [AUTHORIZATION, BEARER_SCHEME + assertion],
+                    [CONTENT_TYPE, JSON_MEDIA_TYPE],
+                ],
+                body: JSON.stringify({
+                    grant_type: CLIENT_CREDENTIALS,
+                    client_id: serviceId,
+                }),
+            }));
+            return { created, registered, exchanged };
+        },
+    );
     return {
         pathIds: [...organization.pathIds, servicePathIdOf(serviceId)],
         sent: [
