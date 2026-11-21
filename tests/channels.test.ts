@@ -160,9 +160,27 @@ Deno.test(
 const CHANNEL_NAME = 'fusion-angle:data';
 
 async function deliver(): Promise<void> {
-    // BroadcastChannel delivery is asynchronous; a handful of
-    // macrotask turns flushes it reliably (mirrors the drain
-    // loop in tests/command-palette-init.test.ts).
+    // Deno dispatches every BroadcastChannel message in this
+    // isolate from one queue, in post order: once a fence
+    // posted now arrives, every message posted before it has
+    // been dispatched. A fixed count of turns is a guess
+    // that a loaded machine loses.
+    const fenceName = CHANNEL_NAME + ':fence';
+    const receiver = new BroadcastChannel(fenceName);
+    const sender = new BroadcastChannel(fenceName);
+    try {
+        const arrived = new Promise<void>((resolve) => {
+            receiver.onmessage = () => resolve();
+        });
+        sender.postMessage(null);
+        await arrived;
+    } finally {
+        receiver.close();
+        sender.close();
+    }
+    // Then a handful of macrotask turns for a handler's own
+    // async work (mirrors the drain loop in
+    // tests/command-palette-init.test.ts).
     for (let i = 0; i < 5; i++) {
         await new Promise(resolve => setImmediate(resolve));
     }
