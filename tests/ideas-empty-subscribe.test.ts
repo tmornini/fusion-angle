@@ -24,12 +24,19 @@ const SUBMITTED_AT = '2026-08-25T00:00:00.000000Z';
 // come alive. Stubs land before any web-app import —
 // the module graph reads session state at load.
 
+type SlotStub = { innerHTML: string };
+
+// The card slots a submission fills once its own read lands
+// after the list paints.
+const SUBMISSION_SLOT = /^\[data-idea-(submitter|readiness)=/;
+
 function makeListStub(): {
     innerHTML: string;
     readonly renders: number;
+    readonly submitters: readonly string[];
     id: string;
     addEventListener: () => void;
-    querySelector: () => null;
+    querySelector: (selector: string) => SlotStub | null;
     querySelectorAll: () => never[];
     insertAdjacentElement: () => void;
 } {
@@ -37,6 +44,7 @@ function makeListStub(): {
     // a wake shows here the moment it is delivered.
     let markup = '';
     let renders = 0;
+    const slots = new Map<string, SlotStub>();
     return {
         get innerHTML(): string {
             return markup;
@@ -48,9 +56,21 @@ function makeListStub(): {
         get renders(): number {
             return renders;
         },
+        get submitters(): readonly string[] {
+            return [...slots]
+                .filter(([selector]) =>
+                    selector.includes('submitter'))
+                .map(([, slot]) => slot.innerHTML);
+        },
         id: 'ideas-list',
         addEventListener: () => {},
-        querySelector: () => null,
+        querySelector: (selector: string) => {
+            if (!SUBMISSION_SLOT.test(selector)) return null;
+            const slot = slots.get(selector)
+                ?? { innerHTML: '' };
+            slots.set(selector, slot);
+            return slot;
+        },
         querySelectorAll: () => [],
         // The re-init's data path reaches drag-reorder,
         // which parks an aria-live announcer after the
@@ -253,10 +273,18 @@ Deno.test(
             // length, so a tick count is a guess;
             // wait for the condition instead,
             // bounded by a deadline.
+            // The card's submission fills on reads of its
+            // own after the list paints; wait for it too, so
+            // no read outlives this test.
             const deadline = Date.now() + 5000;
             while (
-                !listStub.innerHTML.includes(
-                    'Cross-tab idea',
+                (
+                    !listStub.innerHTML.includes(
+                        'Cross-tab idea',
+                    )
+                    || !listStub.submitters.includes(
+                        'Demo Test',
+                    )
                 )
                 && Date.now() < deadline
             ) {
@@ -281,6 +309,10 @@ Deno.test(
                 !panel.classList.contains('hidden'),
                 'the populated re-init shows the idea'
                 + ' panel again',
+            );
+            assertEquals(
+                listStub.submitters, ['Demo Test'],
+                'the re-init fills the card\'s submitter',
             );
         } finally {
             arrival.close();
