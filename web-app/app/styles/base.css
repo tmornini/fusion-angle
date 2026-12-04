@@ -11,7 +11,15 @@ html {
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     line-height: var(--leading-normal);
-    font-size: 16px;
+    /* In a window past 1920 by 1080, text and all that is
+        sized in rem grow with it, up to 24px. The 8px
+        that does not grow leaves browser zoom its
+        effect. */
+    font-size: clamp(
+        16px,
+        calc(8px + min(0.4167vw, 0.7407vh)),
+        24px
+    );
     tab-size: 4;
     color-scheme: dark;
 }
