@@ -178,7 +178,8 @@ svg.flow-canvas.flow-canvas-locked .flow-edge rect {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 18rem;
+    /* The designer's camera allows for this width. */
+    width: 288px;
     z-index: 10;
     padding: var(--space-4);
     background-color: hsl(var(--card));
