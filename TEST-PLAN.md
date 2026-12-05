@@ -618,12 +618,12 @@ limit that note already names.
 | FS. Flow Statistics | 9 |
 | G. Admin Pages | 46 |
 | H. Reference & System | 2 |
-| I. Cross-Cutting Concerns | 26 |
+| I. Cross-Cutting Concerns | 27 |
 | K. Objectives & Scoring | 31 |
 | R. Records | 32 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **452** |
+| **Total** | **453** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -631,7 +631,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 452 distinct
+The per-section table above counts 453 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
@@ -8080,8 +8080,8 @@ not source-verify in lieu of the live
 layout.
 I11 through I15 set it again and end, after I15, with
 `Emulation.clearDeviceMetricsOverride`, not with an
-override to 1280×800. These cases, C6, and the widths
-no window reaches in E14, R25, WB29, and WB33 are the
+override to 1280×800. These cases, I33, C6, and the
+widths no window reaches in E14, R25, WB29, and WB33 are the
 only ones that override; a case that names another
 size a window can reach sets the window to it with
 Setup's arithmetic and puts 1280×800 back before the
@@ -8156,6 +8156,21 @@ next case.
        picking a card scrolls to its project' and 'under
        the list the arrow keys move focus and Enter
        opens'; exploratory — the Workbox at 900 wide
+- [ ] **I33 — A large window.** Set a real CSS viewport
+  of 3056×1650 and open Projects. PASS: text and
+  spacing are larger than at 1280 wide, the list and
+  its panel are wider than 1536 pixels together, and
+  the header's search box reads "Search ideas,
+  projects, members..." with no gap. Open a flow's
+  statistics. PASS: each state's two lines stay inside
+  its box. At 3440×900 PASS: Projects is the size it is
+  at 1280 wide. Send
+  `Emulation.clearDeviceMetricsOverride`.
+  Pin: tests/browser/viewport.test.ts 'a large window
+       scales the page up; others do not' and 'canvas
+       text keeps its drawn size in a large window';
+       exploratory — the search box's words and the
+       states' lines inside their boxes
 
 ### Command Palette
 
@@ -9741,7 +9756,7 @@ Total: <N> cases — PASS X · FAIL Y · BLOCKED Z · DEFERRED D · DRIFT R
 | FS | 9 | | | | | |
 | G | 42 | | | | | |
 | H | 2 | | | | | |
-| I | 26 | | | | | |
+| I | 27 | | | | | |
 | K | 30 (skip K8) | | | | | |
 | R | 32 | | | | | |
 | SV | 9 (A3=SV1) | | | | | |
