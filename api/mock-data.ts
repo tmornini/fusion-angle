@@ -71,7 +71,6 @@ import {
     MOCK_SEED_TIMESTAMP,
     STARK_ORGANIZATION,
     ORGANIZATION_TWO,
-    assignOrganization,
 } from './mock-data/seed-constants.ts';
 import { buildAiMembers } from './mock-data/ai-members.ts';
 import {
@@ -148,6 +147,7 @@ import {
     flowRecordOrganizationFor,
     defaultOrganizationSeedBody,
     memberPrimaryOrganization,
+    seatOrganizationsOf,
     seededOrganizationBody,
     formInvitationSeedInput,
 } from './mock-data/seed-message-pairs.ts';
@@ -607,11 +607,9 @@ async function postMockDataLoadIn(
 
     await Promise.all([
         ...members.flatMap((member, index) => {
-            // 'XXZruirZyAOoRpNxaDnpSA' (the admin) joins BOTH orgs; every
-            // other human is single-org via assignOrganization.
-            const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-                ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
-                : [assignOrganization(index)];
+            const organizations = seatOrganizationsOf(
+                member.id, index,
+            );
             return [
                 ...organizations.map((organization, n) => {
                     const type = member.id
@@ -744,9 +742,9 @@ async function postMockDataLoadIn(
     // lands (Decision 8).
     await Promise.all([
         ...members.flatMap((member, index) => {
-            const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-                ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
-                : [assignOrganization(index)];
+            const organizations = seatOrganizationsOf(
+                member.id, index,
+            );
             return organizations.map((organization, n) => {
                 const messagePair = requireMessagePair(
                     messagePairs,

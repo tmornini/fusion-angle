@@ -1210,19 +1210,33 @@ export const ORGANIZATION_TWO_OBJECTIVE: ObjectiveSeed = {
     description: 'Second-org demo objective.',
 };
 
-// Every member's PRIMARY organization: 'XXZruirZyAOoRpNxaDnpSA' orders Stark
-// first (alongside org Two, in postMockDataLoadIn's own
-// membership loop); every other human has exactly one, via
-// assignOrganization. The identity_default_organizations seed
-// (Task 8) needs this SAME "first org" value the membership
-// loop's own `organizations[0]` already resolves to — hoisted so
-// neither site can silently drift from the other.
+// The organizations a seeded human holds a seat at, its
+// primary first: 'XXZruirZyAOoRpNxaDnpSA' (the organization
+// admin) at Stark and at org Two; every other human at the
+// one assignOrganization names for its place in
+// buildMembers(). Pass 1's memberships and profiles and
+// pass 2's two waves (mock-data.ts) all read it, so no site
+// can silently drift from another.
+export function seatOrganizationsOf(
+    memberId: Id, index: number,
+): readonly Id[] {
+    return memberId === 'XXZruirZyAOoRpNxaDnpSA'
+        ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
+        : [assignOrganization(index)];
+}
+
+// Every member's PRIMARY organization: its first seat. The
+// identity_default_organizations seed (Task 8) needs this
+// SAME "first org" value the membership loop's own
+// `organizations[0]` resolves to.
 export function memberPrimaryOrganization(
     memberId: Id, index: number,
 ): Id {
-    return memberId === 'XXZruirZyAOoRpNxaDnpSA'
-        ? STARK_ORGANIZATION
-        : assignOrganization(index);
+    const [primary] = seatOrganizationsOf(memberId, index);
+    if (primary === undefined) {
+        throw new Error('a seeded member holds no seat');
+    }
+    return primary;
 }
 
 // The bootstrap XeNICvLNKhXddnTKnszfpQ's PII facet, split into its own
@@ -1343,10 +1357,9 @@ export function buildMockDataInvocations():
         // land before the member they join is created). Each
         // AI member's accepted Stark membership is formed the
         // same way, beside its organization document below.
-        const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-            ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
-            : [assignOrganization(index)];
-        organizations.forEach((organization, n) => {
+        seatOrganizationsOf(member.id, index).forEach((
+            organization, n,
+        ) => {
             const type = member.id === 'XXZruirZyAOoRpNxaDnpSA'
                 ? 'admin' as const
                 : 'member' as const;
