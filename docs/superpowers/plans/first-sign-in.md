@@ -554,7 +554,7 @@ Read at `4860c5766`. Each is planned as written here.
    to 26, with `tests/page-registry.test.ts:65-79`.
 8. **The name rides two more invitation surfaces than
    the spec's byte table lists.** The item GET joins it
-   (`api/invitations-domain.ts:624-634`) and membership
+   (`api/invitations-domain.ts:625-635`) and membership
    search reads the join (`api/membership-search.ts:118`).
    Planned (T2.4): both drop the name on `pending`,
    `declined`, and `revoked`, and the byte-equality test
@@ -924,12 +924,28 @@ B1 again until it approves.
 Agent `coder`, `writes` (exclusive; changes no file).
 Depends: B1 approves.
 
-- [ ] `./bin/test validate browser`. Expected exit 0.
-- [ ] `./bin/test postgres`. Expected exit 0. Red on
+**Done** (run by the coordinator on `e2ac9203a`):
+`./bin/test validate browser` exit 0 (5,493 passed;
+browser 329 passed, 0 failed) and `./bin/test postgres`
+exit 0 (209 passed, 0 failed).
+
+- [x] `./bin/test validate browser`. Expected exit 0.
+- [x] `./bin/test postgres`. Expected exit 0. Red on
   either: XG, then rerun.
-- [ ] `git tag -f first-sign-in-stage1 HEAD`.
-- [ ] Report the branch name, Stage 0's SHA, and both
-  results: unit 1 rests here for the operator's merge.
+- [ ] `first-sign-in-stage1`: the coordinator sets it at
+  the tip after the two "as built" docs commits that sit
+  on Stage 0 (the design's, then this plan's), not at
+  Stage 0's commit, so Stage 1's squash never folds them.
+- [x] Report the branch name, Stage 0's SHA, and both
+  results: unit 1 rests here for the operator's merge,
+  and **its deploy needs a wipe and reseed** (spec "The
+  operator's decisions" item 3). Deployed without one,
+  nothing refuses and the deploy looks healthy, but
+  anyone whose stored address holds a capital or a stray
+  space gets the uniform 401 at sign-in and cannot be
+  invited until their PII is PUT again, and an identity
+  can lose sign-in to a hand-made wire head that landed
+  after its real password.
 
 ### H1: Rebase onto master after the operator's merge
 
@@ -939,19 +955,64 @@ It runs only at a stage boundary, when no working commit
 waits for a squash: right after G1, Q1, G2, or RA's
 approval.
 
+- [ ] Before the rebase, record each tag's subject:
+  `git log -1 --format=%s first-sign-in-stage1` (and
+  `-stage2` when it exists).
 - [ ] `git rebase master` (the merge holds Stage 0, so
   the rebase replays only what follows it). A conflict is
   BLOCKED, reported with the paths.
-- [ ] Re-point both tags, whatever the boundary:
-  `git tag -f first-sign-in-stage1 master` (Stage 1's
-  base is now master, which holds the merge), and, when
-  Stage 1's commit exists,
-  `git tag -f first-sign-in-stage2 "$(git log -1 --format=%H --grep='^Let a person set a password from a mailed link$')"`.
-  A tag left at a pre-rebase SHA would make B2's diff,
-  FB2's and XG's `rebase --autosquash`, or the next
-  squash start below the merge and re-commit master's
-  other work onto the branch.
+- [ ] Re-point each tag, whatever the boundary: when the
+  commit it named is now in master (`git merge-base
+  --is-ancestor <old sha> master`), to `master`;
+  otherwise to the replayed commit with the recorded
+  subject (`git log -1 --format=%H -F --grep=<subject>`,
+  checked to be the one replayed above master). So
+  `first-sign-in-stage1`, which names the plan's "as
+  built" commit above Stage 0, follows that commit, and
+  `first-sign-in-stage2` follows Stage 1's. A tag left at
+  a pre-rebase SHA would make B2's diff, FB2's and XG's
+  `rebase --autosquash`, or the next squash start below
+  the merge and re-commit master's other work onto the
+  branch.
 - [ ] `./bin/test validate`. Expected exit 0. Red: XG.
+
+### Stage 0 as built
+
+Stage 0 is commit `e2ac9203a` "Close the credential
+lockout; normalize addresses". Its tasks above describe
+the work as planned; this note is what was built, and
+Stage 1's and Stage 2's tasks are written against it.
+
+1. The wire credential PUT refuses a body whose
+   `identity_id` is not the path's identity: 400
+   `identity_id does not match path identity`, nothing
+   stored. The route's `successBody` calls
+   `pathCredentialRevocationOf` (`api/routes.ts:3558-3567`),
+   which runs `validateCredentialRevocationBody`
+   (`api/validators.ts:595`) and then the path check; it
+   does not call the validator directly, as T0.2 said.
+2. The path decides whose a credential is. No reader
+   filters by the stored `identity_id`:
+   `currentPasswordCredential(heads)` and
+   `latestPasswordCredential(heads)` take no identity
+   (T0.1's signatures with `identityId` are superseded),
+   and the credentials collection serves every head under
+   the prefix.
+3. A credential head that is not a PUT is the store's
+   fault: `deriveCredentialHeadsFor` throws an `Error`
+   (`api/derive-identity-spine.ts:296-302`), so the
+   request is a 500, never a refusal.
+4. An empty username names no one: sign-in with `''` or
+   whitespace matches no identity and answers the uniform
+   401 (`api/authentication.ts:1727-1729`).
+5. An invitation POST whose `email` is only whitespace
+   answers 400 `an "email" is required`.
+6. The client ranks served credentials by `response-at`,
+   ties by the pair id in the ETag
+   (`client/identity-credentials.ts`).
+7. `normalizedEmail` (`api/validators.ts:540`) has three
+   callers: `validateIdentityPiiEntity`,
+   `invitationFields`, `authorizePassword`.
 
 ---
 
@@ -1528,7 +1589,7 @@ Agent `planner`, `writes`. Depends: G1.
 
 **Files:**
 - Modify: `api/routes.ts` (`route('identities/:id/pii')`'s
-  `put`, `:3896-3899`; add `putIdentityPii` beside
+  `put`, `:3899-3902`; add `putIdentityPii` beside
   `postIdentityPiiDocumentOp`, `:2674-2695`),
   `tests/api-pii-tombstone.test.ts` (`:209` 'DELETE-PUT
   is live again at three pairs'; the edit at `:305-311`
@@ -1561,7 +1622,7 @@ export async function putIdentityPii(
   it.
 
   **A residual, named.** The route's conditional is
-  `optional` (`api/routes.ts:3168-3179`), so a blind PUT
+  `optional` (`api/routes.ts:3173-3184`), so a blind PUT
   carrying the slot's old address can race a PII DELETE:
   read the live address, the DELETE lands, the PUT lands
   over it. It restores only the address the slot held a
@@ -1694,6 +1755,13 @@ export async function judgePasswordTicket(
 ): Promise<TicketVerdict>;
 ```
 
+  It reads the heads through `deriveCredentialHeadsFor`
+  and ranks them with `latestPasswordCredential(heads)`
+  (no identity argument; the path decides, Stage 0 as
+  built, rule 2). The derive's `Error` on a non-PUT head
+  (rule 3) propagates: it is a 500, never caught into a
+  `TicketRefusal`.
+
   And in `api/mail-messages.ts` (new here; T1.6 adds the
   messages):
 
@@ -1722,6 +1790,10 @@ export function signInLinkOf(publicOrigin: string): string;
     the credential landed before it;
   - 'no-address' for a service identity, a person with no
     PII, a PII DELETE head, and a PII of `email: ''`;
+  - 'a non-PUT credential head throws': a DELETE pair
+    landed under the identity's credentials prefix (by
+    `runWrite`, below the gate) makes `judgePasswordTicket`
+    reject with the derive's `Error`, not a verdict;
   - 'the ticket's stored pair holds no token': the token
     string appears in no column of `ownerPairsOf(db)`;
   - 'the link carries the token in the fragment':
@@ -1749,7 +1821,7 @@ Agent `planner`, `writes`. Depends: T1.1, T1.4, T1.5.
   `:1343-1372`), `api/routes.ts` (the route
   `authentication/password-tickets/` offering `post`;
   its `WRITE_RESPONSE_SPECS` row `conditional: 'none'`
-  beside `:3280-3281`), `server/throttle.ts`
+  beside `:3286-3287`), `server/throttle.ts`
   (`isAuthThrottlePath`, `:12-18`),
   `tests/http-throttle.test.ts`,
   `web-app/app/api-documentation-story.ts` (a sample),
@@ -1791,6 +1863,12 @@ export function receivePasswordTicketRequest(
 ): Response;
 ```
 
+  The door also refuses, with its 400, an `email` that is
+  empty after normalization (`normalizedEmail`), beside the
+  254-character refusal (manager's call): the answer
+  depends only on the caller's input, so it is no oracle,
+  and the work never looks up `''`, which names no one,
+  as sign-in has it since Stage 0 (as built, rule 4).
   The supervised work, labelled `'password ticket'`,
   with `seed.requestId`: find the identity by
   `identityByEmail(await deriveIdentityPiiRows(adapter),
@@ -1850,6 +1928,12 @@ export function receivePasswordTicketRequest(
     small (10,000 keys of up to 1 MiB each,
     `server/http-server.ts:59`, would be about 10 GiB),
     and the answer depends only on the caller's input.
+  - 'an address empty after normalization is 400 and
+    starts no work': `email: ''` and `email: '   '` each
+    answer 400 with the door's body; after
+    `settled()`, the sender holds nothing and
+    `ownerPairsOf(db)` gained no row; a seeded identity
+    whose PII `email` is `''` gets no ticket.
   - 'any other verb is 405 with Allow: POST': GET, PUT,
     and DELETE each answer 405 and carry `Allow: POST`.
   - 'through handleRequest the door answers 500':
@@ -1882,7 +1966,7 @@ Agent `architect`, `writes`. Depends: T1.6.
 - Modify: `api/message-pair.ts` (`ParentSibling`,
   `:934-940`; `formSiblingPair`, `:1265-1313`),
   `api/authentication.ts` (`postAuthorize`'s switch,
-  `:1881-1915`; `wireGrantError`, `:166-179`; export
+  `:1871-1905`; `wireGrantError`, `:165-178`; export
   `AUTHORIZATION_CODES_PATH`'s value for siblings),
   `shared/password-hash.ts`
 - Test: `tests/api-set-password.test.ts` (new)
@@ -1921,7 +2005,10 @@ async function authorizeSetPassword(
   verdict (`body.name` a non-empty trimmed string exactly
   when `pii.name === ''`, else 400 `'a name is required'`
   or `'the name is already set'`); `hashPassword` once.
-  Then, per attempt (at most `MAX_TOKEN_WRITE_ATTEMPTS`):
+  `judgePasswordTicket` propagates the credential derive's
+  `Error` on a non-PUT head (Stage 0 as built, rule 3):
+  the redemption answers 500 and never turns it into the
+  401. Then, per attempt (at most `MAX_TOKEN_WRITE_ATTEMPTS`):
   re-judge (a refusal now is the 401) and re-apply the
   name rule to the re-judged verdict (a name set or
   cleared since the first read is the 400, nothing
@@ -1957,6 +2044,15 @@ async function authorizeSetPassword(
   attempts answer 409 `'set-password contended'`. On
   `land`, answer as `authorizePassword` does (200,
   `authentication-info: code=`).
+- **A residual, named (the design's, at the redemption
+  statement).** The third liveness condition, no password
+  credential landed after the ticket, has no latch: a
+  `set` the redemption forms can land after a revocation
+  it did not see. It is harmless, since the mailbox's
+  holder could ask for a link after the revocation and
+  set a password anyway; T1.11 files it as a KNOWN seam,
+  since it ships reachable. Nothing in this task tries
+  to close it.
 
 - [ ] **Step 1: Red tests** `tests/api-set-password.test.ts`
   (a ticket minted through the forgot door of T1.6 under
@@ -2175,7 +2271,12 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
   `FA_MAIL_FROM`, `FA_PUBLIC_ORIGIN`; the address is
   frozen on the PII PUT (who can still DELETE it, and
   that a DELETE ends sign-in until "A verified change of
-  a person's address" ships); the KNOWN seams "A raw dump
+  a person's address" ships); a new KNOWN seam: a
+  set-password redemption can land its `set` after a
+  revocation it did not see (no latch covers the ticket's
+  third liveness condition; harmless, as the mailbox's
+  holder could ask again after the revocation; T1.7's
+  residual); the KNOWN seams "A raw dump
   still has verbatim auth messages" (the set-password
   request's secrets hold the spent token and the new
   password) and the throttle seam (the new path; the mail
@@ -2389,7 +2490,7 @@ unaffiliated identity) through the live
 `postOrganizationInvitation`, with ten arguments, inside
 the rehearsal's own transaction and before credentials
 land (`api/mock-data.ts:393-401`, `:757-768`; comment at
-`api/mock-data/seed-message-pairs.ts:1384-1388`; counted
+`api/mock-data/seed-message-pairs.ts:1386-1390`; counted
 in `EXPECTED_MESSAGE_PAIR_COUNT`,
 `tests/mock-data-pairs.test.ts:165-175`). Under this task
 the live handler needs mail, opens a transaction under
@@ -2400,11 +2501,11 @@ binary, and no boot path builds a memory sender. So the
 statement's core splits out, and the seed calls the core.
 
 **Files:** `api/invitations-domain.ts`
-(`postOrganizationInvitation`, `:745-813`;
-`invitationFields`, `:718-742`), `api/mail-messages.ts`
+(`postOrganizationInvitation`, `:749-817`;
+`invitationFields`, `:719-746`), `api/mail-messages.ts`
 (two messages), `api/mock-data.ts` (`:39` import,
 `:757-768` call), `api/mock-data/seed-message-pairs.ts`
-(the comment at `:1384-1388`), `api/routes.ts` (nothing
+(the comment at `:1386-1390`), `api/routes.ts` (nothing
 but the handler's new parameter, already threaded by
 T1.1), `tests/api-invitation-address.test.ts` (new),
 `tests/pg-races.test.ts`, and the tests that pin the
@@ -2479,7 +2580,14 @@ export function deliveryEventSibling(
    judge as today (`unchanged` → `servedHead`, no ticket,
    no mail, no count, return; `refused` → 409, no count);
    read `deriveCredentialHeadsFor`; a ticket rides only
-   when `currentPasswordCredential` is null.
+   when `currentPasswordCredential(heads)` is null (no
+   identity argument; Stage 0 as built, rule 2). The
+   derive's `Error` on a non-PUT head propagates as a 500
+   (rule 3); it is never read as "no password". The
+   address lookup never sees `''`: `invitationFields`
+   refuses an empty or whitespace `email` with 400 before
+   any read (rule 5), so `''` names no identity here, as
+   at sign-in.
 3. **The cap, once, before the send, ticket or notice
    alike:** on the first attempt that reaches here, on
    every path (`attach` with or without a ticket, and
@@ -2537,6 +2645,10 @@ export function deliveryEventSibling(
   - 'an existing identity with a password gets a notice
     and no ticket'; 'without a password it gets a ticket'.
   - 'a case variant attaches' (Review Focus 2).
+  - 'an empty or whitespace email is 400 and lands
+    nothing, sends nothing, and spends no cap' (`''` and
+    `'   '`), with a seeded identity whose PII `email` is
+    `''` present: it is never attached.
   - 'a resent POST lands nothing, sends nothing, and
     spends no cap'.
   - 'a refused send lands a refused event':
@@ -2571,7 +2683,7 @@ export function deliveryEventSibling(
   (two 404s), nothing else.
 - [ ] **Step 3: Implement**; the seed calls
   `postSeedInvitation` (same arguments) and the comment
-  at `seed-message-pairs.ts:1384-1388` names it; retire
+  at `seed-message-pairs.ts:1386-1390` names it; retire
   the 404 and the tests that pin it (rewritten to the new
   covenant: an unknown address answers 201; spec "The 404
   for an unknown address is gone");
@@ -2589,8 +2701,8 @@ export function deliveryEventSibling(
 Agent `planner`, `writes`. Depends: T2.3.
 
 **Files:** `api/invitations-domain.ts`
-(`identityKindJoin`, `:499-530`, its collection callers,
-and the item GET's join at `:624-634`),
+(`identityKindJoin`, `:500-531`, its collection callers,
+and the item GET's join at `:625-635`),
 `api/membership-search.ts` (`:112-122`, which searches
 `invitee_name`), `client/invitations.ts`
 (`SentInvitation`, `:84`, `sentViewOf`, `:104-125`),
@@ -2711,7 +2823,10 @@ answers 428 for none); then, before the send, ticket or
 notice alike (outside the ticket branch),
 `mail.caps.resend.admits(name)` else 429, so a 409 or a
 412 spends nothing; then, outside: mint a ticket when the
-identity holds no live password, and land it alone
+identity holds no live password (`deriveCredentialHeadsFor`
+and `currentPasswordCredential(heads)`; the derive's
+`Error` on a non-PUT head propagates as a 500, never
+"no password"), and land it alone
 (`kind: 'events'`, context the received pair); send
 `invitationMessage` or `invitationNoticeMessage` to the
 invitation's live address; land the received pair with
@@ -2735,6 +2850,10 @@ event. Earlier tickets stay valid to their own expiry.
   - 'an accepted invitation is 409'; 'an expired one is
     409'.
   - 'a foreign membership name is 404'.
+  - 'a non-PUT credential head is a 500, and nothing is
+    sent': a DELETE pair landed under the invitee's
+    credentials prefix below the gate; Resend answers 500,
+    the sender holds no new message, and no event lands.
   - 'the Resend counter answers 429 per invitation, on
     both paths alike, and a 412 spends none of it': for a
     new address and for an existing identity with a
@@ -2755,9 +2874,9 @@ event. Earlier tickets stay valid to their own expiry.
 Agent `planner`, `writes`. Depends: T2.3.
 
 **Files:** `api/validators.ts`
-(`validateMembershipCreateBody`, `:1959-2079`: `kind:
+(`validateMembershipCreateBody`, `:1984-2104`: `kind:
 'human'` is a 400), `api/invitations-domain.ts`
-(`memberGeneses`'s `human` arm, `:930-960`), the
+(`memberGeneses`'s `human` arm, `:934-964`), the
 `MembershipCreate` type, `client/members.ts`
 (`postHumanMemberCreation`, `:278-305`, goes),
 `client/invitations.ts` (`InvitationOutcome` loses
@@ -2847,7 +2966,12 @@ Agent `coder`, `writes`. Depends: T2.7.
   Organization invitation cases.
 - [ ] `TODO.md`, each entry cited by title:
   - remove "A person's first sign-in" by `## Close
-    protocol`;
+    protocol`. Stage 0 already changed that entry: one
+    sentence now says the wire route takes a revocation
+    only and the server alone forms a set credential, and
+    its seed cite reads `seed-message-pairs.ts:2423`; the
+    entry T2.8 finds is that one, so its removal, not a
+    cite fix, is all that is left of it;
   - "A person identity is created only by its person"
     becomes the spec's text (§"What changes on
     shipping"), ending `Rank: 2 · II · C1`;
@@ -2876,7 +3000,20 @@ Agent `coder`, `writes`. Depends: T2.7.
     lifetime, and so its ticket's" (`invitationFields`
     checks only that `expiresAt` is after `at`)
     `Rank: 1L · II · C1`; "Cap mail per organization, and
-    handle bounces" `Rank: 2L · I · C2`.
+    handle bounces" `Rank: 2L · I · C2`; and a fifth,
+    "Tie the sign-in rehash to the head it verified": the
+    rehash (`authorizePassword`, `api/authentication.ts`,
+    its `$pbkdf2-sha256$` branch) verifies a head and
+    lands a new `set` with nothing tying the write to the
+    head it verified, so a revocation landing between is
+    outranked. Trigger: before any change that leaves a
+    live verifier older than the registered hasher (today
+    both product hashers are scrypt, `server/boot.ts:120`,
+    `server/postgres-seed.ts:95`, so no seeded database
+    holds a head that takes the branch). Oracle: a
+    revocation landing between the verify and the
+    statement still refuses the next sign-in.
+    `Rank: 1L · II · C2`, the operator's to re-rank.
 - [ ] **Commit** `Document invitations to an address`;
   `GATE`; `SUITE`.
 
@@ -3090,12 +3227,13 @@ amends).
   commit>^` (git 2.56.1 folds a fixup without `-i`); a
   conflict is BLOCKED, reported with its paths. On a
   working commit, `git commit --amend`.
-- [ ] Tags never follow a rewritten commit; re-point them
-  as FB2 does: `first-sign-in-stage1` to Stage 0's commit
-  (`git log -1 --format=%H --grep='^Close the credential lockout; normalize addresses$'`),
-  or to `master` once H1 has run; `first-sign-in-stage2`
-  to Stage 1's commit (its subject, as H1 finds it) when
-  it exists.
+- [ ] Tags never follow a rewritten commit. Record each
+  tag's subject before the rebase and re-point each tag
+  after it as H1 does: to `master` when the commit it
+  named is in master, else to the rewritten commit with
+  that subject. (`first-sign-in-stage1` names the plan's
+  "as built" docs commit above Stage 0, never Stage 0's
+  commit itself.)
 - [ ] Every stage commit the rebase rewrote, other than
   the tip, is validated alone again: `git checkout
   --detach <its new sha>`, `./bin/test validate`, then
