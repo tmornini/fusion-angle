@@ -1108,10 +1108,84 @@ a later task's text differ, this note is the tree.
   that is BLOCKED and reported, never a weaker check.
   Until T1.3 lands every launcher's serve refuses with
   `missing required env FA_MAIL_TRANSPORT`.
+- **T1.3 is built** (`Pass the mail env through every
+  launcher`), proven on the composed server and on the
+  compiled binary.
+  - `bin/build` compiles with `--allow-read=fa-outbox
+    --allow-write=fa-outbox` and the four mail names in
+    `--allow-env`. `bin/develop` grants its server read
+    and write on a canonical `$SESSION_ROOT/outbox`
+    (0700; `SESSION_ROOT` itself is not canonical on
+    macOS) and prints `Outbox:`.
+  - `mint_compose_env` mints `FA_MAIL_FROM`
+    (`walk@localhost`), `FA_PUBLIC_ORIGIN`
+    (`http://localhost:<port>`), and
+    `FA_MAIL_OUTBOX_DIRECTORY` (a `mktemp -d`, 0733,
+    canonical); `compose.yaml` binds it at
+    `/srv/fa-outbox` in long form, with no default and
+    no key; `compose_down_once` removes only the
+    directory its shell minted. `./bin/deploy --local`
+    prints `Outbox:` once the server is up.
+  - `./bin/serve` sets no mail name; its `--help` names
+    them. `./bin/measure`'s local sweep requires
+    `FA_MAIL_FROM` and hands its server
+    `measureServerEnv(...)` (`web-app/app/measure-cli.ts`).
+  - No launcher sets `FA_MAIL_API_KEY`; an ambient one
+    beside an outbox is refused at boot.
+  - A2's report must say that production needs
+    `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
+    `FA_PUBLIC_ORIGIN` in the host's service env before
+    unit 2 deploys.
+  - In a test, a comment inside a `Deno.Command(` call
+    holds no apostrophe: `tests/fail-closed-spawn.test.ts`
+    reads one as an open quote.
+- **T1.4 is built** (`Freeze the address on the PII
+  PUT`). `api/routes.ts` exports `ADDRESS_FROZEN` and
+  `putIdentityPii(db, id, body, actor, messagePair)`;
+  `postIdentityPiiDocumentOp` is unchanged, so the seed
+  and `seedIdentityPii` still land first addresses.
+  - Live is `''` when the head is absent or a DELETE,
+    else the head's address; both sides are compared
+    after `normalizedEmail`. A slot holding A admits A
+    (200) and refuses all else; an empty slot (never
+    written, DELETEd, or written `''`) admits `''`
+    alone. Every refusal is 409 with the one body.
+  - **A PUT whose latch is stale at the pre-read is
+    answered the statement's own 412 there, and the
+    write is never called** (`staleAnswerAhead`,
+    `api/message-pair.ts`; the manager's call, on an
+    automated security finding). Before it, a create
+    latch (`If-None-Match: *`) skipped the freeze as
+    stale, and a DELETE raced between the read and the
+    statement landed a new address: the takeover the
+    freeze exists to stop. Now a race can land only the
+    address the pre-read saw, or `''` where it saw none.
+    T1.11 files that residual.
+  - The 409 is a stated rule in
+    `web-app/app/api-documentation-answers.ts`.
+  - **T1.6** owns the design's takeover case's second
+    half: after a refused address PUT, forgot password
+    for the offered address mails nothing and mints no
+    ticket for that person.
+  - **T1.10:** until it lands, a Members detail save
+    that changes the address shows "Failed to save
+    member". A member whose PII was DELETEd can be saved
+    only with `email: ''`; the page must send that.
+  - **T2.6** deletes the members-statement case in
+    `tests/pii-address-freeze.test.ts`, which passes for
+    another reason once `kind: 'human'` answers 400.
+  - **R1 judges:** the members statement's refusal
+    `Document already exists at /identities/<id>` says
+    whether an identity id exists; `staleAnswerAhead` is
+    a second producer of the stale answer, pinned
+    byte-equal to the statement's.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
-  `baseUrl + url.pathname + url.hash`.
+  `baseUrl + url.pathname + url.hash`. Under compose the
+  outbox on the host is
+  `/private/tmp/…/fusion-outbox.XXXXXX`, its files 0644
+  and readable by the host's user.
 - **T1.6:** `tests/request-header-states.test.ts` builds
   one module-level handler with no mail, so the forgot
   door answers 500 there once it joins that file's pins.
@@ -1130,7 +1204,12 @@ a later task's text differ, this note is the tree.
   required-env section, which must name the four mail
   variables and that `FA_MAIL_API_KEY` is never logged;
   and the covenant sentence in ARCHITECTURE.md, which
-  gains the read and write grant on `fa-outbox`.
+  gains the read and write grant on `fa-outbox`. It
+  also documents the printed `Outbox:` lines, and D5's
+  cost as built: a standalone local `./bin/postgres-seed`
+  or `./bin/postgres-wipe` needs `FA_MAIL_FROM`,
+  `FA_PUBLIC_ORIGIN`, and `FA_MAIL_OUTBOX_DIRECTORY`
+  naming an existing directory.
 
 ### T1.1: The mail value and the API's door
 
