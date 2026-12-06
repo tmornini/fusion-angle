@@ -32,8 +32,9 @@ profile's read as a `Latch` from load to save.
 `./bin/test postgres`, Chrome over CDP for `tests/browser/`.
 
 **Spec:** `docs/superpowers/specs/membership-profile-design.md`
-(as amended at `8a602c72a`). Its fourteen decisions and
-seven approved calls are settled. Where this plan decides
+(as amended at `8a602c72a`). Executors read the spec and
+this plan. Its fourteen decisions and seven approved
+calls are settled. Where this plan decides
 what the spec left to the builder, the call is in
 `## Planner's calls`.
 
@@ -67,7 +68,10 @@ what the spec left to the builder, the call is in
   commits as `git commit --fixup=<task commit>`.
 - A pin that flips is fixed to the new truth, or deleted
   where this plan says its covenant is retired; never
-  loosened. Removing an import, local, or parameter that a
+  loosened. An unnamed pin that flips is fixed to the new
+  truth and listed in the task's report (file:line, old
+  and new assertion); deleting an unnamed test is not the
+  executor's call: report it to the manager. Removing an import, local, or parameter that a
   named deletion orphans is part of that deletion
   (`noUnusedLocals`, `noUnusedParameters`).
 
@@ -217,9 +221,12 @@ functions).
   comment block.
 - `tests/api-member-documents.test.ts`: delete the tests at
   `:244-301` and 'postHumanMemberDocumentOp writes exactly
-  the pair and…' (`:373+`), the helpers and imports they
-  orphan (`humanMemberFields`, `:105` region), and the
-  stale comment at `:51-53`.
+  the pair and…' (`:373+`), the imports they orphan
+  (`validateHumanMemberDocumentBody` `:22`,
+  `validateHumanMemberEntity` `:23`,
+  `postHumanMemberDocumentOp` `:28`), and the stale
+  comment at `:51-53`. `humanMemberFields` stays: 'a PUT
+  to retired human-members/:id is 404' uses it (`:487`).
 
 - [ ] **Step 1:** Delete. `grep -rn "postHumanMemberDocumentOp\|validateHumanMemberDocumentBody\|HumanMemberDocumentBody\|HUMAN_MEMBER_DOCUMENT_BODY_KEYS" --include=*.ts .`
   — no hit.
@@ -561,8 +568,13 @@ erasure`):
   `/Index Scan Backward using fa_message_pairs_document/`);
   flip 'oracle: the policy reads its view' to keys
   `[['path', 'name', 'response_at']]`.
-- Run the memory file (FAIL), commit, then
-  `./bin/test postgres` — report the `profile:` reds.
+- Run the memory file: the first two new cases FAIL; the
+  three guard cases pass before and after Commit C.
+  Commit, then `./bin/test postgres` — report the reds.
+  Expected red until Commit C: the `profile:` cases that
+  assert hiding (the guards pass), and the flipped
+  'oracle: the policy reads its view', which sits outside
+  the group. Report each red by name.
 
 **Commit C, the case** (`Hide a removed profile from the
 api login`):
@@ -664,8 +676,11 @@ Abominations: Entangled Nouns, Default Values.
 - [ ] **Step 4: Run** the edit loop on every named test
   file — PASS.
 - [ ] **Step 5: Commit** `Create the profile in the
-  memberships statement`; then `./bin/test` and
-  `./bin/test api-docs` — PASS.
+  memberships statement`; then `./bin/test`,
+  `./bin/test api-docs`, and `./bin/test postgres`
+  (`tests/store-acceptance.ts` runs there through
+  `tests/pg-acceptance.test.ts`) — PASS, or report Docker
+  or 5432 unavailable.
 
 ### Task 6: The roster and search read profiles
 
@@ -759,7 +774,7 @@ heads).
 | deleted profile | DELETE it; admin GET `memberships/` | no `profile` on that seat |
 | transitions only | a seat with `accepted`/`removed` transition pairs, no profile | no `profile` |
 | count | admin GET `memberships/` before and after three profiles | the same number of parts |
-| search reads the profile | seat through the statement with title `'Old Title'`; PUT the profile `If-Match` with `'New Title'` (the identity keeps `'Old Title'`); admin `QUERY memberships/` | `'New Title'` matches the seat; `'Old Title'` matches nothing |
+| search reads the profile | seat through the statement with title `'Old Title'`; PUT the profile `If-Match` with `'New Title'` (the identity keeps `'Old Title'` until Task 10); admin `QUERY memberships/` | `'New Title'` matches the seat; `'Old Title'` matches nothing |
 
   `tests/invitation-pii-read-transaction.test.ts`: proxy
   `getHeadPair` for `PROFILE_DOCUMENT_NAME`; its reads
@@ -767,9 +782,11 @@ heads).
   pattern, `:150-168`). Flip
   `tests/api-memberships-query.test.ts:319-332` to 'an
   admin matches a removed member's profile title'
-  (Planner's call 5), keeping its member half: the
-  member's QUERY for the title on the removed view serves
-  nothing (204).
+  (Planner's call 5): the title assertion (`:323-327`)
+  becomes `[w.zebulon.name]`; the `'zebulon'` name
+  assertion (`:328-331`) stays; add that `w.reader.token`'s
+  QUERY of `REMOVED` for `'lighthouse keeper'` answers 204;
+  rewrite the comment at `:316-318`.
 - [ ] **Step 2: Run** the edit loop on the new and the two
   changed files — FAIL.
 - [ ] **Step 3: Implement**; the two oracles; regenerate
@@ -783,8 +800,9 @@ heads).
   `tests/api-organization-memberships.test.ts` — PASS.
 - [ ] **Step 5: Commit** `Join each seat's profile for an
   organization admin`, then `Search the profile, not the
-  identity`; then `./bin/test` and `./bin/test api-docs`
-  — PASS.
+  identity`; then `./bin/test`, `./bin/test api-docs`, and
+  `./bin/test postgres` (the join's reads on Postgres) —
+  PASS, or report Docker or 5432 unavailable.
 
 ### Task 7: Layer 2: an edit at one organization (red)
 
@@ -972,14 +990,15 @@ Test dispositions (`grep -rln team_dimensions tests/`):
 | File | Disposition |
 |---|---|
 | `tests/api-identities.test.ts` | delete `:49-66` (whole-or-none, retired); add the refusal test |
-| `tests/api-identity-document.test.ts` | rewrite `:398-402`'s comment; delete `:431-447` (a partial profile, the retired covenant; the next test pins the 403); `:451-480` body `{ kind: 'person' }`; rewrite `:493-537` to put `title: 'CEO'` on the profile document and assert the PII and the identity carry no `title` |
+| `tests/api-identity-document.test.ts` | rewrite `:398-402`'s comment; delete `:431-447` (a partial profile, the retired covenant; the next test pins the 403); `:410-429` (`{ kind: 'service', title: 'Bot' }`, 403) untouched: it becomes the last pin that the fence answers before the validator on an invalid body; `:451-480` body `{ kind: 'person' }`, retitled 'an admin cannot write or read a membership-less identity'; rewrite `:493-537` to put `title: 'CEO'` on the profile document and assert the PII and the identity carry no `title` |
 | `tests/api-actor-from-token.test.ts` | `:26-32` body `{ kind: 'person' }` |
-| `tests/api-human-members.test.ts` | `:69-75` reads the title from the profile document; `:106-135` body `{ kind: 'person' }` |
+| `tests/api-human-members.test.ts` | `:69-75` reads the title from the profile document; delete `:106-135` ('an admin cannot replace strengths on a membership-less identity'): with its body reduced it is the PUT half of `tests/api-identity-document.test.ts:451-480`, and its nothing-stored count is pinned by `tests/drift-roster.test.ts:795-820` |
 | `tests/drift-roster.test.ts` | `:426-440`, `:685-698`, `:800-814` bodies `{ kind: 'person' }` |
 | `tests/member-fixtures.ts` | `:204` `identityDocumentBodyOf('person')`; `humanDetail()` feeds only the profile document |
 | `tests/adapters-members-union.test.ts` | `:285-294` `identityDocumentBodyOf('person')` |
 | `tests/api-organization-memberships.test.ts` | Task 9's statement test also asserts `GET identities/<id>` → `{ id, kind: 'person' }` |
-| `tests/api-membership-profile-roster.test.ts` | 'search reads the profile' drops its `'Old Title'` half |
+| `tests/api-membership-profile-roster.test.ts` | untouched: 'search reads the profile' still holds, its `'Old Title'` half included |
+| `tests/mock-data-pairs.test.ts` | `:302` becomes `assertStrictEquals('title' in embedded.body, false)` |
 | `tests/adapters-members.test.ts` | `:104-108` reads the title from the profile document, not `identities/ALICE` |
 | `tests/adapters-invitations.test.ts`, `tests/api-member-documents.test.ts`, `tests/api-memberships-query.test.ts`, `tests/api-organization-query.test.ts`, `tests/store-acceptance.ts` | changed by Tasks 1, 8, 9; untouched here |
 | `tests/command-palette-search.test.ts`, `tests/members-detail-reduce.test.ts`, `tests/presenter-member-detail.test.ts`, `tests/validators.test.ts` | client values and the profile validator; untouched |
