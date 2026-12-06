@@ -253,8 +253,10 @@ body:
   ends green at `SUITE` (a deliberately red test commit,
   named as such in its task, is the one exception, and
   its task's next commit turns it green). Each stage's
-  squashed commit passes `./bin/test validate`; each
-  unit's tip passes `./bin/test validate browser`.
+  squashed commit passes `./bin/test validate` when it is
+  made, and again, checked out detached, whenever a later
+  fix (XG, FB2) rewrites it; each unit's tip passes
+  `./bin/test validate browser`.
 - `deno.json` sets `exactOptionalPropertyTypes`: an
   optional key is absent or its type, never `undefined`.
   Build a value with an optional key by conditional
@@ -372,18 +374,29 @@ The spec's "Left to the builder", decided:
   with no delivery event (read as not delivered; Resend
   recovers it). Tests await `settled()` before
   asserting.
-- **The counters are bounded.** Each prunes its key's
-  expired stamps on use and holds at most
-  `MAIL_COUNTER_MAX_KEYS = 10_000` keys; full, it sweeps,
-  and then refuses new keys (fail closed, 429) until
-  stamps expire.
-- **Where the invitation and Resend caps count.** Just
-  before the mint, after the judgments, so a replayed
-  POST, a 409, or a 412 spends nothing. The spec says
-  each counter answers 429 "before any read or write";
-  the forgot counter still does. For these two doors the
-  reads before it are of the organization's own
-  invitation, so counting later reveals nothing new.
+- **The counters are bounded, and a full one evicts.**
+  Each prunes its key's expired stamps on use and holds
+  at most `MAIL_COUNTER_MAX_KEYS = 10_000` keys; full, it
+  sweeps expired stamps, and if still full deletes its
+  least recently admitted key and admits the new one.
+  Refusing new keys instead would let an anonymous flood
+  (34 client addresses at the throttle's five a minute,
+  or one IPv6 /64 in minutes) turn account recovery off
+  for everyone, and one tenant turn invitations off for
+  every other. Eviction costs at most three more mails to
+  one victim per 10,000 requests: no takeover, no
+  enumeration. Reliability and Security both favor it
+  (manager's call, on the architect's review).
+- **Where the invitation and Resend caps count.** Before
+  the send, ticket or notice alike, after the 409 and 412
+  judgments, so a replayed POST, a 409, or a 412 spends
+  nothing (the spec, amended in `e516f6937`). The count
+  sits on the one path every send takes, before any
+  ticket is minted and never inside the ticket branch: a
+  count that only a ticket spent would answer 429 for a
+  new address where an existing account gets 201, an
+  enumeration oracle. The forgot counter still counts
+  before any read.
 - **Constants** (`api/mail.ts`): `FORGOT_MAIL_LIMIT = 3`,
   `INVITATION_MAIL_LIMIT = 5`, `RESEND_MAIL_LIMIT = 3`,
   each per `MAIL_CAP_WINDOW_MS = 60 * 60 * 1000`.
@@ -412,10 +425,11 @@ The spec's "Left to the builder", decided:
   beside its request log. Compose's server mounts a host
   directory `bin/compose-lib` mints as
   `FA_MAIL_OUTBOX_DIRECTORY` (mode 0733, for the image's
-  `deno` user) at `/fa-outbox`; its `FA_MAIL_TRANSPORT`
-  is `outbox:/fa-outbox`. Boot creates the directory and
-  probe-writes it, refusing by name
-  (`OUTBOX_NOT_WRITABLE`) when it cannot.
+  `deno` user) at `/srv/fa-outbox`, the compiled binary's
+  `<launch dir>/fa-outbox` there (D1); its
+  `FA_MAIL_TRANSPORT` is `outbox:/srv/fa-outbox`. Boot
+  creates the directory and probe-writes it, refusing by
+  name (`OUTBOX_NOT_WRITABLE`) when it cannot.
 - **The page** `auth/set-password.html` registers as
   `'set-password'`, `sourceDir: 'auth'`,
   `sourceFile: 'set-password'`, public, standalone,
@@ -432,13 +446,29 @@ The spec's "Left to the builder", decided:
 **The manager's calls** (made by the coordinator on the
 architect's review; each with its reason):
 
-- **D1. The outbox write grant is one fixed path.** The
-  compiled binary gets `--allow-write=/fa-outbox` and
-  nothing wider; compose mounts the host directory there;
-  `./bin/develop` grants write on its own outbox only.
-  Minimum privilege (Security): an unscoped write grant
-  is refused, and a second local transport is machinery
-  nobody asked for. (T1.3.)
+- **D1 (revised). The compiled binary's write grant is
+  relative: `--allow-write=fa-outbox`.** Measured by the
+  coordinator on Deno 2.9.8 with a compiled probe: a
+  binary compiled with that flag and launched from
+  directory A wrote `A/fa-outbox`, and launched from B
+  wrote `B/fa-outbox` (the grant resolves against the
+  launch directory, not the compile directory); the
+  canonical absolute path of `<launch dir>/fa-outbox` was
+  writable; a sibling directory, the compile directory's
+  `fa-outbox`, any other name, and a symlinked spelling
+  of the same directory (`/tmp/…` for `/private/tmp/…`)
+  were `NotCapable`. So the grant is still one directory,
+  and the ZIP hatch keeps an outbox, which the design's
+  sender table requires of `./bin/serve`. Every launcher
+  that sets `FA_MAIL_TRANSPORT=outbox:` passes the
+  canonical absolute path (symlinks resolved, `pwd -P`)
+  of its outbox; `./bin/develop`, a `deno run`, keeps its
+  own scoped grant on `$SESSION_ROOT/outbox`. Minimum
+  privilege (Security): an unscoped write grant is
+  refused, and a second local transport is machinery
+  nobody asked for. `prepareOutbox` stays the judge: any
+  directory the process cannot write is refused at boot,
+  by name. (T1.2, T1.3.)
 - **D2. The seeded pending invitation has no delivery
   event.** The Organization page shows it as not
   delivered, with Resend. A seeded `sent` event for mail
@@ -832,7 +862,7 @@ credential route's row, if it lists statuses).
   username); the reason (account matching, not
   transport) in one sentence.
 - [ ] **Step 3: Commit** `Document the credential and address rules`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### R0: Segment review, Stage 0
 
@@ -905,17 +935,22 @@ Depends: B1 approves.
 Agent `coder`, `writes`. Depends: G1; **blocked: the
 operator merges unit 1.** Nothing but A2 waits on it.
 It runs only at a stage boundary, when no working commit
-waits for a squash: right after G1, Q1, or G2.
+waits for a squash: right after G1, Q1, G2, or RA's
+approval.
 
 - [ ] `git rebase master` (the merge holds Stage 0, so
   the rebase replays only what follows it). A conflict is
   BLOCKED, reported with the paths.
-- [ ] Move the tag of the stage about to start to the
-  new HEAD: `git tag -f first-sign-in-stage1 HEAD` after
-  G1, `first-sign-in-stage2` after Q1. (A tag left at a
-  pre-rebase SHA would fold master's other work into the
-  next squash.)
-- [ ] `./bin/test validate`. Expected exit 0.
+- [ ] Re-point both tags, whatever the boundary:
+  `git tag -f first-sign-in-stage1 master` (Stage 1's
+  base is now master, which holds the merge), and, when
+  Stage 1's commit exists,
+  `git tag -f first-sign-in-stage2 "$(git log -1 --format=%H --grep='^Let a person set a password from a mailed link$')"`.
+  A tag left at a pre-rebase SHA would make B2's diff,
+  FB2's and XG's `rebase --autosquash`, or the next
+  squash start below the merge and re-commit master's
+  other work onto the branch.
+- [ ] `./bin/test validate`. Expected exit 0. Red: XG.
 
 ---
 
@@ -1005,13 +1040,12 @@ export function mailOf(
   left with none. When the map holds
   `MAIL_COUNTER_MAX_KEYS` keys and `key` is new, it
   sweeps every key's expired stamps; if the map is still
-  full, it refuses (`false`, nothing counted). It fails
-  closed: past the bound a new address meets 429 until
-  stamps expire. A single client address reaches the
-  forgot door at most 300 times an hour
-  (`server/throttle.ts`, five a minute), so filling the
-  map takes at least 34 client addresses; named in T1.11's
-  throttle seam.
+  full, it deletes its least recently admitted key and
+  admits the new one. The map is a `Map` whose admitted
+  key is deleted and re-inserted on each admit, so its
+  first key is the least recently admitted, found in
+  O(1). Eviction, not refusal (builder's decisions, "The
+  counters are bounded"); T1.11 names the residual.
 - Produces, in `api/mail-memory.ts`:
 
 ```ts
@@ -1078,10 +1112,14 @@ export function mailHandler(
     `now` stub advanced past `MAIL_CAP_WINDOW_MS` it
     admits `'a'` again.
   - 'the three counters are independent'.
-  - 'a full counter sweeps expired keys, then refuses new
-    ones': fill `MAIL_COUNTER_MAX_KEYS` keys; a new key is
-    refused; advance past the window; the new key is
-    admitted.
+  - 'a full counter evicts its stalest key': fill
+    `MAIL_COUNTER_MAX_KEYS` keys, `'k0'` first, then admit
+    `'k0'` again (it is now the freshest); a new key is
+    admitted, and the key evicted is `'k1'`, the least
+    recently admitted: `'k1'` then admits a full
+    `FORGOT_MAIL_LIMIT` again, while `'k0'` keeps its
+    count. A full map whose stamps have all expired admits
+    a new key without evicting a live one.
   - 'settled waits for supervised work, and a failure is
     logged by label and request id': one work resolves on
     a deferred, one rejects; `settled()` resolves only
@@ -1245,8 +1283,9 @@ export function outboxMailSender(
   - `tests/mail-env.test.ts`, one `Deno.test` per
     refusal, each asserting the thrown message is the
     named constant and holds no part of the offending
-    value: each of the four names missing (the
-    `missing required env …` message); `FA_MAIL_TRANSPORT`
+    value: each of `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`,
+    and `FA_PUBLIC_ORIGIN` missing (the `missing required
+    env …` message); `FA_MAIL_TRANSPORT`
     of `smtp`; `outbox:relative/dir`; `outbox:` with
     `FA_MAIL_API_KEY` set; `provider` without a key;
     `provider` with a key throws `NO_PROVIDER_ADAPTER`
@@ -1261,18 +1300,44 @@ export function outboxMailSender(
     `tests/fixtures/scratch-directory.ts`: one message
     writes one file holding the four parts; two write
     two.
+  - **The spawned boots' write grant (the narrower
+    choice).** Each spawned child gets its own
+    `--allow-write=<dir>`, where `<dir>` is a scratch
+    directory the test made (`tests/fixtures/scratch-directory.ts`),
+    and its `FA_MAIL_TRANSPORT` is `outbox:` the canonical
+    path (`Deno.realPathSync`) of `<dir>/fa-outbox`, which
+    `prepareOutbox` creates. The Postgres suite gains no
+    grant of its own (`bin/test-postgres:52-56` stays as
+    it is); only the children write, and only there.
   - `tests/server-main.test.ts`: the env of both spawned
-    cases (`:124-127`, `:189-192`) gains the four mail
-    names with an outbox under a scratch directory, so the
-    redaction case still reaches the connect; a new case
-    spawns serve with `FA_MAIL_TRANSPORT=smtp` and pins
-    that stderr carries `MAIL_TRANSPORT_MALFORMED`, not
-    `boot failed`.
+    cases (`:116-127`, `:155-160`, `:189-192`) gains
+    `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`,
+    `FA_PUBLIC_ORIGIN`, and each child the grant above, so
+    the redaction case still reaches the connect; a new
+    case spawns serve with `FA_MAIL_TRANSPORT=smtp` and
+    pins that stderr carries `MAIL_TRANSPORT_MALFORMED`,
+    not `boot failed`.
+  - `tests/server-main.test.ts`, the relative grant (D1):
+    two children spawned with `--allow-write=fa-outbox`
+    and `cwd` set to a scratch directory `L`. One names
+    `outbox:<realpath of L>/fa-outbox` and passes the
+    outbox (its stderr names the connect failure, not
+    `OUTBOX_NOT_WRITABLE`); the other names a sibling
+    directory of `L` and refuses at boot with
+    `OUTBOX_NOT_WRITABLE`. (`deno eval` parses the grant
+    as `deno compile` does; T1.3 Step 7 repeats both
+    launches on the compiled binary.)
   - `tests/fa-prefix.test.ts`: a `requiredEnvBy` pin for
-    each of the four names.
-  - `tests/pg-boot.test.ts`: boot with a mail name unset
-    refuses before it connects; with all four, it
-    listens.
+    `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
+    `FA_PUBLIC_ORIGIN`. `FA_MAIL_API_KEY` is read
+    conditionally, never through `requiredEnvBy`; its
+    pins are T1.3's `grant` (`bin/build`) and
+    `grantVariable` (`bin/develop`), as
+    `FA_TRUSTED_PROXY_HOPS` is pinned (`:717-724`).
+  - `tests/pg-boot.test.ts`: the spawned children
+    (`:612`, `:918`) get the grant and env above; boot
+    with a mail name unset refuses before it connects;
+    with the names set, it listens.
 - [ ] **Step 2:** `EDIT_LOOP` each memory file.
   Expected: FAIL.
 - [ ] **Step 3: Implement**; give every `listenHttp`
@@ -1291,56 +1356,91 @@ export function outboxMailSender(
 
 Agent `planner`, `writes`. Depends: T1.2.
 
-**The write grant (manager's call D1).** The compiled
-binary is granted `--allow-write=/fa-outbox` and nothing
-wider; compose mounts the host directory there.
-`./bin/develop` grants write on its own outbox directory
-only. No other launcher grants write.
+**The write grant (manager's call D1, revised).** The
+compiled binary is granted `--allow-write=fa-outbox`, a
+relative grant that Deno resolves against the launch
+directory, and nothing wider. Its three launch
+directories, so its three possible outboxes:
+- the ZIP hatch: `./bin/serve` runs
+  `cd "$DIR" && exec ./fusion-angle serve` (`bin/serve:66`),
+  so `<dir>/fa-outbox`;
+- compose: the `server` service's entrypoint
+  `./render-out/fusion-angle serve` (`compose.yaml:65-67`)
+  runs from the image's `WORKDIR /srv` (`Dockerfile:13`),
+  so `/srv/fa-outbox`;
+- Render: `CMD … cd render-out && exec ./fusion-angle
+  serve` (`Dockerfile:20-23`), so `/srv/render-out/fa-outbox`,
+  never written, since production runs `provider`.
+
+Every launcher that sets `FA_MAIL_TRANSPORT=outbox:`
+passes the canonical absolute path (symlinks resolved,
+`pwd -P`) of that directory; a symlinked spelling is
+`NotCapable` and `prepareOutbox` refuses it at boot.
+`./bin/develop`, a `deno run`, keeps its own scoped grant
+on `$SESSION_ROOT/outbox`. No other launcher grants
+write.
 
 **Files:**
-- `bin/build` (`:161-173`): add `--allow-write=/fa-outbox`
+- `bin/build` (`:161-173`): add `--allow-write=fa-outbox`
   beside `--allow-net`, and `FA_MAIL_TRANSPORT`,
   `FA_MAIL_API_KEY`, `FA_MAIL_FROM`, `FA_PUBLIC_ORIGIN` to
   `--allow-env`.
 - `bin/develop` (`ALLOW_ENV`, `:65-80`; the server's
   `deno run`, `:148-152`; the session's paths, `:85-91`,
-  `:298-307`): `OUTBOX="$SESSION_ROOT/outbox"`; the
-  server runs with `--allow-write="$OUTBOX"`; its env
-  grant names all four mail names (`FA_MAIL_API_KEY`
-  included: `readMailEnv` reads it under every transport,
-  and under `--no-prompt` an ungranted read is
-  `NotCapable`, `tests/fa-prefix.test.ts:668-671`); it
-  exports `FA_MAIL_TRANSPORT="outbox:$OUTBOX"`,
+  `:298-307`): `OUTBOX="$SESSION_ROOT/outbox"`, made with
+  `mkdir -p` and then canonicalized
+  (`OUTBOX="$(cd "$OUTBOX" && pwd -P)"`; `SESSION_ROOT` is
+  already canonical, `:90`); the server runs with
+  `--allow-write="$OUTBOX"`; its env grant names all four
+  mail names (`FA_MAIL_API_KEY` included: `readMailEnv`
+  reads it under every transport, and under `--no-prompt`
+  an ungranted read is `NotCapable`,
+  `tests/fa-prefix.test.ts:668-671`); it exports
+  `FA_MAIL_TRANSPORT="outbox:$OUTBOX"`,
   `FA_MAIL_FROM=develop@localhost`,
   `FA_PUBLIC_ORIGIN="http://localhost:$PORT"`, and prints
   `Outbox: $OUTBOX` with the seeded sign-ins.
 - `compose.yaml` (the `server` service, `:50-70`):
-  `FA_MAIL_TRANSPORT: outbox:/fa-outbox`,
+  `FA_MAIL_TRANSPORT: outbox:/srv/fa-outbox`,
   `FA_MAIL_FROM: ${FA_MAIL_FROM:?required}`,
   `FA_PUBLIC_ORIGIN: ${FA_PUBLIC_ORIGIN:?required}`, and a
-  volume `${FA_MAIL_OUTBOX_DIRECTORY:?required}:/fa-outbox`.
+  volume `${FA_MAIL_OUTBOX_DIRECTORY:?required}:/srv/fa-outbox`.
   No default (manager's call D5).
-- `bin/compose-lib` (`mint_compose_env`, `:30-46`): mints
-  `FA_MAIL_OUTBOX_DIRECTORY="$(mktemp -d)"` and runs
-  `chmod 0733` on it, then exports it with
+- `bin/compose-lib`: `mint_compose_env` (`:30-46`) mints
+  `FA_MAIL_OUTBOX_DIRECTORY="$(cd "$(mktemp -d)" && pwd -P)"`
+  and runs `chmod 0733` on it, then exports it with
   `FA_MAIL_FROM=walk@localhost` and
-  `FA_PUBLIC_ORIGIN="http://localhost:$1"`. Why 0733: the
-  runtime image runs as `USER deno` (`Dockerfile:17`),
-  whose uid is not the host user's, so on a Linux host a
-  `mktemp -d` directory (0700) refuses its writes. 0733
-  lets the container create and remove files there while
-  only the owner can list the directory; each message
-  file is 0644, so the host user reads it.
-- `bin/deploy` (`--local`, its sign-in block near
-  `:454`): prints `Outbox: $FA_MAIL_OUTBOX_DIRECTORY`
-  with the sign-ins.
-- `bin/measure` (its local sweep's env list, `:75`), and
-  `bin/serve`'s `--help` (names the four; notes the
-  compiled binary writes an outbox only at `/fa-outbox`).
+  `FA_PUBLIC_ORIGIN="http://localhost:$1"`.
+  `compose_down_once` (`:50-58`), the exit trap every
+  compose script already runs, then removes it
+  (`rm -rf "$FA_MAIL_OUTBOX_DIRECTORY"`, guarded on the
+  variable being set), so no run leaves a directory, and
+  no live token outlives the stack. Why 0733: the runtime
+  image runs as `USER deno` (`Dockerfile:17`), whose uid
+  is not the host user's, so on a Linux host a `mktemp -d`
+  directory (0700) refuses its writes. 0733 lets the
+  container create and remove files there while only the
+  owner can list it; each message file is 0644, so the
+  host user reads it.
+- `bin/deploy` (the `--local` branch, `:204-230`):
+  prints `Outbox: $FA_MAIL_OUTBOX_DIRECTORY` right after
+  `docker compose up -d --wait server`, below the
+  sign-ins the seed printed.
+- `bin/measure` (its local sweep's env list, `:75`).
+- `bin/serve`'s `--help`: names the four, and says an
+  outbox for the hatch is exactly
+  `outbox:$(cd <dir> && pwd -P)/fa-outbox`, the one
+  directory the binary may write; `bin/serve` sets no
+  transport itself (the design's sender table: "whatever
+  the operator exports").
 - Tests: `tests/permission-prompt.test.ts` (reads the
-  scripts' text, `:12-24`), `tests/develop-cli.test.ts`
-  (`:700`), `tests/deploy-cli.test.ts`,
-  `tests/measure-cli.test.ts`, `tests/serve-cli.test.ts`.
+  scripts' text, `:12-24`), `tests/fa-prefix.test.ts`
+  (`PINS`: a `grant` pin of `FA_MAIL_API_KEY` in
+  `bin/build` and a `grantVariable` pin in `bin/develop`,
+  beside `FA_TRUSTED_PROXY_HOPS`'s, `:717-724`),
+  `tests/develop-cli.test.ts` (`:700`),
+  `tests/deploy-cli.test.ts`, `tests/measure-cli.test.ts`,
+  `tests/serve-cli.test.ts`.
 
 Census of every place the serving env is named:
 
@@ -1362,30 +1462,64 @@ the tree.
 
 - [ ] **Step 1: Red tests.**
   `tests/permission-prompt.test.ts`: 'bin/build grants
-  write only at /fa-outbox' (its one `--allow-write` is
-  exactly `--allow-write=/fa-outbox`) and 'bin/develop
+  write only on fa-outbox' (its one `--allow-write` is
+  exactly `--allow-write=fa-outbox`) and 'bin/develop
   grants write only to its outbox'. Each script test
   above asserts its child's env or allow-list names the
   mail names (`bin/build` and `bin/develop` all four);
   `tests/develop-cli.test.ts` pins the printed `Outbox:`
-  line.
+  line; `tests/fa-prefix.test.ts` the two pins above.
 - [ ] **Step 2:** `EDIT_LOOP` each. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** `EDIT_LOOP` each. Expected: PASS.
 - [ ] **Step 5: Commit** `Pass the mail env through every launcher`;
   `GATE`; `SUITE`; `./bin/test postgres` (compose
   interpolates every service with the new names).
-  Expected: exit 0 each.
-- [ ] **Step 6: The composed server boots.** Run
-  `./bin/deploy --local 8091 --postgres mock-data` in the
-  background (it runs its own validate, postgres, and
-  browser suites first; 127.0.0.1:5432 and 8091 must be
-  free, else BLOCKED). Expected: the server's `listening`
-  line, `mailTransport: outbox`, and the printed
-  `Outbox:` path, an empty directory (the probe file was
-  removed). Then SIGTERM it and wait for its trap to take
-  compose down. A refusal naming `OUTBOX_NOT_WRITABLE` is
-  the mount's permission: fix and amend.
+  Expected: exit 0 each, and no `tmp.*` directory left
+  behind by the run.
+- [ ] **Step 6: The composed server boots.** In ONE Bash
+  command (the sandbox cannot signal a process an earlier
+  command started), start, check, and stop it:
+
+```bash
+./bin/deploy --local 8091 --postgres mock-data \
+    > "$TMPDIR/fsi-local.log" 2>&1 &
+pid=$!
+until grep -q '^Outbox:' "$TMPDIR/fsi-local.log" \
+    || ! kill -0 "$pid" 2>/dev/null; do sleep 5; done
+grep '^Outbox:' "$TMPDIR/fsi-local.log"
+docker compose logs server | grep -E 'listening|mailTransport'
+kill -TERM "$pid"; pkill -TERM -P "$pid" sleep
+wait "$pid"
+```
+
+  (`--local` parks in `sleep 3600` (`bin/deploy:224-227`),
+  and bash defers its TERM trap until that child exits, so
+  the step signals the child too. It runs its own
+  validate, postgres, and browser suites first; give the
+  call a 600 s timeout. 127.0.0.1:5432 and 8091 must be
+  free, else BLOCKED.) Expected: the `Outbox:` path, the
+  server's `listening` line with `mailTransport: outbox`;
+  after the wait, compose is down and the outbox
+  directory is gone. A refusal naming
+  `OUTBOX_NOT_WRITABLE` is the mount's path or
+  permission: fix and amend.
+- [ ] **Step 7: The compiled binary's grant, as the
+  hatch runs it.** In one command:
+  `./bin/build --no-zip "$TMPDIR/fsi-hatch/"`, then run
+  `./bin/serve "$TMPDIR/fsi-hatch/" 8092` twice, each with
+  `FA_POSTGRES_API_URL=postgres://x:x@127.0.0.1:1/x`,
+  `FA_JWT_HMAC_SIGNING_KEY=k`, `FA_MAIL_FROM=a@b`,
+  `FA_PUBLIC_ORIGIN=http://localhost:8092`: once with
+  `FA_MAIL_TRANSPORT="outbox:$(cd "$TMPDIR/fsi-hatch" && pwd -P)/fa-outbox"`
+  (expected: it passes the outbox, `fa-outbox` exists,
+  and it exits on the refused connect, not on
+  `OUTBOX_NOT_WRITABLE`), once with
+  `outbox:$TMPDIR/fsi-elsewhere` (expected: exit 1,
+  stderr `OUTBOX_NOT_WRITABLE`). Then
+  `rm -rf "$TMPDIR/fsi-hatch" "$TMPDIR/fsi-elsewhere"`.
+  T1.2's `deno eval` test pins the same two outcomes in
+  the suite; this step proves the compiled binary agrees.
 
 ### T1.4: Freeze the address on the PII PUT
 
@@ -1640,8 +1774,12 @@ export function forgotPasswordMessage(
 - Produces, in `api/forgot-password.ts`:
 
 ```ts
-// The door. Validates ({ email: string } and no other
-// key, else 400), counts the normalized address in
+// The longest address a mail path carries (RFC 5321
+// §4.5.3.1.3, a 256-octet path less its brackets).
+export const MAX_EMAIL_LENGTH = 254;
+// The door. Validates ({ email: string } of at most
+// MAX_EMAIL_LENGTH characters, and no other key, else
+// 400), counts the normalized address in
 // mail.caps.forgot (429 past it), schedules the work,
 // and answers 202 {} before any read.
 export function receivePasswordTicketRequest(
@@ -1683,7 +1821,7 @@ export function receivePasswordTicketRequest(
   nothing before it answers.
 
 - [ ] **Step 1: Red tests** `tests/api-forgot-password.test.ts`
-  (through `mailHandler()`; each awaits
+  (through `mailHandler(alwaysSent)`; each awaits
   `mail.supervisor.settled()` before reading the sender
   or the ledger):
   - 'the answer is the same whether or not the address
@@ -1706,7 +1844,11 @@ export function receivePasswordTicketRequest(
     address that names no one as for one that does':
     `FORGOT_MAIL_LIMIT + 1` POSTs each; the last 429.
   - 'a malformed body is 400': no `email`, a number, an
-    extra key.
+    extra key, and an `email` of 255 characters (254 is
+    admitted). The bound keeps the forgot counter's keys
+    small (10,000 keys of up to 1 MiB each,
+    `server/http-server.ts:59`, would be about 10 GiB),
+    and the answer depends only on the caller's input.
   - 'any other verb is 405 with Allow: POST': GET, PUT,
     and DELETE each answer 405 and carry `Allow: POST`.
   - 'through handleRequest the door answers 500':
@@ -1817,7 +1959,7 @@ async function authorizeSetPassword(
 
 - [ ] **Step 1: Red tests** `tests/api-set-password.test.ts`
   (a ticket minted through the forgot door of T1.6 under
-  `mailHandler()`, the token read from the sender's link;
+  `mailHandler(alwaysSent)`, the token read from the sender's link;
   then authorize, then the `authorization_code` grant):
   - 'the link sets the password': the new password signs
     in (200), the old one is 401.
@@ -2037,11 +2179,19 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
   request's secrets hold the spent token and the new
   password) and the throttle seam (the new path; the mail
   caps, all per process, each bounded at
-  `MAIL_COUNTER_MAX_KEYS` and failing closed past it); the
-  PII removal seam gains the PUT that races a DELETE
-  (T1.4's residual); the drain's bound and what a send
-  cut short by shutdown leaves (T1.2); the compiled
-  binary writes an outbox only at `/fa-outbox` (D1).
+  `MAIL_COUNTER_MAX_KEYS`; full, a counter evicts its
+  least recently admitted key, so a flood of fresh keys
+  can give one victim's address up to three more mails
+  per 10,000 requests: no takeover, no enumeration, and
+  recovery stays on for everyone else); the PII removal
+  seam gains the PUT that races a DELETE (T1.4's
+  residual); the drain's bound and what a send cut short
+  by shutdown leaves (T1.2). The permission covenant
+  (`ARCHITECTURE.md:20-24`: `--allow-net` and a scoped
+  `--allow-env`, no `--allow-read`) gains the write
+  grant: `--allow-write=fa-outbox`, relative to the
+  launch directory, one directory and no other (D1, with
+  the three launch directories T1.3 names).
 - [ ] `SCHEMA.md` `## Secrets`: a ticket is named by the
   sha256 of its token and holds `{ identity_id,
   expires_at }`; no token at rest while live.
@@ -2062,7 +2212,7 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
   for forgot password and set-password; the Members
   detail case shows the address read-only.
 - [ ] **Commit** `Document the mail seam and the ticket`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### R1: Segment review, Stage 1
 
@@ -2130,7 +2280,7 @@ At `4860c5766`: `tests/adapters-ai-members.test.ts`,
 (`tests/pg-message-plane.test.ts` and
 `tests/browser/invitations.test.ts` reach their own
 handlers; check each). Each swaps the invitation POST's
-handler for `mailHandler().handle`. No assertion changes.
+handler for `mailHandler(alwaysSent).handle`. No assertion changes.
 
 - [ ] Run `EDIT_LOOP` on each changed file. Expected:
   PASS before and after.
@@ -2214,9 +2364,14 @@ holdIdentityCreation(): Promise<void>;
   resolves.
 - [ ] **Step 2:** `EDIT_LOOP tests/identity-creation-hold.test.ts`
   and `tests/schema-postgres.test.ts`. Expected: FAIL.
-  Commit the three test files `Pin the identity-creation hold`;
-  `GATE`; `./bin/test postgres`. Expected: the new
-  `pg-fence` pins FAIL, nothing else.
+  Those two name symbols that do not exist yet
+  (`holdIdentityCreation`, `IDENTITY_CREATION_HOLD_BODY`),
+  so `deno check` refuses them and they cannot ride a red
+  commit; they ride Step 4's. Commit only the
+  `tests/pg-fence.test.ts` pins (SQL strings, no new
+  symbol), `Pin the identity-creation hold`; `GATE`;
+  `./bin/test postgres`. Expected: the new `pg-fence`
+  pins FAIL, nothing else.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Commit** `Add the identity-creation hold`;
   `GATE`; `./bin/test schema` (the SVG resolves the new
@@ -2324,13 +2479,16 @@ export function deliveryEventSibling(
    no mail, no count, return; `refused` → 409, no count);
    read `deriveCredentialHeadsFor`; a ticket rides only
    when `currentPasswordCredential` is null.
-3. **The cap, once, just before the mint:** on the first
-   attempt that reaches here, `mail.caps.invitation
+3. **The cap, once, before the send, ticket or notice
+   alike:** on the first attempt that reaches here, on
+   every path (`attach` with or without a ticket, and
+   `mint`), before any ticket is minted and outside the
+   ticket branch: `mail.caps.invitation
    .admits(organizationId + ' ' + email)` else 429
    `'too many invitations to that address'`, nothing
-   landed. (The spec counts before any read; counting
-   here means a replay or a 409 spends nothing. The key
-   still holds no fact about other organizations.)
+   landed. A replay or a 409 returned above, so spent
+   nothing. The key holds no fact about other
+   organizations.
 4. Mint `generateIdentifier()` for a `mint` identity and
    the ticket. Form the received pair (`operationPair`)
    and the siblings: the pending membership first (the
@@ -2384,7 +2542,13 @@ export function deliveryEventSibling(
     `mailHandler(() => ({ kind: 'refused', reason:
     'test' }))`.
   - 'the invitation counter answers 429 per organization
-    and address, and a forgot flood does not move it'.
+    and address, on both paths alike, and a forgot flood
+    does not move it': for a new address and for an
+    existing identity with a password, each in its own
+    organization, `INVITATION_MAIL_LIMIT` POSTs (each a
+    fresh invitation: decline or revoke between them)
+    answer 201, and the next answers 429; the two 429s
+    are byte-equal (the T2.4 normalizer).
   - 'an already-accepted identity is 409, as today'.
   - 'the seed's invitation is unchanged':
     `EXPECTED_MESSAGE_PAIR_COUNT` holds (2553), and the
@@ -2396,7 +2560,11 @@ export function deliveryEventSibling(
     holds the address.
 - [ ] **Step 2:** `EDIT_LOOP tests/api-invitation-address.test.ts`.
   Expected: FAIL (404 for the new address; the seed case
-  passes already, a guard for Step 3). Commit both test
+  passes already, a guard for Step 3). The red commit must
+  pass `GATE`, so these tests name no export this task
+  adds: they write the deliveries path as a literal
+  (`'/invitations/' + name + '/deliveries/'`) and reach
+  the seed only through `sharedMockDb`. Commit both test
   files `Pin invitations to an unknown address`; `GATE`;
   `./bin/test postgres`. Expected: the race pin FAILS
   (two 404s), nothing else.
@@ -2478,7 +2646,12 @@ naming spec decision 7. None is loosened to pass.
   - each row's `latest_delivery`;
   - the client view the invite dialog reports from:
     `getSentInvitations(ctx, 'pending')` over
-    `inPageMailClient` (T1.1), each row's fields.
+    `inPageMailClient` (T1.1), each row's fields;
+  - the invitation counter's 429: from a fresh
+    organization each, `INVITATION_MAIL_LIMIT` POSTs to
+    the new address and to the existing one (a decline or
+    revoke between them), then one more each; the two
+    429s (status, header names, body).
   Each pair is byte-equal. Red today: the existing
   identity's rows carry `invitee_name`.
 - [ ] **Step 2:** `EDIT_LOOP`. Expected: FAIL.
@@ -2533,7 +2706,8 @@ organization (absent or foreign name 404; a foreign path
 is the fence's 403); not pending, or `expires_at` at or
 before `requestAt` → 409; `If-Match` naming another head
 → 412 (`isStalePairLatch` on the head read; the gate
-answers 428 for none); then, just before the mint,
+answers 428 for none); then, before the send, ticket or
+notice alike (outside the ticket branch),
 `mail.caps.resend.admits(name)` else 429, so a 409 or a
 412 spends nothing; then, outside: mint a ticket when the
 identity holds no live password, and land it alone
@@ -2560,8 +2734,11 @@ event. Earlier tickets stay valid to their own expiry.
   - 'an accepted invitation is 409'; 'an expired one is
     409'.
   - 'a foreign membership name is 404'.
-  - 'the Resend counter answers 429 per invitation, and
-    a 412 spends none of it'.
+  - 'the Resend counter answers 429 per invitation, on
+    both paths alike, and a 412 spends none of it': for a
+    new address and for an existing identity with a
+    password, `RESEND_MAIL_LIMIT` Resends answer 201 and
+    the next 429, the two 429s byte-equal.
 - [ ] **Step 2:** `EDIT_LOOP`. Expected: FAIL (404 no
   route).
 - [ ] **Step 3: Implement**; a story sample;
@@ -2700,7 +2877,7 @@ Agent `coder`, `writes`. Depends: T2.7.
     `Rank: 1L · II · C1`; "Cap mail per organization, and
     handle bounces" `Rank: 2L · I · C2`.
 - [ ] **Commit** `Document invitations to an address`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### R2: Segment review, Stage 2
 
@@ -2708,8 +2885,11 @@ Agent `architect`, `read-only`. Depends: T2.8.
 
 Review the Stage 2 diff against "Stage 2's oracle" and
 the anti-goals, with the byte table first: every surface
-an organization admin is served is equal between a new
-address and an existing identity with a password; the
+an organization admin is served, the invitation and
+Resend 429s included, is equal between a new address
+and an existing identity with a password, and each cap
+counts before the send on both paths, never inside the
+ticket branch; the
 hold is taken by every invitation POST before its PII
 read; the transaction body awaits only the hold, the PII
 reads, and the statement; no send precedes its commit;
@@ -2750,8 +2930,12 @@ Each fix lands in the stage commit it belongs to:
 `git rebase --autosquash first-sign-in-stage1` (git 2.56
 autosquashes without `-i`), then `git tag -f
 first-sign-in-stage2 <Stage 1's new sha>`. A conflict is
-BLOCKED, reported with its paths. Then `./bin/test
-validate`, and B2 again until it approves.
+BLOCKED, reported with its paths. When the rebase
+rewrote Stage 1's commit, validate it alone:
+`git checkout --detach <Stage 1's new sha>`,
+`./bin/test validate`, `git checkout first-sign-in`.
+Then `./bin/test validate` on the tip, and B2 again
+until it approves.
 
 ### G2: Layer 2 and Postgres, unit 2
 
@@ -2760,15 +2944,21 @@ approves.
 
 - [ ] `./bin/test validate browser`; `./bin/test postgres`.
   Expected: exit 0 each. Red: XG.
-- [ ] The composed server sends to its outbox: run
-  `./bin/deploy --local 8091 --postgres mock-data` in the
-  background (5432 and 8091 free, else BLOCKED); POST
-  `/api/authentication/password-tickets/` with a seeded
-  address (curl, `Operation-ID` set); expect 202 and,
-  within a few seconds, one file in the printed `Outbox:`
-  directory whose link starts
-  `http://localhost:8091/auth/set-password.html#token=`.
-  SIGTERM it and wait for compose to go down.
+- [ ] The composed server sends to its outbox. In ONE
+  Bash command, as T1.3 Step 6 does (start in the
+  background, wait for `^Outbox:`, act, then
+  `kill -TERM "$pid"; pkill -TERM -P "$pid" sleep;
+  wait "$pid"`), with a 600 s timeout and 5432 and 8091
+  free (else BLOCKED): POST
+  `http://localhost:8091/api/authentication/password-tickets/`
+  with a seeded address (curl, `Content-Type:
+  application/json`, an `Operation-ID`); expect 202; poll
+  the printed `Outbox:` directory for up to 10 s for one
+  file whose link starts
+  `http://localhost:8091/auth/set-password.html#token=`;
+  print only the file count and that prefix (never the
+  token); then stop. After the wait, compose is down and
+  the outbox is gone.
 - [ ] Report the branch and both stage SHAs: Stages 1 and
   2 are built and rest on the adapter.
 
@@ -2895,10 +3085,20 @@ amends).
   loosening the test it tripped).
 - [ ] Fix it in the commit the failure belongs to: on a
   squashed stage, `git commit --fixup=<that stage's
-  commit>` then `git rebase --autosquash <the base below
-  it>` (git 2.56 autosquashes without `-i`); a conflict is
-  BLOCKED, reported with its paths. On a working commit,
-  `git commit --amend`.
+  commit>` then `git rebase --autosquash <that stage's
+  commit>^` (git 2.56.1 folds a fixup without `-i`); a
+  conflict is BLOCKED, reported with its paths. On a
+  working commit, `git commit --amend`.
+- [ ] Tags never follow a rewritten commit; re-point them
+  as FB2 does: `first-sign-in-stage1` to Stage 0's commit
+  (`git log -1 --format=%H --grep='^Close the credential lockout; normalize addresses$'`),
+  or to `master` once H1 has run; `first-sign-in-stage2`
+  to Stage 1's commit (its subject, as H1 finds it) when
+  it exists.
+- [ ] Every stage commit the rebase rewrote, other than
+  the tip, is validated alone again: `git checkout
+  --detach <its new sha>`, `./bin/test validate`, then
+  `git checkout first-sign-in` (Global Constraints).
 - [ ] Rerun the gate that went red. Repeat until green,
   then hand back to the gate task.
 
