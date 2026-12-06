@@ -620,18 +620,19 @@ export async function deriveCredentialHeadsFor(
     db: DbAdapter,
     identityId: Id,
 ): Promise<readonly CredentialHead[]>;
-// The latest password head whose stored identity_id is
-// `identityId`, by (landedAt, pairId); null when none,
-// or when that head is revoked.
+// The latest password head by (landedAt, pairId); null
+// when none, or when that head is revoked. The path
+// decides whose a head is: the wire gate refuses a body
+// naming another identity, and no reader filters by the
+// stored identity_id (R0's finding; a filter there reads
+// a mismatched revocation as absent, which fails open).
 export function currentPasswordCredential(
     heads: readonly CredentialHead[],
-    identityId: Id,
 ): CredentialHead | null;
 // The latest password head of any status, by the same
 // order; null when none. T1.5 judges supersession by it.
 export function latestPasswordCredential(
     heads: readonly CredentialHead[],
-    identityId: Id,
 ): CredentialHead | null;
 ```
 
@@ -669,7 +670,7 @@ Build the heads from `documentMessagePairsAt` and
   Expected: both FAIL (401 where 200 is wanted).
 - [ ] **Step 3: Implement** the three functions above;
   `authorizePassword` reads `deriveCredentialHeadsFor`
-  and `currentPasswordCredential(heads, identityId)` and
+  and `currentPasswordCredential(heads)` and
   passes the head's `entity` on to `passwordVerifierOf`.
   Delete the old reducer from `api/authentication.ts`.
   The client's `getIdentityCredentialState` ranks each
