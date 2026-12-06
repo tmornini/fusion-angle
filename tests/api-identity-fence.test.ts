@@ -128,8 +128,8 @@ async function call(
     return { status, error: parsed.error ?? '' };
 }
 
-Deno.test('an admin cannot put a password on another'
-    + ' organization', async () => {
+Deno.test('an organization admin cannot revoke a password'
+    + ' on another organization', async () => {
     const fx = await world();
     const cid = generateIdentifier();
     const path = '/identities/' + fx.memberA
@@ -144,7 +144,7 @@ Deno.test('an admin cannot put a password on another'
         {
             identity_id: fx.memberA,
             kind: 'password',
-            status: 'set',
+            status: 'revoked',
             at: AT,
         },
     );
@@ -270,7 +270,7 @@ Deno.test('an admin names only co-members on identity'
             body: {
                 identity_id: fx.memberB,
                 kind: 'password',
-                status: 'set',
+                status: 'revoked',
                 at: AT,
             },
             coMember: 201,

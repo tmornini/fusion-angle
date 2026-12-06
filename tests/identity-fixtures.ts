@@ -6,8 +6,11 @@ import {
     postIdentityCredentialDocumentOp,
     postIdentityProviderDocumentOp,
     identityDocumentBodyOf,
+    withoutId,
     WRITE_RESPONSE_SPECS,
 } from '../api/routes.ts';
+import { validateIdentityCredentialEntity } from
+    '../api/validators.ts';
 import {
     runWrite,
     attemptFor,
@@ -28,7 +31,8 @@ import type { FieldLine } from '../shared/http-message/types.ts';
 // (Phase 10 Task 8's fixture budget, finding 18) — the SAME
 // mechanism tests/member-fixtures.ts uses: every write rides
 // the SAME exported api/routes.ts op a live PUT would, with a
-// pair formed from the SAME WRITE_RESPONSE_SPECS entry, so a
+// pair formed from the SAME WRITE_RESPONSE_SPECS entry (a
+// credential's from the state former, below), so a
 // message-derived read sees a fixture-seeded identity exactly
 // as it would a live-written one. Every id and field value
 // stays IDENTICAL to the raw puts these replace — only the
@@ -99,6 +103,9 @@ async function identityPiiDocumentMessagePair(
     });
 }
 
+// A set credential is server-formed (the wire gate admits a
+// revocation alone), so its state is formed by the state
+// former, as the sign-in rehash and the seed form it.
 async function identityCredentialDocumentMessagePair(
     id: Id,
     cid: Id,
@@ -106,14 +113,6 @@ async function identityCredentialDocumentMessagePair(
     responseFields: readonly FieldLine[],
     requestAt: string,
 ): Promise<MessagePair> {
-    const spec =
-        WRITE_RESPONSE_SPECS['identities/:id/credentials/:cid'];
-    if (spec === undefined || !('conditional' in spec)) {
-        throw new Error(
-            'no per-write response spec for'
-            + ' identities/:id/credentials/:cid',
-        );
-    }
     return formWriteMessagePair({
         method: 'PUT',
         pathname: `/identities/${id}/credentials/${cid}`,
@@ -127,9 +126,12 @@ async function identityCredentialDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
-        responseBody: spec.successBody?.(
-            [id, cid], fields, SYSTEM_MEMBER_ID, undefined,
-        ),
+        responseBody: {
+            id: cid,
+            ...validateIdentityCredentialEntity(
+                withoutId(fields),
+            ),
+        },
         responseFields,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

@@ -534,6 +534,13 @@ export function validateIdentityDocumentBody(
     };
 }
 
+// An address as the product stores and compares it:
+// trimmed and lowercased (account matching, not RFC 5321
+// transport).
+export function normalizedEmail(raw: string): string {
+    return raw.trim().toLowerCase();
+}
+
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
     'name', 'email', 'phone', 'bio',
 ];
@@ -546,7 +553,7 @@ export function validateIdentityPiiEntity(
     );
     return {
         name: pickString(body, 'name'),
-        email: pickString(body, 'email'),
+        email: normalizedEmail(pickString(body, 'email')),
         phone: pickString(body, 'phone'),
         bio: pickString(body, 'bio'),
     };
@@ -579,6 +586,24 @@ export function validateIdentityCredentialEntity(
             body, 'at', 'IdentityCredentialEntity',
         ),
     };
+}
+
+// The wire gate for PUT identities/:id/credentials/:cid:
+// the state validator, then status 'revoked' alone. A set
+// or rotated credential is server-formed only, so no
+// caller makes a credential without a verifier current.
+export function validateCredentialRevocationBody(
+    body: Record<string, unknown>,
+): Omit<IdentityCredentialEntity, 'id'> {
+    const entity = validateIdentityCredentialEntity(body);
+    if (entity.status !== 'revoked') {
+        throw new ValidationError(
+            'a credential written over the wire is revoked;'
+                + ' a set or rotated credential is'
+                + ' server-formed',
+        );
+    }
+    return entity;
 }
 
 const IDENTITY_TOKEN_REVOCATION_BODY_KEYS:

@@ -178,6 +178,25 @@ as an `authentication-info: secret="<PHC>"` line in the
 pair's response secrets, and the wire PUT refuses a
 `secret` key at the gate.
 
+The wire PUT of a credential is revocation only: its body
+must read `status` `revoked` and name the path's identity
+in `identity_id`. A `set` or `rotated` body, or one naming
+another identity, is 400 and stores nothing
+(`validateCredentialRevocationBody`,
+`pathCredentialRevocationOf`).
+A set credential is formed by the server alone, at the
+seed and at the sign-in rehash of an older verifier,
+each with the verifier it mints. The path decides whose
+a credential is: the current password credential is the
+latest password head under the identity's prefix by the
+ledger's own order, the head pair's `response_at`, ties
+by pair id, and no reader filters by the body's
+`identity_id`. The body's `at` is the writer's word and
+ranks nothing. An identity whose latest password head is
+revoked has no current credential
+(`currentPasswordCredential`,
+`api/derive-identity-spine.ts`).
+
 `password` is the only credential kind. A service holds
 no stored secret: it signs in by `client_credentials`
 with `private_key_jwt`, verified against the `jwks` of

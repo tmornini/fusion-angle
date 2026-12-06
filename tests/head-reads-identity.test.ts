@@ -267,32 +267,6 @@ async () => {
     assertStrictEquals(calls.length, 0);
 });
 
-// The path identity is the caller. The selector returns the
-// stored document. It does not walk the body's identity_id.
-Deno.test('a credential naming an identity seated elsewhere'
-    + ' reads as the stored document', async () => {
-    const db = await seededMockDb();
-    const elsewhere = await seedSeatedIdentity(db, ORGANIZATION_TWO);
-    const cid = generateIdentifier();
-    const path = '/identities/' + ME + '/credentials/' + cid;
-    const put = await handleRequest(db, apiRequest({
-        method: 'PUT', path, token: DEV_TOKEN,
-        body: {
-            identity_id: elsewhere, kind: 'password', status: 'set',
-            at: AT,
-        },
-    }));
-    assertStrictEquals(put.status, 201);
-    await put.body?.cancel();
-    const got = await handleRequest(db, apiRequest({
-        method: 'GET', path, token: await organizationToken(),
-    }));
-    assertStrictEquals(got.status, 200);
-    const served = await got.json() as Record<string, unknown>;
-    assertStrictEquals(served['identity_id'], elsewhere);
-    assertEquals('secret' in served, false);
-});
-
 // The fence precedes the head read: an absent foreign PII is
 // 403, never the 404 that would say the identity has none.
 Deno.test('a foreign identity\'s absent PII answers 403, never'

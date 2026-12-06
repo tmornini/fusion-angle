@@ -290,7 +290,7 @@ name: specs, plans, and code comments cite it.
 - **A person's first sign-in** — no page mints a
   credential: the seed does
   (`formSeedCredentialMessagePairs`,
-  `api/mock-data/seed-message-pairs.ts:2458`), and a
+  `api/mock-data/seed-message-pairs.ts:2423`), and a
   service signs in by `client_credentials` and holds
   none; `postHumanMemberCreation`
   (`client/members.ts:278`) lands the identity, its
@@ -301,9 +301,11 @@ name: specs, plans, and code comments cite it.
   granted (whether granting it or the link creates
   the identity is the
   brainstorm's first question) and on "forgot
-  password". `identities/:id/credentials/:cid` already
-  accepts `kind: 'password'`; the link is the missing
-  authorization to reach it. Email is an external
+  password". Over the wire
+  `identities/:id/credentials/:cid` takes a revocation
+  only, and the server alone forms a set credential, so
+  the link's redemption is a server-formed one. Email is
+  an external
   service behind an adapter, its key supplied at deploy
   and never logged; the link token is a secret at rest
   under the ledger fence's discipline

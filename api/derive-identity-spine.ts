@@ -28,9 +28,11 @@ import { withoutId } from './document-family.ts';
 import {
     bodyOf,
     deriveDocumentsAt,
+    documentMessagePairsAt,
     byIdAscending,
     type DerivedDocument,
 } from './derive-documents.ts';
+import { latestByKey } from '../shared/ledger-reduction.ts';
 
 // The identity spine's reduction over the message ledger. The
 // facets: identity_pii, identity_credentials,
@@ -224,11 +226,11 @@ export function credentialsPrefixFor(identityId: Id): string {
 // holds no secret; the verifier rides the pair's secrets
 // line (spec decision 6).
 function credentialEntityOf(
-    document: DerivedDocument,
+    name: string,
+    body: Record<string, unknown>,
 ): IdentityCredentialEntity {
-    const body = document.body;
     return {
-        id: document.name,
+        id: name,
         identity_id: pickString(body, 'identity_id'),
         kind: pickString(body, 'kind') as IdentityCredentialKind,
         status:
@@ -258,9 +260,81 @@ export async function deriveCredentialsFor(
         await fetchCredentialDocuments(db, identityId);
     const rows: IdentityCredentialEntity[] = [];
     for (const document of documents.values()) {
-        rows.push(credentialEntityOf(document));
+        rows.push(credentialEntityOf(document.name, document.body));
     }
     return rows.sort(byIdAscending);
+}
+
+// One credential document's head: its state, its pair id,
+// and the stamp the server gave it (response_at).
+export interface CredentialHead {
+    readonly entity: IdentityCredentialEntity;
+    readonly pairId: Id;
+    readonly landedAt: string;
+}
+
+// The head of each credential document at the identity's
+// prefix, by the ledger's own (response_at, pair id) order.
+// The body's `at` is the writer's word and ranks nothing.
+// No route deletes a credential, so a DELETE head is the
+// store's fault, never the reader's: it throws an Error
+// naming the path, the name, and the pair id, which fails
+// the request as a 500. Skipping it would make an older
+// set current.
+export async function deriveCredentialHeadsFor(
+    db: DbAdapter,
+    identityId: Id,
+): Promise<readonly CredentialHead[]> {
+    const prefix = credentialsPrefixFor(identityId);
+    const documentMessagePairs = documentMessagePairsAt(
+        await db.messagePairs.getCollectionPairs(prefix), prefix,
+    );
+    const heads = latestByKey(
+        documentMessagePairs, (messagePair) => messagePair.name,
+    );
+    return [...heads.values()].map((head) => {
+        if (head.method !== 'PUT') {
+            throw new Error(
+                'stored credential head is a ' + head.method
+                    + ': ' + prefix + head.name
+                    + ' (' + head.id + ')',
+            );
+        }
+        return {
+            entity: credentialEntityOf(head.name, head.body),
+            pairId: head.id,
+            landedAt: head.at,
+        };
+    });
+}
+
+// The latest password head, of any status, by (landedAt,
+// pairId); null when none. The path decides whose a head
+// is: the heads come from one identity's prefix, and the
+// wire gate refuses a body naming another identity, so no
+// stored identity_id is read here. A mismatched revocation
+// that landed below the gate still revokes.
+export function latestPasswordCredential(
+    heads: readonly CredentialHead[],
+): CredentialHead | null {
+    const ranked = heads.map((head) => ({
+        at: head.landedAt, id: head.pairId, head,
+    }));
+    const latest = latestByKey(
+        ranked, (row) => row.head.entity.kind,
+    ).get('password');
+    return latest === undefined ? null : latest.head;
+}
+
+// The latest password head by the same order; null when
+// none, or when that head is revoked.
+export function currentPasswordCredential(
+    heads: readonly CredentialHead[],
+): CredentialHead | null {
+    const latest = latestPasswordCredential(heads);
+    return latest === null || latest.entity.status === 'revoked'
+        ? null
+        : latest;
 }
 
 export async function deriveCredential(
@@ -276,7 +350,7 @@ export async function deriveCredential(
             'identity_credentials', cid,
         );
     }
-    return credentialEntityOf(document);
+    return credentialEntityOf(document.name, document.body);
 }
 
 // ---- identity_providers — nested under the identity.

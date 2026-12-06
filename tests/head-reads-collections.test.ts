@@ -889,9 +889,9 @@ Deno.test('a removed membership is no part of the'
 });
 
 // A 'state' family's PUT validator makes a stored head with
-// no `state` impossible, and the credential PUT's one with no
-// `identity_id`; a head formed below the facade is a bug the
-// collection's request crashes on, never the reader's fault.
+// no `state` impossible; a head formed below the facade is a
+// bug the collection's request crashes on, never the
+// reader's fault.
 Deno.test('a collection holding a corrupt head answers 500',
 async () => {
     const db = await seededMockDb();
@@ -920,34 +920,8 @@ async () => {
         requestId: generateIdentifier(),
     });
     await runWrite(db, attemptFor([messagePair]), [messagePair]);
-    const cid = generateIdentifier();
-    const orphan = {
-        kind: 'password', status: 'set', at: nowUtc(),
-    };
-    const credentialPair = await formWriteMessagePair({
-        method: 'PUT',
-        pathname: '/identities/' + ME + '/credentials/' + cid,
-        routePattern: 'identities/:id/credentials/:cid',
-        routeSegments: ['identities', ':id', 'credentials', ':cid'],
-        pathSegments: ['identities', ME, 'credentials', cid],
-        headerFields: [],
-        body: orphan,
-        requesterIdentityId: ME,
-        requestAt: nowUtc(),
-        organization: undefined,
-        responseBody: { id: cid, ...orphan },
-        operationId: generateIdentifier(),
-        requestId: generateIdentifier(),
-    });
-    await runWrite(
-        db, attemptFor([credentialPair]), [credentialPair],
-    );
     const legs: readonly [string, string][] = [
         [ideas, 'stored head has no state: '],
-        [
-            '/identities/' + ME + '/credentials/',
-            'stored credential has no identity_id: ',
-        ],
     ];
     for (const [path, offence] of legs) {
         const { result: got, calls } = await captureConsole(

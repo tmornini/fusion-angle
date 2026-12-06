@@ -34,6 +34,7 @@ import {
     type IdentityPiiEntity,
 } from '../shared/types.ts';
 import {
+    normalizedEmail,
     pickString,
     validateIdentityCredentialEntity,
 } from './validators.ts';
@@ -62,10 +63,7 @@ import {
 import {
     deriveDefaultOrganization,
 } from './derive-default-organization.ts';
-import {
-    latestByKey,
-    findFirstByKey,
-} from '../shared/ledger-reduction.ts';
+import { findFirstByKey } from '../shared/ledger-reduction.ts';
 import {
     attemptFor,
     canonicalPath,
@@ -94,7 +92,8 @@ import {
 } from './memberships.ts';
 import {
     credentialsPrefixFor,
-    deriveCredentialsFor,
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
     deriveClientRegistration,
     deriveIdentityPii,
     deriveIdentityPiiRows,
@@ -1638,26 +1637,6 @@ export function identityByEmail(
     );
 }
 
-// The current (non-revoked) password credential for an
-// identity, or null if none — the latest password-kind
-// credential event. latestByKey's default >= tiebreak keeps
-// the later-appended event on a same-`at` tie.
-function currentPasswordCredential(
-    rows: readonly IdentityCredentialEntity[],
-    identityId: Id,
-): IdentityCredentialEntity | null {
-    const passwords = rows.filter(
-        row => row.identity_id === identityId
-            && row.kind === 'password',
-    );
-    const latest = latestByKey(passwords, row => row.identity_id)
-        .get(identityId);
-    if (latest === undefined || latest.status === 'revoked') {
-        return null;
-    }
-    return latest;
-}
-
 // A credential's PHC, read through its secrets line (spec
 // decision 6), never its state; null when the head carries
 // no verifier.
@@ -1726,7 +1705,9 @@ async function authorizePassword(
             REQUEST_HEADERS.authorization,
         ),
     );
-    const username = basic === null ? '' : basic.userId;
+    const username = normalizedEmail(
+        basic === null ? '' : basic.userId,
+    );
     const password = basic === null ? '' : basic.password;
     const denied: AuthorizeResult = {
         ok: false, status: HTTP_UNAUTHORIZED, error: 'invalid credentials',
@@ -1737,24 +1718,33 @@ async function authorizePassword(
     // per identity (spec 2026-09-15 § 3), never the whole
     // ledger. Email carries no dedicated index either plane,
     // so the match is still found by walking every live slot.
-    // identityByEmail (the reducer) is BYTE-UNCHANGED.
+    // identityByEmail (the reducer) is BYTE-UNCHANGED. An
+    // empty username names no one: `''` is the no-address
+    // value, never an address to match. The read and the
+    // equalizer still run, so its 401 costs what any other
+    // does.
     const piiRows = await deriveIdentityPiiRows(adapter);
-    const identityId = identityByEmail(piiRows, username);
+    const identityId = username === ''
+        ? null
+        : identityByEmail(piiRows, username);
     if (identityId === null) {
         await equalizeFailureTiming(password);
         return denied;
     }
-    // deriveCredentialsFor reads the identity's own
+    // deriveCredentialHeadsFor reads the identity's own
     // /credentials prefix — a targeted, identity-keyed read,
-    // never a full-ledger scan. The reducer picks the current
-    // password credential from those states; its verifier
-    // comes through the credential's secrets line.
-    const credRows = await deriveCredentialsFor(adapter, identityId);
+    // never a full-ledger scan. The current password
+    // credential is the latest head by ledger order; its
+    // verifier comes through the credential's secrets line.
+    const credentialHeads =
+        await deriveCredentialHeadsFor(adapter, identityId);
     const credential =
-        currentPasswordCredential(credRows, identityId);
+        currentPasswordCredential(credentialHeads);
     const secret = credential === null
         ? null
-        : await passwordVerifierOf(adapter, identityId, credential);
+        : await passwordVerifierOf(
+            adapter, identityId, credential.entity,
+        );
     if (secret === null) {
         await equalizeFailureTiming(password);
         return denied;

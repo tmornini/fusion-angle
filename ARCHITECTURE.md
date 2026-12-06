@@ -659,6 +659,15 @@ does not write a seat. Decline and revoke land their
 states on it. The invitee reads their own pending
 invitation on the identity nest.
 
+Every gate that takes an address trims and lowercases it
+with `normalizedEmail` (`api/validators.ts`): the identity
+PII entity, which the members statement and the PII PUT
+both form; the invitation POST (`invitationFields`); and
+the sign-in username (`authorizePassword`). The reason is
+account matching, not transport: two spellings of one
+address must find one identity. An invitation POST whose
+`email` is only whitespace is 400.
+
 A write through a view lands at `/invitations/`. The
 identity nest is self-only access to that same
 document, including the invitee's accept and decline

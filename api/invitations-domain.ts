@@ -19,6 +19,7 @@ import {
 import {
     assertOnlyKeys,
     type MembershipCreate,
+    normalizedEmail,
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
     validateMembershipCreateBody,
@@ -718,8 +719,11 @@ export async function getInvitationVersionOnOrganizationNest(
 function invitationFields(
     body: Record<string, unknown>,
 ): { email: string; at: string; expiresAt: string } {
-    const email = body['email'];
-    if (typeof email !== 'string' || email === '') {
+    const raw = body['email'];
+    const email = typeof raw === 'string'
+        ? normalizedEmail(raw)
+        : undefined;
+    if (email === undefined || email === '') {
         throw new ValidationError(
             'an "email" is required',
         );

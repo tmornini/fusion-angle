@@ -59,7 +59,7 @@ import {
     validateIdeaDocumentBody,
     validateIdentityCreateBody,
     validateIdentityDocumentBody,
-    validateIdentityCredentialEntity,
+    validateCredentialRevocationBody,
     validateObjectiveCreateBody,
     validateObjectiveDocumentBody,
     validateObjectiveRevisionEntity,
@@ -2846,6 +2846,11 @@ async function requireServiceIdentity(
 }
 
 
+// One condition, one text: a body naming an identity other
+// than its path's, at every identity-nested write.
+const PATH_IDENTITY_MISMATCH =
+    'identity_id does not match path identity';
+
 // Identity provider document write — Phase Final Task 2: the
 // identity_providers ROW half is stripped (gate 1 DEFAULT:
 // DELETE at Stage B) — pure message-plane write. Extracted so
@@ -2864,7 +2869,7 @@ export async function postIdentityProviderDocumentOp(
         && raw['identity_id'] !== identityId
     ) {
         throw new ApiError(
-            'identity_id does not match path identity',
+            PATH_IDENTITY_MISMATCH,
             HTTP_BAD_REQUEST,
         );
     }
@@ -3177,13 +3182,14 @@ export const WRITE_RESPONSE_SPECS:
             },
         ),
     },
-    // The state holds no secret (spec decision 6).
+    // The state holds no secret (spec decision 6). Over
+    // the wire it is a revocation; a set is server-formed.
     [CREDENTIAL_DETAIL_PATTERN]: {
         conditional: 'optional',
         successBody: (params, body) => ({
             id: param(params, 1),
-            ...validateIdentityCredentialEntity(
-                withoutId(body ?? {}),
+            ...pathCredentialRevocationOf(
+                param(params, 0), withoutId(body ?? {}),
             ),
         }),
     },
@@ -3546,21 +3552,18 @@ function withWorkOrderValueReader(route: Route): Route {
     };
 }
 
-// The PUT validator admits no credential without its
-// identity, so a stored head lacking it is the store's
-// fault, never the reader's: it fails the request, as a
-// state head with no state does.
-function storedCredentialIdentityOf(
-    head: VisiblePair,
-): Id {
-    const identity = bodyOf(head.response)['identity_id'];
-    if (typeof identity !== 'string') {
-        throw new Error(
-            'stored credential has no identity_id: '
-                + head.path + head.name + ' (' + head.id + ')',
-        );
+// The wire gate for a credential: a revocation naming the
+// path's identity. The path decides whose a head is, so no
+// reader filters heads by the stored identity_id.
+function pathCredentialRevocationOf(
+    identityId: Id,
+    body: Record<string, unknown>,
+): Omit<IdentityCredentialEntity, 'id'> {
+    const entity = validateCredentialRevocationBody(body);
+    if (entity.identity_id !== identityId) {
+        throw new ValidationError(PATH_IDENTITY_MISMATCH);
     }
-    return identity;
+    return entity;
 }
 
 // Instance create: PATCH with If-None-Match: * (§3). The
@@ -3908,33 +3911,24 @@ export const routes: Route[] = [
         },
     }),
     // Credentials nest under their parent identity: the
-    // identity id is param 0, and the path :id only keys the
-    // prefix the heads live at. No validator ties a stored
-    // body's identity_id to that path, so a hand-crafted admin
-    // PUT can store a credential whose identity disagrees with
-    // it: the collection keeps the heads whose stored
-    // identity_id is the path identity. A collection none
-    // of whose heads survive is empty. The identity fence
-    // is the organization gate. ADMIN-ONLY:
-    // /identities is not member-tier, so these fall to the
-    // root admin entries — NO MEMBER_VERBS entry. The state
-    // holds no secret, so it serves whole.
+    // identity id is param 0, and the path decides whose a
+    // head is, as it does for tokens and providers. The wire
+    // gate (pathCredentialRevocationOf) refuses a body whose
+    // identity_id is not the path's, and the collection
+    // serves every head at the prefix. The identity fence
+    // is the organization gate. ADMIN-ONLY: /identities is
+    // not member-tier, so these fall to the root admin
+    // entries — NO MEMBER_VERBS entry. The state holds no
+    // secret, so it serves whole.
     route(CREDENTIALS_COLLECTION_PATTERN, {
-        select: async (db, p) => {
-            const identityId = param(p, 0);
-            const heads = (
-                await db.messagePairs.getCollectionHeadPairs(
-                    credentialsPrefixFor(identityId),
-                )
-            ).filter((head) =>
-                storedCredentialIdentityOf(head) === identityId);
-            return wholeCollectionSelection(heads, 'stateless');
-        },
+        select: (db, p) => selectHeadsAtPath(
+            db, credentialsPrefixFor(param(p, 0)), 'stateless',
+        ),
     }),
-    // The path :id only keys the prefix. No validator
-    // ties body.identity_id to it. The identity fence
-    // has already refused a foreign path. An absent
-    // credential 404s.
+    // The path :id keys the prefix, and the wire gate ties
+    // body.identity_id to it. The identity fence has
+    // already refused a foreign path. An absent credential
+    // 404s.
     route(CREDENTIAL_DETAIL_PATTERN, {
         select: async (db, p) => {
             const identityId = param(p, 0);
@@ -4025,7 +4019,7 @@ export const routes: Route[] = [
                 && raw['identity_id'] !== identityId
             ) {
                 throw new ApiError(
-                    'identity_id does not match path identity',
+                    PATH_IDENTITY_MISMATCH,
                     HTTP_BAD_REQUEST,
                 );
             }
@@ -4077,7 +4071,7 @@ export const routes: Route[] = [
                 && raw['identity_id'] !== identityId
             ) {
                 throw new ApiError(
-                    'identity_id does not match path identity',
+                    PATH_IDENTITY_MISMATCH,
                     HTTP_BAD_REQUEST,
                 );
             }

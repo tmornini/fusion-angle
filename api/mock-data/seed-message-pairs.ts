@@ -71,6 +71,7 @@ import {
 } from '../routes.ts';
 import {
     validateFlowCreateBody,
+    validateIdentityCredentialEntity,
     validateRecordWriteBody,
     validateObjectiveCreateBody,
 } from '../validators.ts';
@@ -1068,12 +1069,13 @@ export function bootstrapCurrentIdentityBody():
     });
 }
 
-// The wire body a live PUT identities/:id/credentials/:cid would
-// carry for this SAME write: {identity_id, kind, status, at} —
-// the ONE shape every seeded credential (12 human passwords,
-// both mock-data and bootstrap) shares. The body holds no
-// secret: the verifier rides the pair's secrets line (spec
-// decision 6).
+// The seeded credential's state body: {identity_id, kind,
+// status, at}, status `set`. The wire PUT refuses it, since a
+// set credential is server-formed; the seed forms it as the
+// sign-in rehash does. It is the ONE shape every seeded
+// credential (12 human passwords, both mock-data and
+// bootstrap) shares. The body holds no secret: the verifier
+// rides the pair's secrets line (spec decision 6).
 // Hoisted (Phase 10 Task 6) so
 // formSeedCredentialMessagePairs (this file) and
 // postSeedCredentialsIn (mock-data.ts) share the SAME
@@ -2412,12 +2414,12 @@ export async function formMockDataMessagePairs(
 // here, beside formMockDataMessagePairs /
 // formBootstrapMessagePair, not inside either.
 // `requestAt` is the seed's shared arrival moment, minted
-// once by the caller — the SAME
-// pattern every other pass 1 shares. Calls the SAME formSeedMessagePair
-// every other family here does — untouched — so a seeded
-// credential pair can never drift from the shape the live PUT
-// identities/:id/credentials/:cid would have formed for an
-// identical request.
+// once by the caller — the SAME pattern every other pass 1
+// shares. A set credential is server-formed: the wire gate
+// (validateCredentialRevocationBody) admits a revocation
+// alone, so the state is formed here by the state former,
+// as the sign-in rehash forms it, with the inputs
+// formSeedMessagePair would pass for the same request.
 export async function formSeedCredentialMessagePairs(
     planned: readonly {
         readonly id: Id;
@@ -2426,27 +2428,42 @@ export async function formSeedCredentialMessagePairs(
     }[],
     requestAt: string,
 ): Promise<ReadonlyMap<string, MessagePair>> {
+    const routePattern = 'identities/:id/credentials/:cid';
+    const routeSegments = routePattern.split('/');
     const messagePairs = new Map<string, MessagePair>();
     for (const cred of planned) {
-        const key = seedMessagePairKey(
-            'identities/:id/credentials/:cid', cred.id,
+        const key = seedMessagePairKey(routePattern, cred.id);
+        const pathSegments = [
+            'identities', cred.identityId, 'credentials', cred.id,
+        ];
+        const body = identityCredentialSeedBody(
+            cred.identityId, 'password',
         );
-        messagePairs.set(key, await formSeedMessagePair(
-            {
-                key,
-                routePattern: 'identities/:id/credentials/:cid',
-                idParams: [cred.identityId, cred.id],
-                organization: undefined,
-                requesterIdentityId: SYSTEM_MEMBER_ID,
-                body: identityCredentialSeedBody(
-                    cred.identityId, 'password',
-                ),
-                responseFields: [verifierLine(cred.secret)],
-                operation: key,
-            },
+        const operationId = generateIdentifier();
+        messagePairs.set(key, await formWriteMessagePair({
+            method: 'PUT',
+            pathname: '/' + pathSegments.join('/'),
+            routePattern,
+            routeSegments,
+            pathSegments,
+            headerFields: [
+                {
+                    name: OPERATION_ID_HEADER,
+                    value: operationId,
+                },
+            ],
+            body,
+            requesterIdentityId: SYSTEM_MEMBER_ID,
             requestAt,
-            generateIdentifier(),
-        ));
+            organization: undefined,
+            responseBody: {
+                id: cred.id,
+                ...validateIdentityCredentialEntity(body),
+            },
+            responseFields: [verifierLine(cred.secret)],
+            operationId,
+            requestId: operationId,
+        }));
     }
     return messagePairs;
 }
