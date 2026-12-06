@@ -6,9 +6,9 @@ import { assert, assertMatch } from '@std/assert';
 // connection's options. The question stalls a seed, a wipe,
 // or a server the operator started, so each program a script
 // runs against Postgres under a scoped --allow-env refuses
-// without asking. The host step's start command is not
-// among them: it runs as a Render job, which has no
-// terminal.
+// without asking. The host step's start command and the
+// rotation's are not among them: each runs as a Render job,
+// which has no terminal.
 const SCRIPTS = ['bin/build', 'bin/develop', 'bin/test-postgres'];
 
 function scopedDenoCommands(path: string): string[] {

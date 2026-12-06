@@ -4,7 +4,8 @@
 - Status: run on 2026-12-02 at `763236b35` (The
   cutover). Design settled by the 0i coordinator and the
   master session, with the operator's answers relayed;
-  item 3 under Open for the operator stays open
+  item 3 under Open for the operator is closed by
+  `docs/superpowers/specs/rotate-login-passwords-design.md`
 - Worktree: `.worktrees/ledger-wipe-reseed`, branch
   `ledger-wipe-reseed` (AGENTS.md § Worktrees)
 - Base: `master` at `7257da0eb`; executes rebased onto

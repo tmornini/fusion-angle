@@ -1,5 +1,6 @@
 # Shared Render/local helpers for ./bin/deploy, postgres-seed,
-# postgres-wipe, and render-host-step. Source me; do not exec.
+# postgres-wipe, render-host-step, and render-rotate-passwords.
+# Source me; do not exec.
 
 # Sourcing scopes the Render key. A script holds TOKEN in
 # RENDER_TOKEN, never exported, and an ambient RENDER_API_KEY
@@ -502,7 +503,7 @@ unended_job_from_list() {
 # after this run's wipe, so nothing starts until every job
 # there has ended. Every caller that creates an owner job
 # calls it after discovery: ./bin/deploy --postgres, both guns,
-# and ./bin/render-host-step.
+# ./bin/render-host-step, and ./bin/render-rotate-passwords.
 refuse_unended_owner_job() {
     local listed="$TMP/owner-jobs.json"
     if ! render jobs list "$OWNER_SERVICE_ID" -o json \

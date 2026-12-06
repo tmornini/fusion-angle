@@ -17,6 +17,7 @@ Claude Code reads it through `CLAUDE.md`, a one-line
 ./bin/deploy --render TOKEN --commit SHA --postgres mock-data|bootstrap
 ./bin/deploy --render TOKEN --auto-deploy off|on
 ./bin/render-host-step TOKEN --commit SHA  # before the first seed
+./bin/render-rotate-passwords TOKEN --commit SHA  # rotate both logins
 ./bin/build            # executable ZIP to ~/Desktop/
 ./bin/build --no-zip dir/
 ./bin/worktree-add SLUG # .worktrees/SLUG, branch SLUG
@@ -65,12 +66,14 @@ no `node` binary on `PATH` at all.
 
 **Commit before building, and before testing.** Every
 form of `./bin/test`, `bin/test-postgres`,
-`bin/test-browser`, `./bin/build`, `./bin/deploy`, and
-`./bin/render-host-step` refuse a working directory that
+`bin/test-browser`, `./bin/build`, `./bin/deploy`,
+`./bin/render-host-step`, and `./bin/render-rotate-passwords`
+refuse a working directory that
 is not clean, before any work, with one message from
 `bin/clean-tree-lib`: commit, then run; amend the commit
 to fix what a run finds. `./bin/test`, `./bin/build`,
-`./bin/deploy`, and `./bin/render-host-step` take
+`./bin/deploy`, `./bin/render-host-step`, and
+`./bin/render-rotate-passwords` take
 arguments, and answer `--help` and a usage error on any
 tree; the two door scripts take no arguments and read
 none.
@@ -219,8 +222,9 @@ under `api/`, `client/`, `web-app/`, `tests/`, and `shared/`,
 then `generate-schema-svg --check` and
 `generate-api-documentation --check`, both `deno run`.
 Clean tree for every form of `./bin/test`, its two door
-scripts, `./bin/build`, `./bin/deploy`, and
-`./bin/render-host-step`: each calls
+scripts, `./bin/build`, `./bin/deploy`,
+`./bin/render-host-step`, and `./bin/render-rotate-passwords`:
+each calls
 `require_clean_tree` once its arguments are read, and
 it lists what `git status --porcelain
 --untracked-files=normal` listed, so no git setting
@@ -341,7 +345,8 @@ In this checkout a test reaches `--help` and a usage
 error and nothing else, and hands the script
 `GIT_DIR=/dev/null`, which is no repository: a case that
 got past the arguments would be refused on any tree.
-`./bin/deploy` and `./bin/render-host-step` alone run
+`./bin/deploy`, `./bin/render-host-step`, and
+`./bin/render-rotate-passwords` alone run
 here past their arguments, and only under
 `tests/fixtures/fail-closed-tools.ts`, whose
 `git` is a stub: the clean-tree door is answered by the
@@ -613,7 +618,8 @@ when asked.
   one among them, that saw `RENDER_API_KEY` or
   `RENDER_TOKEN` set, never its value; the only way
   a test may spawn `./bin/deploy`, a gun,
-  `./bin/render-host-step`, or `render`, itself or
+  `./bin/render-host-step`, `./bin/render-rotate-passwords`,
+  or `render`, itself or
   through a fixture that spawns, but one:
   `tests/clean-tree-cli.test.ts` runs a replica's copy
   of `./bin/deploy` through `script-replica.ts`, beside

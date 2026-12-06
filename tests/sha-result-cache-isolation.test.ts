@@ -84,9 +84,9 @@ const SCRIPT_PATH = new RegExp(
 );
 
 // The five that refuse a dirty tree, as a spawn names its
-// program. bin/render-host-step refuses one too, and runs
-// only through the fail-closed tools, whose spawn is held
-// below.
+// program. bin/render-host-step and bin/render-rotate-passwords
+// refuse one too, and run only through the fail-closed tools,
+// whose spawn is held below.
 const REFUSES_A_DIRTY_TREE = new RegExp(
     '^(\\./)?bin/'
     + '(build|deploy|test|test-browser|test-postgres)$',

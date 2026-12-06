@@ -2,18 +2,25 @@ import {
     assert,
     assertEquals,
     assertNotMatch,
+    assertRejects,
     assertStrictEquals,
     assertThrows,
 } from '@std/assert';
 import { PostgresError } from 'postgres';
 import {
     errorLineOf,
+    type HostStepLine,
     hostStepStatements,
     loginOf,
     readHostStepInputs,
+    runProgram,
     scramVerifier,
+    stepErrorLineOf,
+    StepFailure,
+    stepperOf,
 } from '../bin/render-host-step.ts';
 import { FA_ROLES } from '../api/schema-postgres.ts';
+import { captureConsole } from './fixtures/console-capture.ts';
 import {
     type ToolAnswer,
     withFailClosedTools,
@@ -466,6 +473,67 @@ Deno.test('the program\'s own refusal prints its fixed message', () => {
     });
 });
 
+Deno.test('a program names its own fallback line', () => {
+    assertEquals(
+        stepErrorLineOf(new Set(), 'rotation', 'connect', new Error('x')),
+        { level: 'error', step: 'connect', message: 'rotation failed' },
+    );
+});
+
+Deno.test('a step failure carries its program\'s fallback text',
+async () => {
+    const decoy = decoyUrl();
+    const failure = await assertRejects(
+        () => stepperOf('rotation')('connect', () => {
+            throw new Error(decoy.url);
+        }),
+        StepFailure,
+    );
+    assert(failure.message === 'rotation failed');
+    assertStrictEquals(failure.step, 'connect');
+});
+
+Deno.test('the program prints each line once its run succeeds',
+async () => {
+    const lines: readonly HostStepLine[] = [
+        { level: 'info', step: 'owner role', role: 'fa_owner' },
+        { level: 'info', step: 'commit', database: 'fusion_angle' },
+    ];
+    const { calls } = await captureConsole('log', () =>
+        runProgram('host step', new Set(), () => Promise.resolve(lines)));
+    assertStrictEquals(calls.length, lines.length);
+    for (const [index, call] of calls.entries()) {
+        assertStrictEquals(call.length, 1);
+        const [text] = call;
+        assert(typeof text === 'string');
+        const { at, ...line } = JSON.parse(text) as HostStepLine;
+        assertEquals(line, lines[index]);
+        // RFC 3339, zulu: the form an instant prints itself in.
+        assert(at !== undefined);
+        assertStrictEquals(new Date(at).toISOString(), at);
+    }
+});
+
+// The gate is the closed set, not the caller's care: a part
+// handed its arguments the wrong way round throws a message
+// that quotes the URL, and the error line prints none of it.
+Deno.test('a login read with swapped arguments prints only the'
+    + ' step', () => {
+    const decoy = decoyUrl();
+    const error = assertThrows(() => loginOf(OWNER, decoy.url), Error);
+    assert(error.message === `${decoy.url} is not a URL`);
+    const line = errorLineOf('inputs', error);
+    assertEquals(line, {
+        level: 'error',
+        step: 'inputs',
+        message: 'host step failed',
+    });
+    const text = JSON.stringify(line);
+    for (const part of decoy.parts) {
+        assert(!text.includes(part));
+    }
+});
+
 const GUN = './bin/render-host-step';
 
 // The PG* names in bin/build's --allow-env list, which
@@ -533,6 +601,37 @@ Deno.test('the program prints one error line and no URL when'
     for (const secret of [password, CLOSED, ...users]) {
         assert(!printed.includes(secret));
     }
+});
+
+// The program passes its own refusal set to its error line:
+// a missing variable prints the refusal naming it.
+Deno.test('the host program names a missing variable', async () => {
+    const hostPassword = randomHex();
+    const apiPassword = randomHex();
+    const hostUrl = urlOf(`fa_${randomHex()}`, hostPassword);
+    const apiUrl = urlOf(API_LOGIN, apiPassword);
+    const result = await withFailClosedTools((tools) => tools.runWith(
+        Deno.execPath(),
+        programArgv(),
+        { [HOST]: hostUrl, [API]: apiUrl },
+    ));
+    const printed = result.stdout + result.stderr;
+    assert(
+        [hostPassword, apiPassword, hostUrl, apiUrl, '.invalid']
+            .every((secret) => !printed.includes(secret)),
+        'the program printed a password, a URL, or a host',
+    );
+    assertStrictEquals(result.status, 1);
+    assertStrictEquals(result.stdout, '');
+    const lines = result.stderr.trimEnd().split('\n');
+    assertStrictEquals(lines.length, 1);
+    const { at, ...line } = JSON.parse(lines[0]!) as ErrorLine;
+    assertEquals(line, {
+        level: 'error',
+        step: 'inputs',
+        message: `missing required env ${OWNER}`,
+    });
+    assert(at !== undefined && !Number.isNaN(Date.parse(at)));
 });
 
 Deno.test('the gun deploys the owner before its one job', () => {

@@ -370,7 +370,9 @@ the window would boot WEB on its old URL and fail.
 5. When the command prints that both passwords are
    rotated: WEB → **Save and deploy**. The window
    closes when that deploy reads live in Events.
-6. On exit 0 and a live WEB: OWNER → Environment,
+6. On a live WEB, once the command exits 0, or exits
+   1 after the rotated line and the job's lines in the
+   dashboard show `commit`: OWNER → Environment,
    **Save only**: delete
    `FA_POSTGRES_PREVIOUS_OWNER_URL` and
    `FA_POSTGRES_API_URL`. Revoke the API key.
@@ -384,9 +386,9 @@ Postgres.
 | It stopped at | What is true | Then |
 |---|---|---|
 | The door, discovery, or the OWNER deploy | Nothing changed | Fix the cause, rerun step 4's command |
-| The job, at any step but `commit` or `close` | The transaction rolled back, or never began; both old passwords stand | Fix the cause, rerun |
-| The job, at `commit` or `close`; or the wait timed out | It may have committed | Wait for the job to end, rerun; then step 5 |
-| The log read, after the rotated line | Both passwords rotated | Do step 5 at once; read the lines in the dashboard |
+| The job failed, and its own line names any step but `commit` or `close` | This run changed nothing: its transaction rolled back, or never began | Fix the cause, rerun |
+| The job's line names `commit` or `close`; or the command stopped any other way after the OWNER deploy went live and before the rotated line: the job's create failed or named no id, the wait timed out, a job list failed or is not readable, the job was canceled, or it failed and its log holds no line of its own | It may have committed | Wait for the job to end, rerun; then step 5 |
+| The log read, after the rotated line | Both passwords rotated | Do step 5 at once; read the job's lines in the dashboard, and once they show `commit` and WEB is live, do step 6 |
 
 If WEB's deploy fails in step 5, Render keeps the old
 instance serving on its open connections. Correct
@@ -400,12 +402,16 @@ for that long.
 
 ### Abandoning a rotation
 
-Only when the job's line names a step other than
-`commit` or `close`: set `FA_POSTGRES_OWNER_URL` back to
-the previous value and delete the two temporaries.
-After `commit`, `close`, or a wait that timed out,
-never set it back: the new password may be the only one
-Postgres accepts. Rerun instead.
+Only when every run since step 3 stopped in the
+table's first or second row: set
+`FA_POSTGRES_OWNER_URL` back to the previous value and
+delete the two temporaries. A run whose wait timed out
+or whose job list failed counts in the second row once
+the job the command named has ended `failed` and its
+own line names a step other than `commit` or `close`.
+If any other run since step 3 stopped in the third or
+fourth row, never set it back: the new password may be
+the only one Postgres accepts. Rerun instead.
 
 ## Tests
 

@@ -628,7 +628,7 @@ printed: the summary line of each of its two passes,
 the main `tests/*.test.ts` suite and the
 `tests/tz/*.test.ts` timezone suite. The main suite
 ignores one live-Postgres placeholder in each of the
-fourteen files `bin/test-postgres` names: each pg file
+fifteen files `bin/test-postgres` names: each pg file
 skips while its login URL is unset,
 `FA_POSTGRES_OWNER_URL`, `FA_POSTGRES_API_URL`, or
 `FA_POSTGRES_ROOT_URL`, and the memory run unsets all
@@ -695,7 +695,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   ends. PASS: exits 0, and each pass's summary line
   reads `ok | N passed | 0 failed`, the main suite's
   with `| M ignored`: the live-Postgres placeholders,
-  one in each of the fourteen files `bin/test-postgres`
+  one in each of the fifteen files `bin/test-postgres`
   names. Each pg file skips while its login URL is unset,
   `FA_POSTGRES_OWNER_URL`, `FA_POSTGRES_API_URL`, or
   `FA_POSTGRES_ROOT_URL`, and the memory run unsets all
@@ -737,11 +737,12 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   its own `fa_test_*` schema. It runs
   `TZ=UTC deno test --frozen --no-check
   --sanitize-ops --sanitize-resources`, one file at a
-  time, over the fourteen files `bin/test-postgres`
+  time, over the fifteen files `bin/test-postgres`
   names, every `tests/pg-*.test.ts` and
   `tests/schema-lifecycle.test.ts`, the fence oracle
-  `tests/pg-fence.test.ts` and the host-step pin
-  `tests/pg-render-host-step.test.ts` among them. PASS:
+  `tests/pg-fence.test.ts`, the host-step pin
+  `tests/pg-render-host-step.test.ts`, and the rotation's
+  `tests/pg-render-rotate-passwords.test.ts` among them. PASS:
   exits 0, and its summary line reads `ok | N passed |
   0 failed`; read N there. `./bin/test validate` stays
   Postgres-free.
