@@ -118,7 +118,12 @@ wipe; and `fa_api_compose`, an `fa_api` member, which
 runs up → [wipe] → seed → api login → serve. The measure
 and `./bin/test postgres` name a compose project of their
 own, so neither touches an operator's stack. Each needs
-127.0.0.1:5432 free.
+127.0.0.1:5432 free. `./bin/serve` needs the three
+notification limits already set as well,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`; none has a default,
+and `compose.yaml` sets each for its `server`.
 
 `./bin/develop PORT --postgres mock-data|bootstrap`
 is the edit session. It `deno run`s the server
@@ -556,6 +561,18 @@ when asked.
   binds and answers in call order, and `rungOf`, the
   payloads its inserted rows rang, for pins on what an
   operation rings),
+  `notification-stream.ts` (what a test of the
+  notification stream shares: `TEST_NOTIFICATION_LIMITS`,
+  caps small enough to reach; `streamToken`, a bearer
+  minted now for one access lifetime, so its `exp` is
+  the bound a stream ends at; `nextFrame`, one frame of a
+  stream through its blank line; `readerPastOpen`, a
+  stream's reader with its open frame read inside a
+  deadline; and `withinDeadline`,
+  what a wait settles to, or a failure naming it once its
+  deadline passes, its timer cleared either way; it
+  imports the test signing key itself, since
+  `./bin/test postgres` preloads none),
   `response-message.ts` (a JSON `HttpMessage` for a
   test standing in for a transport or a verb),
   `cross-tab-refresh.ts` (run one body with the refresh
@@ -770,7 +787,8 @@ runs, a later profiled service's too, is this tree's.
 
 A successful write notifies this tab via pub-sub and
 posts `fusion-angle:data` so other same-origin windows
-refresh. There is no LISTEN and no SSE client. A
+refresh. The server LISTENs and serves each identity's
+notification stream, but no SSE client reads it yet. A
 second browser stays stale until navigation.
 
 ### Field values reference attributes by id
@@ -848,7 +866,14 @@ as a `--preload`, not an import.
 compose passwords and URLs `bin/compose-lib` mints.
 `FA_GIT_SHA` is required too — 40 lowercase hex, never
 defaulted — and logged on purpose as `gitSha`: it names
-a commit and is no secret.
+a commit and is no secret. Neither is any of the three
+notification limits `serve` reads,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is required,
+never defaulted, and logged on purpose in the
+`listening` record, where the operator sees what an
+environment supplied.
 The product never creates a login and never handles a
 database password.
 

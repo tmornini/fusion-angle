@@ -112,7 +112,9 @@ every request (`incomingContext`), then `dispatched`:
     runs after the fence and throws a document's miss
     (403 for a foreign owner, 404 otherwise); the gate
     then answers a deleted head 410 and serves a live
-    one (`servedSelection`). Auth grants intercept into
+    one (`servedSelection`). A stream route answers its
+    handler's own response instead: see The
+    notification stream. Auth grants intercept into
     `postToken` / `postAuthorize`. Missing verb → 405.
     The `status` row offers GET for the catalog alone:
     Status answered it, and its `select` never runs.
@@ -633,6 +635,64 @@ never `deleted`, so its GET is never 410.
 names. `…/versions/` serves every PUT pair,
 `multipart/mixed`, oldest first. A tag that names no
 PUT pair is 404.
+
+**The notification stream.**
+`GET identities/:id/notifications` answers
+`text/event-stream` with `Cache-Control: no-store,
+no-transform`, and holds the response open
+(`api/notification-hub.ts`). A stream is its token's
+own identity's: another identity's `:id` is 403, at the
+identity fence for one outside the organization and at
+the route for a co-member, an organization admin's
+included. An identity with no organization reaches it,
+as it reaches its invitations. A stream hears its
+identity and the one organization the request fence
+resolved for its token, so a flat login token hears its
+default organization and an identity with no
+organization hears its identity alone. An event too
+large for one NOTIFY names everybody and rings every
+stream: past 8000 bytes, `notifyPayload`
+(`api/advisory-lock.ts`) mints `{"kind":"full"}` in its
+place. No product event reaches that bound: an event
+names one organization and a few identities, and a
+body's `identity_id` names none of them, which `a
+9000-byte body identity_id names no bell`
+(`tests/operation-bell.test.ts`) pins. The bearer
+gate's 401 carries `WWW-Authenticate: Bearer
+realm="api"`, with `error="invalid_token"` where a
+bearer was sent, and so does an open whose token
+expired while it waited.
+
+The hub, one per served adapter, subscribes to the bell
+on the first open that needs it; over Postgres that is
+the process's one LISTEN connection. An open awaits the
+bell, then judges two caps,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY` and
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`: over either is
+429. A bell that cannot be heard, or a hub released at
+shutdown, is 503. Each 429 and 503 carries `Retry-After`,
+the heartbeat's seconds. It never answers 404.
+
+The frames are `shared/notification-frames.ts`'s: open
+(`event: open\ndata: open\n\n`) first, then a ring
+(`event: ring\ndata: ring\n\n`) for each write whose
+event the stream hears, and a heartbeat
+(`: heartbeat\n\n`) every
+`FA_NOTIFICATION_HEARTBEAT_SECONDS` between them, unless
+a frame waits unread. No frame carries `id:` or
+`retry:`. A ring names nothing: the reader reads again.
+The hub holds one ring, and no queue, for a stream whose
+writer has not taken the last; the server's writer takes
+each frame as it is enqueued, so a reader may find
+several rings waiting, and reads once for them. A stream
+ends at the earlier of its token's `exp` and one access
+lifetime (15 minutes) after it opened, when the bell is
+lost, when the hub is released at shutdown, or when the
+client goes away. Its request is logged as it opens,
+and `notification stream ended` names its `durationMs`
+and `reason` (`expired`, `bell-lost`, `drained`, or
+`client`). The API documentation lists the route with
+no sample, since a replay would never end.
 
 **Token grant dispatch.**
 `POST authentication/token` → `postToken`

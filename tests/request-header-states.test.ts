@@ -59,9 +59,11 @@ import {
     parseBasic,
     type GrantType,
 } from '../api/authentication.ts';
+import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
+    servedMemoryDbAdapterOver,
 } from '../api/db-memory.ts';
 import { AUTHENTICATION_ROUTES } from '../api/request-auth.ts';
 import { REQUEST_HEADERS } from '../api/request-header-names.ts';
@@ -89,6 +91,9 @@ import {
     makeAssertionSigner,
 } from './client-assertion-fixtures.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import {
+    TEST_NOTIFICATION_LIMITS,
+} from './fixtures/notification-stream.ts';
 import { refreshTokenFromSetCookie } from './http-fixtures.ts';
 import {
     seedClientRegistration,
@@ -219,6 +224,22 @@ async function emptyDb(): Promise<MemoryDbAdapter> {
     return db;
 }
 
+// The routes whose GET answers a stream. A stream opens on
+// a served adapter alone: an unserved one holds no hub, and
+// the gate would answer 500.
+const STREAM_ROUTES: ReadonlySet<string> = new Set(
+    routes.filter((row) => row.stream !== undefined)
+        .map(routePatternOf),
+);
+
+async function emptyServedDb(): Promise<MemoryDbAdapter> {
+    const db = servedMemoryDbAdapterOver(
+        new MemoryStorageBackend(), TEST_NOTIFICATION_LIMITS,
+    );
+    await db.postSchemaCreation();
+    return db;
+}
+
 function unreadCookie(): string {
     return 'refresh_token=' + generateIdentifier();
 }
@@ -226,9 +247,9 @@ function unreadCookie(): string {
 // seedRootAdmin's world, and the caller every ordinary kind is
 // sent as: the seated identity, in its organization.
 async function seatedWorld(
+    db: MemoryDbAdapter,
     body: Record<string, unknown>,
 ): Promise<World> {
-    const db = await emptyDb();
     await seedRootAdmin(db);
     return {
         db,
@@ -273,7 +294,7 @@ async function authorizeWorld(): Promise<World> {
 }
 
 async function authorizationCodeWorld(): Promise<World> {
-    const world = await seatedWorld({
+    const world = await seatedWorld(await emptyDb(), {
         grant_type: 'authorization_code',
         client_id: WEB_CLIENT,
     });
@@ -316,7 +337,9 @@ async function refreshWorld(
 
 async function tokenExchangeWorld(): Promise<World> {
     return {
-        ...await seatedWorld({ grant_type: 'token-exchange' }),
+        ...await seatedWorld(
+            await emptyDb(), { grant_type: 'token-exchange' },
+        ),
         authorization: 'Bearer ' + await devToken(),
     };
 }
@@ -359,7 +382,7 @@ const TOKEN_WORLDS: Readonly<Record<
     client_credentials: clientCredentialsWorld,
 };
 
-function worldOf(
+async function worldOf(
     kind: RequestKind,
     sent: SentCredential[],
 ): Promise<World> {
@@ -369,7 +392,9 @@ function worldOf(
     if (kind.routePattern === TOKEN_ROUTE) {
         // A grant_type the token route does not take.
         if (kind.grantType === undefined) {
-            return seatedWorld({ grant_type: 'password' });
+            return seatedWorld(
+                await emptyDb(), { grant_type: 'password' },
+            );
         }
         return TOKEN_WORLDS[kind.grantType](sent);
     }
@@ -378,7 +403,12 @@ function worldOf(
     if (AUTHENTICATION_ROUTES.has(kind.routePattern)) {
         throw new Error('no world stated for ' + kind.routePattern);
     }
-    return seatedWorld({});
+    // The stream's caller is the seated one, on an adapter
+    // that holds a hub.
+    if (STREAM_ROUTES.has(kind.routePattern)) {
+        return seatedWorld(await emptyServedDb(), {});
+    }
+    return seatedWorld(await emptyDb(), {});
 }
 
 // A refusal the gate answers: its status and, where the status
@@ -703,9 +733,14 @@ async function responseTo(
     ));
 }
 
-// A refusal's body is JSON that carries an `error` text.
+// A refusal's body is JSON that carries an `error` text. A
+// 200's body is cancelled, unread: a stream's cancel is what
+// ends its timers.
 async function answerOf(response: Response): Promise<Answer> {
-    if (response.ok) return { status: response.status };
+    if (response.ok) {
+        await response.body?.cancel();
+        return { status: response.status };
+    }
     const body: unknown = await response.json();
     return typeof body === 'object' && body !== null
         && 'error' in body && typeof body.error === 'string'

@@ -8669,8 +8669,9 @@ Operator prerequisites:
 
 Named residual: the backend emits
 `pg_notify('fa_events', …)` inside the write
-transaction. There is no LISTEN and no SSE client. A
-second browser context looking stale until it
+transaction. The server LISTENs and serves each
+identity's notification stream, but no page reads it
+yet. A second browser context looking stale until it
 navigates is **PASS**, not FAIL. BroadcastChannel is
 origin-scoped and reaches other tabs of the same
 cookie jar (see SV8b) but not other browser contexts.
@@ -8860,8 +8861,8 @@ refresh B) — that is BLOCKED targeting, not FAIL.
   survived). In context A, create a distinctly
   titled idea. PASS / named
   residual: B's open list does not gain the new
-  card until B navigates or reloads. There is no
-  LISTEN and no SSE client; BroadcastChannel
+  card until B navigates or reloads. No page reads
+  the server's notification stream yet; BroadcastChannel
   crosses tabs of one cookie jar (SV8b) but not
   separate browser contexts. A second context
   looking stale until navigation is **not FAIL**.

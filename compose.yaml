@@ -62,6 +62,9 @@ services:
             FA_POSTGRES_API_URL: *api-url
             FA_JWT_HMAC_SIGNING_KEY: ${FA_JWT_HMAC_SIGNING_KEY:?required}
             FA_GIT_SHA: ${FA_GIT_SHA:?required}
+            FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16'
+            FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024'
+            FA_NOTIFICATION_HEARTBEAT_SECONDS: '20'
         entrypoint:
             - ./render-out/fusion-angle
             - serve

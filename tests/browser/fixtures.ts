@@ -6,9 +6,10 @@
 
 import { MemoryStorageBackend } from
     '../../api/backend-memory.ts';
+import type { ServedDbAdapter } from '../../api/db-backed.ts';
 import {
     memoryDbAdapterOver,
-    type MemoryDbAdapter,
+    servedMemoryDbAdapterOver,
 } from '../../api/db-memory.ts';
 import {
     postMockDataLoad,
@@ -18,6 +19,8 @@ import { buildMembers } from
     '../../api/mock-data/members.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
+import type { NotificationLimits } from
+    '../../api/notification-hub.ts';
 import {
     type HttpListenOptions,
     listenHttp,
@@ -61,9 +64,16 @@ const PROFILE_REMOVAL_ATTEMPTS = 3;
 const PROFILE_REMOVAL_BACKOFF_MS = 100;
 const DIRECTORY_NOT_EMPTY = 'ENOTEMPTY';
 
+// Caps no browser test reaches.
+const ORIGIN_NOTIFICATION_LIMITS: NotificationLimits = {
+    streamsPerIdentity: 16,
+    streamsPerProcess: 1024,
+    heartbeatSeconds: 20,
+};
+
 export type Origin = {
     readonly baseUrl: string;
-    readonly db: MemoryDbAdapter;
+    readonly db: ServedDbAdapter;
     readonly credentials: SeededCredentials;
     close(): Promise<void>;
 };
@@ -271,7 +281,9 @@ export async function startOrigin(
         );
     }
     const seed = await seededOnce();
-    const db = memoryDbAdapterOver(seed.backend.copy());
+    const db = servedMemoryDbAdapterOver(
+        seed.backend.copy(), ORIGIN_NOTIFICATION_LIMITS,
+    );
     const listener = await listenHttp({
         adapter: db,
         staticRoot,
@@ -283,7 +295,16 @@ export async function startOrigin(
         baseUrl: `http://127.0.0.1:${listener.port}`,
         db,
         credentials: seed.credentials,
-        close: () => listener.close(),
+        // Streams end first, so the listener's close waits
+        // on none of them; the listener closes even if the
+        // hub's release throws.
+        close: async () => {
+            try {
+                db.notifications.release();
+            } finally {
+                await listener.close();
+            }
+        },
     };
 }
 

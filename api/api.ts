@@ -556,6 +556,10 @@ async function dispatched(
     // threaded to every handler (Task 10 reconciliation 5).
     // Empty for bearer-exempt routes (no fence ran).
     let roles: readonly string[] = [];
+    // The verified token's `exp`, the bound a notification
+    // stream ends at. Undefined for a bearer-exempt route,
+    // which verified no token.
+    let tokenExpiresAt: number | undefined;
     // AUTHENTICATION_ROUTES stay bearer-exempt.
     // An unmatched path can never be exempt —
     // bearerExempt requires a defined route
@@ -568,6 +572,7 @@ async function dispatched(
         if (typeof authed === 'string') {
             return unauthorizedBearerResponse(authed);
         }
+        tokenExpiresAt = authed.tokenExpiresAt;
         // Auth first; only then admit an unmatched path as
         // 404 (bytes unchanged for authenticated callers).
         if (match === null) {
@@ -604,7 +609,11 @@ async function dispatched(
                 // PUT is the same class: a zero-membership
                 // identity must still revoke its refresh
                 // cookie. GET of revocations stays fenced
-                // (admin-only via authorizeRequest).
+                // (admin-only via authorizeRequest). The
+                // notification stream is of that class too:
+                // an invitee with no seat hears its
+                // invitation, on a stream that hears its
+                // identity alone.
                 if (
                     fencePattern
                         !== 'identities/:id/'
@@ -626,6 +635,9 @@ async function dispatched(
                         !== 'identities/:id/'
                             + 'invitations/:membership-id'
                             + '/versions/:etag'
+                    && fencePattern
+                        !== 'identities/:id/'
+                            + 'notifications'
                     && !(
                         method === 'PUT'
                         && fencePattern
@@ -1033,6 +1045,26 @@ async function dispatched(
         };
         switch (method) {
             case 'GET': {
+                if (matched.stream !== undefined) {
+                    // No stream route is bearer-exempt, so
+                    // the gate verified a token on the way
+                    // here.
+                    if (tokenExpiresAt === undefined) {
+                        throw new Error(
+                            'stream route verified no token: '
+                            + routePattern,
+                        );
+                    }
+                    // The base adapter, which holds the
+                    // hub, and the fence's organization or
+                    // none. The handler's own response is
+                    // returned: the stream's end is found by
+                    // that object.
+                    return await matched.stream(
+                        adapter, params, actor,
+                        organization, tokenExpiresAt,
+                    );
+                }
                 if (matched.select !== undefined) {
                     return servedSelection(
                         await matched.select(

@@ -31,7 +31,10 @@ const SKIP_PARAMS = new Set(['name']);
 
 function verbsOn(route: Route): string[] {
     const verbs: string[] = [];
-    if (route.select !== undefined) {
+    if (
+        route.select !== undefined
+        || route.stream !== undefined
+    ) {
         verbs.push('GET');
     }
     if (route.put !== undefined) verbs.push('PUT');

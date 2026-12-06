@@ -68,7 +68,8 @@ PGCANCEL_TIMEOUT,PGSCHEDULER,PGINFER,PGSLOT,FA_GIT_SHA \
         tests/pg-ledger-store.test.ts \
         tests/pg-ledger-seed.test.ts \
         tests/pg-fence.test.ts \
-        tests/pg-render-host-step.test.ts
+        tests/pg-render-host-step.test.ts \
+        tests/pg-notifications.test.ts
 }
 
 # A suite that passed on this SHA replays instead of

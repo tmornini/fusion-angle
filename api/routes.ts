@@ -146,11 +146,15 @@ import {
     revokeTokenChain,
 } from './authentication.ts';
 import { STATUS_ROUTE } from './request-auth.ts';
-import { backedWrite } from './db-backed.ts';
+import {
+    backedWrite,
+    notificationHubOf,
+} from './db-backed.ts';
 import {
     ApiError,
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
+    HTTP_FORBIDDEN,
     HTTP_PRECONDITION_FAILED,
     HTTP_PRECONDITION_REQUIRED,
 } from '../shared/http-errors.ts';
@@ -591,9 +595,9 @@ registerDocumentFamilyWiring(SERVICES_WIRING);
 // GetHandler trails organization + roles (the fenced claim
 // projection). Existing handlers may ignore trailing args —
 // fewer-parameter closures are assignable. No Route slot takes
-// one: a GET selects (SelectHandler) or is 405, so GetHandler
-// serves only documentGetHandler and
-// documentCollectionGetHandler.
+// one: a GET selects (SelectHandler), streams
+// (StreamHandler), or is 405, so GetHandler serves only
+// documentGetHandler and documentCollectionGetHandler.
 export type GetHandler = (
     adapter: DbAdapter,
     params: string[],
@@ -631,6 +635,20 @@ export type MatchingSelectHandler = (
     query: RouteQuery | undefined,
     text: string,
 ) => Promise<HeadSelection>;
+
+// A GET whose answer does not end: the handler answers the
+// response itself, and the gate serves that very object.
+// `adapter` is the base, never a transaction's view.
+// `organization` is the one the fence resolved for the
+// token, undefined where it resolved none. `tokenExpiresAt`
+// is the verified token's `exp`, in seconds.
+export type StreamHandler = (
+    adapter: DbAdapter,
+    params: string[],
+    actor: Id,
+    organization: Id | undefined,
+    tokenExpiresAt: number,
+) => Promise<Response>;
 
 // PutHandler, PatchHandler, PostHandler, and DeleteHandler
 // carry a trailing pair: it is undefined for bearer-exempt and
@@ -705,6 +723,7 @@ type PostHandler = (
 export interface Route {
     segments: string[];
     select?: SelectHandler;
+    stream?: StreamHandler;
     selectMatching?: MatchingSelectHandler;
     put?: PutHandler;
     patch?: PatchHandler;
@@ -719,6 +738,7 @@ export function route(
     pattern: string,
     handlers: {
         select?: SelectHandler;
+        stream?: StreamHandler;
         selectMatching?: MatchingSelectHandler;
         put?: PutHandler;
         patch?: PatchHandler;
@@ -3758,6 +3778,31 @@ async function putLiveOrganizationDocumentOp(
     );
 }
 
+// GET /identities/:id/notifications opens the stream of the
+// token's own identity. The identity fence has already
+// refused a path identity outside the organization, so this
+// 403 answers a caller who names a co-member, an
+// organization admin included. The stream hears the actor,
+// the one organization the fence resolved for the token,
+// and a `full` event, and no more. The hub trusts what it
+// is handed, so neither identity nor organization is read
+// from a claim here.
+const openNotificationStream: StreamHandler = async (
+    adapter, params, actor, organization, tokenExpiresAt,
+) => {
+    if (param(params, 0) !== actor) {
+        throw new ApiError(
+            "forbidden: a stream is its own identity's",
+            HTTP_FORBIDDEN,
+        );
+    }
+    return notificationHubOf(adapter).open({
+        identityId: actor,
+        organizationId: organization,
+        expiresAt: tokenExpiresAt,
+    });
+};
+
 export const routes: Route[] = [
     route('identities/', {
         // Accepted seats of the fenced organization,
@@ -3861,6 +3906,12 @@ export const routes: Route[] = [
             select: getInvitationVersionOnIdentityNest,
         },
     ),
+    // The notification stream: no document and no storage
+    // prefix. An identity with no organization reaches it,
+    // as it reaches its invitations.
+    route('identities/:id/notifications', {
+        stream: openNotificationStream,
+    }),
     documentVersionsSelectRoute(IDENTITIES_WIRING),
     documentVersionSelectRoute(IDENTITIES_WIRING),
     // PII is a facet of the identity's own subtree: GET is

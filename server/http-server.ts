@@ -12,7 +12,9 @@ import {
     handleRequest,
     requestHandlerFor,
 } from '../api/api.ts';
-import type { DbAdapter } from '../api/db.ts';
+import { type DbAdapter, errorClassOf } from '../api/db.ts';
+import { notificationStreamEndOf } from
+    '../api/notification-hub.ts';
 import { withBuildMeta } from './build-meta.ts';
 import { isSystemStatusPath } from
     '../api/system-status.ts';
@@ -688,15 +690,59 @@ function logRequest(
     if (operationId !== undefined) {
         fields['operationId'] = operationId;
     }
-    const requestId = response?.headers.get(
-        REQUEST_ID_HEADER,
-    );
-    if (requestId !== undefined
-        && requestId !== null
-        && requestId !== '') {
+    const requestId = response === undefined
+        ? undefined
+        : requestIdOf(response);
+    if (requestId !== undefined) {
         fields['requestId'] = requestId;
     }
     log(fields);
+}
+
+function requestIdOf(response: Response): string | undefined {
+    const requestId = response.headers.get(REQUEST_ID_HEADER);
+    if (requestId === null || requestId === '') return undefined;
+    return requestId;
+}
+
+// A notification stream's second record, written as it
+// ends: how long it held and why it ended. Its request
+// record was written as it opened. The end settles outside
+// any request, so a log that throws here fails this record
+// alone and is named by its class, never its message.
+function logStreamEnd(
+    options: HttpListenOptions,
+    log: RequestLog,
+    request: Request,
+    response: Response,
+): void {
+    const ended = notificationStreamEndOf(response);
+    if (ended === undefined) return;
+    const fields: Record<string, unknown> = {
+        level: 'info',
+        message: 'notification stream ended',
+        method: request.method,
+        path: new URL(request.url).pathname,
+        gitSha: options.commit.sha,
+    };
+    const requestId = requestIdOf(response);
+    if (requestId !== undefined) {
+        fields['requestId'] = requestId;
+    }
+    void ended.then((end) => {
+        try {
+            log({
+                at: logStampUtc(),
+                ...fields,
+                durationMs: end.durationMs,
+                reason: end.reason,
+            });
+        } catch (error) {
+            console.error('notification stream end record failed', {
+                error: errorClassOf(error),
+            });
+        }
+    });
 }
 
 function remoteHostname(
@@ -872,6 +918,9 @@ async function dispatch(
         logRequest(
             options, log, request, response, status, started,
         );
+        if (response !== undefined) {
+            logStreamEnd(options, log, request, response);
+        }
     }
 }
 

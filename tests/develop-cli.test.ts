@@ -194,12 +194,16 @@ async function runDevelop(
             dir,
             'deno',
             '#!/bin/bash\n'
-                + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\' \\\n'
+                + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s'
+                + '\\n\' \\\n'
                 + '    "${FA_POSTGRES_OWNER_URL-}" \\\n'
                 + '    "${FA_POSTGRES_OWNER_PASSWORD-}" \\\n'
                 + '    "${FA_JWT_HMAC_SIGNING_KEY-}" \\\n'
                 + '    "${FA_PORT-}" "$*" "${FA_GIT_SHA-}" \\\n'
                 + '    "${FA_POSTGRES_API_URL-}" \\\n'
+                + '    "${FA_NOTIFICATION_STREAMS_PER_IDENTITY-}'
+                + ',${FA_NOTIFICATION_STREAMS_PER_PROCESS-}'
+                + ',${FA_NOTIFICATION_HEARTBEAT_SECONDS-}" \\\n'
                 + `    >> "${log}"\n`
                 + 'prev=""\n'
                 + 'for arg in "$@"; do\n'
@@ -554,6 +558,8 @@ Deno.test(
         const head = headSha();
         assertStrictEquals(seed[6], head);
         assertStrictEquals(served[6], head);
+        // The ruled limits, as the served process sees them.
+        assertStrictEquals(served[8], '16,1024,20');
         // Each child is granted its own login's URL alone.
         assert(grantedEnv(seed).includes('FA_POSTGRES_OWNER_URL'));
         assert(!grantedEnv(seed).includes('FA_POSTGRES_API_URL'));

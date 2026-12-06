@@ -48,7 +48,16 @@ Postgres is the store. The page talks
 
 Required env, never logged and never
 defaulted: `FA_POSTGRES_API_URL`,
-`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`. Optional
+`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`. `serve`
+also requires the three notification limits,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is
+never defaulted and is logged on purpose in the
+`listening` record, where the operator sees what
+an environment supplied; on Render the operator
+sets them in the web service, which no script
+does. Optional
 `FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
 (`server/http-server.ts`
 `REQUEST_BODY_MAX_BYTES`). `serve` neither
@@ -914,10 +923,14 @@ through notification channels. Named non-void exceptions:
 `postPasswordLogin` → `SessionCredentials`;
 `postOrganizationSessionExchange` → `string`.
 
+A write repaints its own tab through those channels and
+other same-origin windows through `fusion-angle:data`.
+The server serves each identity's notification stream
+(API.md, The notification stream), but no page reads it
+yet, so a second browser stays stale until navigation.
+
 ## KNOWN seams
 
-- Stale-until-navigation (no LISTEN) —
-  `tests/advisory-lock.test.ts`
 - XSS can use the refresh cookie from the page —
   `tests/api-authentication-token.test.ts`
 - A raw dump still has verbatim auth messages; their

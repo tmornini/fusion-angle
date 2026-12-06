@@ -888,6 +888,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 hash: 'get/identities/id/default-organization',
                 label: 'default-organization',
             },
+            {
+                hash: 'get/identities/id/notifications',
+                label: 'notifications',
+            },
         ],
         sample: {
             kind: 'sample',
@@ -1363,6 +1367,79 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/get/identities/id/invitations/membership-id/version'
                 + 's/etag.json',
+        },
+    },
+    {
+        hash: 'get/identities/id/notifications',
+        verb: 'GET',
+        uri: '/api/identities/:id/notifications',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'The event stream: an open frame, then a ring for each w'
+                    + 'rite it hears, with a heartbeat between.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: a stream i'
+                    + 's its own identity\'s.',
+            },
+            {
+                code: '429',
+                line:
+                    'Over a cap on open streams; Retry-After says when to tr'
+                    + 'y again.',
+            },
+            {
+                code: '503',
+                line:
+                    'The process cannot hear the bell now; Retry-After says '
+                    + 'when to try again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'none',
+            reason:
+                'The stream holds open until its token expires, so a replay '
+                + 'never ends.',
         },
     },
     {
@@ -7369,6 +7446,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 hash: 'get/identities/id/default-organization',
                 label: 'default-organization',
+            },
+            {
+                hash: 'get/identities/id/notifications',
+                label: 'notifications',
             },
         ],
         sample: {

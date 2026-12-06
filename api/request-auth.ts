@@ -79,6 +79,7 @@ export async function authenticateRequest(
     return {
         ...ctx,
         principal: principalFromClaims(result.claims),
+        tokenExpiresAt: result.claims.exp,
     };
 }
 

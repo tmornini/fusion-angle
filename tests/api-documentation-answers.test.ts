@@ -9,7 +9,11 @@ import { membershipNameOf, parsedMembershipName } from
     '../shared/membership-name.ts';
 import {
     HTTP_CREATED,
+    HTTP_FORBIDDEN,
+    HTTP_NOT_FOUND,
     HTTP_OK,
+    HTTP_SERVICE_UNAVAILABLE,
+    HTTP_TOO_MANY_REQUESTS,
 } from '../shared/http-errors.ts';
 import {
     openReplayStage,
@@ -408,3 +412,37 @@ Deno.test("each listed status is the gate's, in both directions",
             { mismatches: [], unvaried: [...UNVARIED_CREATES] },
         );
     });
+
+// The stream's room has no sample, so no witnessed status:
+// its answers are the stream's own, never a document's.
+const STREAM_HASH = 'get/identities/id/notifications';
+const STREAM_LINE = 'The event stream: an open frame, then a ring for'
+    + ' each write it hears, with a heartbeat between.';
+const STREAM_FORBIDDEN_LINE = 'The path names an identity other than'
+    + " yours: a stream is its own identity's.";
+
+Deno.test("the stream's room lists its own answers", () => {
+    const stream = endpointsOf(routes).find(
+        (endpoint) => endpoint.hash === STREAM_HASH,
+    );
+    if (stream === undefined) throw new Error('no ' + STREAM_HASH);
+    const rules = answersFor(stream, undefined);
+    const codes = new Set(rules.map((rule) => rule.code));
+    assertEquals(
+        {
+            ok: codes.has(HTTP_OK),
+            tooMany: codes.has(HTTP_TOO_MANY_REQUESTS),
+            unavailable: codes.has(HTTP_SERVICE_UNAVAILABLE),
+            notFound: codes.has(HTTP_NOT_FOUND),
+        },
+        { ok: true, tooMany: true, unavailable: true, notFound: false },
+    );
+    assertEquals(
+        rules.find((rule) => rule.code === HTTP_OK)?.line,
+        STREAM_LINE,
+    );
+    assertEquals(
+        rules.find((rule) => rule.code === HTTP_FORBIDDEN)?.line,
+        STREAM_FORBIDDEN_LINE,
+    );
+});

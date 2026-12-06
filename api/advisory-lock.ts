@@ -10,6 +10,8 @@ export const ADVISORY_KEY_HEX_DIGITS = 13;
 
 export const FA_EVENTS_CHANNEL = 'fa_events';
 
+// Postgres takes a NOTIFY payload shorter than this, and
+// refuses one of this length.
 export const PG_NOTIFY_PAYLOAD_MAX_BYTES = 8000;
 
 export const POOL_MAX = 10;
@@ -19,7 +21,7 @@ export function notifyPayload(
 ): string {
     const json = JSON.stringify(event);
     const size = new TextEncoder().encode(json).length;
-    if (size > PG_NOTIFY_PAYLOAD_MAX_BYTES) {
+    if (size >= PG_NOTIFY_PAYLOAD_MAX_BYTES) {
         return '{"kind":"full"}';
     }
     return json;

@@ -162,6 +162,13 @@ const MEMBER_VERBS: Readonly<
     '/identities/:id/organizations': ['GET'],
     // Invitee (or admin) may read and answer.
     '/identities/:id/invitations': ['GET', 'PUT'],
+    // Self-only stays in the handler: an organization admin
+    // opens no co-member's stream. Every row matches as a
+    // prefix and the table has no exact row, so a route
+    // nested under this one would inherit member GET: one
+    // added there names its own policy, as the invitations
+    // carve-out in isPermitted does.
+    '/identities/:id/notifications': ['GET'],
     // Accepted and removed. Invitations stay admin.
     '/organizations/:id/memberships': ['GET'],
 };

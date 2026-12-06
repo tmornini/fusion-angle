@@ -456,8 +456,11 @@ operator did not.
    each with the identity and the organization the
    request fence resolved at its open, rings a stream
    when an event names either, and coalesces: a stream
-   with a ring waiting takes no second, so a slow
-   reader holds one ring and no queue. A payload that
+   with a ring waiting takes no second, so the hub
+   holds one ring for it and no queue. The transport
+   takes each frame as it is enqueued, so a reader
+   that reads nothing may still find a run of rings
+   and reads once for them (R22). A payload that
    does not parse is our own producer's bug: it is
    dropped and logged at error with its length, and
    rings nobody. A `full` event rings every stream; a
@@ -785,6 +788,17 @@ entries that cite it ("Two processes", "Chats",
   how long a restart takes against the client's reopen
   patience (three failed opens). Oracle: a closed tab
   frees its place within one heartbeat on Render.
+- The drain timer does not bound a slow close
+  (`closeServer`, `server/http-server.ts:927-937`; on
+  master before this work). Its `abort()` after
+  `shutdown()` has begun throws an uncaught
+  `BadResource` from Deno's listener, so a drain longer
+  than `DRAIN_TIMEOUT_MS` ends the process with exit 1
+  and the pool is never ended. A stream still waiting on
+  a LISTEN attempt at SIGTERM is one more way to hold a
+  drain. Oracle: with a handler that never returns and a
+  small `drainMs`, `close()` resolves, the process
+  lives, and the pool is ended.
 - A shown tab reads once every 15 minutes, at `exp`.
   Oracle: an idle shown tab issues no read across an
   `exp`.
@@ -1007,6 +1021,16 @@ plan, the master session ruled and this spec moved:
   6750 §3.1); a bearer refused is answered
   `Bearer realm="api", error="invalid_token"`, and
   nothing more. One protection space, one realm.
+- R22 (Decision 6; from unit 2's review): "a slow
+  reader holds one ring and no queue" was true of the
+  hub and false of a client. The hub keeps two flags a
+  stream and no queue, but the server's body writer
+  takes each frame as it is enqueued: a client that
+  read nothing while 2000 rings arrived a turn apart
+  then received 2000, and 2000 in one turn arrived as
+  2. Memory is bounded a stream by the transport's
+  buffer. The page's reader reads once for a run of
+  rings.
 - Citations corrected: fact 3 (`api/api.ts:1430-1449`,
   `api/db-memory.ts:23-27`, `api/ledger-seed.ts:306-310`,
   `server/postgres-seed.ts:111-115`,

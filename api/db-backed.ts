@@ -3,11 +3,16 @@ import {
     ambientRunner,
 } from './db.ts';
 import type {
+    Bell,
     DbAdapter,
     StorageBackend,
     Tx,
     TxRunner,
 } from './db.ts';
+import {
+    NotificationHub,
+    type NotificationLimits,
+} from './notification-hub.ts';
 import type {
     Attempt,
     StatementAnswer,
@@ -170,4 +175,41 @@ export function backedWrite(
         backend: StorageBackend;
         clientOn: (tx: Tx) => DbAdapter;
     };
+}
+
+// The adapter a process serves streams from: one hub, its
+// own, for its life. A transaction's view is built apart
+// and never carries it.
+export type ServedDbAdapter = BackedDbAdapter & {
+    readonly notifications: NotificationHub;
+};
+
+// The hub subscribes to the bell on its first open, so
+// building one opens nothing.
+export function servedDbAdapter(
+    backend: StorageBackend,
+    latency: () => Promise<void>,
+    limits: NotificationLimits,
+    bell: Bell,
+): ServedDbAdapter {
+    return Object.assign(
+        new BackedDbAdapter(backend, latency),
+        { notifications: new NotificationHub(limits, bell) },
+    );
+}
+
+// A stream opens on the hub beneath the adapter the route
+// holds; an unserved adapter and a view have none.
+export function notificationHubOf(
+    adapter: DbAdapter,
+): NotificationHub {
+    if (
+        !('notifications' in adapter)
+        || !(adapter.notifications instanceof NotificationHub)
+    ) {
+        throw new Error(
+            'a notification stream requires a served adapter',
+        );
+    }
+    return adapter.notifications;
 }

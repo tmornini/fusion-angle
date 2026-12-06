@@ -4,16 +4,28 @@
 // One mint process: do not run two of these.
 
 import { fromFileUrl } from '@std/path';
-import { BackedDbAdapter } from '../api/db-backed.ts';
+import { servedDbAdapter } from '../api/db-backed.ts';
 import { PostgresBackend } from
     '../api/backend-postgres.ts';
-import { connectPostgres } from
-    '../api/postgres-client.ts';
-import { listenHttp } from './http-server.ts';
+import type { NotificationLimits } from
+    '../api/notification-hub.ts';
+import {
+    connectPostgres,
+    listenConnectorFor,
+    PostgresBell,
+    type SqlClient,
+} from '../api/postgres-client.ts';
+import { ACCESS_TTL_SECONDS } from '../api/token-lifetimes.ts';
+import { DRAIN_TIMEOUT_MS, listenHttp } from './http-server.ts';
 import {
     STATEMENT_TIMEOUT_MS,
     POOL_ACQUIRE_TIMEOUT_MS,
     NO_ARGUMENTS,
+    HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    HEARTBEAT_SECONDS_MALFORMED,
+    STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+    STREAMS_PER_IDENTITY_MALFORMED,
+    STREAMS_PER_PROCESS_MALFORMED,
     requiredEnvBy,
     assertBootable,
     bootErrorMessage,
@@ -56,10 +68,57 @@ export interface ListenEnv {
     readonly jwtHmacSigningKey: string;
     readonly port: number;
     readonly trustedProxyHops: string | undefined;
+    readonly notifications: NotificationLimits;
 }
 
 export type EnvReader =
     (name: string) => string | undefined;
+
+// Digits with no leading zero: no sign, point, exponent,
+// or space, which Number() would read.
+const POSITIVE_INTEGER = /^[1-9][0-9]*$/;
+
+// A required value read as an integer of at least one,
+// refused by its own message, which never holds the value.
+function positiveIntegerOf(
+    raw: string,
+    malformed: string,
+): number {
+    const value = Number(raw);
+    if (!POSITIVE_INTEGER.test(raw)
+        || !Number.isSafeInteger(value)) {
+        throw new Error(malformed);
+    }
+    return value;
+}
+
+// The three limits a served adapter's hub holds; none has
+// a default (spec D7).
+function readNotificationLimits(
+    read: EnvReader,
+): NotificationLimits {
+    const streamsPerIdentity = positiveIntegerOf(
+        requiredEnvBy('FA_NOTIFICATION_STREAMS_PER_IDENTITY', read),
+        STREAMS_PER_IDENTITY_MALFORMED,
+    );
+    const streamsPerProcess = positiveIntegerOf(
+        requiredEnvBy('FA_NOTIFICATION_STREAMS_PER_PROCESS', read),
+        STREAMS_PER_PROCESS_MALFORMED,
+    );
+    const heartbeatSeconds = positiveIntegerOf(
+        requiredEnvBy('FA_NOTIFICATION_HEARTBEAT_SECONDS', read),
+        HEARTBEAT_SECONDS_MALFORMED,
+    );
+    if (streamsPerIdentity > streamsPerProcess) {
+        throw new Error(STREAMS_PER_IDENTITY_ABOVE_PROCESS);
+    }
+    // A stream that ends before its first heartbeat is a
+    // failed open to the client.
+    if (heartbeatSeconds >= ACCESS_TTL_SECONDS) {
+        throw new Error(HEARTBEAT_NOT_BELOW_ACCESS_TTL);
+    }
+    return { streamsPerIdentity, streamsPerProcess, heartbeatSeconds };
+}
 
 export function readListenEnv(
     read: EnvReader,
@@ -86,11 +145,13 @@ export function readListenEnv(
             hops !== undefined && hops !== ''
                 ? hops
                 : undefined,
+        notifications: readNotificationLimits(read),
     };
 }
 
 export interface RunningHttp {
     readonly port: number;
+    readonly notifications: NotificationLimits;
     close(): Promise<void>;
 }
 
@@ -124,13 +185,25 @@ export async function boot(
         statementTimeoutMs: STATEMENT_TIMEOUT_MS,
         acquireTimeoutMs: POOL_ACQUIRE_TIMEOUT_MS,
     });
-    // A refused gate or a failed listen releases the pool
-    // and rethrows; a listening server holds it until close.
+    // The bell's LISTEN attempt takes the pool's bounds; it
+    // connects on the first stream's open, never here.
+    const bell = new PostgresBell(listenConnectorFor(
+        listenEnv.postgresUrl,
+        {
+            statementTimeoutMs: STATEMENT_TIMEOUT_MS,
+            acquireTimeoutMs: POOL_ACQUIRE_TIMEOUT_MS,
+        },
+    ));
+    // A refused gate or a failed listen ends the bell, then
+    // the pool, and rethrows; a listening server holds both
+    // until close.
     try {
         await assertBootable(sql);
-        const adapter = new BackedDbAdapter(
+        const adapter = servedDbAdapter(
             new PostgresBackend(sql),
             async () => {},
+            listenEnv.notifications,
+            bell,
         );
         const listener = await listenHttp({
             adapter,
@@ -146,14 +219,40 @@ export async function boot(
         });
         return {
             port: listener.port,
+            notifications: listenEnv.notifications,
+            // Streams end, then HTTP closes, then the LISTEN
+            // connection, then the pool (spec D8), so the
+            // listener's close waits on no stream. Each step
+            // runs whatever the one before it did.
             close: async () => {
-                await listener.close();
-                await sql.end();
+                try {
+                    adapter.notifications.release();
+                } finally {
+                    try {
+                        await listener.close();
+                    } finally {
+                        await endBellThenPool(bell, sql);
+                    }
+                }
             },
         };
     } catch (error: unknown) {
-        await sql.end();
+        await endBellThenPool(bell, sql);
         throw error;
+    }
+}
+
+// The pool ends whatever the bell's end does. The bell's
+// end takes the drain's bound, so a stalled database holds
+// it no longer than a slow client holds the listener.
+async function endBellThenPool(
+    bell: PostgresBell,
+    sql: SqlClient,
+): Promise<void> {
+    try {
+        await bell.end(DRAIN_TIMEOUT_MS);
+    } finally {
+        await sql.end();
     }
 }
 
@@ -200,6 +299,12 @@ async function runServe(
                 message: 'listening',
                 port: running.port,
                 gitSha: build.sha,
+                streamsPerIdentity:
+                    running.notifications.streamsPerIdentity,
+                streamsPerProcess:
+                    running.notifications.streamsPerProcess,
+                heartbeatSeconds:
+                    running.notifications.heartbeatSeconds,
             }) + '\n',
         ));
         installSigterm(() => running.close());

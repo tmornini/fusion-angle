@@ -67,6 +67,9 @@ export interface FramedContext extends IncomingContext {
 // the one place the principal is resolved.
 export interface AuthenticatedContext extends FramedContext {
     readonly principal: Principal;
+    // The verified token's `exp`, in seconds: the bound a
+    // notification stream ends at.
+    readonly tokenExpiresAt: number;
 }
 
 // Completed by the fence step (request-auth.ts) — the one

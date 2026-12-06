@@ -131,7 +131,13 @@ export type ReplayPlan =
 // The endpoints no story document, listing, or recipe can
 // replay, each with why. Keyed by hash, in code-unit order.
 export const NO_SAMPLE: ReadonlyMap<string, string> =
-    new Map<string, string>();
+    new Map<string, string>([
+        [
+            'get/identities/id/notifications',
+            'The stream holds open until its token expires, so a'
+                + ' replay never ends.',
+        ],
+    ]);
 
 // The seeded organization admin, a member of both
 // organizations (api/mock-data.ts).
@@ -483,6 +489,13 @@ export async function planRead(
 ): Promise<ReplayPlan> {
     if (endpoint.verb !== 'get' && endpoint.verb !== 'query') {
         throw new Error('planRead plans a read: ' + endpoint.hash);
+    }
+    // A stream's body never ends, so no replay may open one.
+    if (endpoint.row.stream !== undefined) {
+        return noSampleOf(endpoint, {
+            kind: 'none',
+            reason: 'a stream never ends',
+        });
     }
     const tier = tierOf(endpoint.row, endpoint.verb);
     // A read the gate answers before its bearer check, the

@@ -1,11 +1,8 @@
 import {
     assert,
-    assertMatch,
-    assertNotMatch,
     assertNotStrictEquals,
     assertStrictEquals,
 } from '@std/assert';
-import { fromFileUrl, join } from '@std/path';
 import {
     sha256Hex,
     sha256HexOfBytes,
@@ -115,38 +112,37 @@ Deno.test('notifyPayload emits full when over 8000 bytes',
     assertStrictEquals(notifyPayload(large), '{"kind":"full"}');
 });
 
-const repoRoot = fromFileUrl(
-    new URL('..', import.meta.url),
-);
-
-Deno.test('postgres notify is issued; server never LISTENs',
-() => {
-    const statementPath = join(
-        repoRoot, 'api/ledger-statement-sql.ts',
-    );
-    const statement = Deno.readTextFileSync(statementPath);
-    assertMatch(statement, /pg_notify/);
-    assertNotMatch(statement, /\bLISTEN\b/);
-    const serverDir = join(repoRoot, 'server');
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-        for (const entry of Deno.readDirSync(dir)) {
-            const path = join(dir, entry.name);
-            if (entry.isDirectory) {
-                walk(path);
-            } else if (entry.name.endsWith('.ts')) {
-                files.push(path);
-            }
-        }
+// A scoped event naming one organization id of the length
+// that makes its JSON `bytes` long.
+function scopedEventOf(bytes: number): {
+    kind: 'scoped';
+    organizationIds: string[];
+    identityIds: string[];
+} {
+    const frame = JSON.stringify({
+        kind: 'scoped', organizationIds: [''], identityIds: [],
+    });
+    return {
+        kind: 'scoped',
+        organizationIds: ['o'.repeat(bytes - frame.length)],
+        identityIds: [],
     };
-    walk(serverDir);
-    assert(files.length >= 8);
-    for (const path of files) {
-        const src = Deno.readTextFileSync(path);
-        assertNotMatch(
-            src,
-            /\bLISTEN\b/,
-            path + ' contains LISTEN',
-        );
-    }
+}
+
+// Postgres takes a payload shorter than 8000 bytes, and
+// refuses one of 8000: that one rings everybody instead.
+Deno.test('a payload of 7999 bytes rings itself; one of 8000 rings all',
+() => {
+    const longest = scopedEventOf(PG_NOTIFY_PAYLOAD_MAX_BYTES - 1);
+    const refused = scopedEventOf(PG_NOTIFY_PAYLOAD_MAX_BYTES);
+    assertStrictEquals(
+        new TextEncoder().encode(JSON.stringify(longest)).length,
+        PG_NOTIFY_PAYLOAD_MAX_BYTES - 1,
+    );
+    assertStrictEquals(
+        new TextEncoder().encode(JSON.stringify(refused)).length,
+        PG_NOTIFY_PAYLOAD_MAX_BYTES,
+    );
+    assertStrictEquals(notifyPayload(longest), JSON.stringify(longest));
+    assertStrictEquals(notifyPayload(refused), '{"kind":"full"}');
 });

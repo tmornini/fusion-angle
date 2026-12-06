@@ -191,23 +191,17 @@ name: specs, plans, and code comments cite it.
   `pg_notify`s `fa_events` with a scoped
   `NotificationEvent` (`shared/notifications.ts`;
   `notifyPayload`, `api/advisory-lock.ts:17-26`, 8000-byte
-  cap with a `full` fallback) and nothing LISTENs, so a
-  second browser is stale until navigation. Ship the
-  other half: one LISTEN connection per process,
-  outside the pool, reconnecting; a per-session stream
-  to the page (SSE is the platform primitive — the
-  brainstorm weighs it against WebSocket and names the
-  drain and the resource-sanitizer cost in `./bin/test
-  browser`), fenced to the session's organization and
-  identity, delivered into the existing
-  `fusion-angle:data` refresh so pages change nothing.
+  cap with a `full` fallback); the server LISTENs and
+  serves each identity's stream, but no page reads it,
+  so a second browser is stale until navigation. Ship the
+  other half: the page's reader of that stream, which
+  drains its rings into the page's subscription channels
+  so a page repaints with no navigation.
   Precedes "Chats" (a chat that does not update is not a
   chat) and "Headless AI worker" (the worker trusts the
   bell, never polls). Includes: stale-until-navigation
-  (closes KNOWN
-  seam "Stale-until-navigation (no LISTEN)" —
-  `tests/advisory-lock.test.ts` 'postgres notify is
-  issued; server never LISTENs').
+  (its KNOWN seam retired once the server LISTENed; a
+  page's reader closes it).
   Rank: 2 · I · C2
 - **Assigned workbox pool** — Available lists only
   unclaimed or released work whose current node lists

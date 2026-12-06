@@ -918,8 +918,8 @@ export type ListenConnector =
 export function listenConnectorFor(
     url: string,
     bounds: {
-        readonly connectTimeoutSeconds: number;
         readonly statementTimeoutMs: number;
+        readonly acquireTimeoutMs: number;
     },
 ): ListenConnector;
 export class PostgresBell implements Bell {
@@ -1393,8 +1393,8 @@ FA_NOTIFICATION_STREAMS_PER_PROCESS`,
 access token's lifetime`. An absent one is `missing
 required env <NAME>` (`requiredEnvBy`, already passed).
 `boot` builds `new PostgresBell(listenConnectorFor(url, {
-connectTimeoutSeconds: Math.ceil(POOL_ACQUIRE_TIMEOUT_MS
-/ 1000), statementTimeoutMs: STATEMENT_TIMEOUT_MS }))` and
+statementTimeoutMs: STATEMENT_TIMEOUT_MS,
+acquireTimeoutMs: POOL_ACQUIRE_TIMEOUT_MS }))` and
 `servedDbAdapter(new PostgresBackend(sql), async () =>
 {}, limits, bell)`; close runs
 `adapter.notifications.release()`, `listener.close()`,
@@ -1467,10 +1467,13 @@ record adds `streamsPerIdentity`, `streamsPerProcess`,
   (Review Focus 4).
 - **Files:** `tests/pg-notifications.test.ts`.
 
-- [ ] **Step 1: Pins**, each over `servedDbAdapter(new
-  PostgresBackend(pool), async () => {},
-  TEST_NOTIFICATION_LIMITS, bell)` and a seeded fenced
-  schema (`tests/fixtures/postgres-logins.ts`):
+- [ ] **Step 1: Pins.** The two live ones run over
+  `servedDbAdapter(new PostgresBackend(pool), async ()
+  => {}, TEST_NOTIFICATION_LIMITS, bell)` and a seeded
+  fenced schema (`tests/fixtures/postgres-logins.ts`).
+  The third stores in memory and only its bell is
+  Postgres's: over a vacant pool the gate's fence read
+  answers 500 before the hub is reached.
 
   ```ts
   'a write on one pool rings a stream served from another'
@@ -1492,7 +1495,9 @@ record adds `streamsPerIdentity`, `streamsPerProcess`,
   They pin T2.2-T2.7 end to end and may pass at once.
   Prove each can fail before committing: with the close
   handler's `lost()` call removed the second FAILS;
-  with one attempt per subscribe the third FAILS (10);
+  with one attempt per subscribe in the bell and in the
+  hub both the third FAILS (10), since either's
+  coalescing alone keeps the count at one;
   with the hub's ring dropped the first FAILS. Restore.
 - [ ] **Step 2:** Commit; `./bin/test postgres` — PASS
   (a fix is a new commit).
@@ -1542,9 +1547,11 @@ record adds `streamsPerIdentity`, `streamsPerProcess`,
   no 429 or 503, with nothing red:
   `tests/api-documentation-answers.test.ts:293` skips a
   plan that is not a replay); `tests/api-documentation-tier.test.ts`
-  (:143-146 `continue`s on a `none` plan, as :144 does
-  for no tier: the stream's tier is pinned by T2.5's own
-  stream 200 and co-member 403).
+  (the sweep `continue`s on a route with `stream`,
+  beside its `continue` for no tier, and still throws
+  for any other plan that is not a replay: the stream's
+  tier is pinned by T2.5's own stream 200 and co-member
+  403).
 - [ ] **Step 1: Red:** `$ONE
   tests/api-documentation-answers.test.ts` — FAILS (a 500
   from the replay); add there `'the stream's room lists

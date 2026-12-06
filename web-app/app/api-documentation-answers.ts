@@ -224,6 +224,9 @@ interface Facts {
     readonly identified: boolean;
     // A GET that selects heads.
     readonly selects: boolean;
+    // A GET that opens an event stream: no document, so no
+    // ETag and no 404.
+    readonly streams: boolean;
     readonly collection: boolean;
 }
 
@@ -287,6 +290,7 @@ function factsOf(endpoint: Endpoint): Facts {
         owned,
         identified: lastParameter > OWNER_INDEX,
         selects: verb === 'get' && row.select !== undefined,
+        streams: row.stream !== undefined,
         collection: uri.endsWith('/'),
     };
 }
@@ -320,6 +324,7 @@ export function answersFor(
         unsupportedMediaTypeOf(facts),
         tooManyRequestsOf(facts),
         notImplementedOf(facts),
+        serviceUnavailableOf(facts),
     ].filter((rule): rule is AnswerRule => rule !== undefined);
     const codes = new Set(rules.map((rule) => rule.code));
     if (codes.size !== rules.length) {
@@ -368,6 +373,11 @@ function successOf(facts: Facts, code: number): AnswerRule {
     if (facts.verb === 'query') {
         return stated(code, 'The matching documents, one part'
             + ' each.');
+    }
+    if (facts.streams) {
+        return stated(code, 'The event stream: an open frame, then'
+            + ' a ring for each write it hears, with a heartbeat'
+            + ' between.');
     }
     if (facts.verb === 'get') {
         return stated(code, facts.collection
@@ -537,6 +547,11 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
                 + ' identity other than yours: only the invitee'
                 + ' reads or answers an invitation.');
         }
+        if (facts.streams) {
+            return provokedBy(HTTP_FORBIDDEN, 'The path names an'
+                + ' identity other than yours: a stream is its own'
+                + ' identity\'s.');
+        }
         if (facts.tier === 'member') {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours that your role may not'
@@ -570,6 +585,9 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // facet or a DELETE's document never written, and a read of
 // an organization that does not exist.
 function notFoundOf(facts: Facts): AnswerRule | undefined {
+    // A stream is opened, never written: another identity's
+    // is 403 at the fence or the route.
+    if (facts.streams) return undefined;
     if (facts.identified && unknownIdIsNotFound(facts)) {
         return provokedBy(HTTP_NOT_FOUND, 'Nothing has this id'
             + ' here. Use an id the listing returns.');
@@ -785,8 +803,13 @@ function unsupportedMediaTypeOf(
 }
 
 // The server's sign-in throttle (server/throttle.ts), which a
-// refresh and a token exchange pass.
+// refresh and a token exchange pass, and a stream's caps
+// (api/notification-hub.ts).
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
+    if (facts.streams) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Over a cap on open'
+            + ' streams; Retry-After says when to try again.');
+    }
     if (!facts.signIn) return undefined;
     return stated(HTTP_TOO_MANY_REQUESTS, 'Too many sign-in'
         + ' attempts from this address. Wait, then retry.');
@@ -799,6 +822,14 @@ function notImplementedOf(facts: Facts): AnswerRule | undefined {
     return stated(HTTP_NOT_IMPLEMENTED, 'The method is passkey,'
         + ' provider, or oidc, which this server does not offer'
         + ' yet. Use password.');
+}
+
+// A stream opens only once the process hears the bell
+// (api/notification-hub.ts).
+function serviceUnavailableOf(facts: Facts): AnswerRule | undefined {
+    if (!facts.streams) return undefined;
+    return stated(HTTP_SERVICE_UNAVAILABLE, 'The process cannot hear'
+        + ' the bell now; Retry-After says when to try again.');
 }
 
 // ---- provocations ----
