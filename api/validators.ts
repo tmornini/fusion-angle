@@ -475,8 +475,9 @@ export interface IdentityDocumentBody {
 // in routes.ts for the full rationale-contrast) — the shared id
 // (member.id === identity.id, always) has its ACTIVE/ARCHIVED
 // lifecycle carried by the membership SEAT itself, added and
-// removed via PUT/DELETE organizations/:id/members/:id
-// (postMembershipDocumentOp), so a document trio here would
+// removed by a PUT of its state at
+// organizations/:id/invitations/:membership-id, so a
+// document trio here would
 // FREEZE that lifecycle at genesis forever. THE LABEL MANDATE
 // (the Phase 7 Objective precedent, a NAMED
 // byte-parity-over-convention choice): this gate delegates to

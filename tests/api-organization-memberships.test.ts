@@ -421,7 +421,8 @@ function humanBody(id: string) {
     };
 }
 
-// One statement, four geneses: all land, or none does.
+// One statement, four geneses: each lands one pair, all at
+// one stamp.
 Deno.test('a human statement lands the membership, the'
     + ' identity, the PII, and the profile', async () => {
     const { db, admin } = await seeded();

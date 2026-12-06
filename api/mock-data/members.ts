@@ -34,9 +34,9 @@ export type SeedHumanMember = Omit<
     // The member's own id: its identity's, where the
     // profile's is its membership's name.
     id: MemberId;
-    // Contact PII lives in identity_pii, not the
-    // human_members detail row. The seed carries it
-    // here and the writer routes it into the PII row.
+    // Contact PII lives in the identity's PII document,
+    // not the profile. The seed carries it here and the
+    // writer routes it into the PII row.
     name: string;
     email: string;
     phone: string;

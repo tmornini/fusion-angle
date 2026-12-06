@@ -504,8 +504,8 @@ export function identityDocumentEntityOf(
 // 'stateless' bucket (see its own comment above for the full
 // rationale-contrast): the shared id (member.id === identity.id,
 // always) has its ACTIVE/ARCHIVED lifecycle carried by the
-// membership SEAT itself, added and removed via PUT/DELETE
-// organizations/:id/members/:id (postMembershipDocumentOp), so
+// membership SEAT itself, added and removed by a PUT of its
+// state at organizations/:id/invitations/:membership-id, so
 // the identities document plane carries NO lifecycle of its
 // own. A 'stateless' family's ONLY tombstone signal is a DELETE-method
 // head, already 404-absent via deriveDocumentsAt with no further
@@ -514,8 +514,8 @@ export function identityDocumentEntityOf(
 // before it accepted. notFoundTable is 'identities' — its
 // storage table name matches its family name, like ideas/
 // projects/flows/records/objectives/memberships/members (work-
-// orders/record-attributes/ai-members/human-members are the
-// families whose names diverge).
+// orders and record-attributes are the families whose names
+// diverge).
 const IDENTITIES_WIRING: DocumentFamilyWiring = {
     family: 'identities',
     httpNest: 'global',
@@ -2585,9 +2585,10 @@ export async function postActualScoreDocumentOp(
 
 // Member document write — Phase Final Task 2: the members
 // ROW half is stripped — pure message-plane write. No states
-// interaction (genesis/archive ride the membership SEAT via
-// PUT/DELETE organizations/:id/members/:id,
-// postMembershipDocumentOp). `messagePair` is optional so a
+// interaction (genesis/archive ride the membership SEAT, a
+// PUT of its state at
+// organizations/:id/invitations/:membership-id).
+// `messagePair` is optional so a
 // below-facade caller keeps compiling; the live route always
 // supplies one.
 export async function postMemberDocumentOp(
@@ -2891,13 +2892,13 @@ export interface WriteResponseSpec {
 
 // Almost every wired pattern exposes exactly one non-DELETE
 // verb, so a single WriteResponseSpec fully describes its
-// success shape. 'ai-members/:id' is the first pattern to wire
-// BOTH a PUT (the bare ai_members facet put, 200 + written row)
-// and a POST (the composed members + ai_members edit, 204, no
-// body) — their response shapes genuinely diverge, so that one
-// entry supplies a spec per verb instead. Distinguished from a
-// plain WriteResponseSpec by the absence of `conditional` at
-// the top level (see writeResponseSpecFor in api.ts).
+// success shape. A pattern whose verbs diverge supplies a spec
+// per verb instead: the membership profile (a PUT that requires
+// a conditional, a DELETE that takes one or none) and the
+// patterns that wire a PUT beside a POST with another shape.
+// Distinguished from a plain WriteResponseSpec by the absence
+// of `conditional` at the top level (see writeResponseSpecFor
+// in api.ts).
 export interface PerVerbWriteResponseSpec {
     readonly put?: WriteResponseSpec;
     readonly patch?: WriteResponseSpec;

@@ -641,9 +641,10 @@ export class Identity {
 // Parent row: a member's shared identity. Only the kind
 // discriminant lives here; the display name lives with the
 // kind (ai_members.name, identity_pii.name) or as the
-// SYSTEM_MEMBER_NAME constant. Kind-specific detail lives in
-// human_members / ai_members keyed by the same id. A
-// 'system' member is a parent row with no detail row.
+// SYSTEM_MEMBER_NAME constant. A person's detail lives in its
+// PII and in the profile of each membership; an AI's in the
+// organization's ai-agents document. A 'system' member is a
+// parent row with no detail row.
 export interface MemberEntity {
     id: MemberId;
     type: MemberKind;

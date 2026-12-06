@@ -987,13 +987,15 @@ async function dispatched(
             // WRITE_RESPONSE_SPECS to key by (pattern, verb):
             // a route pattern can carry BOTH a PUT (200, its
             // written row) and a DELETE — the map's one
-            // entry per pattern serves the PUT/POST verb only.
-            // The rare pattern that wires BOTH a PUT and a POST
-            // with genuinely different shapes (ai-members/:id),
-            // or a synthesized-only PUT beside a live POST
-            // (human-members/:id, Phase 8 Task 4), supplies a
-            // PerVerbWriteResponseSpec instead — see
-            // writeResponseSpecFor.
+            // entry per pattern answers the PUT/POST verb's
+            // shape, and its conditional governs the DELETE
+            // too. A pattern whose verbs take different
+            // conditionals, or whose PUT and POST answer
+            // genuinely different shapes, supplies a
+            // PerVerbWriteResponseSpec instead, whose
+            // `delete` conditional is read per verb: the
+            // membership profile, record types, attributes,
+            // and instances. See writeResponseSpecFor.
             const spec = method === 'DELETE'
                 ? undefined
                 : writeResponseSpecFor(routePattern, method);

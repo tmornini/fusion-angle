@@ -2148,10 +2148,10 @@ export async function formSeedMessagePair(
 // route segment, in order. Every document-class invocation here
 // forms a PUT (formSeedMessagePair's own method === 'PUT' when idParams
 // is defined and op is not set), so a PerVerbWriteResponseSpec
-// entry (Task 4: ai-members/:id, human-members/:id) resolves
-// through its OWN `put` slot — the writeResponseSpecFor
-// precedent (api/api.ts), narrowed to the one verb this
-// function ever sees.
+// entry (a record type's, an attribute's, the membership
+// profile's) resolves through its OWN `put` slot — the
+// writeResponseSpecFor precedent (api/api.ts), narrowed to
+// the one verb this function ever sees.
 function documentSeedResponse(
     inv: MockDataInvocation,
     routeSegments: readonly string[],
