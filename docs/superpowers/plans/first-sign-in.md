@@ -1018,6 +1018,54 @@ Stage 1's and Stage 2's tasks are written against it.
 
 ## Stage 1: the freeze, the mail, the ticket, the links
 
+### Stage 1 as it is built
+
+The manager keeps this note as tasks finish. Where it and
+a later task's text differ, this note is the tree.
+
+- **T1.1 is built** (`Carry mail through the API's
+  handler`), every signature as its Interfaces block has
+  it. Beyond the block, `api/mail.ts` exports
+  `MAIL_COUNTER_MAX_KEYS`, `NO_MAIL`, and
+  `MAIL_SENDER_THREW`.
+- **A sender that throws is never an outcome, and its
+  words never leave the seam** (the manager's call, on
+  T1.1's finding). `mailOf` wraps the sender it is given:
+  a throw or a rejection leaves `mail.sender` as
+  `new Error(MAIL_SENDER_THREW)` carrying the thrown
+  error's name and no `cause`, so the `request failed`
+  catch and the supervisor can log it whole. The
+  supervisor still logs a failure's name only, since
+  other supervised work can throw with a secret in its
+  message (`new URL` quotes its input). No door has yet
+  logged this error through `request failed`: the first
+  task whose door sends in-request (T2.3) pins it end to
+  end, with a sender whose error names a token and an
+  address, neither of which may reach a log.
+- **A counter's edges:** a stamp exactly
+  `MAIL_CAP_WINDOW_MS` old still counts; a refusal counts
+  nothing and does not refresh the key's place.
+  `settled()` is a snapshot of the work run so far.
+- **T1.2:** the status special case in
+  `server/http-server.ts` now reads
+  `requestHandlerFor(options.commit, undefined)`; T1.2
+  removes it.
+- **T1.6:** `tests/request-header-states.test.ts` builds
+  one module-level handler with no mail, so the forgot
+  door answers 500 there once it joins that file's pins.
+  Give those pins a mail per test; a module-level mail
+  would share caps across the file.
+- **T1.8 and every test that reaches a mail door:** use
+  `inPageMailClient` or `mailHandler`, and await
+  `mail.supervisor.settled()`. `inPageClient` and the
+  `GET`/`POST` helpers hold a mail no test can reach, so
+  supervised work started through them outlives the test
+  and the op sanitizer sees it.
+- **T1.11 also corrects:** `TODO.md:3937-3942` (the
+  in-process transport no longer routes through
+  `handleRequest`), and AGENTS.md's `tests/fixtures/` list,
+  which must name `mail-handler.ts`.
+
 ### T1.1: The mail value and the API's door
 
 Agent `architect`, `writes`. Depends: G1.
