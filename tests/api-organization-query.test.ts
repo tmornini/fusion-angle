@@ -129,7 +129,7 @@ async function humanAtId(
 ): Promise<Seated> {
     const membership = await seatAtId(db, admin, id, {
         kind: 'human',
-        identity: { ...profile, strengths: [], team_dimensions: {} },
+        profile: { ...profile, strengths: [], team_dimensions: {} },
         pii: { name, email, phone: '', bio: '' },
     }, 'member');
     return {

@@ -810,7 +810,7 @@ export function defineStoreAcceptance(
                     id,
                     kind: 'human',
                     membership: { type: 'member', at: AT },
-                    identity: {
+                    profile: {
                         title: 'Engineer',
                         department: 'Product',
                         strengths: [],
@@ -851,7 +851,7 @@ export function defineStoreAcceptance(
                 id: member,
                 kind: 'human',
                 membership: { type: 'member', at: AT },
-                identity: {
+                profile: {
                     title: 'Engineer',
                     department: 'Product',
                     strengths: [],

@@ -292,7 +292,7 @@ export async function postHumanMemberCreation(
                 type: 'member',
                 at: nowUtc(),
             },
-            identity: {
+            profile: {
                 title: detail.title,
                 department: detail.department,
                 strengths: detail.strengths,

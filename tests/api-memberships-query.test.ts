@@ -106,7 +106,7 @@ async function human(
 ): Promise<Seated> {
     const membership = await seat(db, admin, {
         kind: 'human',
-        identity: { ...profile, strengths: [], team_dimensions: {} },
+        profile: { ...profile, strengths: [], team_dimensions: {} },
         pii: { name, email, phone: '', bio: '' },
     }, type);
     const id = membership.split(':')[1]!;

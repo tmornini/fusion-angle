@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "SWD9t9P7fWXQLPmaQR8NUw",
+      "value": "C2U2tcABcEvkqEwizBpeXQ",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/SWD9t9P7fWXQLPmaQR8NUw",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/C2U2tcABcEvkqEwizBpeXQ",
         "headers": [
           [
             "authorization",
@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"1Gzm2ao74JvgiTMOh3r5ng\""
+            "\"c-_JEWC11Kjc4W3xl6me5w\""
           ],
           [
             "operation-id",
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"OtL4eUXfSxQUWsqbUPiewQ\""
+            "\"tuo05OfWIFU5Mn6whQ0csQ\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "YF7TbA_g9OTVslJm8VAJMQ"
+            "FHsIhQF6PcffqdBn6mWFLw"
           ],
           [
             "requester-identity-id",
@@ -93,10 +93,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"SWD9t9P7fWXQLPmaQR8NUw\",\"name\":\"Nightly archive\"}"
+          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"C2U2tcABcEvkqEwizBpeXQ\",\"name\":\"Nightly archive\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/SWD9t9P7fWXQLPmaQR8NUw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Nightly archive\",\"description\":\"Exports the day'\\''s work orders.\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/C2U2tcABcEvkqEwizBpeXQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Nightly archive\",\"description\":\"Exports the day'\\''s work orders.\"}'"
     }
   ]
 }

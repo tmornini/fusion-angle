@@ -8,7 +8,7 @@
     },
     {
       "name": ":rid",
-      "value": "fowa5jThN0U8ijabhM9UBA",
+      "value": "UYU9plptYsR-XuSwi_5bXg",
       "source": "put/identities/id/token-revocations/rid"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/fowa5jThN0U8ijabhM9UBA",
+        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/UYU9plptYsR-XuSwi_5bXg",
         "headers": [
           [
             "authorization",
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"UYU9plptYsR-XuSwi_5bXg\""
+            "\"w_JZwyNkPF0f87Xm9NERQg\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "UFMPB6KZwUHY-0ksYbpsdQ"
+            "Mp0kHxP10RxqAQNs3ajmiQ"
           ],
           [
             "requester-identity-id",
@@ -97,10 +97,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.228000Z\",\"id\":\"fowa5jThN0U8ijabhM9UBA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.228000Z\",\"id\":\"UYU9plptYsR-XuSwi_5bXg\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/fowa5jThN0U8ijabhM9UBA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.228000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/UYU9plptYsR-XuSwi_5bXg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.228000Z\"}'"
     }
   ]
 }

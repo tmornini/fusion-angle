@@ -134,7 +134,7 @@ Deno.test(
                 type: 'member',
                 at: membership.at,
             },
-            identity: {
+            profile: {
                 title: 'Engineer',
                 department: 'Product',
                 strengths: [],

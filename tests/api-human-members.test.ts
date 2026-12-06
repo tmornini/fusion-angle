@@ -51,7 +51,7 @@ Deno.test(
                     type: 'member',
                     at: AT,
                 },
-                identity: {
+                profile: {
                     title: 'Engineer',
                     department: 'Product',
                     strengths: [],

@@ -1814,7 +1814,7 @@ export function validateInvitationEntity(
 }
 
 const MEMBERSHIP_CREATE_HUMAN_KEYS: readonly string[] = [
-    'id', 'kind', 'membership', 'identity', 'pii',
+    'id', 'kind', 'membership', 'profile', 'pii',
 ];
 const MEMBERSHIP_CREATE_AI_KEYS: readonly string[] = [
     'id', 'kind', 'membership', 'ai',
@@ -1835,12 +1835,7 @@ export type MembershipCreate =
         readonly kind: 'human';
         readonly id: string;
         readonly membership: MembershipCreateSeat;
-        readonly identity: {
-            readonly title: string;
-            readonly department: string;
-            readonly strengths: string[];
-            readonly team_dimensions: Record<string, number>;
-        };
+        readonly profile: Omit<MembershipProfileEntity, 'id'>;
         readonly pii: Omit<IdentityPiiEntity, 'id'>;
     }
     | {
@@ -1969,30 +1964,14 @@ export function validateMembershipCreateBody(
     );
     const id = pickIdentifier(body, 'id');
     const membership = membershipCreateSeat(body);
-    const identityRaw = body['identity'];
+    const profileRaw = body['profile'];
     if (
-        identityRaw === null
-        || typeof identityRaw !== 'object'
-        || Array.isArray(identityRaw)
+        profileRaw === null
+        || typeof profileRaw !== 'object'
+        || Array.isArray(profileRaw)
     ) {
         throw new ValidationError(
-            'identity must be an object',
-        );
-    }
-    const identityBody = identityRaw as
-        Record<string, unknown>;
-    assertOnlyKeys(
-        identityBody, IDENTITY_PROFILE_KEYS,
-        'MembershipCreate.identity',
-    );
-    const identity = validateIdentityEntity({
-        kind: 'person',
-        ...identityBody,
-    });
-    if (identity.kind !== 'person'
-        || !('title' in identity)) {
-        throw new ValidationError(
-            'identity requires the four profile keys',
+            'profile must be an object',
         );
     }
     const piiRaw = body['pii'];
@@ -2009,12 +1988,9 @@ export function validateMembershipCreateBody(
         kind,
         id,
         membership,
-        identity: {
-            title: identity.title,
-            department: identity.department,
-            strengths: identity.strengths,
-            team_dimensions: identity.team_dimensions,
-        },
+        profile: validateMembershipProfileEntity(
+            profileRaw as Record<string, unknown>,
+        ),
         pii: validateIdentityPiiEntity(
             piiRaw as Record<string, unknown>,
         ),

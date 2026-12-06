@@ -1729,18 +1729,18 @@ function claimRelease(workOrderId: string): WriteRecipe {
 }
 
 // The web app's human member creation (client/members.ts):
-// the seat, the identity, and the PII the seed builds for
+// the seat, the profile, and the PII the seed builds for
 // the identity no organization seats.
 function humanMembershipBody(): unknown {
     const person = buildUnaffiliatedIdentity();
-    const { kind: _kind, ...identity } = identityPersonSeedBody(
+    const { kind: _kind, ...profile } = identityPersonSeedBody(
         person,
     );
     return {
         id: generateIdentifier(),
         kind: 'human',
         membership: seatSeedBody('member', nowUtc()),
-        identity,
+        profile,
         pii: humanMemberPiiSeedBody(person),
     };
 }

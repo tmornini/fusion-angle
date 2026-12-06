@@ -30,8 +30,10 @@ import {
     canonicalPath,
     formWriteMessagePair,
     httpDateOf,
+    membershipProfilePathOf,
     parseEntityTags,
     PII_DOCUMENT_NAME,
+    PROFILE_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
     staleIfMatchRefusal,
@@ -813,8 +815,8 @@ export async function postOrganizationInvitation(
 }
 
 // POST /organizations/:id/memberships/ — one accepted
-// member of any kind; the handler declares the three
-// geneses.
+// member of any kind; the handler declares the membership
+// and its member's geneses in one statement.
 export async function postOrganizationMembership(
     db: DbAdapter,
     params: string[],
@@ -885,7 +887,7 @@ export async function postOrganizationMembership(
                     declarer: 'handler',
                 },
             },
-            ...memberGeneses(organizationId, created),
+            ...memberGeneses(organizationId, name, created),
         ],
         reader: { sees: 'whole' },
         answer: {
@@ -901,12 +903,13 @@ export async function postOrganizationMembership(
     return answer.response;
 }
 
-// The identity and the member document: the two geneses
-// beside the membership, one pair per kind. A human's
-// document is its PII; an AI's or a service's is the
+// The geneses beside the membership, one pair per document.
+// A human's are its identity, its PII, and its seat's
+// profile; an AI's or a service's are its identity and the
 // organization-scoped document its family's PUT edits.
 function memberGeneses(
     organizationId: Id,
+    name: string,
     created: MembershipCreate,
 ): StateSibling[] {
     const genesis: SiblingCondition = {
@@ -926,7 +929,7 @@ function memberGeneses(
                     state: {
                         id: created.id,
                         kind: 'person',
-                        ...created.identity,
+                        ...created.profile,
                     },
                     condition: genesis,
                 },
@@ -940,6 +943,13 @@ function memberGeneses(
                         phone: created.pii.phone,
                         bio: created.pii.bio,
                     },
+                    condition: genesis,
+                },
+                {
+                    method: 'PUT',
+                    path: membershipProfilePathOf(name),
+                    name: PROFILE_DOCUMENT_NAME,
+                    state: { id: name, ...created.profile },
                     condition: genesis,
                 },
             ];
