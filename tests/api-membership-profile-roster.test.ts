@@ -28,6 +28,7 @@ const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 const MEMBER = 'MQFcPtrZPIGjMCRAXtZUnA';
+const AT = '2026-04-01T00:00:00.000000Z';
 
 const ROOT = '/organizations/' + STARK;
 const MEMBERSHIPS = ROOT + '/memberships/';
@@ -286,3 +287,40 @@ Deno.test('profiles add no part to the roster', async () => {
     assertStrictEquals((await rosterOf(db, stark)).length, before);
 });
 
+// The identity still carries the statement's title until
+// its four keys go; the search reads the profile alone.
+Deno.test('the search matches the profile, not the identity',
+async () => {
+    const { db, stark } = await world();
+    const id = 'SearchSeatXxxxxxxxxxxA';
+    const seat = membershipNameOf(STARK, id);
+    const created = await send(db, 'POST', MEMBERSHIPS, stark, {
+        id,
+        kind: 'human',
+        membership: { type: 'member', at: AT },
+        profile: { ...ANALYST, title: 'Old Title' },
+        pii: {
+            name: 'Search Seat',
+            email: 'search@example.com',
+            phone: '',
+            bio: '',
+        },
+    });
+    assertStrictEquals(created.status, 201);
+    await created.body?.cancel();
+    const read = await send(db, 'GET', profileUrl(seat), stark);
+    assertStrictEquals(read.status, 200);
+    await read.body?.cancel();
+    const tag = read.headers.get('etag');
+    assert(tag !== null, 'the profile read named no entity tag');
+    await written(
+        db, stark, seat, { ...ANALYST, title: 'New Title' },
+        { 'If-Match': tag },
+    );
+    const matched = async (text: string): Promise<unknown[]> =>
+        (await partsOf<Record<string, unknown>>(
+            await send(db, 'QUERY', MEMBERSHIPS, stark, { q: text }),
+        )).map((part) => part.body().toValue()['id']);
+    assertEquals(await matched('New Title'), [seat]);
+    assertEquals(await matched('Old Title'), []);
+});

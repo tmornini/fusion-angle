@@ -313,18 +313,25 @@ async () => {
     );
 });
 
-// The identities/:id GET names only an identity seated in
-// the caller's organization, so no caller reads a former
-// member's profile.
-Deno.test('an admin cannot match a removed member\'s profile'
-+ ' title', async () => {
+// The profile outlives its seat's removal, and the removed
+// view joins it for an organization admin alone: an
+// organization admin matches a former member's title, a
+// member does not.
+Deno.test('an admin matches a removed member\'s profile title',
+async () => {
     const w = await world();
     await removed(w.db, w.admin, w.zebulon.name);
-    const profile = await query(
-        w.db, w.admin, REMOVED, { q: 'lighthouse keeper' },
+    assertEquals(
+        await matchedIds(
+            w.db, w.admin, REMOVED, 'lighthouse keeper',
+        ),
+        [w.zebulon.name],
     );
-    assertStrictEquals(profile.status, 204);
-    await profile.body?.cancel();
+    const hidden = await query(
+        w.db, w.reader.token, REMOVED, { q: 'lighthouse keeper' },
+    );
+    assertStrictEquals(hidden.status, 204);
+    await hidden.body?.cancel();
     assertEquals(
         await matchedIds(w.db, w.admin, REMOVED, 'zebulon'),
         [w.zebulon.name],

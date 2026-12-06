@@ -69,7 +69,7 @@ export function organizationSearch(
                     profileJoinFor(roles),
                 ).then(collectionOf),
                 memberNamesOf(db, organizationId),
-                membershipSearchJoinsOf(db, organizationId, roles),
+                membershipSearchJoinsOf(db, organizationId),
             ]);
         const [submissions, bindings] = await Promise.all([
             nestedBodiesOf(db, ideas, (id) =>

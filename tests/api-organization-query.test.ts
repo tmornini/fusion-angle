@@ -406,8 +406,8 @@ Deno.test('a deleted member\'s email does not match', async () => {
     assertEquals(await matched(db, admin, 'zebulon@example.com'), []);
 });
 
-// The identities/:id GET refuses every caller but an
-// organization admin.
+// The roster joins a seat's profile for an organization
+// admin alone, and the search reads only what it joins.
 Deno.test('a member cannot match a profile title; an admin can',
 async () => {
     const { db, admin } = await basis();
