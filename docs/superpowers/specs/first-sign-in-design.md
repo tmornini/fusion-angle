@@ -1,13 +1,16 @@
 # A person's first sign-in
 
 - Date: 2026-12-05
-- Status: the operator decided the first question:
-  granting an invitation creates the identity for an
-  address that names none (approach A). Every other
-  decision below is either the agent's call, marked
-  as such, or open for the operator, under "Open for
-  the operator". Pre-plan. Revised the same day after
-  a builder's check.
+- Status: approved by the operator on 2026-12-05. The
+  operator decided the first question: granting an
+  invitation creates the identity for an address that
+  names none (approach A). On approval the operator
+  took the agent's pick on every item under "The
+  operator's decisions" but the first, the mail
+  vendor, which stays open. Every other decision is
+  the agent's call, marked as such, and approved with
+  the design. Revised before approval, after a
+  builder's check.
 - Worktree: `.worktrees/first-sign-in`, branch and
   slug `first-sign-in`
 - Base: `master` at `3cb7522b4`
@@ -338,8 +341,8 @@ that binds this work, and what it forces:
   reseed (`ARCHITECTURE.md:488-490`;
   `SCHEMA.md:270-276`). Stage 0 changes what a stored
   address and a stored credential mean. Both ship
-  with a wipe and reseed (see "Open for the
-  operator").
+  with a wipe and reseed (see "The operator's
+  decisions").
 - **Same-tab refresh; other browsers stale.** The
   invitation's existing bell stays. A delivery event
   lands before the invitation POST answers, so the
@@ -732,7 +735,7 @@ PUT /authentication/password-tickets/<sha256(token) hex>
   requester, and the stamp. None of these is the token
   or an address.
 - `expires_at` is the issuing request's `requestAt`
-  plus the lifetime (see "Open for the operator").
+  plus the lifetime (see "The operator's decisions").
 - The requester is the organization admin when an
   invitation issues the ticket. When forgot password
   issues it, the requester is `SYSTEM_MEMBER_ID`
@@ -1087,8 +1090,8 @@ Stage 1's first commit while the adapter waits.
 
 #### The uniqueness guard
 
-**The identity-creation hold.** This is the pick of an
-open item; see "Open for the operator" for the
+**The identity-creation hold.** The operator took this
+pick; see "The operator's decisions" for the
 claim-document alternatives. A new owner function in
 the fence:
 
@@ -1230,7 +1233,7 @@ The body is unchanged: `{ email, at, expiresAt }`
 The 404 for an unknown address is gone.
 
 **The invitations view joins no `invitee_name`**
-(agent's pick, open for the operator).
+(the agent's pick, which the operator took).
 `identityKindJoin` joins the name only for the
 memberships view (`accepted`, `removed`). For
 `pending`, `declined`, and `revoked` it joins
@@ -1383,8 +1386,8 @@ and the operator merges a finished unit with
   branch at Stage 0's commit.
 - It deploys safely alone: it mails nothing, adds no
   env, and fixes a standing lockout. Its deploy
-  carries a wipe and reseed (see "Open for the
-  operator").
+  carries a wipe and reseed (see "The operator's
+  decisions").
 - The branch then rebases onto master.
 
 **Unit 2: Stages 1 and 2.**
@@ -1544,10 +1547,14 @@ It is filed as a new TODO entry, not closed here.
 - Whether the seed prints a set-password link for a
   seeded identity without a password, for the walk.
 
-## Open for the operator
+## The operator's decisions
 
+The operator approved this design on 2026-12-05 and
+took the pick on items 2 to 12, so each "Pick" below
+is a decision. Item 1, the mail vendor, stays open.
 Most build-changing first. Items marked *new* or
-*reworked* changed since the first draft.
+*reworked* changed between the first draft and the
+one approved.
 
 1. **The mail vendor and sending domain** (*reworked*).
    No pick. **It gates the merge of Stages 1 and 2**,
