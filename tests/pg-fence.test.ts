@@ -59,7 +59,11 @@ import { statementText } from '../api/ledger-statement-sql.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
-import { DEV_TOKEN } from './token-fixtures.ts';
+import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
+import {
+    membershipProfilePathOf,
+    PROFILE_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
 import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
 
 // The fence's oracle, against compose's live Postgres. Group
@@ -74,6 +78,7 @@ import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
 // Group `reads`: the backend's eight reads, as the api
 // login, on that schema. Group `pii`: the row policy
 // through the product, as the api login, a schema a case.
+// Group `profile`: the same policy over a removed profile.
 // Skip when FA_POSTGRES_OWNER_URL, FA_POSTGRES_ROOT_URL, or
 // FA_POSTGRES_API_URL is unset so ./bin/test validate stays
 // Postgres-free.
@@ -1593,7 +1598,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     // The SELECT policy reads fa_erasure_deletes as the api
     // login: the DELETE stays, the PUT before it is hidden.
     // The read needs SELECT on the view, which shows the api
-    // login a path and a stamp, nothing more.
+    // login a path, a name, and a stamp, nothing more.
     Deno.test('oracle: the policy reads its view', async () => {
         const api = connectOracleApi();
         try {
@@ -1605,7 +1610,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             `;
             assertEquals(
                 deletes.map((row) => Object.keys(row).sort()),
-                [['path', 'response_at']],
+                [['name', 'path', 'response_at']],
             );
             assertStrictEquals(
                 deletes[0]?.path, '/identities/' + identity + '/',
@@ -2086,6 +2091,232 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 ['avatar', 'PUT'],
                 ['pii', 'DELETE'],
             ]);
+        });
+    });
+
+    // Group `profile`. Spec decision 7 through the product: a
+    // removed profile's history hides from the api login as
+    // removed pii does, on the pii group's fenced schema,
+    // where the token's identity is an organization admin.
+    const STARK = 'AjdvjuECVZEgZoFajaIEkg';
+    const PROFILE_PATH = membershipProfilePathOf(
+        membershipNameOf(STARK, SELF),
+    );
+    const PROFILE_URL = '/organizations/' + STARK
+        + '/invitations/' + membershipNameOf(STARK, SELF)
+        + '/profile';
+    const CREATE = { 'If-None-Match': '*' };
+
+    async function putProfile(
+        db: BackedDbAdapter,
+        title: string,
+        headers: Readonly<Record<string, string>>,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: PROFILE_URL,
+            token: await organizationToken(),
+            body: {
+                title,
+                department: 'Product',
+                strengths: ['Strategic Planning'],
+                team_dimensions: { drive: 80 },
+            },
+            headers,
+        }));
+    }
+
+    async function deleteProfile(
+        db: BackedDbAdapter,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'DELETE',
+            path: PROFILE_URL,
+            token: await organizationToken(),
+        }));
+    }
+
+    function etagOf(response: Response): string {
+        const etag = response.headers.get('ETag');
+        assert(etag !== null, 'the PUT answered no ETag');
+        return etag;
+    }
+
+    async function profileMethodsAsApi(
+        api: SqlClient,
+    ): Promise<string[]> {
+        const rows = await api.query<{ method: string }>`
+            SELECT method FROM fa_message_pairs
+            WHERE path = ${PROFILE_PATH}
+              AND name = ${PROFILE_DOCUMENT_NAME}
+            ORDER BY response_at
+        `;
+        return rows.map((row) => row.method);
+    }
+
+    Deno.test('profile: api sees the DELETE and the PUT after it',
+    async () => {
+        await withPiiFence('profile_history', async ({
+            db, api, owner,
+        }) => {
+            const one = await putProfile(db, 'One', CREATE);
+            assertStrictEquals(await statusOf(one), 201);
+            assertStrictEquals(await statusOf(
+                await putProfile(db, 'Two', { 'If-Match': etagOf(one) }),
+            ), 200);
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'Three', CREATE)),
+                201,
+            );
+            assertEquals(
+                await profileMethodsAsApi(api), ['DELETE', 'PUT'],
+            );
+            assertEquals(
+                (await ownerPairRowsOf(
+                    owner, PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+                )).map((pair) => pair.method),
+                ['PUT', 'PUT', 'DELETE', 'PUT'],
+            );
+        });
+    });
+
+    Deno.test('profile: an If-Match naming a hidden profile answers 412',
+    async () => {
+        await withPiiFence('profile_stale', async ({ db, owner }) => {
+            const first = await putProfile(db, 'One', CREATE);
+            assertStrictEquals(await statusOf(first), 201);
+            const etag = etagOf(first);
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            const before = await ownerPairRowsOf(owner, PROFILE_PATH);
+            assertStrictEquals(
+                await statusOf(
+                    await putProfile(db, 'Two', { 'If-Match': etag }),
+                ),
+                412,
+            );
+            assertEquals(
+                await ownerPairRowsOf(owner, PROFILE_PATH), before,
+            );
+        });
+    });
+
+    // Each membership transition is stored at the profile's
+    // path under its state's name: a profile DELETE hides
+    // none of them.
+    Deno.test('profile: a transition pair at its path stays',
+    async () => {
+        await withPiiFence('profile_transition', async ({
+            api, owner,
+        }) => {
+            const path = membershipProfilePathOf(
+                membershipNameOf(STARK, generateIdentifier()),
+            );
+            for (const name of ['accepted', 'removed']) {
+                await land(owner, oracleBind({
+                    path, name, method: 'PUT', body: '{}',
+                    secrets: new Uint8Array(0),
+                }));
+            }
+            await landErased(owner, path, PROFILE_DOCUMENT_NAME);
+            assertEquals([...await api.query<{
+                name: string;
+                method: string;
+            }>`
+                SELECT name, method FROM fa_message_pairs
+                WHERE path = ${path}
+                  AND name <> ${PROFILE_DOCUMENT_NAME}
+                ORDER BY response_at
+            `].map((row) => [row.name, row.method]), [
+                ['accepted', 'PUT'],
+                ['removed', 'PUT'],
+            ]);
+        });
+    });
+
+    // The policy's path clause: a pair named profile outside
+    // /invitations/ is no membership's profile, so its DELETE
+    // hides nothing.
+    Deno.test('profile: a profile pair outside /invitations/ stays',
+    async () => {
+        await withPiiFence('profile_outside', async ({
+            api, owner,
+        }) => {
+            const path = '/identities/' + generateIdentifier() + '/';
+            await landErased(owner, path, PROFILE_DOCUMENT_NAME);
+            assertEquals([...await api.query<{ method: string }>`
+                SELECT method FROM fa_message_pairs
+                WHERE path = ${path}
+                  AND name = ${PROFILE_DOCUMENT_NAME}
+                ORDER BY response_at
+            `].map((row) => row.method), ['PUT', 'DELETE']);
+        });
+    });
+
+    // The pii group's plan pin, over the profile's case of
+    // the policy.
+    Deno.test('profile: the head read walks the document index',
+    async () => {
+        await withPiiFence('profile_explain', async ({
+            schema, db, owner,
+        }) => {
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'One', CREATE)),
+                201,
+            );
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'Two', CREATE)),
+                201,
+            );
+            const neighbors = Array.from(
+                { length: EXPLAIN_NEIGHBORS },
+                () => oracleBind({
+                    path: PROFILE_PATH, name: generateIdentifier(),
+                    method: 'PUT', body: '{}',
+                    secrets: new Uint8Array(0),
+                }),
+            );
+            const landed = await new PostgresBackend(owner)
+                .executeLedger('blind', neighbors, undefined, undefined);
+            assert(
+                landed.every((answer) => answer.inserted),
+                'a neighbor did not land',
+            );
+            await owner.unsafe('ANALYZE fa_message_pairs');
+            const sent: {
+                readonly query: string;
+                readonly parameters: readonly unknown[];
+            }[] = [];
+            const recorded = connectPostgres(
+                urlWithSearchPath(apiUrl, schema),
+                {
+                    debug: (_connection, query, parameters) => {
+                        sent.push({ query, parameters });
+                    },
+                },
+            );
+            try {
+                const head = await new PostgresBackend(recorded)
+                    .read((tx) => tx.getHeadPair(
+                        PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+                    ));
+                assertStrictEquals(head?.method, 'PUT');
+                const reads = sent.filter(
+                    ({ query }) => /FROM fa_message_pairs/.test(query),
+                );
+                assertStrictEquals(reads.length, 1);
+                const plans = await recorded.unsafe<
+                    Record<string, unknown>
+                >('EXPLAIN ' + reads[0]!.query, reads[0]!.parameters);
+                assertMatch(
+                    plans.map((row) => String(row['QUERY PLAN']))
+                        .join('\n'),
+                    /Index Scan Backward using fa_message_pairs_document/,
+                );
+            } finally {
+                await recorded.end();
+            }
         });
     });
 }
