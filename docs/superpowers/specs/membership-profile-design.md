@@ -115,8 +115,11 @@ read that was not made.
      does, and answers 204. Its precondition is
      optional, as every DELETE's is (`Conditional`,
      `api/routes.ts:2888-2891`): a stale `If-Match`
-     answers 412. The pattern therefore takes a
-     conditional for each verb.
+     on a live profile answers 412. On a profile
+     already removed it answers 204 and stores
+     nothing; on one never written, 404, as the
+     gate's DELETE table has it. The pattern
+     therefore takes a conditional for each verb.
    - A removed profile may be written again with
      `If-None-Match: *`.
    The membership-name gate and the organization path
@@ -128,8 +131,14 @@ read that was not made.
    person included, is 403. This is today's audience
    for these four fields: `GET identities/:id`
    answers an organization admin and no one else, so
-   nothing new is disclosed. The route takes no
-   `MEMBER_VERBS` row.
+   nothing new is disclosed for an accepted seat.
+   Decision 6 carries the organization admin's read
+   past the seat's removal, where the identity fence
+   ends it today. `isPermitted` skips the member
+   tier's `/organizations/:id` row for this path, as
+   it does for `invitations/`
+   (`api/authorization.ts:207-214`); that row would
+   otherwise admit a member's GET.
 5. **Human seats only.** A PUT on a membership whose
    identity is `kind: 'service'` answers 409 with a
    named refusal. An AI's or a service's
@@ -340,8 +349,8 @@ can see it.
 API.md (the profile's three verbs, the statement's
 body, the roster's join, the seed count),
 ARCHITECTURE.md (the identity document; whose the
-profile is), SCHEMA.md (what the fence hides, and the
-re-measured plans), TEST-PLAN.md (the Members page
+profile is), SCHEMA.md (what the fence hides),
+TEST-PLAN.md (the Members page
 cases), the generated API documentation, and
 TODO.md: the entry closes in the commit that lands
 its behavior, and the invitee's read enters as its
@@ -350,8 +359,8 @@ own entry in that commit.
 ## Left to the builder
 
 - The policy's SQL and the deletes view's shape and
-  name, within decision 7, with SCHEMA.md's EXPLAIN
-  pins re-measured.
+  name, within decision 7, with the query plan
+  pinned in `tests/pg-fence.test.ts` given its twin.
 - How the route, its write spec, and
   `storedPathAndNameOf` take a second literal-named
   document beside PII's.
