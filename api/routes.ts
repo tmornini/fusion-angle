@@ -23,7 +23,6 @@ import type {
     FlowEntity,
     FlowWorkOrderEntity,
     FlowRecordEntity,
-    HumanMemberEntity,
     IdentityEntityFields,
     IdentityKind,
     IdentityPiiEntity,
@@ -2630,32 +2629,6 @@ export async function postAiMemberDocumentOp(
     const entity = withoutId(body) as unknown as
         Omit<AIMemberEntity, 'id'>;
     // Phase Final Task 2: ai_members ROW half stripped.
-    if (messagePair !== undefined) {
-        await runWrite(
-            db,
-            attemptFor([messagePair]),
-            [messagePair],
-        );
-    }
-    return entity;
-}
-
-// Human-member document write — Phase Final Task 2: the
-// human_members ROW half is stripped — pure message-plane
-// write. NO live PUT exists on human-members/:id (get/post
-// only); this op serves synthesis/seed callers. No states
-// interaction. `messagePair` is optional so a below-facade caller
-// keeps compiling.
-export async function postHumanMemberDocumentOp(
-    db: DbAdapter,
-    _id: Id,
-    body: Record<string, unknown>,
-    _actor: Id,
-    messagePair?: MessagePair,
-): Promise<Omit<HumanMemberEntity, 'id'>> {
-    const entity = withoutId(body) as unknown as
-        Omit<HumanMemberEntity, 'id'>;
-    // Phase Final Task 2: human_members ROW half stripped.
     if (messagePair !== undefined) {
         await runWrite(
             db,
