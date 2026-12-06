@@ -34,7 +34,6 @@ import {
     getMemberMap,
     memberName,
     MEMBER_WITHOUT_PII_NAME,
-    fillHumanMemberProfile,
     queryMembershipEntities,
 } from '../client/members-union.ts';
 import {
@@ -369,50 +368,31 @@ Deno.test(
 );
 
 Deno.test(
-    'fillHumanMemberProfile copies identity title'
-    + ' and department onto list rows',
+    'getMembers carries each human seat\'s profile as the'
+    + ' roster read it',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const { db, ctx } = await adminContext();
         const aliceId = generateIdentifier();
         await seedHumanMember(
             db, aliceId, 'Alice Test',
         );
-        const filled = await fillHumanMemberProfile(
-            ctx, await getMembers(ctx),
+        const profiles = Object.fromEntries(
+            (await getMembers(ctx)).filter(isHumanMember)
+                .map((m) => [m.idForLink(), m.profile()]),
         );
-        const alice = filled.find(
-            m => m.idForLink() === aliceId,
-        );
-        assert(alice && isHumanMember(alice));
-        const profile = alice.profile();
-        assertStrictEquals(profile.present, true);
-        if (profile.present) {
-            assertStrictEquals(
-                profile.title, 'product_manager',
-            );
-            assertStrictEquals(
-                profile.department, 'Product',
-            );
-        }
+        assertEquals(profiles, {
+            XXZruirZyAOoRpNxaDnpSA: { present: false },
+            [aliceId]: {
+                present: true,
+                title: 'product_manager',
+                department: 'Product',
+                strengths: [],
+                team_dimensions: {},
+            },
+        });
     }),
 );
 
-Deno.test(
-    'fillHumanMemberProfile does not throw when an'
-    + ' identity document is absent',
-    () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const { ctx } = await adminContext();
-        const filled = await fillHumanMemberProfile(
-            ctx, await getMembers(ctx),
-        );
-        assert(filled.some(isHumanMember));
-    }),
-);
-
-// A seat whose identity document carries no profile is an
-// absent profile — never a present one full of empty
-// strings. The roster fill (fillHumanMemberProfile) is what
-// turns absence into a read; before it, the row says so.
 function outside(method: string, path: string): string {
     return 'forbidden: ' + method + ' ' + path
         + ' names an identity outside this'

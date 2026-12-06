@@ -111,20 +111,23 @@ function seatedHumanParent(
 
 // The roster serves in write order; the members page and
 // the palette's featured six read memberships in grant
-// order: at, then identity.
+// order: at, then identity. Each profile is the one the
+// roster joined; a seat it joined none to reads absent.
 export function buildHumanMemberMap(
-    memberships: readonly HttpMessage<MembershipEntity>[],
+    memberships: readonly HttpMessage<MembershipReadEntity>[],
 ): Map<MemberId, HumanMember> {
     const map = new Map<MemberId, HumanMember>();
     const granted = memberships.toSorted(byAtThenIdentity);
     for (const membership of granted) {
-        const identityId = membership.body()
-            .toValue().identity_id;
+        const { identity_id: identityId, profile } =
+            membership.body().toValue();
         map.set(
             identityId,
             new HumanMember(
                 seatedHumanParent(identityId),
-                { present: false },
+                profile === undefined
+                    ? { present: false }
+                    : { present: true, ...profile },
                 { deleted: true },
                 membership,
             ),
@@ -158,7 +161,7 @@ export async function getHumanMemberMap(
                 id,
                 new HumanMember(
                     seatedHumanParent(id),
-                    { present: false },
+                    member.profile(),
                     pii,
                     member.membership,
                 ),

@@ -9,7 +9,11 @@ import { handleRequest } from '../api/api.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { adminContext } from './context-fixtures.ts';
 import { seedServiceIdentity } from './identity-fixtures.ts';
-import { recordedContext } from './in-page-facade.ts';
+import {
+    inPageContext,
+    recordedContext,
+} from './in-page-facade.ts';
+import { sharedMockDb } from './mock-seed.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import { deriveIdentityPii } from
@@ -247,6 +251,43 @@ Deno.test(
     },
 );
 
+const SEEDED_PROFILE = {
+    present: true,
+    title: 'product_manager',
+    department: 'Product',
+    strengths: [],
+    team_dimensions: {},
+};
+
+Deno.test('getHumanMembers returns each seat\'s profile as read',
+async () => {
+    const { db, ctx } = await adminContext();
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Profiled Member');
+    assertEquals(
+        Object.fromEntries(
+            (await getHumanMembers(ctx)).map((member) => [
+                member.idForLink(), member.profile(),
+            ]),
+        ),
+        {
+            XXZruirZyAOoRpNxaDnpSA: { present: false },
+            [id]: SEEDED_PROFILE,
+        },
+    );
+});
+
+Deno.test('an organization admin\'s palette features six members',
+async () => {
+    const ctx = inPageContext(
+        await sharedMockDb(), await organizationToken(),
+    );
+    assertStrictEquals(
+        featuredHumanMembers(await getHumanMembers(ctx)).length,
+        6,
+    );
+});
+
 Deno.test('featuredHumanMembers keeps only members with a dept',
 () => {
     const mk = (present: boolean) =>
@@ -442,13 +483,14 @@ Deno.test('buildHumanMemberMap takes the seats in grant order',
     const earlier = generateIdentifier();
     const organization = 'AjdvjuECVZEgZoFajaIEkg';
     const membership = (identity: string, at: string) =>
-        responseMessage<MembershipEntity>({
+        responseMessage<MembershipReadEntity>({
             id: membershipNameOf(organization, identity),
             organization_id: organization,
             identity_id: identity,
             type: 'member',
             state: 'accepted',
             at,
+            identity_kind: 'person',
         });
     const map = buildHumanMemberMap([
         membership(later, '2026-01-02T00:00:00.000000Z'),

@@ -18,7 +18,6 @@ import type { HttpMessage } from
 import {
     acceptedMemberships,
     buildHumanMemberMap,
-    getHumanMemberProfile,
     isHumanSeat,
     requireOrganization,
 } from './members.ts';
@@ -27,11 +26,6 @@ import {
 } from './ai-members.ts';
 import { buildServiceMembers } from './service-members.ts';
 import { getMemberPii } from './identities.ts';
-import {
-    RequestError,
-    HTTP_NOT_FOUND,
-    HTTP_FORBIDDEN,
-} from '../shared/http-errors.ts';
 
 function getSystemMembers(): SystemMember[] {
     return [
@@ -107,41 +101,6 @@ export async function fillHumanMemberPii(
             pii,
             member.membership,
         );
-    }));
-}
-
-// Members list only. Other rosters (ideas, workbox,
-// designer) paint names from PII and never GET
-// identities/:id for title/department.
-export async function fillHumanMemberProfile(
-    ctx: RequestContext,
-    members: readonly Member[],
-): Promise<Member[]> {
-    return Promise.all(members.map(async member => {
-        if (member.kind !== 'human') {
-            return member;
-        }
-        const id = member.idForLink();
-        try {
-            const { profile } =
-                await getHumanMemberProfile(
-                    ctx, id,
-                );
-            return new HumanMember(
-                { id, type: 'human' },
-                profile,
-                member.pii(),
-                member.membership,
-            );
-        } catch (error) {
-            if (error instanceof RequestError
-                && (error.status === HTTP_NOT_FOUND
-                    || error.status
-                        === HTTP_FORBIDDEN)) {
-                return member;
-            }
-            throw error;
-        }
     }));
 }
 
