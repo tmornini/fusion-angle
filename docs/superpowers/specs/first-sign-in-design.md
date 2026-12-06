@@ -37,12 +37,13 @@
     set-password ticket; the `set-password` authorize
     method, which also lets an unnamed person name
     themself; forgot password; the set-password page.
-    Its last commit is the provider adapter.
   - Stage 2: an invitation to an address that names no
     identity, under the identity-creation hold; the
     members statement's human genesis retired into
     Invite; no invitee name joined on the invitations
     view; delivery events and Resend.
+  - Then the provider adapter, unit 2's last commit,
+    after Stage 2.
 - Defers:
   - Sign-up by a stranger (SP-6).
   - A verified change of address (a new TODO entry).
@@ -1011,15 +1012,18 @@ Operation-ID: <id>
 
 #### The provider adapter
 
-The adapter is Stage 1's last commit: one concern, the
+The adapter is unit 2's last commit, after Stage 2,
+and is never folded into Stage 1: a build that accepts
+`FA_MAIL_TRANSPORT=provider` must already hold Stage
+2's protections. It is one concern, the
 file under `server/` and boot's acceptance of
 `FA_MAIL_TRANSPORT=provider`. It is blocked on the
 operator naming a vendor, not deferred. Its own Layer
 1 test drives it against a stub HTTP server: one
 message accepted, one refused, one timed out, each
 mapped to `MailOutcome`, with attempts counted and the
-key in no log line. Stage 2 may be built on top of
-Stage 1's first commit while the adapter waits.
+key in no log line. Stages 1 and 2 are built while
+the adapter waits.
 
 **Stage 1's oracle:**
 
@@ -1394,9 +1398,9 @@ and the operator merges a finished unit with
 
 - Each is built and green at Layers 1 and 2 against
   the outbox and the recording sender. They rest on
-  the branch until Stage 1's last commit, the provider
-  adapter, exists. The vendor gates the merge, not the
-  build.
+  the branch until the provider adapter, the unit's
+  third and last commit, lands on top of Stage 2. The
+  vendor gates the merge, not the build.
 - Stage 1 never merges or deploys without Stage 2. A
   shadowing duplicate from the members statement
   becomes a substitution once forgot password exists,
@@ -1558,8 +1562,9 @@ one approved.
 
 1. **The mail vendor and sending domain** (*reworked*).
    No pick. **It gates the merge of Stages 1 and 2**,
-   not their build: the provider adapter is Stage 1's
-   last commit, and nothing else waits on it. It turns
+   not their build: the provider adapter is unit 2's
+   last commit, after Stage 2, and nothing else waits on
+   it. It turns
    on:
    - an HTTP API, through platform `fetch`, against
      SMTP, which needs a TCP client and so a
