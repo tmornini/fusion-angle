@@ -20,12 +20,13 @@ feature commit that is Layer-1 green on its own. Stage 0
 normalizes addresses. Stage 1 freezes the address, adds
 the mail seam (one value through `requestHandlerFor` and
 `HttpListenOptions`), the ticket, forgot password, the
-redemption, and the pages; its last commit is the
-provider adapter, blocked on the vendor. Stage 2 makes an
-invitation to any address land the identity under the
+redemption, and the pages. Stage 2 makes an invitation to
+any address land the identity under the
 identity-creation hold, retires the members statement's
-human kind, and adds delivery events and Resend. Stages 1
-and 2 are unit 2.
+human kind, and adds delivery events and Resend. Unit 2
+is three commits: Stage 1, Stage 2, and the provider
+adapter, which waits on the vendor and is never folded
+into Stage 1.
 
 **Tech Stack:** Deno 2.9.8, TypeScript under `deno.json`
 (`strict`, `noUncheckedIndexedAccess`,
@@ -81,29 +82,28 @@ Where several `W` tasks are ready, take the lowest id.
 | R0 | Segment review, Stage 0 | 0 | arch | R | T0.4 |
 | F0 | Fix round, Stage 0 (repeat with R0) | 0 | plan | W | R0 with findings |
 | Q0 | Squash Stage 0; Layer 1 | 0 | code | W | R0 approves |
-| B1 | Whole-branch review, unit 1 | 0 | arch | R | Q0 |
+| B1 | Whole-branch review, unit 1 | 0 | arch | R | Q0 green |
 | FB1 | Fix round, unit 1 (repeat with B1) | 0 | plan | W | B1 with findings |
 | G1 | Layer 2 and Postgres, unit 1 | 0 | code | W | B1 approves |
-| H1 | Rebase onto master after the operator's merge | — | code | W | G1; **blocked: operator merges unit 1** |
+| H1 | Rebase onto master after the operator's merge | — | code | W | G1; **blocked: operator merges unit 1**; only at a stage boundary |
 | T1.1 | The mail value and the API's door | 1 | arch | W | G1 |
 | T1.2 | The listener's door, boot's env, the outbox | 1 | arch | W | T1.1 |
-| T1.3 | Every launcher carries the mail env | 1 | plan | W | T1.2 |
+| T1.3 | Every launcher carries the mail env and the grant | 1 | plan | W | T1.2 |
 | T1.4 | Freeze the address on the PII PUT | 1 | plan | W | G1 |
 | T1.5 | The ticket document and its verdict | 1 | arch | W | G1 |
 | T1.6 | Forgot password | 1 | plan | W | T1.1, T1.4, T1.5 |
 | T1.7 | The `set-password` redemption | 1 | arch | W | T1.6 |
-| T1.8 | The client's `postPasswordSetting` | 1 | plan | W | T1.7 |
+| T1.8 | The client's two verbs | 1 | plan | W | T1.7 |
 | T1.9 | Forgot mode and the set-password page | 1 | plan | W | T1.2, T1.8 |
 | T1.10 | The Members detail address is read-only | 1 | plan | W | T1.2, T1.4 |
 | T1.11 | Stage 1 docs | 1 | code | W | T1.3, T1.9, T1.10 |
 | R1 | Segment review, Stage 1 | 1 | arch | R | T1.11 |
 | F1 | Fix round, Stage 1 (repeat with R1) | 1 | plan | W | R1 with findings |
-| Q1 | Squash Stage 1 (without the adapter); Layer 1 | 1 | code | W | R1 approves |
-| T1.12 | The provider adapter | 1 | plan | W | Q1; **blocked: operator names the vendor**; runs before Stage 2's first task or after G2, never between |
-| T2.1 | Invitation tests hold a handler with mail | 2 | code | W | Q1 |
-| T2.2 | The identity-creation hold | 2 | arch | W | Q1 |
+| Q1 | Squash Stage 1; Layer 1 and the browser suite | 1 | code | W | R1 approves |
+| T2.1 | Invitation tests hold a handler with mail | 2 | code | W | Q1 green |
+| T2.2 | The identity-creation hold | 2 | arch | W | Q1 green |
 | T2.3 | Invite any address under the hold | 2 | arch | W | T2.1, T2.2 |
-| T2.4 | The invitations view joins no name | 2 | plan | W | T2.3 |
+| T2.4 | The invitations views join no name | 2 | plan | W | T2.3 |
 | T2.5 | Resend an invitation | 2 | plan | W | T2.4 |
 | T2.6 | Retire the members statement's human kind | 2 | plan | W | T2.3 |
 | T2.7 | Invite and Resend on the pages | 2 | plan | W | T2.4, T2.5, T2.6 |
@@ -111,10 +111,26 @@ Where several `W` tasks are ready, take the lowest id.
 | R2 | Segment review, Stage 2 | 2 | arch | R | T2.8 |
 | F2 | Fix round, Stage 2 (repeat with R2) | 2 | plan | W | R2 with findings |
 | Q2 | Squash Stage 2; Layer 1 | 2 | code | W | R2 approves |
-| B2 | Whole-branch review, unit 2 | 2 | arch | R | Q2 |
+| B2 | Whole-branch review, unit 2 (Stages 1 and 2) | 2 | arch | R | Q2 green |
 | FB2 | Fix round, unit 2 (repeat with B2) | 2 | plan | W | B2 with findings |
 | G2 | Layer 2 and Postgres, unit 2 | 2 | code | W | B2 approves |
-| A2 | Fold the adapter into Stage 1; merge-readiness | 2 | code | W | G2, T1.12 (and H1 once the operator merged unit 1) |
+| T1.12 | The provider adapter, unit 2's third commit | A | plan | W | G2; **blocked: operator names the vendor** |
+| RA | Review the adapter | A | arch | R | T1.12 |
+| FA | Fix round, adapter (repeat with RA) | A | plan | W | RA with findings |
+| A2 | Unit 2 merge-readiness | A | code | W | RA approves (and H1 once the operator merged unit 1) |
+| XG | Fix a red gate (Q0, Q1, Q2, G1, G2, A2) | any | plan | W | the gate that went red |
+
+Stage `A` is the adapter's tail of unit 2 (spec decision
+D4 below): Stage 1's commit, Stage 2's commit, then the
+adapter, never folded into Stage 1.
+
+A gate task that goes red hands its log to **XG**, which
+fixes the cause, amends the commit the gate ran on (for
+a squashed stage, that stage's commit, through
+`git commit --fixup` and `git rebase --autosquash`), and
+reruns that gate. XG repeats until the gate is green; the
+gate task then finishes. A review that follows a gate
+(B1, B2, RA) reads only a green commit.
 
 Produced and consumed across tasks (each task's
 **Interfaces** block holds the signatures):
@@ -124,29 +140,29 @@ Produced and consumed across tasks (each task's
 | T0.1 | `CredentialHead`, `deriveCredentialHeadsFor`, `currentPasswordCredential`, `latestPasswordCredential` | T1.5, T1.7, T2.3, T2.5 |
 | T0.2 | `validateCredentialRevocationBody`; the fixture forms server-side sets | T1.7 |
 | T0.3 | `normalizedEmail` | T1.4, T1.6, T2.3 |
-| T1.1 | `api/mail.ts` (`Mail`, `MailSender`, `MemoryMailSender`, `mailOf`, caps, supervisor); `requestHandlerFor(commit, mail)`; `PostHandler`'s trailing `mail`; `tests/fixtures/mail-handler.ts`; `inPageMailClient` | T1.2, T1.6, T1.7, T1.8, T2.1, T2.3, T2.5 |
-| T1.2 | `HttpListenOptions.mail` and the drain; `Origin.sender`; `readMailEnv`, `mailSenderFor`, `outboxMailSender` | T1.3, T1.9, T1.10, T1.12, T2.7 |
+| T1.1 | `api/mail.ts` (`Mail`, `MailSender`, `mailOf`, caps, supervisor); `api/mail-memory.ts` (`MemoryMailSender`, `alwaysSent`); `requestHandlerFor(commit, mail)`; `PostHandler`'s `mail`; `tests/fixtures/mail-handler.ts`; `inPageMailClient` | T1.2, T1.6, T1.7, T1.8, T2.1, T2.3, T2.5 |
+| T1.2 | `HttpListenOptions.mail` and the bounded drain; `Origin.sender`, `Origin.mail`; `readMailEnv`, `prepareOutbox`, `mailSenderFor`, `outboxMailSender` | T1.3, T1.9, T1.10, T1.12, T2.7 |
 | T1.4 | `putIdentityPii`, `ADDRESS_FROZEN` | T1.10 |
-| T1.5 | `api/password-tickets.ts` (`mintPasswordTicket`, `passwordTicketSibling`, `judgePasswordTicket`, the two links) | T1.6, T1.7, T2.3, T2.5 |
-| T1.6 | the forgot arm; `api/mail-messages.ts` | T2.3, T2.5 |
+| T1.5 | `api/password-tickets.ts`; `setPasswordLinkOf`, `signInLinkOf` | T1.6, T1.7, T2.3, T2.5 |
+| T1.6 | the forgot arm; `forgotPasswordMessage` | T1.8, T2.3, T2.5 |
 | T1.7 | `ParentSibling.responseFields`; `authorizeSetPassword`; `NEW_PASSWORD_MIN_LENGTH` | T1.8, T1.9 |
-| T1.8 | `postPasswordSetting` | T1.9 |
-| T2.2 | `Tx.holdIdentityCreation` | T2.3 |
-| T2.3 | the delivery event path and former; the invitation's transaction shape | T2.4, T2.5 |
-| T2.4 | the view's `latest_delivery`; `SentInvitation.latestDelivery` | T2.5, T2.7 |
+| T1.8 | `postPasswordTicketRequest`, `postPasswordSetting` (client) | T1.9 |
+| T2.2 | `Tx.holdIdentityCreation`; `IDENTITY_CREATION_HOLD_BODY` | T2.3 |
+| T2.3 | `postSeedInvitation`; the delivery event path and former; the invitation's transaction shape | T2.4, T2.5 |
+| T2.4 | the views' `latest_delivery`; `SentInvitation.latestDelivery` | T2.5, T2.7 |
 | T2.5 | the Resend route; `postInvitationDelivery` | T2.7 |
 
-Task counts: Stage 0, 10 (four work tasks, R0, F0, Q0,
-B1, FB1, G1) plus H1; Stage 1, 15 (eleven work tasks, R1,
-F1, Q1, and the blocked T1.12); Stage 2, 15 (eight work
-tasks, R2, F2, Q2, B2, FB2, G2, A2).
+Task counts: Stage 0, 10 (T0.1-T0.4, R0, F0, Q0, B1,
+FB1, G1) plus H1; Stage 1, 14 (T1.1-T1.11, R1, F1, Q1);
+Stage 2, 14 (T2.1-T2.8, R2, F2, Q2, B2, FB2, G2); the
+adapter's tail, 4 (T1.12, RA, FA, A2); and XG. 44 in
+all.
 
 Blocked: **T1.12** waits on the operator naming a mail
-vendor; **A2** waits on T1.12; **H1** waits on the
-operator merging unit 1. Nothing else waits on T1.12:
-Stage 2 builds on Q1's commit, and every Layer 1 and
-Layer 2 run before A2 uses the outbox and the memory
-sender.
+vendor, and RA, FA, and A2 wait on it; **H1** waits on
+the operator merging unit 1. Nothing in Stages 1 and 2
+waits on T1.12: every Layer 1 and Layer 2 run before it
+uses the outbox and the memory sender.
 
 ## Execution ground
 
@@ -176,14 +192,17 @@ sender.
   `./bin/test postgres` and `./bin/test browser` are
   allowed; each needs its port (127.0.0.1:5432, Chrome).
   A held port is BLOCKED, reported, never freed by hand.
-- Each stage's base SHA lives in
-  `$TMPDIR/first-sign-in/stage<N>-base`
-  (`mkdir -p $TMPDIR/first-sign-in` first). Stage 0's is
-  this plan's commit, written before T0.1 runs:
-  `git log -1 --format=%H -- docs/superpowers/plans/first-sign-in.md`.
-  G1 writes Stage 1's (HEAD, Stage 0's final commit); Q1
-  writes Stage 2's (HEAD, Stage 1's squashed commit). The
-  squash tasks read them.
+- **Stage bases are local tags**, so they outlive the
+  wait on the vendor and a reboot: `first-sign-in-stage0`
+  (set at HEAD before T0.1 runs), `first-sign-in-stage1`
+  (set by G1 at Stage 0's final commit), and
+  `first-sign-in-stage2` (set by Q1 at Stage 1's squashed
+  commit), each with `git tag -f <name> HEAD`. A squash
+  resets to its stage's tag; H1 moves the tag of the
+  stage about to start. They are local refs, never
+  pushed; delete them (`git tag -d`) once the operator
+  has merged unit 2. A tag write refused by the sandbox
+  follows the `index.lock` rule below.
 - Line numbers below were read at `4860c5766`. A task
   re-locates each by its symbol; the symbol is the
   contract.
@@ -213,6 +232,15 @@ a new endpoint needs a sample or a `NO_SAMPLE` reason in
 (`tests/api-documentation-catalog.test.ts`, 'every
 endpoint has a sample or a reason').
 
+**The suite** (`SUITE` in the tasks): `./bin/test
+validate` after the task's commit (Layer 1: check, the
+memory suite, lint, schema, API docs). Red: fix, amend
+the task's commit, rerun; the task is not done until it
+is green. A red that two amends cannot clear goes to XG.
+A working commit's own `GATE` only type-checks, so
+without `SUITE` the memory suite would first run at the
+squash.
+
 **The commit:** stage by path (never `git add -A` or
 `-a`), subject exactly as the task names it, and the
 `Co-Authored-By` trailer your harness names as the only
@@ -221,9 +249,19 @@ body:
 
 ## Global Constraints
 
-- Every working commit passes `GATE`. Each stage's
+- Every working commit passes `GATE`; every work task
+  ends green at `SUITE` (a deliberately red test commit,
+  named as such in its task, is the one exception, and
+  its task's next commit turns it green). Each stage's
   squashed commit passes `./bin/test validate`; each
   unit's tip passes `./bin/test validate browser`.
+- `deno.json` sets `exactOptionalPropertyTypes`: an
+  optional key is absent or its type, never `undefined`.
+  Build a value with an optional key by conditional
+  spread (`...(x === undefined ? {} : { key: x })`), as
+  `api/api.ts:1059-1069` does for `responseFields`.
+- No default parameter values in product code: a clock,
+  an answer, or a sender is passed by every caller.
 - One concern per commit. Never move or rename and change
   content in one commit; this plan renames nothing.
 - 78-character lines and 4-space indent in every file
@@ -290,16 +328,19 @@ body:
    fragment with no `token`.** Expected: the refusal and
    the link to ask again; no request sent. T1.9 pins it.
 5. **A server stopped while forgot-password work is
-   mid-send.** Expected: `close()` resolves only after
-   the supervised work settles; the op sanitizer sees no
-   dangling promise. T1.2 pins it.
+   mid-send.** Expected: `close()` resolves when the
+   supervised work settles, or after `MAIL_DRAIN_MS`
+   (logged), never before; the op sanitizer sees no
+   dangling promise. T1.2 pins both.
 
 ## Builder's decisions this plan fixes
 
 The spec's "Left to the builder", decided:
 
-- **Files.** The interface, the memory sender, the caps,
-  and the supervisor: `api/mail.ts`. Mail text and links:
+- **Files.** The interface, the caps, and the
+  supervisor: `api/mail.ts`. The memory sender:
+  `api/mail-memory.ts`, a module no boot path imports, as
+  `api/backend-memory.ts` stands to `api/db.ts`. Mail text and links:
   `api/mail-messages.ts`. The ticket:
   `api/password-tickets.ts`. Env and boot wiring:
   `server/mail-env.ts`. The outbox sender:
@@ -318,11 +359,31 @@ The spec's "Left to the builder", decided:
 - **How handlers get the mail.** `PostHandler`
   (`api/routes.ts:692-703`) gains a trailing
   `mail: Mail | undefined`, the "fewer-parameter
-  closure" precedent its comment names. The forgot door
-  is its own arm in `api/api.ts`.
-- **The drain.** `listenHttp`'s `close()` awaits the
-  server's shutdown, then `mail.supervisor.settled()`.
-  Tests await `settled()` before asserting.
+  closure" precedent its comment names; its `received?`
+  becomes `received: ReceivedRequest | undefined`, since
+  a required parameter cannot follow an optional one. The
+  forgot door is its own arm in `api/api.ts`.
+- **The drain, bounded.** `listenHttp`'s `close()`
+  awaits the server's shutdown, then
+  `mail.supervisor.settled()` for at most
+  `MAIL_DRAIN_MS = 4_000`, inside compose's 15 s grace.
+  Work cut short leaves only what a crash would: a
+  landed ticket whose mail was not sent, or an invitation
+  with no delivery event (read as not delivered; Resend
+  recovers it). Tests await `settled()` before
+  asserting.
+- **The counters are bounded.** Each prunes its key's
+  expired stamps on use and holds at most
+  `MAIL_COUNTER_MAX_KEYS = 10_000` keys; full, it sweeps,
+  and then refuses new keys (fail closed, 429) until
+  stamps expire.
+- **Where the invitation and Resend caps count.** Just
+  before the mint, after the judgments, so a replayed
+  POST, a 409, or a 412 spends nothing. The spec says
+  each counter answers 429 "before any read or write";
+  the forgot counter still does. For these two doors the
+  reads before it are of the organization's own
+  invitation, so counting later reveals nothing new.
 - **Constants** (`api/mail.ts`): `FORGOT_MAIL_LIMIT = 3`,
   `INVITATION_MAIL_LIMIT = 5`, `RESEND_MAIL_LIMIT = 3`,
   each per `MAIL_CAP_WINDOW_MS = 60 * 60 * 1000`.
@@ -347,11 +408,14 @@ The spec's "Left to the builder", decided:
   rows, the same bytes on both paths. One mechanism
   serves the dialog and the Organization page.
 - **`--local` and `./bin/develop` outboxes.**
-  `./bin/develop` writes to `<site dir>/../outbox`,
-  beside the request log. Compose's server mounts a host
+  `./bin/develop` writes to `$SESSION_ROOT/outbox`,
+  beside its request log. Compose's server mounts a host
   directory `bin/compose-lib` mints as
-  `FA_MAIL_OUTBOX_DIRECTORY` at `/fa-outbox`; its
-  `FA_MAIL_TRANSPORT` is `outbox:/fa-outbox`.
+  `FA_MAIL_OUTBOX_DIRECTORY` (mode 0733, for the image's
+  `deno` user) at `/fa-outbox`; its `FA_MAIL_TRANSPORT`
+  is `outbox:/fa-outbox`. Boot creates the directory and
+  probe-writes it, refusing by name
+  (`OUTBOX_NOT_WRITABLE`) when it cannot.
 - **The page** `auth/set-password.html` registers as
   `'set-password'`, `sourceDir: 'auth'`,
   `sourceFile: 'set-password'`, public, standalone,
@@ -360,6 +424,45 @@ The spec's "Left to the builder", decided:
   password for a seeded address and reads the outbox.
 - **The forgot answer:** 202, `Content-Type:
   application/json`, body `{}`.
+- **Its 405.** The dispatcher's 405s carry no `Allow`
+  (`api/api.ts:1093-1101`). The forgot arm answers every
+  other verb itself, before the method arms, with
+  `Allow: POST`; the two older doors are unchanged.
+
+**The manager's calls** (made by the coordinator on the
+architect's review; each with its reason):
+
+- **D1. The outbox write grant is one fixed path.** The
+  compiled binary gets `--allow-write=/fa-outbox` and
+  nothing wider; compose mounts the host directory there;
+  `./bin/develop` grants write on its own outbox only.
+  Minimum privilege (Security): an unscoped write grant
+  is refused, and a second local transport is machinery
+  nobody asked for. (T1.3.)
+- **D2. The seeded pending invitation has no delivery
+  event.** The Organization page shows it as not
+  delivered, with Resend. A seeded `sent` event for mail
+  never sent would be a lie in the ledger. (T2.3.)
+- **D3. The caps stand** at 3 forgot, 5 invitation, 3
+  resend, each per hour. The spec leaves the numbers to
+  the builder and already names the residual: anyone can
+  spend an address's forgot mails for the window.
+- **D4. The provider adapter lands after Stage 2, as
+  unit 2's last commit, and is never folded into Stage
+  1.** The spec's own safety property: a build that
+  accepts `FA_MAIL_TRANSPORT=provider` must already hold
+  Stage 2's protections, and an adapter folded into
+  Stage 1 would make that commit deployable without
+  them. Unit 2 is three commits. The spec is amended to
+  match (commit `2abcf4e81`).
+- **D5. `FA_MAIL_OUTBOX_DIRECTORY` is accepted, with its
+  cost:** compose interpolates every service, so a
+  standalone `bin/postgres-seed` or `bin/postgres-wipe`
+  needs the compose mail names set to any value, as it
+  already needs `FA_PORT` and `FA_JWT_HMAC_SIGNING_KEY`.
+  No default in `compose.yaml`. (T1.3, T1.11.)
+- **D6. The four new TODO ranks stand** as T2.8 names
+  them.
 
 ## Where the spec meets the tree
 
@@ -415,8 +518,44 @@ Read at `4860c5766`. Each is planned as written here.
    one event on a revoked invitation, and possibly one
    ticket that sets the invitee's own password from their
    own mailbox. No takeover; named in T2.8's docs.
-7. **TEST-PLAN.md counts 25 HTML pages twice**, at `:784`
-   and `:791`; the spec names `:784`. Both change.
+7. **TEST-PLAN.md says 25 in six places**: `:784`
+   (twice), `:785`, `:786`, `:790-791` (the quoted test
+   title), and `:793`; the spec names `:784`. All change
+   to 26, with `tests/page-registry.test.ts:65-79`.
+8. **The name rides two more invitation surfaces than
+   the spec's byte table lists.** The item GET joins it
+   (`api/invitations-domain.ts:624-634`) and membership
+   search reads the join (`api/membership-search.ts:118`).
+   Planned (T2.4): both drop the name on `pending`,
+   `declined`, and `revoked`, and the byte-equality test
+   covers both.
+9. **The mock seed grants its invitation through the
+   live handler** (`api/mock-data.ts:757-768`, inside the
+   rehearsal, before credentials land, `:393-401`). Under
+   Stage 2 that handler needs mail, takes the hold, mints
+   a ticket, sends, and lands an event. Planned (T2.3): a
+   mail-free `postSeedInvitation`, attach only, with no
+   ticket, send, or event (D2), sharing the membership
+   former with the live door.
+10. **The client still ranks credentials by body `at`**
+    (`getIdentityCredentialState`,
+    `client/identity-credentials.ts:52-73`). Planned
+    (T0.1): it ranks each served part by its
+    `Last-Modified` (the head's `response_at`,
+    `api/served-response.ts:113-116`), ties by ETag (the
+    pair id). `Last-Modified` has second precision, so
+    two credential writes in one second fall to the pair
+    id, where the server uses microseconds; the state is
+    display only (no page reads it; sign-in decides on
+    the server).
+11. **The spec's env plumbing omits the permissions.**
+    The compiled binary is granted no write
+    (`bin/build:161-173`), `./bin/develop`'s server none
+    (`:148-151`), and the runtime image runs as
+    `USER deno` (`Dockerfile:17`), which cannot write a
+    host `mktemp -d` bind mount on Linux. Planned (T1.2,
+    T1.3): D1's scoped grants, a boot probe that refuses
+    by name, and a 0733 mount directory.
 
 ---
 
@@ -431,7 +570,9 @@ Agent `planner`, `writes`. Depends: —.
   `fetchCredentialDocuments`, `:240-260`),
   `api/authentication.ts` (`currentPasswordCredential`
   `:1645-1659` moves to the derive; `authorizePassword`
-  `:1752-1754` calls it)
+  `:1752-1754` calls it), `client/identity-credentials.ts`
+  (`getIdentityCredentialState`, `:52-73`, ranks by body
+  `at`), `tests/adapters-identity-credentials.test.ts`
 - Test: `tests/credential-ledger-order.test.ts` (new)
 
 **Interfaces:**
@@ -501,11 +642,18 @@ Build the heads from `documentMessagePairsAt` and
   and `currentPasswordCredential(heads, identityId)` and
   passes the head's `entity` on to `passwordVerifierOf`.
   Delete the old reducer from `api/authentication.ts`.
-- [ ] **Step 4:** `EDIT_LOOP` on the new file and on
+  The client's `getIdentityCredentialState` ranks each
+  served part by its `Last-Modified` line, then its ETag
+  (where the spec meets the tree, item 10); its red
+  test, in `tests/adapters-identity-credentials.test.ts`:
+  a `set` landed after a revocation dated 2999 reads
+  `active: ['password']`.
+- [ ] **Step 4:** `EDIT_LOOP` on the new file,
+  `tests/adapters-identity-credentials.test.ts`, and
   `tests/api-authentication-authorize.test.ts`. Expected:
   PASS.
 - [ ] **Step 5: Commit** `Rank password credentials by ledger order`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T0.2: Narrow the wire credential PUT to revocation
 
@@ -601,7 +749,8 @@ grep -rlnE "status: '(set|rotated)'" tests --include=*.ts \
   `tests/api-documentation-catalog.test.ts`. Expected:
   PASS; the seed's pair count and bytes unchanged.
 - [ ] **Step 6: Commit** `Narrow the wire credential PUT to revocation`;
-  `GATE`.
+  `GATE`; `SUITE` (the census is a grep; the suite is the
+  proof every wire `set` was found).
 
 ### T0.3: Normalize addresses at every gate
 
@@ -662,7 +811,7 @@ export function normalizedEmail(raw: string): string;
   seeded address is already lowercase).
 - [ ] **Step 5:** `./bin/generate-api-documentation` (no
   change expected; commit any). **Commit**
-  `Normalize addresses at every gate`; `GATE`.
+  `Normalize addresses at every gate`; `GATE`; `SUITE`.
 
 ### T0.4: Stage 0 docs
 
@@ -689,7 +838,7 @@ credential route's row, if it lists statuses).
 
 Agent `architect`, `read-only`. Depends: T0.4.
 
-Review `git diff $(cat $TMPDIR/first-sign-in/stage0-base)..HEAD`
+Review `git diff first-sign-in-stage0..HEAD`
 against the spec's "Stage 0's oracle" and its
 anti-goals. Check: every oracle line has a red-first
 test; no caller of the wire PUT can make a credential
@@ -714,11 +863,12 @@ Repeat until R0 approves.
 
 Agent `coder`, `writes`. Depends: R0 approves.
 
-- [ ] `git reset --soft "$(cat $TMPDIR/first-sign-in/stage0-base)"`,
-  then commit with subject
-  `Close the credential lockout; normalize addresses`.
-- [ ] `./bin/test validate`. Expected exit 0. Red: report
-  BLOCKED with the failing step; do not fix here.
+- [ ] `git reset --soft first-sign-in-stage0`, then
+  commit with subject
+  `Close the credential lockout; normalize addresses`;
+  `git tag -d first-sign-in-stage0`.
+- [ ] `./bin/test validate`. Expected exit 0. Red: XG
+  (it amends this commit), then rerun.
 
 ### B1: Whole-branch review, unit 1
 
@@ -744,8 +894,9 @@ Agent `coder`, `writes` (exclusive; changes no file).
 Depends: B1 approves.
 
 - [ ] `./bin/test validate browser`. Expected exit 0.
-- [ ] `./bin/test postgres`. Expected exit 0.
-- [ ] `git rev-parse HEAD > $TMPDIR/first-sign-in/stage1-base`.
+- [ ] `./bin/test postgres`. Expected exit 0. Red on
+  either: XG, then rerun.
+- [ ] `git tag -f first-sign-in-stage1 HEAD`.
 - [ ] Report the branch name, Stage 0's SHA, and both
   results: unit 1 rests here for the operator's merge.
 
@@ -759,10 +910,11 @@ waits for a squash: right after G1, Q1, or G2.
 - [ ] `git rebase master` (the merge holds Stage 0, so
   the rebase replays only what follows it). A conflict is
   BLOCKED, reported with the paths.
-- [ ] Rewrite the base of the stage about to start to the
-  new HEAD: `stage1-base` after G1, `stage2-base` after
-  Q1. (A base left at a pre-rebase SHA would fold
-  master's other work into the next squash.)
+- [ ] Move the tag of the stage about to start to the
+  new HEAD: `git tag -f first-sign-in-stage1 HEAD` after
+  G1, `first-sign-in-stage2` after Q1. (A tag left at a
+  pre-rebase SHA would fold master's other work into the
+  next squash.)
 - [ ] `./bin/test validate`. Expected exit 0.
 
 ---
@@ -774,20 +926,22 @@ waits for a squash: right after G1, Q1, or G2.
 Agent `architect`, `writes`. Depends: G1.
 
 **Files:**
-- Create: `api/mail.ts`, `tests/fixtures/mail-handler.ts`,
-  `tests/mail.test.ts`
+- Create: `api/mail.ts`, `api/mail-memory.ts`,
+  `tests/fixtures/mail-handler.ts`, `tests/mail.test.ts`
 - Modify: `api/api.ts` (`requestHandlerFor` `:494-504`,
   `handleRequest` `:507-512`, `dispatched`, the
   `matched.post(…)` call `:1464-1476`), `api/routes.ts`
   (`PostHandler`, `:692-703`), `tests/in-page-facade.ts`
   (`inProcessFetch`, `:33-62`),
-  `web-app/app/api-documentation-replay.ts` (`:168`),
+  `web-app/app/api-documentation-replay.ts` (`:150-168`:
+  `openReplayStage`, the module-level `apiHandler`),
   `tests/api-status.test.ts` and
   `tests/request-header-states.test.ts` (their
-  `requestHandlerFor` calls gain `undefined` or a mail)
+  `requestHandlerFor` calls gain a second argument)
 
 **Interfaces:**
-- Produces, in `api/mail.ts`:
+- Produces, in `api/mail.ts` (no sender of any kind
+  lives here, so no boot path imports a memory one):
 
 ```ts
 export type MailMessage = {
@@ -803,8 +957,8 @@ export interface MailSender {
     postMailMessage(message: MailMessage): Promise<MailOutcome>;
 }
 // Counts each request it admits under `key`; false, and
-// nothing counted, once `limit` were admitted in the
-// window.
+// nothing counted, once `limit` were admitted within the
+// window. Bounded: see MAIL_COUNTER_MAX_KEYS.
 export interface MailCounter {
     admits(key: string): boolean;
 }
@@ -822,6 +976,7 @@ export interface Supervisor {
         requestId: string,
         work: () => Promise<void>,
     ): void;
+    // Resolves when every work run so far has settled.
     settled(): Promise<void>;
 }
 export interface Mail {
@@ -834,35 +989,54 @@ export const FORGOT_MAIL_LIMIT = 3;
 export const INVITATION_MAIL_LIMIT = 5;
 export const RESEND_MAIL_LIMIT = 3;
 export const MAIL_CAP_WINDOW_MS = 60 * 60 * 1000;
+export const MAIL_COUNTER_MAX_KEYS = 10_000;
 export const NO_MAIL = 'this handler holds no mail';
-// Fresh caps and a fresh supervisor around one sender.
+// Fresh caps and a fresh supervisor around one sender;
+// `now` is the caps' clock, passed by every caller.
 export function mailOf(
     sender: MailSender,
     publicOrigin: string,
-    now: () => number = Date.now,
+    now: () => number,
 ): Mail;
+```
+
+  **The counter's bound.** Each `admits` first drops the
+  key's stamps older than the window and deletes a key
+  left with none. When the map holds
+  `MAIL_COUNTER_MAX_KEYS` keys and `key` is new, it
+  sweeps every key's expired stamps; if the map is still
+  full, it refuses (`false`, nothing counted). It fails
+  closed: past the bound a new address meets 429 until
+  stamps expire. A single client address reaches the
+  forgot door at most 300 times an hour
+  (`server/throttle.ts`, five a minute), so filling the
+  map takes at least 34 client addresses; named in T1.11's
+  throttle seam.
+- Produces, in `api/mail-memory.ts`:
+
+```ts
+export const alwaysSent: (message: MailMessage) => MailOutcome;
 // Keeps every message in memory, in order; `answer`
-// decides each outcome (default: sent). The API
-// documentation's replay and the tests use it; no boot
-// path builds one.
+// decides each outcome. The API documentation's replay
+// and the tests use it; no boot path imports this module.
 export class MemoryMailSender implements MailSender {
-    constructor(
-        answer?: (message: MailMessage) => MailOutcome,
-    );
+    constructor(answer: (message: MailMessage) => MailOutcome);
     get messages(): readonly MailMessage[];
     postMailMessage(message: MailMessage): Promise<MailOutcome>;
 }
 ```
 
-  `now` follows `createAuthThrottle`'s injected clock
-  (`server/throttle.ts`).
 - Changes: `requestHandlerFor(commit: RunningCommit |
   undefined, mail: Mail | undefined)`; `handleRequest`
   passes `undefined` for both. `dispatched` threads `mail`
-  to the `matched.post(…)` call as an eleventh argument,
-  and `PostHandler` gains `mail: Mail | undefined` after
-  `received?`. A door that needs mail and finds
-  `undefined` throws `new Error(NO_MAIL)` (500, logged).
+  to the `matched.post(…)` call. `PostHandler`'s
+  `received?: ReceivedRequest` becomes
+  `received: ReceivedRequest | undefined` (a required
+  parameter cannot follow an optional one, TS1016), and
+  `mail: Mail | undefined` follows it. Handlers that
+  declare fewer parameters, or `received?`, still assign.
+  A door that needs mail and finds `undefined` throws
+  `new Error(NO_MAIL)` (500, logged).
 - Produces, in `tests/fixtures/mail-handler.ts`:
 
 ```ts
@@ -871,7 +1045,7 @@ export const MAIL_TEST_ORIGIN = 'https://fusionangle.test';
 // mail door. Await mail.supervisor.settled() before
 // reading the sender or the ledger.
 export function mailHandler(
-    answer?: (message: MailMessage) => MailOutcome,
+    answer: (message: MailMessage) => MailOutcome,
 ): {
     readonly handle: ApiRequestHandler;
     readonly mail: Mail;
@@ -880,18 +1054,22 @@ export function mailHandler(
 ```
 
   `handle` is `requestHandlerFor(TEST_COMMIT, mail)`
-  (`tests/fixtures/running-commit.ts`).
+  (`tests/fixtures/running-commit.ts`); `mail` is
+  `mailOf(sender, MAIL_TEST_ORIGIN, Date.now)`.
 - `tests/in-page-facade.ts`: `inProcessFetch` reaches a
-  `mailHandler()` of its own (one per call) instead of
-  `handleRequest`; no other route's behavior changes. It
-  also exports
+  `mailHandler(alwaysSent)` of its own (one per call)
+  instead of `handleRequest`; no other route's behavior
+  changes. It also exports
   `inPageMailClient(adapter): { readonly client: Client;
-  readonly sender: MemoryMailSender; readonly mail: Mail }`
-  for T1.8.
-- The replay builds its handler with
-  `mailOf(new MemoryMailSender(), REPLAY_ORIGIN)` and
-  awaits `supervisor.settled()` after each exchange, so
-  supervised work never crosses into the next one.
+  readonly sender: MemoryMailSender; readonly mail: Mail }`.
+- The replay holds no module-level handler: each
+  `ReplayState` (the stage's `base` and every `copy()`)
+  carries its own `requestHandlerFor(EXAMPLE_COMMIT,
+  mailOf(new MemoryMailSender(alwaysSent), REPLAY_ORIGIN,
+  Date.now))`, so no sample spends another's caps, and
+  `send` awaits that state's `supervisor.settled()` after
+  each exchange, so supervised work never crosses into
+  the next one.
 
 - [ ] **Step 1: Red tests** `tests/mail.test.ts`:
   - 'a counter admits its limit, then refuses':
@@ -899,9 +1077,11 @@ export function mailHandler(
     then refuses `'a'` and still admits `'b'`; with the
     `now` stub advanced past `MAIL_CAP_WINDOW_MS` it
     admits `'a'` again.
-  - 'the three counters are independent': exhausting
-    `forgot` for `'a'` leaves `invitation` and `resend`
-    admitting `'a'`.
+  - 'the three counters are independent'.
+  - 'a full counter sweeps expired keys, then refuses new
+    ones': fill `MAIL_COUNTER_MAX_KEYS` keys; a new key is
+    refused; advance past the window; the new key is
+    admitted.
   - 'settled waits for supervised work, and a failure is
     logged by label and request id': one work resolves on
     a deferred, one rejects; `settled()` resolves only
@@ -923,7 +1103,7 @@ export function mailHandler(
   in-page client file (`tests/adapters-members.test.ts`).
   Expected: PASS.
 - [ ] **Step 5: Commit** `Carry mail through the API's handler`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T1.2: The listener's door, boot's env, the outbox
 
@@ -937,30 +1117,48 @@ Agent `architect`, `writes`. Depends: T1.1.
   `listenHttp` `:895-938`), `server/boot.ts` (`boot` and
   `main`; read the mail env right after `readListenEnv`,
   `:64-90`, before `connectPostgres`),
+  `server/postgres-gate.ts` (`SAFE_BOOT_MESSAGES` and
+  `safeErrorMessage`, `:179-209`),
   `tests/browser/fixtures.ts` (`startOrigin` `:262-288`
-  and its `Origin`), every other `listenHttp` caller:
-  `tests/api-work-orders-query.test.ts`,
+  and its `Origin`), every other `listenHttp` caller
+  (`tests/api-work-orders-query.test.ts`,
   `tests/http-server.test.ts`, `tests/pg-boot.test.ts`,
   `tests/http-throttle.test.ts`,
   `tests/http-static-directory-index.test.ts`,
-  `tests/http-static-json.test.ts`; and
-  `tests/fa-prefix.test.ts` (`PINS`), and
-  `tests/server-main.test.ts`
+  `tests/http-static-json.test.ts`),
+  `tests/fa-prefix.test.ts` (`PINS`, `:640-680`), and
+  `tests/server-main.test.ts` (`:124-127`, `:189-192`)
 
 **Interfaces:**
 - `HttpListenOptions` gains `readonly mail: Mail`
   (required). `listenHttp`'s default handler becomes
   `requestHandlerFor(options.commit, options.mail)`; the
   status special case goes, since that handler holds the
-  commit. `close()` awaits the shutdown, then
-  `options.mail.supervisor.settled()`.
+  commit.
+- **The drain, bounded.** `close()` awaits the server's
+  shutdown (`DRAIN_TIMEOUT_MS`, 10 s, as today), then
+  `options.mail.supervisor.settled()` for at most
+  `MAIL_DRAIN_MS = 4_000` (`server/http-server.ts`; its
+  timer cleared in a `finally`), so the two stay inside
+  compose's 15 s `stop_grace_period` (`compose.yaml:70`).
+  Past it, `close()` logs `{ message: 'supervised work
+  cut short' }` and resolves. What that leaves: a forgot
+  ticket landed with its mail unsent (the person asks
+  again; nothing is half-written, since the statement
+  commits whole); an invitation's in-request send cut by
+  the shutdown leaves the invitation with no delivery
+  event, which reads as not delivered, and Resend
+  recovers it. The provider's worst case (about 34 s,
+  T1.12) is longer than the bound, by design.
 - `startOrigin` builds
-  `mailOf(new MemoryMailSender(), MAIL_TEST_ORIGIN)` per
-  origin, and `Origin` gains
-  `readonly sender: MemoryMailSender`. A browser test
-  follows a recorded link by its path and fragment on the
-  origin's own `baseUrl`: `baseUrl + url.pathname +
-  url.hash`.
+  `mailOf(new MemoryMailSender(alwaysSent),
+  MAIL_TEST_ORIGIN, Date.now)` per origin, and `Origin`
+  gains `readonly sender: MemoryMailSender` and
+  `readonly mail: Mail`. A browser test awaits
+  `origin.mail.supervisor.settled()` before it reads
+  `origin.sender.messages`, and follows a recorded link
+  by its path and fragment on the origin's own
+  `baseUrl`: `baseUrl + url.pathname + url.hash`.
 - Produces, in `server/mail-env.ts`:
 
 ```ts
@@ -972,42 +1170,66 @@ export interface MailEnv {
     readonly from: string;
     readonly publicOrigin: string;
 }
+// Each refusal is a constant naming the variable and its
+// rule, never its value.
+export const MAIL_TRANSPORT_MALFORMED =
+    'FA_MAIL_TRANSPORT must be provider or'
+    + ' outbox:<absolute directory>';
+export const MAIL_API_KEY_REFUSED =
+    'FA_MAIL_API_KEY is refused with an outbox transport';
+export const MAIL_FROM_MALFORMED =
+    'FA_MAIL_FROM must be an address';
+export const PUBLIC_ORIGIN_MALFORMED =
+    'FA_PUBLIC_ORIGIN must be https://<host>, or http:// on'
+    + ' a loopback host, with no path, query, or fragment';
+export const OUTBOX_NOT_WRITABLE =
+    'the FA_MAIL_TRANSPORT outbox directory is not writable';
 export const NO_PROVIDER_ADAPTER =
     'this build has no mail provider adapter';
-// Every name required, none defaulted. A refusal names
-// the variable and its rule, never its value.
+// Every name read, none defaulted. FA_MAIL_API_KEY is
+// read under every transport: absent is required with
+// provider; present is refused with outbox:.
 export function readMailEnv(read: EnvReader): MailEnv;
+// Creates the directory (recursive), writes and removes
+// a probe file; any failure, a missing write grant
+// (NotCapable) included, throws OUTBOX_NOT_WRITABLE. Boot
+// calls it before it listens, so an outbox that cannot be
+// written never reads as 'unreachable' at send time.
+export async function prepareOutbox(
+    directory: string,
+): Promise<void>;
 // The sender for a transport. Until T1.12, 'provider'
 // throws NO_PROVIDER_ADAPTER.
 export function mailSenderFor(env: MailEnv): MailSender;
 ```
 
   Rules: `FA_MAIL_TRANSPORT` is `provider` or
-  `outbox:<absolute directory>`; `FA_MAIL_API_KEY` is
-  required with `provider` and refused with `outbox:`
-  (`'FA_MAIL_API_KEY is refused with an outbox
-  transport'`); `FA_MAIL_FROM` holds one `@` with text on
-  each side; `FA_PUBLIC_ORIGIN` equals
+  `outbox:<absolute directory>`; `FA_MAIL_FROM` holds one
+  `@` with text on each side; `FA_PUBLIC_ORIGIN` equals
   `new URL(value).origin` (no path, query, fragment, or
   trailing slash), its scheme `https:`, or `http:` only
   for `localhost`, `127.0.0.1`, or `[::1]`.
+  `SAFE_BOOT_MESSAGES` gains the six constants, so
+  `bootErrorMessage` prints them instead of `boot failed`
+  (`server/boot.ts:181`, `:208`).
 - Produces, in `server/mail-outbox.ts`:
 
 ```ts
-// One file per message, <identifier>.txt: From, To, and
-// Subject lines, a blank line, the text. Creates the
-// directory on first write. A failed write is
+// One file per message, <identifier>.txt, mode 0o644:
+// From, To, and Subject lines, a blank line, the text.
+// A write failing after boot's probe (a full disk) is
 // 'unreachable', its reason the error's name, never its
-// message (which may hold the path).
+// message, which may hold the path.
 export function outboxMailSender(
     directory: string,
     from: string,
 ): MailSender;
 ```
 
-- `main` builds `mailOf(mailSenderFor(env),
-  env.publicOrigin)` and hands it to `boot`, which passes
-  it to `listenHttp`. Boot logs `{ mailTransport:
+- `main` reads the mail env, calls `prepareOutbox` for an
+  outbox, and hands `mailOf(mailSenderFor(env),
+  env.publicOrigin, Date.now)` to `boot`, which passes it
+  to `listenHttp`. Boot logs `{ mailTransport:
   env.transport.kind }` once, and nothing else of the
   mail env.
 
@@ -1016,12 +1238,15 @@ export function outboxMailSender(
     supervised work' (Review Focus 5): a `Mail` whose
     supervisor runs one work pending on a deferred;
     `close()` stays pending until the deferred resolves.
-    (That the listener's handler reaches the mail is
-    pinned at its first door, T1.9's browser test.)
+    'close gives up after MAIL_DRAIN_MS': a work that
+    never resolves; `close()` resolves, the log line is
+    written, and the test then resolves the work itself
+    so the op sanitizer sees nothing dangling.
   - `tests/mail-env.test.ts`, one `Deno.test` per
-    refusal, each asserting the thrown message names the
-    variable and holds no part of the offending value:
-    each of the four names missing; `FA_MAIL_TRANSPORT`
+    refusal, each asserting the thrown message is the
+    named constant and holds no part of the offending
+    value: each of the four names missing (the
+    `missing required env …` message); `FA_MAIL_TRANSPORT`
     of `smtp`; `outbox:relative/dir`; `outbox:` with
     `FA_MAIL_API_KEY` set; `provider` without a key;
     `provider` with a key throws `NO_PROVIDER_ADAPTER`
@@ -1029,13 +1254,22 @@ export function outboxMailSender(
     `http://fusionangle.com`, `https://fusionangle.com/`,
     `https://x.test/path`, `https://x.test?q`,
     `https://x.test#f`. Accepted: `http://localhost:8080`
-    and `https://fusionangle.com`.
+    and `https://fusionangle.com`. `prepareOutbox` on a
+    path under a read-only scratch directory throws
+    `OUTBOX_NOT_WRITABLE`.
   - `tests/mail-outbox.test.ts`, under
     `tests/fixtures/scratch-directory.ts`: one message
     writes one file holding the four parts; two write
-    two; an unwritable path answers `unreachable`.
-  - `tests/fa-prefix.test.ts`: a pin for each of the
-    four names.
+    two.
+  - `tests/server-main.test.ts`: the env of both spawned
+    cases (`:124-127`, `:189-192`) gains the four mail
+    names with an outbox under a scratch directory, so the
+    redaction case still reaches the connect; a new case
+    spawns serve with `FA_MAIL_TRANSPORT=smtp` and pins
+    that stderr carries `MAIL_TRANSPORT_MALFORMED`, not
+    `boot failed`.
+  - `tests/fa-prefix.test.ts`: a `requiredEnvBy` pin for
+    each of the four names.
   - `tests/pg-boot.test.ts`: boot with a mail name unset
     refuses before it connects; with all four, it
     listens.
@@ -1044,69 +1278,114 @@ export function outboxMailSender(
 - [ ] **Step 3: Implement**; give every `listenHttp`
   caller a `mail`.
 - [ ] **Step 4:** `EDIT_LOOP` the files above and
-  `tests/server-main.test.ts`,
   `tests/http-throttle.test.ts`,
   `tests/http-static-json.test.ts`,
   `tests/http-static-directory-index.test.ts`,
   `tests/api-work-orders-query.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `Boot the listener with mail from the env`;
-  `GATE`; `./bin/test postgres` (for `pg-boot`).
-  Expected: exit 0.
+  `GATE`; `SUITE`; `./bin/test postgres` (for `pg-boot`).
+  Expected: exit 0 each; on red, amend this commit and
+  rerun.
 
-### T1.3: Every launcher carries the mail env
+### T1.3: Every launcher carries the mail env and the grant
 
 Agent `planner`, `writes`. Depends: T1.2.
 
-**Files:** `bin/build` (`--allow-env`, `:164-173`),
-`bin/develop` (`ALLOW_ENV`, `:65-80`; its env for the
-server; prints the outbox path with the seeded sign-ins),
-`compose.yaml` (the `server` service, `:50-70`: three
-mail names and the outbox mount), `bin/compose-lib`
-(`mint_compose_env`: mints `FA_MAIL_OUTBOX_DIRECTORY`
-with `mktemp -d` under `$TMPDIR` and exports it with
-`FA_MAIL_FROM` and `FA_PUBLIC_ORIGIN=http://localhost:$1`),
-`bin/deploy` (`--local` prints the outbox path with the
-sign-ins), `bin/measure` (its local sweep's env list,
-`:75`), `bin/serve` (`--help` names the four), and the
-script tests that pin those lists:
-`tests/develop-cli.test.ts`, `tests/deploy-cli.test.ts`,
-`tests/measure-cli.test.ts`, `tests/serve-cli.test.ts`,
-`tests/clean-tree-cli.test.ts` if its stand-ins read the
-env.
+**The write grant (manager's call D1).** The compiled
+binary is granted `--allow-write=/fa-outbox` and nothing
+wider; compose mounts the host directory there.
+`./bin/develop` grants write on its own outbox directory
+only. No other launcher grants write.
 
-Census of every place the boot env is named:
+**Files:**
+- `bin/build` (`:161-173`): add `--allow-write=/fa-outbox`
+  beside `--allow-net`, and `FA_MAIL_TRANSPORT`,
+  `FA_MAIL_API_KEY`, `FA_MAIL_FROM`, `FA_PUBLIC_ORIGIN` to
+  `--allow-env`.
+- `bin/develop` (`ALLOW_ENV`, `:65-80`; the server's
+  `deno run`, `:148-152`; the session's paths, `:85-91`,
+  `:298-307`): `OUTBOX="$SESSION_ROOT/outbox"`; the
+  server runs with `--allow-write="$OUTBOX"`; its env
+  grant names all four mail names (`FA_MAIL_API_KEY`
+  included: `readMailEnv` reads it under every transport,
+  and under `--no-prompt` an ungranted read is
+  `NotCapable`, `tests/fa-prefix.test.ts:668-671`); it
+  exports `FA_MAIL_TRANSPORT="outbox:$OUTBOX"`,
+  `FA_MAIL_FROM=develop@localhost`,
+  `FA_PUBLIC_ORIGIN="http://localhost:$PORT"`, and prints
+  `Outbox: $OUTBOX` with the seeded sign-ins.
+- `compose.yaml` (the `server` service, `:50-70`):
+  `FA_MAIL_TRANSPORT: outbox:/fa-outbox`,
+  `FA_MAIL_FROM: ${FA_MAIL_FROM:?required}`,
+  `FA_PUBLIC_ORIGIN: ${FA_PUBLIC_ORIGIN:?required}`, and a
+  volume `${FA_MAIL_OUTBOX_DIRECTORY:?required}:/fa-outbox`.
+  No default (manager's call D5).
+- `bin/compose-lib` (`mint_compose_env`, `:30-46`): mints
+  `FA_MAIL_OUTBOX_DIRECTORY="$(mktemp -d)"` and runs
+  `chmod 0733` on it, then exports it with
+  `FA_MAIL_FROM=walk@localhost` and
+  `FA_PUBLIC_ORIGIN="http://localhost:$1"`. Why 0733: the
+  runtime image runs as `USER deno` (`Dockerfile:17`),
+  whose uid is not the host user's, so on a Linux host a
+  `mktemp -d` directory (0700) refuses its writes. 0733
+  lets the container create and remove files there while
+  only the owner can list the directory; each message
+  file is 0644, so the host user reads it.
+- `bin/deploy` (`--local`, its sign-in block near
+  `:454`): prints `Outbox: $FA_MAIL_OUTBOX_DIRECTORY`
+  with the sign-ins.
+- `bin/measure` (its local sweep's env list, `:75`), and
+  `bin/serve`'s `--help` (names the four; notes the
+  compiled binary writes an outbox only at `/fa-outbox`).
+- Tests: `tests/permission-prompt.test.ts` (reads the
+  scripts' text, `:12-24`), `tests/develop-cli.test.ts`
+  (`:700`), `tests/deploy-cli.test.ts`,
+  `tests/measure-cli.test.ts`, `tests/serve-cli.test.ts`.
+
+Census of every place the serving env is named:
 
 ```bash
 grep -rn "FA_JWT_HMAC_SIGNING_KEY" bin compose.yaml \
-    Dockerfile tests --include=* | grep -v "^tests/hmac"
+    Dockerfile tests | grep -v "^tests/hmac"
 ```
 
 Each hit that hands the serving process its env gains
-the mail names; a hit for seed or wipe alone does not
-(they read no mail). Compose's `server` service takes
-`FA_MAIL_TRANSPORT: outbox:/fa-outbox`,
-`FA_MAIL_FROM: ${FA_MAIL_FROM:?required}`,
-`FA_PUBLIC_ORIGIN: ${FA_PUBLIC_ORIGIN:?required}`, and a
-volume `${FA_MAIL_OUTBOX_DIRECTORY:?required}:/fa-outbox`.
-No compose value is defaulted. Compose interpolates
-every service, so the local seed and wipe runs
-(`bin/postgres-seed`, `bin/postgres-wipe`) need the three
-in their environment too, as they already need `FA_PORT`
-(T1.11 says so in AGENTS.md). `FA_MAIL_API_KEY` appears
-in no compose file and no script: Render's service env
-is set outside the tree.
+the mail names; a hit for seed or wipe alone does not.
+**The cost, accepted (D5):** compose interpolates every
+service, so a standalone `bin/postgres-seed` or
+`bin/postgres-wipe` local run needs the three compose
+mail names set to any value, as it already needs
+`FA_PORT` and `FA_JWT_HMAC_SIGNING_KEY`; T1.11 writes it
+into AGENTS.md. `FA_MAIL_API_KEY` appears in no compose
+file and no script: Render's service env is set outside
+the tree.
 
-- [ ] **Step 1: Red tests**: each script test above gains
-  the assertion that its child's env or allow-list names
-  `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, `FA_PUBLIC_ORIGIN`
-  (and `bin/build`'s allow-list names `FA_MAIL_API_KEY`
-  too); `tests/develop-cli.test.ts` pins that the printed
-  sign-in block names the outbox directory.
+- [ ] **Step 1: Red tests.**
+  `tests/permission-prompt.test.ts`: 'bin/build grants
+  write only at /fa-outbox' (its one `--allow-write` is
+  exactly `--allow-write=/fa-outbox`) and 'bin/develop
+  grants write only to its outbox'. Each script test
+  above asserts its child's env or allow-list names the
+  mail names (`bin/build` and `bin/develop` all four);
+  `tests/develop-cli.test.ts` pins the printed `Outbox:`
+  line.
 - [ ] **Step 2:** `EDIT_LOOP` each. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** `EDIT_LOOP` each. Expected: PASS.
 - [ ] **Step 5: Commit** `Pass the mail env through every launcher`;
-  `GATE`.
+  `GATE`; `SUITE`; `./bin/test postgres` (compose
+  interpolates every service with the new names).
+  Expected: exit 0 each.
+- [ ] **Step 6: The composed server boots.** Run
+  `./bin/deploy --local 8091 --postgres mock-data` in the
+  background (it runs its own validate, postgres, and
+  browser suites first; 127.0.0.1:5432 and 8091 must be
+  free, else BLOCKED). Expected: the server's `listening`
+  line, `mailTransport: outbox`, and the printed
+  `Outbox:` path, an empty directory (the probe file was
+  removed). Then SIGTERM it and wait for its trap to take
+  compose down. A refusal naming `OUTBOX_NOT_WRITABLE` is
+  the mount's permission: fix and amend.
 
 ### T1.4: Freeze the address on the PII PUT
 
@@ -1114,7 +1393,7 @@ Agent `planner`, `writes`. Depends: G1.
 
 **Files:**
 - Modify: `api/routes.ts` (`route('identities/:id/pii')`'s
-  `put`, `:3906-3909`; add `putIdentityPii` beside
+  `put`, `:3896-3899`; add `putIdentityPii` beside
   `postIdentityPiiDocumentOp`, `:2674-2695`),
   `tests/api-pii-tombstone.test.ts` (`:209` 'DELETE-PUT
   is live again at three pairs'; the edit at `:305-311`
@@ -1146,6 +1425,18 @@ export async function putIdentityPii(
   `seedIdentityPii` keep writing first addresses through
   it.
 
+  **A residual, named.** The route's conditional is
+  `optional` (`api/routes.ts:3168-3179`), so a blind PUT
+  carrying the slot's old address can race a PII DELETE:
+  read the live address, the DELETE lands, the PUT lands
+  over it. It restores only the address the slot held a
+  moment before (the freeze compares with the head read),
+  never a new one, so it is no takeover; it undoes one
+  removal, as any PUT after a DELETE does today, in a
+  narrower window. Latching it would mean re-forming the
+  gate's pair inside the handler, which no route does.
+  T1.11 files it under the PII removal seam.
+
 - [ ] **Step 1: Red tests**, `tests/pii-address-freeze.test.ts`
   (an organization admin token and a co-member, as
   `tests/api-identity-fence.test.ts` sets them up):
@@ -1167,7 +1458,9 @@ export async function putIdentityPii(
   - 'the members statement cannot reach an existing
     identity's PII': POST `organizations/:id/memberships/`
     `kind: 'human'` with an existing identity's id is
-    refused and `ownerPairsOf(db)` gains no row.
+    refused and `ownerPairsOf(db)` gains no row. (T2.6
+    retires this case: once `kind: 'human'` is 400, it
+    would pass for another reason.)
   - 'a case variant of the live address is the same
     address': `'ANN@example.com'` over
     `'ann@example.com'` answers 200.
@@ -1179,11 +1472,20 @@ export async function putIdentityPii(
   an address through the wire PUT:
 
 ```bash
-grep -rln "/pii'" tests --include=*.ts \
-    | xargs grep -ln "method: 'PUT'\|'PUT'"
+grep -rlnE "/pii['\`]|pii\`|putHumanMember|postHumanMemberCreation" \
+    tests --include=*.ts
 ```
 
-  Per hit: an edit whose test is about the address's
+  The grep finds string and template-literal paths and
+  the client verbs that send a PII PUT. Beyond its hits,
+  read these, which reach the PUT through fixtures or
+  client verbs (the architect's survey):
+  `tests/adapters-invitations.test.ts:412`, `:1548`;
+  `tests/api-organization-memberships.test.ts`;
+  `tests/ledger-fence-memory.test.ts`;
+  `tests/mock-data-pairs.test.ts`;
+  `tests/pg-fence.test.ts`;
+  `tests/adapters-members.test.ts`. Per hit: an edit whose test is about the address's
   change is retired by spec §"The address freeze" (the
   DELETE-PUT case at `tests/api-pii-tombstone.test.ts:209`
   keeps its three-pair count and lands `email: ''`);
@@ -1193,7 +1495,8 @@ grep -rln "/pii'" tests --include=*.ts \
   (the PII PUT's answers gain 409); `EDIT_LOOP` each
   swept file. Expected: PASS.
 - [ ] **Step 6: Commit** `Freeze the address on the PII PUT`;
-  `GATE`.
+  `GATE`; `SUITE`; `./bin/test postgres` (for
+  `tests/pg-fence.test.ts`). On red, amend and rerun.
 
 ### T1.5: The ticket document and its verdict
 
@@ -1296,7 +1599,7 @@ export function signInLinkOf(publicOrigin: string): string;
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** `EDIT_LOOP`. Expected: PASS.
 - [ ] **Step 5: Commit** `Add the password ticket and its verdict`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T1.6: Forgot password
 
@@ -1314,7 +1617,15 @@ Agent `planner`, `writes`. Depends: T1.1, T1.4, T1.5.
   beside `:3280-3281`), `server/throttle.ts`
   (`isAuthThrottlePath`, `:12-18`),
   `tests/http-throttle.test.ts`,
-  `web-app/app/api-documentation-story.ts` (a sample)
+  `web-app/app/api-documentation-story.ts` (a sample),
+  and the pins on the exempt set, each widened to the
+  third member: `tests/request-headers.test.ts:30-40`
+  (the throttle's paths are the bearer-exempt routes),
+  `tests/request-header-states.test.ts:378`, `:819`,
+  `tests/pair-write-coverage.test.ts:45-51`,
+  `tests/api-documentation-headers.test.ts:185`, `:203`,
+  `tests/api-documentation-catalog.test.ts:67`
+  (`SIGN_IN_TARGETS`)
 
 **Interfaces:**
 - Produces, in `api/mail-messages.ts`:
@@ -1333,7 +1644,7 @@ export function forgotPasswordMessage(
 // key, else 400), counts the normalized address in
 // mail.caps.forgot (429 past it), schedules the work,
 // and answers 202 {} before any read.
-export function postPasswordTicketRequest(
+export function receivePasswordTicketRequest(
     adapter: DbAdapter,
     mail: Mail,
     body: Record<string, unknown>,
@@ -1364,6 +1675,12 @@ export function postPasswordTicketRequest(
   sends nothing. Never log the address or the link.
 - `isAuthThrottlePath` admits
   `authentication/password-tickets`.
+- The arm answers any verb but POST on this route itself,
+  before the method arms, with 405 and `Allow: POST`
+  (builder's decisions, "Its 405").
+- The forgot counter counts before any read, as the spec
+  says: its key is the address, and the door reads
+  nothing before it answers.
 
 - [ ] **Step 1: Red tests** `tests/api-forgot-password.test.ts`
   (through `mailHandler()`; each awaits
@@ -1390,7 +1707,8 @@ export function postPasswordTicketRequest(
     `FORGOT_MAIL_LIMIT + 1` POSTs each; the last 429.
   - 'a malformed body is 400': no `email`, a number, an
     extra key.
-  - 'any other verb is 405 with Allow: POST'.
+  - 'any other verb is 405 with Allow: POST': GET, PUT,
+    and DELETE each answer 405 and carry `Allow: POST`.
   - 'through handleRequest the door answers 500':
     `handleRequest` (no mail) answers 500 and logs
     `NO_MAIL`.
@@ -1405,12 +1723,13 @@ export function postPasswordTicketRequest(
 - [ ] **Step 3: Implement**; add a sample for
   `POST authentication/password-tickets/` to the story;
   `./bin/generate-api-documentation`.
-- [ ] **Step 4:** `EDIT_LOOP` both files and
-  `tests/api-documentation-catalog.test.ts`,
-  `tests/request-auth*.test.ts` (whichever pins the
-  exempt set). Expected: PASS.
+- [ ] **Step 4:** `EDIT_LOOP` both files and each pin
+  named under Files. Expected: PASS. Each pin is
+  rewritten to name the third exempt route, never
+  loosened (a set compared by size alone stays compared
+  by its members).
 - [ ] **Step 5: Commit** `Answer forgot password with a mailed link`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T1.7: The `set-password` redemption
 
@@ -1460,7 +1779,11 @@ async function authorizeSetPassword(
   when `pii.name === ''`, else 400 `'a name is required'`
   or `'the name is already set'`); `hashPassword` once.
   Then, per attempt (at most `MAX_TOKEN_WRITE_ATTEMPTS`):
-  re-judge (a refusal now is the 401), read
+  re-judge (a refusal now is the 401) and re-apply the
+  name rule to the re-judged verdict (a name set or
+  cleared since the first read is the 400, nothing
+  stored, and the PII successor latches the head this
+  attempt read), read
   `tokenHeadsFor(adapter, identityId)`, and land one
   `runStateWrite(adapter, grantWrite(authPair, [
   credential, code, ticketDelete, ...pii?,
@@ -1539,9 +1862,9 @@ async function authorizeSetPassword(
   `tests/api-authentication-authorize.test.ts`,
   `tests/state-write.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `Redeem a ticket at authorize: set-password`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
-### T1.8: The client's `postPasswordSetting`
+### T1.8: The client's two verbs
 
 Agent `planner`, `writes`. Depends: T1.7.
 
@@ -1552,6 +1875,14 @@ Agent `planner`, `writes`. Depends: T1.7.
 **Interfaces:**
 
 ```ts
+// Forgot password: POST authentication/password-tickets/
+// unauthenticated, { email }. Answers the door's message
+// (202 whatever the address); a 400 or 429 throws
+// RequestError through refusedDoor.
+export async function postPasswordTicketRequest(
+    ctx: RequestContext,
+    email: string,
+): Promise<HttpMessage>;
 // The holder of a set-password link: authorize with
 // method 'set-password', then the code grant. Null on a
 // 401 from either door (the link is no longer valid); a
@@ -1565,20 +1896,23 @@ export async function postPasswordSetting(
 ): Promise<SessionCredentials | null>;
 ```
 
-`name` is sent as the body key only when it is a string.
+`name` is sent as the body key only when it is a string
+(a conditional spread, under `exactOptionalPropertyTypes`).
 
 - [ ] **Step 1: Red tests** over `inPageMailClient(db)`
-  (T1.1), the token taken from its sender's link after
-  `mail.supervisor.settled()`: a link from forgot sets the
-  password and answers credentials whose access token
-  verifies; a spent token answers `null`; a missing name
-  for a blank identity throws `RequestError` with status
-  400.
+  (T1.1), each awaiting `mail.supervisor.settled()`
+  before reading its sender: `postPasswordTicketRequest`
+  answers a 202 message for a seeded address and for an
+  unknown one, and the sender holds one link; that link
+  through `postPasswordSetting` sets the password and
+  answers credentials whose access token verifies; a
+  spent token answers `null`; a missing name for a blank
+  identity throws `RequestError` with status 400.
 - [ ] **Step 2:** `EDIT_LOOP`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** `EDIT_LOOP`. Expected: PASS.
-- [ ] **Step 5: Commit** `Add the client's password-setting verb`;
-  `GATE`.
+- [ ] **Step 5: Commit** `Add the client's password verbs`;
+  `GATE`; `SUITE`.
 
 ### T1.9: Forgot mode and the set-password page
 
@@ -1596,57 +1930,72 @@ fail for the reason it names, then implement and commit.
   `web-app/auth/set-password.ts`,
   `tests/browser/set-password.test.ts`
 - Modify: `web-app/auth/index.ts` (a third mode beside
-  sign-in and sign-up; the SP-6 notice stays),
+  sign-in and sign-up, calling
+  `postPasswordTicketRequest` from
+  `client/authentication.ts`; the SP-6 notice stays),
   `web-app/app/page-registry.ts` (the `'set-password'`
-  entry, beside `auth`, `:350-360`),
-  `web-app/pages-auth.css` (or wherever
-  `pages-auth` lives; classes only), and any test that
-  counts registry pages or HTML files
+  entry, beside `auth`, `:350-360`), the stylesheet that
+  holds `pages-auth` (classes only), and
+  `tests/page-registry.test.ts`: the public-page list
+  (`:23-36`) gains `'set-password'`, and the count and
+  title (`:65-79`) go from 25 to 26, the title's text
+  with it
 
-**The page, per spec §Pages:** read `token` and the
-`name` hint from `location.hash`, then
-`history.replaceState` without the fragment before any
-request; with no token, show the refusal at once (Review
-Focus 4). Ask for a name when hinted, and the password
-twice; check `NEW_PASSWORD_MIN_LENGTH` and the match
-before sending. Call `postPasswordSetting`; persist as
+**The page, per spec §Pages:** boot's session probe runs
+on every public page before the page module's `init`
+(`web-app/app/app-boot.ts:214-216`, `:252-267`,
+`:521-525`; its anonymous token POST answers 401), so the
+page cannot precede every request. It reads `token` and
+the `name` hint from `location.hash` and calls
+`history.replaceState` without the fragment before its
+own first request; a fragment is never sent with any
+request (RFC 3986 §3.5), the probe's included. With no
+token, it shows the refusal at once (Review Focus 4). It
+asks for a name when hinted, and the password twice;
+checks `NEW_PASSWORD_MIN_LENGTH` and the match before
+sending. It calls `postPasswordSetting`; persists as
 sign-in does (`putSessionCredentials`,
-`putSessionToken`); navigate to `invitations` when the
+`putSessionToken`); navigates to `invitations` when the
 session reaches no organization, else to the dashboard.
 On `null`: "This link is no longer valid. Ask for a new
-one." with a link to `auth/index.html` in forgot mode. On
-a 400 naming the name rule, show or hide the name field
-and ask again. The forgot mode's one field is the
-address; on 202 it says, whatever the address, "If an
-account uses that address, a link to set a password is
-on its way." Presenters return `SafeHtml`; no inline
+one." with a link to `auth/index.html` in forgot mode.
+On a 400 naming the name rule, it shows or hides the
+name field and asks again. The forgot mode's one field is
+the address; on 202 it says, whatever the address, "If
+an account uses that address, a link to set a password
+is on its way." Presenters return `SafeHtml`; no inline
 style.
 
 - [ ] **Step 1: Red test** `tests/browser/set-password.test.ts`
-  over `startOrigin` (its `sender` from T1.2):
+  over `startOrigin` (its `sender` and `mail`, T1.2):
   - 'forgot, the link, a new password, the dashboard':
     sign-in page → forgot mode → a seeded address →
-    the notice; the test reads the link from
-    `origin.sender.messages`, opens `baseUrl +
+    the notice; the test awaits
+    `origin.mail.supervisor.settled()`, reads the link
+    from `origin.sender.messages`, opens `baseUrl +
     pathname + hash`, types a 15-character password
     twice, lands on the dashboard, and `location.hash`
     is `''`; then signs out and signs in with the new
     password.
   - 'a spent link shows the refusal and the way to ask
     again'.
-  - 'a page with no token sends nothing': the page's
-    network log (CDP `Network`) holds no `/api/`
-    request after load.
+  - 'a page with no token sends no ticket request': the
+    page's network log (CDP `Network`) holds no request
+    to `/api/authentication/authorize` or
+    `/api/authentication/password-tickets/` (boot's
+    session probe to `/api/authentication/token` is
+    expected and ignored).
   - 'a short or mismatched password is refused before
-    sending'.
+    sending': no request to `/api/authentication/authorize`.
 - [ ] **Step 2: Commit** `Pin forgot password and the set-password page`;
   `GATE`; `./bin/test browser`. Expected: the new file
   FAILS (no forgot mode, no page); no other file fails.
-- [ ] **Step 3: Implement** the page, the mode, and the
-  registry entry.
+- [ ] **Step 3: Implement** the page, the mode, the
+  registry entry, and the registry pins.
 - [ ] **Step 4: Commit** `Add forgot password and the set-password page`;
-  `GATE`; `./bin/test browser`. Expected: exit 0. A red
-  run: amend this commit with the fix, then rerun.
+  `GATE`; `SUITE`; `./bin/test browser`. Expected: exit
+  0 each. A red run: amend this commit with the fix, then
+  rerun.
 
 ### T1.10: The Members detail address is read-only
 
@@ -1671,7 +2020,8 @@ address), `tests/browser/member-address.test.ts` (new).
 - [ ] **Step 3: Implement**: the address renders as text;
   the draft carries the held address unchanged.
 - [ ] **Step 4: Commit** `Show the member's address read-only`;
-  `GATE`; `./bin/test browser`. Expected: exit 0.
+  `GATE`; `SUITE`; `./bin/test browser`. Expected: exit 0
+  each.
 
 ### T1.11: Stage 1 docs
 
@@ -1685,8 +2035,13 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
   a person's address" ships); the KNOWN seams "A raw dump
   still has verbatim auth messages" (the set-password
   request's secrets hold the spent token and the new
-  password) and the throttle seam (the new path and the
-  mail caps, all per process).
+  password) and the throttle seam (the new path; the mail
+  caps, all per process, each bounded at
+  `MAIL_COUNTER_MAX_KEYS` and failing closed past it); the
+  PII removal seam gains the PUT that races a DELETE
+  (T1.4's residual); the drain's bound and what a send
+  cut short by shutdown leaves (T1.2); the compiled
+  binary writes an outbox only at `/fa-outbox` (D1).
 - [ ] `SCHEMA.md` `## Secrets`: a ticket is named by the
   sha256 of its token and holds `{ identity_id,
   expires_at }`; no token at rest while live.
@@ -1701,7 +2056,9 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
   paragraph: the outbox path prints with the sign-ins.
 - [ ] `README.md`'s env line.
 - [ ] `TEST-PLAN.md`: A2's page count 25 → 26 at `:784`
-  and `:791`, `auth/set-password.html` named; new B cases
+  (twice), `:785`, `:786`, `:790-791` (the quoted test
+  title, now 'PAGE_REGISTRY is 26 HTML page files …'),
+  and `:793`, `auth/set-password.html` named; new B cases
   for forgot password and set-password; the Members
   detail case shows the address read-only.
 - [ ] **Commit** `Document the mail seam and the ticket`;
@@ -1711,7 +2068,7 @@ Agent `coder`, `writes`. Depends: T1.3, T1.9, T1.10.
 
 Agent `architect`, `read-only`. Depends: T1.11.
 
-Review `git diff $(cat $TMPDIR/first-sign-in/stage1-base)..HEAD`
+Review `git diff first-sign-in-stage1..HEAD`
 against spec "Stage 1's oracle" line by line and every
 anti-goal. Check in particular: nothing is read before
 the forgot answer; every refusal of a ticket is one 401
@@ -1727,85 +2084,17 @@ path. APPROVE or numbered findings.
 
 As F0, against R1.
 
-### Q1: Squash Stage 1 (without the adapter); Layer 1
+### Q1: Squash Stage 1; Layer 1 and the browser suite
 
 Agent `coder`, `writes`. Depends: R1 approves.
 
-- [ ] `git reset --soft "$(cat $TMPDIR/first-sign-in/stage1-base)"`;
-  commit `Let a person set a password from a mailed link`.
+- [ ] `git reset --soft first-sign-in-stage1`; commit
+  `Let a person set a password from a mailed link`.
 - [ ] `./bin/test validate`. Expected exit 0.
 - [ ] `./bin/test browser`. Expected exit 0 (Stage 1's
-  Layer 2 oracle; G2's unit gate repeats it).
-- [ ] `git rev-parse HEAD > $TMPDIR/first-sign-in/stage2-base`.
-
-### T1.12: The provider adapter
-
-Agent `planner`, `writes`. Depends: Q1. **Blocked:
-operator names the vendor.** Nothing depends on it but A2.
-
-**Files:**
-- Create: `server/mail-provider.ts`,
-  `tests/mail-provider.test.ts`
-- Modify: `server/mail-env.ts` (`mailSenderFor`'s
-  `provider` arm; `NO_PROVIDER_ADAPTER` goes),
-  `tests/mail-env.test.ts`, `ARCHITECTURE.md` (the
-  vendor, its retention window, the sending domain's
-  SPF/DKIM/DMARC as operator steps outside the tree)
-
-**Interfaces:**
-
-```ts
-export const MAIL_ATTEMPTS = 3;
-export const MAIL_ATTEMPT_TIMEOUT_MS = 10_000;
-export const MAIL_BACKOFF_BASE_MS = 250;
-export const MAIL_BACKOFF_CAP_MS = 2_000;
-// The vendor's HTTP API through platform fetch. Every
-// attempt carries AbortSignal.timeout; a retryable
-// answer (timeout, network error, 429, 5xx) waits a
-// full-jitter backoff capped at MAIL_BACKOFF_CAP_MS. A
-// 4xx other than 429 is 'refused'; attempts spent are
-// 'unreachable'. Each reason is ours and names the
-// attempt count; none holds the address, the text, or
-// the key. The vendor's names stay in this file.
-export function providerMailSender(input: {
-    readonly apiKey: string;
-    readonly from: string;
-    readonly endpoint: string;
-    readonly fetch: typeof fetch;
-    readonly sleep: (ms: number) => Promise<void>;
-}): MailSender;
-```
-
-Every key is required: `mailSenderFor` passes the
-vendor's endpoint (a constant in this file),
-`globalThis.fetch`, and a `setTimeout` sleep; the test
-passes the stub server's URL and a recording sleep.
-
-- [ ] **Step 1: Red tests** against a stub `Deno.serve`
-  on port 0 (closed in a `finally`): one message
-  accepted → `sent`, one attempt; one refused (the
-  vendor's 4xx) → `refused`, one attempt; one that never
-  answers → `unreachable` after `MAIL_ATTEMPTS`, each
-  attempt aborted by its timeout (a `sleep` stub records
-  the backoffs, each ≤ the cap); a 503 then 200 → `sent`
-  in two attempts; the key appears in the request's
-  authorization header and in no `console` line
-  (`tests/fixtures/console-capture.ts`).
-  `tests/mail-env.test.ts`: `provider` with a key now
-  builds a sender; the `NO_PROVIDER_ADAPTER` case goes.
-- [ ] **Step 2:** `EDIT_LOOP` both. Expected: FAIL.
-- [ ] **Step 3: Implement** to the vendor's documented
-  send endpoint and success shape.
-- [ ] **Step 4:** `EDIT_LOOP` both. Expected: PASS.
-- [ ] **Step 5: Commit** `Send mail through the provider adapter`;
-  `GATE`.
-- [ ] **Step 6: Where it sits.** If no Stage 2 task has
-  run (the tip is Q1's commit plus this one), fold it now:
-  `git reset --soft "$(cat $TMPDIR/first-sign-in/stage1-base)"`,
-  commit `Let a person set a password from a mailed link`,
-  `./bin/test validate`, and rewrite `stage2-base` to the
-  new HEAD; A2 then only verifies. Otherwise (after G2)
-  it stays on the tip for A2.
+  Layer 2 oracle; G2's unit gate repeats it). Red on
+  either: XG, then rerun.
+- [ ] `git tag -f first-sign-in-stage2 HEAD`.
 
 ---
 
@@ -1813,7 +2102,7 @@ passes the stub server's URL and a recording sleep.
 
 ### T2.1: Invitation tests hold a handler with mail
 
-Agent `coder`, `writes`. Depends: Q1. Green to green:
+Agent `coder`, `writes`. Depends: Q1 green. Green to green:
 the invitation POST is not yet a mail door.
 
 **Files:** each test that POSTs an invitation through
@@ -1846,40 +2135,56 @@ handler for `mailHandler().handle`. No assertion changes.
 - [ ] Run `EDIT_LOOP` on each changed file. Expected:
   PASS before and after.
 - [ ] **Commit** `Give invitation tests a handler with mail`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T2.2: The identity-creation hold
 
-Agent `architect`, `writes`. Depends: Q1.
+Agent `architect`, `writes`. Depends: Q1 green.
 
-**Files:** `api/schema-postgres.ts` (`FA_FUNCTIONS`,
+**Files:** `api/schema-postgres.ts` (beside
+`ORGANIZATION_ROW_BODY`, `:318-333`; `FA_FUNCTIONS`,
 `:337-346`; `POSTGRES_FENCE`, `:363-…`), `api/db.ts`
 (`Tx`, beside `holdOrganization`, `:248`),
 `api/backend-postgres.ts` (beside
 `ORGANIZATION_ROW_FOR_SHARE_SQL`, `:170-177`, and
 `holdOrganization`, `:492-501`),
 `api/backend-buffer-tx.ts` (beside `holdOrganization`,
-`:431-441`), `tests/pg-fence.test.ts` (the function
-list, `:1630-1650`), `tests/pg-identity-creation-hold.test.ts`
-(new), `SCHEMA.md` is T2.8's.
+`:431-441`), `tests/schema-postgres.test.ts` (beside
+'the organization row functions read
+ORGANIZATIONS_PATH', `:90`), `tests/pg-fence.test.ts`
+(the function list `:1630-1650`, and the new hold cases,
+in this file because `bin/test-postgres:57-71` runs its
+files by name and this one is on the list),
+`tests/identity-creation-hold.test.ts` (new, memory).
+`SCHEMA.md` is T2.8's.
 
 **Interfaces:**
+
+```ts
+// api/schema-postgres.ts. The root's address is written
+// in the statement, as ORGANIZATION_ROW_BODY writes its
+// path; tests/schema-postgres.test.ts pins it to
+// ROOT_PATH and ROOT_NAME (api/ledger-root.ts:19-20).
+// Never interpolate an imported constant here: the
+// schema SVG resolves ${…} only from this file
+// (web-app/app/schema-svg.ts:579-611, :636-665).
+export const IDENTITY_CREATION_HOLD_BODY =
+    "SELECT id FROM fa_message_pairs"
+    + " WHERE path = '/migrations/' AND name = '0000-root'"
+    + ' FOR UPDATE';
+```
 
 ```sql
 CREATE OR REPLACE FUNCTION fa_identity_creation_hold()
 RETURNS SETOF uuid
 LANGUAGE sql VOLATILE SECURITY DEFINER
 SET search_path FROM CURRENT
-AS $$ SELECT id FROM fa_message_pairs
-      WHERE path = '/migrations/' AND name = '0000-root'
-      FOR UPDATE $$;
+AS $$ ${IDENTITY_CREATION_HOLD_BODY} $$;
 ```
 
-(`ROOT_PATH` and `ROOT_NAME`, `api/ledger-root.ts:19-20`,
-interpolated as the organization bodies interpolate
-theirs.) `FA_FUNCTIONS` gains
-`'fa_identity_creation_hold()'`, so PUBLIC is revoked and
-`fa_api` granted EXECUTE by the existing lines.
+`FA_FUNCTIONS` gains `'fa_identity_creation_hold()'`, so
+PUBLIC is revoked and `fa_api` granted EXECUTE by the
+existing lines.
 
 ```ts
 // api/db.ts, on Tx: the global hold every invitation
@@ -1890,41 +2195,64 @@ theirs.) `FA_FUNCTIONS` gains
 holdIdentityCreation(): Promise<void>;
 ```
 
-- [ ] **Step 1: Red tests.** `tests/pg-fence.test.ts`:
-  the function list gains
-  `['fa_identity_creation_hold', false, true]`.
-  `tests/pg-identity-creation-hold.test.ts`, as
-  `fa_api_compose`: a transaction that called the hold
-  blocks a second caller's hold until it commits (the
-  second's `pg_locks` wait, or a `lock_timeout` of 200
-  ms answering `55P03`); `fa_api` holds EXECUTE on the
-  function and no new right on any relation.
+- [ ] **Step 1: Red tests.**
+  `tests/schema-postgres.test.ts`: 'the creation hold
+  reads the ledger root': the body holds
+  `"path = '" + ROOT_PATH + "'"` and
+  `"name = '" + ROOT_NAME + "'"` and ends `FOR UPDATE`.
+  `tests/pg-fence.test.ts`: the function list gains
+  `['fa_identity_creation_hold', false, true]`; 'the
+  creation hold blocks a second holder until commit', as
+  `fa_api_compose`: the second transaction's hold under
+  `SET LOCAL lock_timeout = '200ms'` fails with `55P03`
+  while the first is open, and succeeds after it commits;
+  'fa_api gains no relation right': the relation-rights
+  pin (`relationRights`, near `:1655`) is unchanged.
   `tests/identity-creation-hold.test.ts` (memory):
   `holdIdentityCreation` in a readonly transaction throws
   as `holdOrganization` does; in a readwrite one it
   resolves.
-- [ ] **Step 2:** `EDIT_LOOP tests/identity-creation-hold.test.ts`.
-  Expected: FAIL (no method). Postgres tests are
-  red-first by commit, as T1.9's browser tests: commit
-  the three files `Pin the identity-creation hold`;
-  `GATE`; `./bin/test postgres`. Expected: the two pins
-  FAIL.
+- [ ] **Step 2:** `EDIT_LOOP tests/identity-creation-hold.test.ts`
+  and `tests/schema-postgres.test.ts`. Expected: FAIL.
+  Commit the three test files `Pin the identity-creation hold`;
+  `GATE`; `./bin/test postgres`. Expected: the new
+  `pg-fence` pins FAIL, nothing else.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Commit** `Add the identity-creation hold`;
-  `GATE`; `./bin/test postgres`. Expected: exit 0. Red:
-  amend with the fix and rerun.
+  `GATE`; `./bin/test schema` (the SVG resolves the new
+  function); `SUITE`; `./bin/test postgres`. Expected:
+  exit 0 each; on red, amend and rerun.
 
 ### T2.3: Invite any address under the hold
 
 Agent `architect`, `writes`. Depends: T2.1, T2.2.
 
+**The seed calls this handler today.** The mock seed
+grants its one pending invitation (Stark, to the
+unaffiliated identity) through the live
+`postOrganizationInvitation`, with ten arguments, inside
+the rehearsal's own transaction and before credentials
+land (`api/mock-data.ts:393-401`, `:757-768`; comment at
+`api/mock-data/seed-message-pairs.ts:1384-1388`; counted
+in `EXPECTED_MESSAGE_PAIR_COUNT`,
+`tests/mock-data-pairs.test.ts:165-175`). Under this task
+the live handler needs mail, opens a transaction under
+the hold, would find no password, mint a random ticket,
+send, and land a delivery event: every seed would fail
+or change its count and bytes. `seed` is a verb of the
+binary, and no boot path builds a memory sender. So the
+statement's core splits out, and the seed calls the core.
+
 **Files:** `api/invitations-domain.ts`
 (`postOrganizationInvitation`, `:745-813`;
 `invitationFields`, `:718-742`), `api/mail-messages.ts`
-(two messages), `api/routes.ts` (the route row passes
-`mail`; nothing else), `tests/api-invitation-address.test.ts`
-(new), `tests/pg-races.test.ts`, and the tests that pin
-the retired 404 (`grep -rn "no identity with that email"
+(two messages), `api/mock-data.ts` (`:39` import,
+`:757-768` call), `api/mock-data/seed-message-pairs.ts`
+(the comment at `:1384-1388`), `api/routes.ts` (nothing
+but the handler's new parameter, already threaded by
+T1.1), `tests/api-invitation-address.test.ts` (new),
+`tests/pg-races.test.ts`, and the tests that pin the
+retired 404 (`grep -rn "no identity with that email"
 tests`).
 
 **Interfaces:**
@@ -1947,6 +2275,24 @@ export function invitationNoticeMessage(
     link: string,
 ): MailMessage;           // a sign-in link
 // api/invitations-domain.ts
+// The seed's door: today's statement exactly, attach
+// only. No hold (the rehearsal's memory transaction is
+// already serial and is the only writer), no ticket, no
+// send, no delivery event (manager's call D2), the same
+// ten parameters. An address naming no identity throws
+// Error('a seeded invitation names a seeded identity').
+export async function postSeedInvitation(
+    db: DbAdapter,
+    params: string[],
+    payload: Record<string, unknown>,
+    actor: Id,
+    messagePair: MessagePair | undefined,
+    organization: Id | undefined,
+    roles: readonly string[],
+    requestAt: string,
+    operationId: string,
+    received: ReceivedRequest | undefined,
+): Promise<unknown>;
 export const DELIVERIES_SEGMENT = 'deliveries';
 // '/invitations/<membership-name>/deliveries/'
 export function deliveriesPathOf(name: string): string;
@@ -1960,32 +2306,41 @@ export function deliveryEventSibling(
 ): ParentSibling;
 ```
 
-**The handler, per spec §`POST organizations/:id/invitations/`:**
+  Both doors share one private former of the membership
+  parent (the transition judgment, `pendingMembership`,
+  the genesis or in-order condition), so the seed's
+  statement and the live attach statement cannot drift.
+
+**The live handler, per spec §`POST organizations/:id/invitations/`:**
 
 1. Outside: `requireWriteStamp`, `requireAdmin`;
-   `invitationFields` (normalized); `mail.caps.invitation
-   .admits(organizationId + ' ' + email)` else 429
-   `'too many invitations to that address'`; a missing
-   `mail` throws `NO_MAIL`.
+   `invitationFields` (normalized); a missing `mail`
+   throws `NO_MAIL`.
 2. Per attempt (at most three, as
    `MAX_TOKEN_WRITE_ATTEMPTS`), outside: read
    `deriveIdentityPiiRows` and predict `attach(id)` or
    `mint`. For `attach`: read the membership head and
-   judge `membershipTransition` as today (`unchanged` →
-   `servedHead`, no ticket, no mail, return; `refused` →
-   409); read `deriveCredentialHeadsFor` and mint a ticket
-   only when `currentPasswordCredential` is null. For
-   `mint`: `generateIdentifier()` for the identity, and a
-   ticket. Form the received pair (`operationPair`) and
-   the siblings, the pending membership first (it is the
-   parent the 201 answers; genesis, or in-order on the
-   head read), and for `mint` the
-   identity genesis `{ id, kind: 'person' }` at
-   `/identities/` and the PII genesis `{ name: '', email,
-   phone: '', bio: '' }` at `identityPrefixFor(id)`/`pii`,
-   and the ticket (`expires_at` = the invitation's
-   `expiresAt`). `formStateWrite` it.
-3. In one `backed.backend.transaction('readwrite', …)`:
+   judge as today (`unchanged` → `servedHead`, no ticket,
+   no mail, no count, return; `refused` → 409, no count);
+   read `deriveCredentialHeadsFor`; a ticket rides only
+   when `currentPasswordCredential` is null.
+3. **The cap, once, just before the mint:** on the first
+   attempt that reaches here, `mail.caps.invitation
+   .admits(organizationId + ' ' + email)` else 429
+   `'too many invitations to that address'`, nothing
+   landed. (The spec counts before any read; counting
+   here means a replay or a 409 spends nothing. The key
+   still holds no fact about other organizations.)
+4. Mint `generateIdentifier()` for a `mint` identity and
+   the ticket. Form the received pair (`operationPair`)
+   and the siblings: the pending membership first (the
+   parent the 201 answers), and for `mint` the identity
+   genesis `{ id, kind: 'person' }` at `/identities/` and
+   the PII genesis `{ name: '', email, phone: '', bio:
+   '' }` at `identityPrefixFor(id)`/`pii`, and the ticket
+   (`expires_at` = the invitation's `expiresAt`).
+   `formStateWrite` it.
+5. In one `backed.backend.transaction('readwrite', …)`:
    `await tx.holdIdentityCreation()`; on the view, re-read
    `deriveIdentityPiiRows` (a nested read re-enters) and
    decide; when the decision differs from the
@@ -1993,22 +2348,21 @@ export function deliveryEventSibling(
    else `return landStateWrite(view, formed)`.
    `executeLedger` takes the organization update lock
    inside it, after the hold.
-4. `'diverged'` retries from 2; three diverged attempts
+6. `'diverged'` retries from 2; three diverged attempts
    answer 409 `'the invitation contended; retry'`.
-5. After the commit, when the answer landed: send
+7. After the commit, when the answer landed: send
    `invitationMessage(email, setPasswordLinkOf(origin,
    token, nameBlank))` when a ticket rode (`nameBlank` is
    true on `mint`, and on `attach` when the PII read has
-   `name: ''`), else
-   `invitationNoticeMessage(email,
-   signInLinkOf(origin))`; land
-   `{ kind: 'events', context: receivedPair, siblings:
+   `name: ''`), else `invitationNoticeMessage(email,
+   signInLinkOf(origin))`; land `{ kind: 'events',
+   context: receivedPair, siblings:
    [deliveryEventSibling(name, requestAt, outcome.kind)] }`
    with `runStateWrite`, throwing if it does not land;
    `notify` as today; return the POST's answer.
 
 - [ ] **Step 1: Red tests** `tests/api-invitation-address.test.ts`
-  (through `mailHandler()`):
+  (through `mailHandler(alwaysSent)` unless named):
   - 'an invitation to a new address lands one statement':
     201; the answer's `identity_id` is fresh; the
     identity document is `{ kind: 'person' }`, the PII
@@ -2024,52 +2378,89 @@ export function deliveryEventSibling(
   - 'an existing identity with a password gets a notice
     and no ticket'; 'without a password it gets a ticket'.
   - 'a case variant attaches' (Review Focus 2).
-  - 'a resent POST lands nothing and sends nothing'.
+  - 'a resent POST lands nothing, sends nothing, and
+    spends no cap'.
   - 'a refused send lands a refused event':
     `mailHandler(() => ({ kind: 'refused', reason:
     'test' }))`.
   - 'the invitation counter answers 429 per organization
     and address, and a forgot flood does not move it'.
   - 'an already-accepted identity is 409, as today'.
+  - 'the seed's invitation is unchanged':
+    `EXPECTED_MESSAGE_PAIR_COUNT` holds (2553), and the
+    seeded Stark invitation has no ticket and no delivery
+    event (`ownerPairsOf` over the seeded memory db).
   - `tests/pg-races.test.ts`: 'two organizations invite
     one new address at once': two `Promise.all` POSTs on
     the Postgres adapter; both 201; one identity whose PII
     holds the address.
 - [ ] **Step 2:** `EDIT_LOOP tests/api-invitation-address.test.ts`.
-  Expected: FAIL (404 for the new address). Commit both
-  test files `Pin invitations to an unknown address`;
-  `GATE`; `./bin/test postgres`. Expected: the race pin
-  FAILS (two 404s).
-- [ ] **Step 3: Implement**; retire the 404 and the tests
-  that pin it (spec: "The 404 for an unknown address is
-  gone"); `./bin/generate-api-documentation`.
-- [ ] **Step 4:** `EDIT_LOOP` the new file and every
+  Expected: FAIL (404 for the new address; the seed case
+  passes already, a guard for Step 3). Commit both test
+  files `Pin invitations to an unknown address`; `GATE`;
+  `./bin/test postgres`. Expected: the race pin FAILS
+  (two 404s), nothing else.
+- [ ] **Step 3: Implement**; the seed calls
+  `postSeedInvitation` (same arguments) and the comment
+  at `seed-message-pairs.ts:1384-1388` names it; retire
+  the 404 and the tests that pin it (rewritten to the new
+  covenant: an unknown address answers 201; spec "The 404
+  for an unknown address is gone");
+  `./bin/generate-api-documentation`.
+- [ ] **Step 4:** `EDIT_LOOP` the new file,
+  `tests/mock-data-pairs.test.ts`,
+  `tests/ledger-seed.test.ts`, and every
   `tests/api-invitation*.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `Invite any address under the creation hold`;
-  `GATE`; `./bin/test postgres`. Expected: exit 0.
+  `GATE`; `SUITE`; `./bin/test postgres`. Expected: exit
+  0 each; on red, amend and rerun.
 
-### T2.4: The invitations view joins no name
+### T2.4: The invitations views join no name
 
 Agent `planner`, `writes`. Depends: T2.3.
 
 **Files:** `api/invitations-domain.ts`
-(`identityKindJoin`, `:499-530`, and its callers),
-`client/invitations.ts` (`SentInvitation`, `:84`,
-`sentViewOf`, `:104-125`),
+(`identityKindJoin`, `:499-530`, its collection callers,
+and the item GET's join at `:624-634`),
+`api/membership-search.ts` (`:112-122`, which searches
+`invitee_name`), `client/invitations.ts`
+(`SentInvitation`, `:84`, `sentViewOf`, `:104-125`),
 `web-app/app/presenters/invitation-list.ts` (`:90`,
-`:103`), `tests/invitation-surfaces.test.ts` (new).
+`:103`), `tests/invitation-surfaces.test.ts` (new), and
+the tests that pin a name on a `pending`, `declined`, or
+`revoked` row: `tests/api-memberships.test.ts:393`,
+`:1475`, `:1520`;
+`tests/invitation-pii-read-transaction.test.ts:175`;
+`tests/http-fixtures.ts:395-430`
+(`membershipJoinReader`);
+`tests/presenter-invitation-list.test.ts:163`, `:187`;
+`tests/adapters-invitations.test.ts:914`;
+`tests/api-memberships-query.test.ts:434`;
+`tests/drift-roster.test.ts:135`;
+`tests/command-palette-search.test.ts:91`. Each is
+rewritten to the new covenant (the row carries
+`invitee_email` and no `invitee_name`; a search by name
+finds no invitation row) or, where its covenant was the
+name on an invitation, deleted with a one-line note
+naming spec decision 7. None is loosened to pass.
 
 **Interfaces:**
-- `identityKindJoin` joins `invitee_name` only for the
-  memberships view (`accepted`, `removed`). For `pending`,
-  `declined`, and `revoked` it joins `identity_kind` and
-  `invitee_email`, and for `pending` also
-  `latest_delivery: { at, outcome }`, the latest event by
-  (response_at, id) at `deliveriesPathOf(name)`, absent
-  when none (read as not delivered).
+- `identityKindJoin` takes the view's states and joins
+  `invitee_name` only for the memberships view
+  (`accepted`, `removed`). For `pending`, `declined`, and
+  `revoked`, in the collection, the item GET, and search,
+  it joins `identity_kind` and `invitee_email`, and for
+  `pending` also `latest_delivery: { at, outcome }`, the
+  latest event by (response_at, id) at
+  `deliveriesPathOf(name)`, absent when none (read as not
+  delivered). Search on those states matches the address,
+  never a name.
 - `SentInvitation` loses `inviteeName` and gains
   `readonly latestDelivery?: { readonly at: string;
   readonly outcome: 'sent' | 'refused' | 'unreachable' }`.
+  Under `exactOptionalPropertyTypes` the view sets the
+  key only when the row has it (a conditional spread),
+  never `latestDelivery: undefined`.
 
 - [ ] **Step 1: Red test** `tests/invitation-surfaces.test.ts`:
   invite a new address and an existing identity with a
@@ -2078,23 +2469,26 @@ Agent `planner`, `writes`. Depends: T2.3.
   id, and stamps with fixed tokens:
   - the two POST answers (status, header names, body
     keys and values);
-  - the invitations view in `pending`, then (after a
-    revoke of each) `revoked`, and (after each invitee
-    declines, with a fresh invitation) `declined`;
+  - the invitations collection in `pending`, then (after
+    a revoke of each) `revoked`, and (after each invitee
+    declines a fresh invitation) `declined`;
+  - the item GET of each invitation in each state;
+  - a search of the invitations view by the existing
+    identity's name: no row on either path;
   - each row's `latest_delivery`;
   - the client view the invite dialog reports from:
     `getSentInvitations(ctx, 'pending')` over
     `inPageMailClient` (T1.1), each row's fields.
   Each pair is byte-equal. Red today: the existing
-  identity's row carries `invitee_name`.
+  identity's rows carry `invitee_name`.
 - [ ] **Step 2:** `EDIT_LOOP`. Expected: FAIL.
-- [ ] **Step 3: Implement**; the sent list shows the
+- [ ] **Step 3: Implement**; rewrite or delete the pins
+  named above, each as stated; the sent list shows the
   address without a name.
-- [ ] **Step 4:** `EDIT_LOOP` the new file,
-  `tests/adapters-invitations.test.ts`,
-  `tests/api-invitation-nests.test.ts`. Expected: PASS.
-- [ ] **Step 5: Commit** `Join no invitee name on the invitations view`;
-  `GATE`.
+- [ ] **Step 4:** `EDIT_LOOP` the new file and each file
+  named above. Expected: PASS.
+- [ ] **Step 5: Commit** `Join no invitee name on the invitations views`;
+  `GATE`; `SUITE`; on red, amend and rerun.
 
 ### T2.5: Resend an invitation
 
@@ -2134,13 +2528,14 @@ export async function postInvitationDelivery(
 ```
 
 Order: `requireAdmin`; body `{ at }` only (400
-otherwise); `mail.caps.resend.admits(name)` else 429;
-read the invitation head under the path organization
-(absent or foreign name 404; a foreign path is the
-fence's 403); not pending, or `expires_at` at or before
-`requestAt` → 409; `If-Match` naming another head → 412
-(`isStalePairLatch` on the head read; the gate answers
-428 for none); then, outside: mint a ticket when the
+otherwise); read the invitation head under the path
+organization (absent or foreign name 404; a foreign path
+is the fence's 403); not pending, or `expires_at` at or
+before `requestAt` → 409; `If-Match` naming another head
+→ 412 (`isStalePairLatch` on the head read; the gate
+answers 428 for none); then, just before the mint,
+`mail.caps.resend.admits(name)` else 429, so a 409 or a
+412 spends nothing; then, outside: mint a ticket when the
 identity holds no live password, and land it alone
 (`kind: 'events'`, context the received pair); send
 `invitationMessage` or `invitationNoticeMessage` to the
@@ -2165,7 +2560,8 @@ event. Earlier tickets stay valid to their own expiry.
   - 'an accepted invitation is 409'; 'an expired one is
     409'.
   - 'a foreign membership name is 404'.
-  - 'the Resend counter answers 429 per invitation'.
+  - 'the Resend counter answers 429 per invitation, and
+    a 412 spends none of it'.
 - [ ] **Step 2:** `EDIT_LOOP`. Expected: FAIL (404 no
   route).
 - [ ] **Step 3: Implement**; a story sample;
@@ -2174,7 +2570,7 @@ event. Earlier tickets stay valid to their own expiry.
   `tests/api-documentation-catalog.test.ts`. Expected:
   PASS.
 - [ ] **Step 5: Commit** `Resend an invitation and record its delivery`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T2.6: Retire the members statement's human kind
 
@@ -2191,11 +2587,18 @@ Agent `planner`, `writes`. Depends: T2.3.
 (`:1740`, the human sample becomes a service or AI
 sample), `tests/address-normalization.test.ts` (its
 members-statement case goes), and the tests sending
-`kind: 'human'`: `tests/api-human-members.test.ts`,
+`kind: 'human'` or calling `postHumanMemberCreation`:
+`tests/api-human-members.test.ts`,
 `tests/adapters-members.test.ts`, `tests/store-acceptance.ts`,
 `tests/api-organization-memberships.test.ts`,
 `tests/api-organization-query.test.ts`,
-`tests/api-memberships-query.test.ts`.
+`tests/api-memberships-query.test.ts`,
+`tests/adapters-invitations.test.ts:509-515`, `:1531`;
+and `tests/pii-address-freeze.test.ts` ('the members
+statement cannot reach an existing identity's PII',
+from T1.4), retired: with `kind: 'human'` a 400 it would
+pass for a reason that is not its own. Census:
+`grep -rlnE "kind: 'human'|postHumanMemberCreation" tests`.
 
 - [ ] **Step 1: Red test** in
   `tests/api-organization-memberships.test.ts`: 'a human
@@ -2210,7 +2613,7 @@ members-statement case goes), and the tests sending
 - [ ] **Step 4:** `EDIT_LOOP` each changed file.
   Expected: PASS.
 - [ ] **Step 5: Commit** `Retire the members statement's human kind`;
-  `GATE`.
+  `GATE`; `SUITE`.
 
 ### T2.7: Invite and Resend on the pages
 
@@ -2244,7 +2647,8 @@ goes), `tests/browser/invite-address.test.ts` (new).
   FAILS (the dialog reports no delivery; no Resend).
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Commit** `Invite and resend from the members pages`;
-  `GATE`; `./bin/test browser`. Expected: exit 0.
+  `GATE`; `SUITE`; `./bin/test browser`. Expected: exit 0
+  each.
 
 ### T2.8: Stage 2 docs and TODO.md
 
@@ -2320,18 +2724,20 @@ As F0, against R2.
 
 Agent `coder`, `writes`. Depends: R2 approves.
 
-- [ ] `git reset --soft "$(cat $TMPDIR/first-sign-in/stage2-base)"`;
-  commit `Invite a person by address and mail the link`.
-- [ ] `./bin/test validate`. Expected exit 0.
+- [ ] `git reset --soft first-sign-in-stage2`; commit
+  `Invite a person by address and mail the link`.
+- [ ] `./bin/test validate`. Expected exit 0. Red: XG,
+  then rerun.
 
 ### B2: Whole-branch review, unit 2
 
-Agent `architect`, `read-only`. Depends: Q2.
+Agent `architect`, `read-only`. Depends: Q2 green.
 
-Review `git diff <Stage 0's commit>..HEAD` as one unit:
-Stage 1 never stands without Stage 2 (forgot password
-ships only beside the retired human statement); the
-branch before the adapter refuses `provider`; every
+Review `git diff first-sign-in-stage1..HEAD` (Stage 1's
+and Stage 2's commits) as one unit: Stage 1 never stands
+without Stage 2 (forgot password ships only beside the
+retired human statement); both commits refuse
+`provider`, and nothing in them would accept it; every
 spec "What changes on shipping" line is done; the
 TODO.md edits cite titles and carry `Rank:` lines.
 APPROVE or numbered findings.
@@ -2341,10 +2747,11 @@ APPROVE or numbered findings.
 Agent `planner`, `writes`. Depends: B2 with findings.
 Each fix lands in the stage commit it belongs to:
 `git commit --fixup=<that stage's sha>`, then
-`git rebase --autosquash <Stage 0's commit>` (git 2.56
-autosquashes without `-i`). A conflict is BLOCKED,
-reported with its paths. Then `./bin/test validate`, and
-B2 again until it approves.
+`git rebase --autosquash first-sign-in-stage1` (git 2.56
+autosquashes without `-i`), then `git tag -f
+first-sign-in-stage2 <Stage 1's new sha>`. A conflict is
+BLOCKED, reported with its paths. Then `./bin/test
+validate`, and B2 again until it approves.
 
 ### G2: Layer 2 and Postgres, unit 2
 
@@ -2352,33 +2759,148 @@ Agent `coder`, `writes` (exclusive). Depends: B2
 approves.
 
 - [ ] `./bin/test validate browser`; `./bin/test postgres`.
-  Expected: exit 0 each. Report the branch and both SHAs:
-  unit 2 is built and rests on the adapter.
+  Expected: exit 0 each. Red: XG.
+- [ ] The composed server sends to its outbox: run
+  `./bin/deploy --local 8091 --postgres mock-data` in the
+  background (5432 and 8091 free, else BLOCKED); POST
+  `/api/authentication/password-tickets/` with a seeded
+  address (curl, `Operation-ID` set); expect 202 and,
+  within a few seconds, one file in the printed `Outbox:`
+  directory whose link starts
+  `http://localhost:8091/auth/set-password.html#token=`.
+  SIGTERM it and wait for compose to go down.
+- [ ] Report the branch and both stage SHAs: Stages 1 and
+  2 are built and rest on the adapter.
 
-### A2: Fold the adapter into Stage 1; merge-readiness
+---
 
-Agent `coder`, `writes`. Depends: G2, T1.12 (and H1
+## The adapter's tail of unit 2
+
+### T1.12: The provider adapter, unit 2's third commit
+
+Agent `planner`, `writes`. Depends: G2. **Blocked:
+operator names the vendor.** It lands on top of Stage 2
+and is never folded into Stage 1 (manager's call D4): a
+build that accepts `FA_MAIL_TRANSPORT=provider` must
+already hold Stage 2's protections.
+
+**Files:**
+- Create: `server/mail-provider.ts`,
+  `tests/mail-provider.test.ts`
+- Modify: `server/mail-env.ts` (`mailSenderFor`'s
+  `provider` arm; `NO_PROVIDER_ADAPTER` and its entry in
+  `SAFE_BOOT_MESSAGES` go), `tests/mail-env.test.ts`,
+  `ARCHITECTURE.md` (the vendor, its retention window,
+  the sending domain's SPF/DKIM/DMARC as operator steps
+  outside the tree), `TODO.md` ("Physical PII erasure —
+  waits on its trigger": the vendor's retention window)
+
+**Interfaces:**
+
+```ts
+export const MAIL_ATTEMPTS = 3;
+export const MAIL_ATTEMPT_TIMEOUT_MS = 10_000;
+export const MAIL_BACKOFF_BASE_MS = 250;
+export const MAIL_BACKOFF_CAP_MS = 2_000;
+// The vendor's HTTP API through platform fetch. Every
+// attempt carries AbortSignal.timeout(attemptTimeoutMs);
+// a retryable answer (timeout, network error, 429, 5xx)
+// waits a full-jitter backoff capped at backoffCapMs. A
+// 4xx other than 429 is 'refused'; attempts spent are
+// 'unreachable'. Each reason is ours and names the
+// attempt count; none holds the address, the text, or
+// the key. The vendor's names stay in this file.
+export function providerMailSender(input: {
+    readonly apiKey: string;
+    readonly from: string;
+    readonly endpoint: string;
+    readonly attempts: number;
+    readonly attemptTimeoutMs: number;
+    readonly backoffCapMs: number;
+    readonly fetch: typeof fetch;
+    readonly sleep: (ms: number) => Promise<void>;
+}): MailSender;
+```
+
+Every key is required. `mailSenderFor` passes the
+vendor's endpoint (a constant in this file), the four
+constants, `globalThis.fetch`, and a `setTimeout` sleep;
+the test passes the stub server's URL, an
+`attemptTimeoutMs` of 50, and a recording sleep, so no
+case waits on real time.
+
+- [ ] **Step 1: Red tests** against a stub `Deno.serve`
+  on port 0 (closed in a `finally`): one message
+  accepted → `sent`, one attempt; one refused (the
+  vendor's 4xx) → `refused`, one attempt; one that never
+  answers → `unreachable` after `attempts`, each attempt
+  aborted at 50 ms (the stub's pending responses are
+  released in the `finally`); a 503 then 200 → `sent` in
+  two attempts, the recorded backoff ≤ the cap; the key
+  appears in the request's authorization header and in
+  no `console` line (`tests/fixtures/console-capture.ts`).
+  `tests/mail-env.test.ts`: `provider` with a key now
+  builds a sender; the `NO_PROVIDER_ADAPTER` case goes
+  (its covenant, "this build has no adapter", ends here).
+- [ ] **Step 2:** `EDIT_LOOP` both. Expected: FAIL.
+- [ ] **Step 3: Implement** to the vendor's documented
+  send endpoint and success shape.
+- [ ] **Step 4:** `EDIT_LOOP` both. Expected: PASS.
+- [ ] **Step 5: Commit** `Send mail through the provider adapter`;
+  `GATE`; `SUITE`. This is unit 2's third commit; it
+  stays one commit, amended by FA's fixes.
+
+### RA: Review the adapter
+
+Agent `architect`, `read-only`. Depends: T1.12.
+
+Review `git show HEAD` against the spec's "The provider
+adapter" and the anti-goals "An optional mail key that
+silently does nothing" and "Vendor vocabulary past the
+adapter": every attempt bounded, retries capped, no
+reason or log line holds the key, an address, or text;
+no vendor name outside `server/mail-provider.ts`; boot
+now accepts `provider` only with a key. APPROVE or
+numbered findings.
+
+### FA: Fix round, adapter
+
+Agent `planner`, `writes`. Depends: RA with findings.
+Fix, `git commit --amend` into the adapter's commit,
+`SUITE`, and RA again until it approves.
+
+### A2: Unit 2 merge-readiness
+
+Agent `coder`, `writes`. Depends: RA approves (and H1
 once the operator merged unit 1).
 
-- [ ] If T1.12 already folded itself (its Step 6), skip
-  to the last step.
-- [ ] Otherwise the adapter commit is the tip. Turn it
-  into a fixup of Stage 1's commit:
-  `git commit --amend -m "fixup! Let a person set a password from a mailed link" -m "Co-Authored-By: <trailer>"`,
-  then `git rebase --autosquash <Stage 0's commit>`. The
-  rebase moves it under Stage 2 and folds it. A conflict
-  is BLOCKED: `git rebase --abort`, restore the subject
-  `Send mail through the provider adapter`, and report;
-  the coordinator decides whether it stays unit 2's third
-  commit.
-- [ ] Stage 1's commit alone: `git checkout --detach
-  <Stage 1's new sha>`, `./bin/test validate`, then
-  `git checkout first-sign-in`. Expected exit 0.
-- [ ] On the tip: `./bin/test validate browser`;
-  `./bin/test postgres`. Expected exit 0 each. Report:
-  unit 2 is ready for the operator's `--no-ff` merge,
-  and its deploy needs a wipe and reseed and the four
-  mail names in Render's service env.
+- [ ] `git log --oneline` above Stage 0 (or above master,
+  after H1) shows exactly three commits: Stage 1's,
+  Stage 2's, the adapter's.
+- [ ] `./bin/test validate browser`; `./bin/test postgres`.
+  Expected: exit 0 each. Red: XG.
+- [ ] Report: unit 2 is ready for the operator's
+  `--no-ff` merge; its deploy needs a wipe and reseed and
+  the four mail names in Render's service env, with
+  `FA_MAIL_TRANSPORT=provider`.
+
+### XG: Fix a red gate
+
+Agent `planner`, `writes`. Depends: a red Q0, Q1, Q2, G1,
+G2, or A2 (or a red `SUITE` a task could not fix in two
+amends).
+
+- [ ] Read the gate's log; find the cause with a red test
+  where it is behavior (a gate failure is not fixed by
+  loosening the test it tripped).
+- [ ] Fix it in the commit the failure belongs to: on a
+  squashed stage, `git commit --fixup=<that stage's
+  commit>` then `git rebase --autosquash <the base below
+  it>` (git 2.56 autosquashes without `-i`); a conflict is
+  BLOCKED, reported with its paths. On a working commit,
+  `git commit --amend`.
+- [ ] Rerun the gate that went red. Repeat until green,
+  then hand back to the gate task.
 
 ---
 
@@ -2390,10 +2912,12 @@ once the operator merged unit 1).
   caps (T1.1, used in T1.6, T2.3, T2.5), ticket (T1.5),
   forgot (T1.6), redemption with the name, the minimum,
   the chains, and the retries (T1.7), client (T1.8),
-  pages (T1.9, T1.10), adapter (T1.12). Stage 2: hold
-  (T2.2), invitation (T2.3), view without name (T2.4),
+  pages (T1.9, T1.10). Stage 2: hold (T2.2), invitation
+  and the seed's mail-free door (T2.3), views without a
+  name (T2.4),
   deliveries and Resend (T2.5), human kind retired
-  (T2.6), pages (T2.7). "What changes on shipping": T0.4,
+  (T2.6), pages (T2.7). The adapter, unit 2's third
+  commit (T1.12, D4). "What changes on shipping": T0.4,
   T1.11, T2.8. Every oracle line maps to a named test.
 - **Types.** `CredentialHead`, `Mail`, `MailOutcome`,
   `TicketVerdict`, `deliveryEventSibling` are named once
