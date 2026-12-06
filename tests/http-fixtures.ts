@@ -30,6 +30,12 @@ import {
     deriveIdentityKindsOf,
     deriveIdentityPiiOf,
 } from '../api/derive-identity-spine.ts';
+import { bodyOf } from '../api/derive-documents.ts';
+import {
+    membershipProfilePathOf,
+    PROFILE_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
+import type { ProfileJoin } from '../api/invitations-domain.ts';
 
 const BASE = 'http://localhost';
 
@@ -384,23 +390,51 @@ export async function assertPartIsDocumentGet(
     );
 }
 
+// A seat's live profile as stored, its id dropped: the
+// head at the profile's own name, never a transition
+// beside it. A removed profile, or none, is undefined.
+export async function seatProfileOf(
+    db: DbAdapter,
+    membershipName: string,
+): Promise<Record<string, unknown> | undefined> {
+    const head = await db.messagePairs.getHeadPair(
+        membershipProfilePathOf(membershipName),
+        PROFILE_DOCUMENT_NAME,
+    );
+    if (head === null || head.method === 'DELETE') {
+        return undefined;
+    }
+    const { id: _id, ...profile } = bodyOf(head.response);
+    return profile;
+}
+
 // The reader a membership read on the organization nest
 // serves with: each seat's identity kind from the identity
 // ledger, plus live PII name and email when the slot
-// exists. Every seat's identity has a document; a seat
-// without one is the fixture's bug.
+// exists, plus the seat's profile when the read joins it
+// and the seat has one. Every seat's identity has a
+// document; a seat without one is the fixture's bug.
 export async function membershipJoinReader(
     db: DbAdapter,
     parts: readonly HttpMessage<{
         id: string;
         identity_id: string;
     }>[],
+    profileJoin: ProfileJoin,
 ): Promise<Reader> {
     const ids = new Set(
         parts.map((part) => part.body().toValue().identity_id),
     );
     const kinds = await deriveIdentityKindsOf(db, ids);
     const pii = await deriveIdentityPiiOf(db, ids);
+    const profiles = new Map<string, Record<string, unknown>>();
+    if (profileJoin === 'joined') {
+        for (const part of parts) {
+            const { id } = part.body().toValue();
+            const profile = await seatProfileOf(db, id);
+            if (profile !== undefined) profiles.set(id, profile);
+        }
+    }
     return {
         sees: 'joined',
         joined: new Map(parts.map((part) => {
@@ -423,6 +457,8 @@ export async function membershipJoinReader(
                     extra.invitee_email = slot.email;
                 }
             }
+            const profile = profiles.get(id);
+            if (profile !== undefined) extra.profile = profile;
             return [id, extra];
         })),
     };

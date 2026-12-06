@@ -5,24 +5,37 @@ import {
 } from '@std/assert';
 import type { DbAdapter, VisiblePair } from '../api/db.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import { handleRequest } from '../api/api.ts';
 import {
     getInvitationOnOrganizationNest,
     getOrganizationInvitations,
 } from '../api/invitations-domain.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
-import { PII_DOCUMENT_NAME } from '../api/message-pair.ts';
+import {
+    PII_DOCUMENT_NAME,
+    PROFILE_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
 import type { Reader } from '../api/served-response.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { apiRequest } from './http-fixtures.ts';
+import { organizationToken } from './token-fixtures.ts';
 
 // Organization invitation reads take each seat's PII
-// history inside the seat transaction, then validate
-// after that transaction returns.
+// history and profile head inside the seat transaction,
+// then validate after that transaction returns.
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
+const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 const NAME = membershipNameOf(WAYNE, SARAH);
+const PROFILE = {
+    title: 'Analyst',
+    department: 'Finance',
+    strengths: ['Modeling'],
+    team_dimensions: { focus: 70 },
+};
 
 interface Boundary {
     open: number;
@@ -30,6 +43,8 @@ interface Boundary {
     seatReads: number[];
     piiReads: number[];
     bodyReads: number[];
+    profileReads: number[];
+    profileBodyReads: number[];
 }
 
 function boundary(): Boundary {
@@ -39,6 +54,8 @@ function boundary(): Boundary {
         seatReads: [],
         piiReads: [],
         bodyReads: [],
+        profileReads: [],
+        profileBodyReads: [],
     };
 }
 
@@ -88,11 +105,30 @@ function watchPairs(
                 };
             }
             if (prop === 'getHeadPair') {
-                return (path: string, name: string) => {
+                return async (
+                    path: string,
+                    name: string,
+                ): Promise<VisiblePair | null> => {
                     if (path === MEMBERSHIPS_PATH) {
                         note.seatReads.push(note.open);
                     }
-                    return target.getHeadPair(path, name);
+                    if (name === PROFILE_DOCUMENT_NAME) {
+                        note.profileReads.push(note.open);
+                    }
+                    const head = await target.getHeadPair(path, name);
+                    if (head === null || name !== PROFILE_DOCUMENT_NAME) {
+                        return head;
+                    }
+                    return new Proxy(head, {
+                        get(headTarget, headProp, headRecv) {
+                            if (headProp === 'response') {
+                                note.profileBodyReads.push(note.open);
+                            }
+                            return Reflect.get(
+                                headTarget, headProp, headRecv,
+                            );
+                        },
+                    });
                 };
             }
             const value = Reflect.get(
@@ -158,13 +194,23 @@ function assertOutside(note: Boundary): void {
     for (const open of note.piiReads) {
         assertStrictEquals(open, seat);
     }
+    assert(note.profileReads.length > 0);
+    for (const open of note.profileReads) {
+        assertStrictEquals(open, seat);
+    }
     assert(note.bodyReads.length > 0);
     for (const open of note.bodyReads) {
+        assertStrictEquals(open, 0);
+    }
+    assert(note.profileBodyReads.length > 0);
+    for (const open of note.profileBodyReads) {
         assertStrictEquals(open, 0);
     }
     note.seatReads.length = 0;
     note.piiReads.length = 0;
     note.bodyReads.length = 0;
+    note.profileReads.length = 0;
+    note.profileBodyReads.length = 0;
 }
 
 function assertJoined(reader: Reader): void {
@@ -174,22 +220,41 @@ function assertJoined(reader: Reader): void {
         identity_kind: 'person',
         invitee_name: 'Sarah',
         invitee_email: 'sarah@x.com',
+        profile: PROFILE,
     });
 }
 
+// Sarah seated at Wayne, with PII and a profile Tony, an
+// organization admin there, wrote through its route.
+async function seated(): Promise<DbAdapter> {
+    const db = memoryDbAdapter();
+    await db.postSchemaCreation();
+    await seedPersonIdentity(db, SARAH, {
+        name: 'Sarah',
+        email: 'sarah@x.com',
+        phone: '',
+        bio: '',
+    });
+    await seedSeat(db, WAYNE, SARAH, 'member');
+    await seedSeat(db, WAYNE, TONY, 'admin');
+    const written = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: '/organizations/' + WAYNE + '/invitations/'
+            + NAME + '/profile',
+        token: await organizationToken(TONY, WAYNE),
+        body: PROFILE,
+        headers: { 'If-None-Match': '*' },
+    }));
+    assertStrictEquals(written.status, 201);
+    await written.body?.cancel();
+    return db;
+}
+
 Deno.test(
-    'organization invitation reads validate PII'
-        + ' outside the seat transaction',
+    'organization invitation reads validate PII and the'
+        + ' profile outside the seat transaction',
     async () => {
-        const db = memoryDbAdapter();
-        await db.postSchemaCreation();
-        await seedPersonIdentity(db, SARAH, {
-            name: 'Sarah',
-            email: 'sarah@x.com',
-            phone: '',
-            bio: '',
-        });
-        await seedSeat(db, WAYNE, SARAH, 'member');
+        const db = await seated();
         const note = boundary();
         const watched = watchAdapter(db, note, true);
         const listed = await getOrganizationInvitations(
@@ -210,5 +275,22 @@ Deno.test(
         assertStrictEquals(one.kind, 'document');
         if (one.kind !== 'document') return;
         assertJoined(one.reader);
+    },
+);
+
+Deno.test(
+    'a member\'s organization invitation reads read no profile',
+    async () => {
+        const db = await seated();
+        const note = boundary();
+        const watched = watchAdapter(db, note, true);
+        await getOrganizationInvitations(
+            watched, [WAYNE], SARAH, WAYNE, ['member'],
+        );
+        await getInvitationOnOrganizationNest(
+            watched, [WAYNE, NAME], SARAH, WAYNE, ['member'],
+        );
+        assert(note.seatReads.length > 0);
+        assertEquals(note.profileReads, []);
     },
 );

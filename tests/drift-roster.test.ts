@@ -34,6 +34,7 @@ import {
     assertPartsAreHeads,
     membershipJoinReader,
     pairIdOf,
+    seatProfileOf,
     partBodiesOf,
     partsOf,
     invitationLatched,
@@ -118,7 +119,9 @@ async function acceptedMemberships(
 }
 
 // The wire joins each seat's identity kind to the stored
-// membership; every seeded seat's identity has a document.
+// membership, and, for an organization admin, the seat's
+// profile head; every seeded seat's identity has a
+// document.
 async function withIdentityKind(
     db: DbAdapter,
     rows: readonly MembershipEntity[],
@@ -126,8 +129,14 @@ async function withIdentityKind(
     const ids = new Set(rows.map((row) => row.identity_id));
     const kinds = await deriveIdentityKindsOf(db, ids);
     const pii = await deriveIdentityPiiOf(db, ids);
+    const profiles = new Map<string, Record<string, unknown>>();
+    for (const row of rows) {
+        const profile = await seatProfileOf(db, row.id);
+        if (profile !== undefined) profiles.set(row.id, profile);
+    }
     return rows.map((row) => {
         const slot = pii.get(row.identity_id);
+        const profile = profiles.get(row.id);
         return {
             ...row,
             identity_kind: kinds.get(row.identity_id),
@@ -137,6 +146,7 @@ async function withIdentityKind(
             ...(slot !== undefined && slot.email !== ''
                 ? { invitee_email: slot.email }
                 : {}),
+            ...(profile !== undefined ? { profile } : {}),
         };
     });
 }
@@ -205,7 +215,7 @@ async () => {
     );
     const starkParts = await partsOf<MembershipEntity>(resStark);
     await assertPartsAreHeads(
-        db, starkParts, await membershipJoinReader(db, starkParts),
+        db, starkParts, await membershipJoinReader(db, starkParts, 'joined'),
     );
     assertEquals(
         sortById(starkParts.map((part) => part.body().toValue())),
@@ -239,7 +249,7 @@ async () => {
     );
     const twoParts = await partsOf<MembershipEntity>(resTwo);
     await assertPartsAreHeads(
-        db, twoParts, await membershipJoinReader(db, twoParts),
+        db, twoParts, await membershipJoinReader(db, twoParts, 'joined'),
     );
     assertEquals(
         sortById(twoParts.map((part) => part.body().toValue())),

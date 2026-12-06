@@ -847,7 +847,7 @@ Deno.test(ACCEPTED + ' serves its accepted heads as parts,'
         identity_id: string;
     }>(got);
     await assertPartsAreHeads(
-        db, parts, await membershipJoinReader(db, parts),
+        db, parts, await membershipJoinReader(db, parts, 'joined'),
     );
     for (const part of parts) {
         await assertPartIsDocumentGet(
@@ -874,7 +874,7 @@ Deno.test('a removed membership is no part of the'
             })),
         );
         await assertPartsAreHeads(
-            db, parts, await membershipJoinReader(db, parts),
+            db, parts, await membershipJoinReader(db, parts, 'joined'),
         );
         return parts
             .map((part) => part.body().toValue().identity_id)

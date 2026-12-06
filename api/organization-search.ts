@@ -23,8 +23,10 @@ import {
 } from './head-reads.ts';
 import { servedBodyOf } from './served-response.ts';
 import { memberNamesOf, servedBodiesOf } from './member-names.ts';
-import { selectOrganizationMemberships } from
-    './invitations-domain.ts';
+import {
+    profileJoinFor,
+    selectOrganizationMemberships,
+} from './invitations-domain.ts';
 import {
     membershipSearchFields,
     membershipSearchJoinsOf,
@@ -64,6 +66,7 @@ export function organizationSearch(
                 selectOrganizationMemberships(
                     db, organizationId,
                     { kind: 'state', state: 'accepted' },
+                    profileJoinFor(roles),
                 ).then(collectionOf),
                 memberNamesOf(db, organizationId),
                 membershipSearchJoinsOf(db, organizationId, roles),

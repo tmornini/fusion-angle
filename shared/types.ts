@@ -1393,11 +1393,14 @@ export type MembershipEntity =
 // stored body and its identity's kind, derived when served
 // and never stored. A member is human if and only if that
 // kind is 'person'. Invitee name and email join from live
-// PII when the slot exists; erasure omits them.
+// PII when the slot exists; erasure omits them. The seat's
+// profile joins for an organization admin's read when the
+// seat has one; every other read omits it.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
     invitee_name?: string;
     invitee_email?: string;
+    profile?: Omit<MembershipProfileEntity, 'id'>;
 };
 
 // An invitation binding an identity to an organization, awaiting the holder's
