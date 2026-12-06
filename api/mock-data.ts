@@ -39,6 +39,7 @@ import {
     postOrganizationInvitation,
     putInvitationOnOrganizationNest,
 } from './invitations-domain.ts';
+import { putMembershipProfile } from './membership-profile.ts';
 import type {
     FlowCreationMessagePairs,
     RecordWriteMessagePairs,
@@ -57,7 +58,10 @@ import { generatePassword } from
 import { hashPassword } from '../shared/password-hash.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import type { MessagePair } from './message-pair.ts';
+import {
+    PROFILE_ROUTE_PATTERN,
+    type MessagePair,
+} from './message-pair.ts';
 import {
     humanMemberPoolsByOrganization,
     pickHumanMember,
@@ -128,8 +132,10 @@ import {
     ORGANIZATION_TWO_OBJECTIVE,
     MEMBERSHIP_ITEM_ROUTE,
     membershipSeedBody,
+    membershipProfileSeedBody,
     identityPersonSeedBody,
     bootstrapCurrentIdentityBody,
+    bootstrapCurrentProfileBody,
     humanMemberPiiSeedBody,
     bootstrapCurrentMemberPiiBody,
     identityCredentialSeedBody,
@@ -733,9 +739,38 @@ async function postMockDataLoadIn(
         ),
     ]);
 
-    // The default-organization and invitation handlers
-    // read the seats and PII wave 1 lands (Decision 8).
+    // The default-organization, invitation, and profile
+    // handlers read the seats, identities, and PII wave 1
+    // lands (Decision 8).
     await Promise.all([
+        ...members.flatMap((member, index) => {
+            const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
+                ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
+                : [assignOrganization(index)];
+            return organizations.map((organization, n) => {
+                const messagePair = requireMessagePair(
+                    messagePairs,
+                    seedMessagePairKey(
+                        PROFILE_ROUTE_PATTERN,
+                        member.id + '-' + n,
+                    ),
+                );
+                return putMembershipProfile(
+                    adapter,
+                    [
+                        organization,
+                        membershipNameOf(organization, member.id),
+                    ],
+                    membershipProfileSeedBody(member, organization),
+                    SYSTEM_MEMBER_ID,
+                    messagePair,
+                    organization,
+                    ['admin'],
+                    messagePair.requestAt,
+                    messagePair.operationId,
+                );
+            });
+        }),
         ...members.map((member, index) =>
             putIdentityDefaultOrganization(
                 adapter,
@@ -1282,6 +1317,7 @@ export async function rehearseBootstrap(
                 bootstrap.identityMessagePair,
                 bootstrap.membershipMessagePair,
                 bootstrap.piiMessagePair,
+                bootstrap.profileMessagePair,
                 bootstrap.systemIdentityMessagePair,
                 bootstrap.defaultOrganizationMessagePair,
                 bootstrap.organizationMessagePair,
@@ -1313,6 +1349,7 @@ export async function postBootstrapIn(
     identityMessagePair: MessagePair,
     membershipMessagePair: MessagePair,
     piiMessagePair: MessagePair,
+    profileMessagePair: MessagePair,
     systemIdentityMessagePair: MessagePair,
     defaultOrganizationMessagePair: MessagePair,
     organizationMessagePair: MessagePair,
@@ -1369,6 +1406,23 @@ export async function postBootstrapIn(
             SYSTEM_MEMBER_ID, piiMessagePair,
         ),
     ]);
+    // The profile reads the seat and the identity above.
+    await putMembershipProfile(
+        adapter,
+        [
+            STARK_ORGANIZATION,
+            membershipNameOf(
+                STARK_ORGANIZATION, 'XXZruirZyAOoRpNxaDnpSA',
+            ),
+        ],
+        bootstrapCurrentProfileBody(),
+        SYSTEM_MEMBER_ID,
+        profileMessagePair,
+        STARK_ORGANIZATION,
+        ['admin'],
+        profileMessagePair.requestAt,
+        profileMessagePair.operationId,
+    );
     await putIdentityDefaultOrganization(
         adapter,
         ['XXZruirZyAOoRpNxaDnpSA'],

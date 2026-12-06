@@ -2577,7 +2577,7 @@ measurement, and internal work.
   body is one the gate refuses today. Its cost is not
   measured: the memory seed loads in 1.7 s with a
   cheap hasher, and the gate adds validation and
-  authorization to each of 2,553 rows. Beyond the
+  authorization to each of 2,565 rows. Beyond the
   axiom it buys two things. The seed could no longer
   write a body the gate would refuse. And the API
   documentation generator could take a write sample's
@@ -2799,8 +2799,8 @@ measurement, and internal work.
   Rank: 4 · IV · C1
 - `postServiceDocumentOp` (`api/routes.ts:2640-2657`)
   and the AI op answer an entity and write nothing when
-  given no pair; `tests/mock-data-pairs.test.ts:84-170`'s
-  count addends do not sum to 2553. Oracle: the ops
+  given no pair; `tests/mock-data-pairs.test.ts:84-175`'s
+  count addends do not sum to 2565. Oracle: the ops
   refuse a missing pair, and the addends sum to
   `EXPECTED_MESSAGE_PAIR_COUNT`.
   Rank: 4 · IV · C1

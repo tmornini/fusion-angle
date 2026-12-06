@@ -32,6 +32,7 @@ import type {
     FlowWorkOrderEntity,
     FlowRecordEntity,
     IdentityCredentialKind,
+    MembershipProfileEntity,
     OrganizationEntity,
 } from '../../shared/types.ts';
 import {
@@ -43,6 +44,7 @@ import {
     formWriteMessagePair,
     IF_MATCH_HEADER,
     IF_NONE_MATCH_HEADER,
+    PROFILE_ROUTE_PATTERN,
     strongEtagOf,
 } from '../message-pair.ts';
 import { OPERATION_ID_HEADER } from '../../shared/message-id-fields.ts';
@@ -102,6 +104,7 @@ import {
 import {
     buildMembers,
     buildUnaffiliatedIdentity,
+    organizationAdminTitleAt,
 } from './members.ts';
 import type { SeedHumanMember } from './members.ts';
 import { buildIdeas, buildIdeaSubmissions } from './ideas.ts';
@@ -1049,9 +1052,30 @@ export function identityPersonSeedBody(
     });
 }
 
-export function bootstrapCurrentIdentityBody():
-    Record<string, unknown> {
-    return identityDocumentBodyOf('person', {
+// A human seat's profile: its identity's four values, but
+// for the organization admin's title, which differs at
+// each of its organizations (spec decision 13). The one
+// construction pass 1 forms the pair from and pass 2
+// writes.
+export function membershipProfileSeedBody(
+    member: SeedHumanMember,
+    organization: Id,
+): Omit<MembershipProfileEntity, 'id'> {
+    return {
+        title: member.id === 'XXZruirZyAOoRpNxaDnpSA'
+            ? organizationAdminTitleAt(organization)
+            : member.title,
+        department: member.department,
+        strengths: member.strengths,
+        team_dimensions: member.team_dimensions,
+    };
+}
+
+// The bootstrap seat's profile, the values its identity
+// carries: the bootstrap keeps the title 'Admin'.
+export function bootstrapCurrentProfileBody():
+    Omit<MembershipProfileEntity, 'id'> {
+    return {
         title: 'Admin',
         department: 'Product',
         strengths: [
@@ -1065,7 +1089,14 @@ export function bootstrapCurrentIdentityBody():
             expressive: 80,
             amiable: 80,
         },
-    });
+    };
+}
+
+export function bootstrapCurrentIdentityBody():
+    Record<string, unknown> {
+    return identityDocumentBodyOf(
+        'person', bootstrapCurrentProfileBody(),
+    );
 }
 
 // The wire body a live PUT identities/:id/credentials/:cid would
@@ -1249,10 +1280,11 @@ interface MockDataInvocation {
 }
 
 // Dependency-ordered (matches postMockDataLoadIn's write order):
-// memberships + human-members, ideas, organizations (Phase 12
-// Task 3), idea-submissions, projects, flows, work-order
-// creates, the work-order historical traces from each third
-// event as
+// each membership, then its seat's profile, + human-members
+// (the rehearsal lands each profile a wave after its seat
+// and identity), ideas, organizations (Phase 12 Task 3), idea-submissions,
+// projects, flows, work-order creates, the work-order
+// historical traces from each third event as
 // work-orders/:id/transition ops (states-document retirement
 // Task 12; field values fold into those bodies), memberships
 // + ai-members, the system member's own document, records,
@@ -1337,6 +1369,27 @@ export function buildMockDataInvocations():
                     organization, member.id, type,
                 ),
                 operation: membershipKey,
+            });
+            // The seat's profile, beside its membership.
+            const profileKey = seedMessagePairKey(
+                PROFILE_ROUTE_PATTERN,
+                member.id + '-' + n,
+            );
+            invocations.push({
+                key: profileKey,
+                routePattern: PROFILE_ROUTE_PATTERN,
+                idParams: [
+                    organization,
+                    membershipNameOf(
+                        organization, member.id,
+                    ),
+                ],
+                organization,
+                requesterIdentityId: SYSTEM_MEMBER_ID,
+                body: membershipProfileSeedBody(
+                    member, organization,
+                ),
+                operation: profileKey,
             });
         });
         const identityKey = seedMessagePairKey(
@@ -2461,7 +2514,8 @@ export async function formSeedCredentialMessagePairs(
 // 'XXZruirZyAOoRpNxaDnpSA' membership). Phase 10 Task 2: ALSO
 // forms the current member's PII document message pair
 // (identities/:id/pii), the SAME facet-split every other
-// seeded human now carries. Phase 10 Task 5: the
+// seeded human now carries. ALSO forms its seat's profile,
+// as every seeded human seat has one. Phase 10 Task 5: the
 // human-member bundle grows from 1+1+1 to 1+1+1+1 — the
 // current member's own identities/:id document message pair,
 // the SAME fourth invocation the mock-data seed's own
@@ -2477,6 +2531,7 @@ export async function formBootstrapMessagePair(
     readonly identityMessagePair: MessagePair;
     readonly membershipMessagePair: MessagePair;
     readonly piiMessagePair: MessagePair;
+    readonly profileMessagePair: MessagePair;
     readonly systemIdentityMessagePair: MessagePair;
     readonly defaultOrganizationMessagePair: MessagePair;
     readonly organizationMessagePair: MessagePair;
@@ -2542,6 +2597,28 @@ export async function formBootstrapMessagePair(
         requestAt,
         generateIdentifier(),
     );
+    const profileKey = seedMessagePairKey(
+        PROFILE_ROUTE_PATTERN, 'current-0',
+    );
+    const profileMessagePair = await formSeedMessagePair(
+        {
+            key: profileKey,
+            routePattern: PROFILE_ROUTE_PATTERN,
+            idParams: [
+                STARK_ORGANIZATION,
+                membershipNameOf(
+                    STARK_ORGANIZATION,
+                    'XXZruirZyAOoRpNxaDnpSA',
+                ),
+            ],
+            organization: STARK_ORGANIZATION,
+            requesterIdentityId: SYSTEM_MEMBER_ID,
+            body: bootstrapCurrentProfileBody(),
+            operation: profileKey,
+        },
+        requestAt,
+        generateIdentifier(),
+    );
     const systemIdentityKey = seedMessagePairKey(
         'identities/:id', SYSTEM_MEMBER_ID,
     );
@@ -2583,6 +2660,7 @@ export async function formBootstrapMessagePair(
         identityMessagePair,
         membershipMessagePair,
         piiMessagePair,
+        profileMessagePair,
         systemIdentityMessagePair,
         defaultOrganizationMessagePair,
         organizationMessagePair,
