@@ -727,7 +727,10 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // DELETE, list 410. A select version route lists it too: the
 // ladder answers Gone for a DELETE head of every lifecycle.
 // A deleted record instance refuses its PATCH with 410, and
-// a work order's create refuses to be born bound to one.
+// a work order's create refuses to be born bound to one. A
+// read's line names the history only where versions/ serve
+// it, and the write that brings the document back where one
+// does.
 function goneOf(facts: Facts): AnswerRule | undefined {
     if (
         facts.verb === 'post'
@@ -756,8 +759,37 @@ function goneOf(facts: Facts): AnswerRule | undefined {
     ) {
         return undefined;
     }
-    return stated(HTTP_GONE, 'The document was deleted. Its'
-        + ' versions/ still list its history.');
+    if (listsVersions(facts.row)) {
+        return stated(HTTP_GONE, 'The document was deleted. Its'
+            + ' versions/ still list its history.');
+    }
+    if (writtenAgain(facts.row)) {
+        return stated(HTTP_GONE, 'The document was deleted.'
+            + ' A PUT with If-None-Match: * writes it again.');
+    }
+    return stated(HTTP_GONE, 'The document was deleted.');
+}
+
+// A version route, or a document with a versions/ route
+// beside it: only there is a deleted document's history
+// served.
+function listsVersions(row: Route): boolean {
+    if (versionFamily(row) !== undefined) return true;
+    const versions = routePatternOf(row) + VERSIONS_COLLECTION;
+    return routes.some(
+        (candidate) => routePatternOf(candidate) === versions,
+    );
+}
+
+// A document whose own PUT may create under If-None-Match:
+// *: a create there lands over its DELETE head as over no
+// head. A PUT that takes no precondition refuses the header.
+function writtenAgain(row: Route): boolean {
+    const pattern = routePatternOf(row);
+    return offeredVerbs(row).includes('put')
+        && conditionalOf(pattern, 'PUT') !== 'in-order'
+        && conditionalOf(pattern, 'PUT') !== 'none'
+        && !PUT_NEVER_CREATES.has(pattern);
 }
 
 // The sample creates a record type, where If-Match is refused;

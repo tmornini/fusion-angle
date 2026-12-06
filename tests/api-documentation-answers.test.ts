@@ -12,6 +12,7 @@ import { membershipNameOf, parsedMembershipName } from
     '../shared/membership-name.ts';
 import {
     HTTP_CREATED,
+    HTTP_GONE,
     HTTP_OK,
 } from '../shared/http-errors.ts';
 import {
@@ -314,6 +315,33 @@ async function replacedAfterCreate(
         withoutPreconditions(plan.request), IF_MATCH, etag[1],
     ))).response;
 }
+
+// The 410 line a GET of `pattern` states.
+function goneLineOf(pattern: string): string | undefined {
+    const endpoint = endpointsOf(routes).find((candidate) =>
+        candidate.verb === 'get'
+        && routePatternOf(candidate.row) === pattern
+    );
+    if (endpoint === undefined) {
+        throw new Error('no GET at ' + pattern);
+    }
+    return answersFor(endpoint, HTTP_OK)
+        .find((rule) => rule.code === HTTP_GONE)?.line;
+}
+
+Deno.test('a 410 names the history only where versions/ serve'
++ ' it', () => {
+    assertEquals(
+        goneLineOf(PROFILE_ROUTE_PATTERN),
+        'The document was deleted. A PUT with If-None-Match: *'
+            + ' writes it again.',
+    );
+    assertEquals(
+        goneLineOf('organizations/:id/ideas/:id'),
+        'The document was deleted. Its versions/ still list its'
+            + ' history.',
+    );
+});
 
 Deno.test('every provocation stands for its own code', () => {
     assertEquals(

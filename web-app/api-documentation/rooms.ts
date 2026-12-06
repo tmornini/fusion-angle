@@ -1559,8 +1559,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [
@@ -1758,8 +1758,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [
@@ -2683,8 +2683,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [
@@ -2752,8 +2752,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [],
@@ -3517,8 +3517,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [
@@ -5501,8 +5501,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '410',
                 line:
-                    'The document was deleted. Its versions/ still list its '
-                    + 'history.',
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
             },
         ],
         related: [
