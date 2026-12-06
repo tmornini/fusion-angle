@@ -571,13 +571,13 @@ Read at `4860c5766`. Each is planned as written here.
     (`getIdentityCredentialState`,
     `client/identity-credentials.ts:52-73`). Planned
     (T0.1): it ranks each served part by its
-    `Last-Modified` (the head's `response_at`,
-    `api/served-response.ts:113-116`), ties by ETag (the
-    pair id). `Last-Modified` has second precision, so
-    two credential writes in one second fall to the pair
-    id, where the server uses microseconds; the state is
-    display only (no page reads it; sign-in decides on
-    the server).
+    `response-at` line (the head's `response_at` at full
+    precision, `api/served-response.ts:126-129`), ties by
+    ETag (the pair id): the order the server ranks by.
+    `Last-Modified` carries the same stamp to the second
+    only, so it is not the key (the manager's call, on
+    T0.1's finding). The state is display only (no page
+    reads it; sign-in decides on the server).
 11. **The spec's env plumbing omits the permissions.**
     The compiled binary is granted no write
     (`bin/build:161-173`), `./bin/develop`'s server none
@@ -673,7 +673,7 @@ Build the heads from `documentMessagePairsAt` and
   passes the head's `entity` on to `passwordVerifierOf`.
   Delete the old reducer from `api/authentication.ts`.
   The client's `getIdentityCredentialState` ranks each
-  served part by its `Last-Modified` line, then its ETag
+  served part by its `response-at` line, then its ETag
   (where the spec meets the tree, item 10); its red
   test, in `tests/adapters-identity-credentials.test.ts`:
   a `set` landed after a revocation dated 2999 reads
