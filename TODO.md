@@ -232,38 +232,27 @@ name: specs, plans, and code comments cite it.
   cannot claim a work order sitting on a node that
   lists only Sarah; the row stays in available.
   Rank: 2 · II · C1
-- **The membership profile** — an organization-side profile
-  per membership, so the identity "Tony Stark, CEO"
-  holding a contractor membership elsewhere appears
-  there as "contractor": the document shape (keys on
-  the membership body, or a nested facet under the
-  membership mirroring `identities/:id/pii` — the
-  brainstorm decides, under the ledger fence's rule
-  (`docs/superpowers/specs/ledger-fence-design.md`)
-  that a
-  profile removable on its own is its own document,
-  since keys on the membership body would hide that
-  membership's whole history), its validator, derive,
-  seed, the roster and detail reads, and the Members
-  page's edit. The membership read omits
-  `organization_name` and `invited_by_name`; restoring
-  them is a read scoped to the relationship, and that
-  read does not exist. Organization-nest invitation
-  reads already join `invitee_name` and
-  `invitee_email` from live PII
-  (`api/invitations-domain.ts:500-531`). One profile still rides the identity
-  (`HumanProfile`, `shared/types.ts:710`; `profileOf`,
-  `client/members.ts:88-101`), and the roster reports a
-  seat with none as `{ present: false }`
-  (`client/members.ts:124`). The seed
-  already carries the contradiction (the seeded
-  organization admin holds
-  two memberships with one title). It replaces the
-  roster's absent profile with the read. The designer
-  roster reads only each member's name today; whether
-  "Processes" or "Headless AI worker" shows the
-  membership profile is the operator's call.
-  Rank: 2 · IV · C2
+- **The invitee's read of who invites them** — a pending
+  invitation shows the absence marker (`—`) where the
+  inviting organization's name and the inviter's name
+  belong (`buildInviteeRow`,
+  `web-app/app/presenters/invitation-list.ts:59-79`;
+  TEST-PLAN B27), because the identity-nest read
+  `identities/:id/invitations/` serves the stored
+  membership alone (`client/invitations.ts:36-47`), and
+  the membership body names no inviter
+  (`MembershipFields`, `shared/types.ts`). The invitee is
+  no member of the organization, so neither its roster
+  nor its documents answer them. Restoring
+  `organization_name` and `invited_by_name` is a read
+  scoped to the relationship: the invitee reads those two
+  names for an organization whose pending invitation names
+  them, and nothing more. Split from the membership
+  profile (`docs/superpowers/specs/membership-profile-design.md`,
+  Defers). Oracle: Riley Okafor's pending Stark invitation
+  reads "Stark Industries" and its inviter's name; an
+  identity with no invitation reads neither.
+  Rank: 2 · V · C2
 - **Two processes** — high availability for the app and
   for Postgres on Render. The app's precondition is in
   the tree: a claim decides expiry against its
@@ -1879,10 +1868,6 @@ measurement, and internal work.
   Rank: 3 · III · C3
 - Attribute drag-reorder (TEST-PLAN R8)
   Rank: 3 · V · C2
-- Profile as its own document,
-  `identities/:id/profile`, 404 = no profile — closes
-  whole-or-none — `tests/api-identity-document.test.ts`
-  Rank: 3 · VII · C2
 - A person identity's genesis also creates that
   person's personal organization, an organization like
   any other, with an accepted `admin` membership, in

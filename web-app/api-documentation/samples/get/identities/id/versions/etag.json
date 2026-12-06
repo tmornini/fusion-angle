@@ -41,7 +41,7 @@
           ],
           [
             "content-length",
-            "239"
+            "47"
           ],
           [
             "content-type",
@@ -79,7 +79,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"department\":\"Product\",\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"team_dimensions\":{\"amiable\":80,\"analytical\":80,\"driver\":80,\"expressive\":80},\"title\":\"Admin\"}"
+          "text": "{\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\"}"
         }
       },
       "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/Ihj3oLtCnD2ec6QMVawp2A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""

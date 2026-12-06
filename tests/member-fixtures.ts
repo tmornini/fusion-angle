@@ -200,10 +200,7 @@ export async function seedHumanMember(
     name: string,
 ): Promise<void> {
     const requestAt = nowUtc();
-    const detail = humanDetail();
-    const identityBody = identityDocumentBodyOf(
-        'person', detail,
-    );
+    const identityBody = identityDocumentBodyOf('person');
     const pii = {
         name,
         email: `${id}@example.com`.toLowerCase(),
@@ -228,7 +225,7 @@ export async function seedHumanMember(
             + membershipNameOf(MEMBER_ORGANIZATION, id)
             + '/profile',
         token: await organizationToken(),
-        body: detail,
+        body: humanDetail(),
         headers: { 'If-None-Match': '*' },
     }));
     if (profile.status !== 201) {

@@ -30,7 +30,7 @@
           ],
           [
             "content-length",
-            "6037"
+            "4924"
           ],
           [
             "content-type",
@@ -54,7 +54,7 @@
               "headers": [
                 [
                   "content-length",
-                  "244"
+                  "47"
                 ],
                 [
                   "content-type",
@@ -92,7 +92,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"department\":\"Operations\",\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"kind\":\"person\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"amiable\":70,\"analytical\":85,\"driver\":78,\"expressive\":62},\"title\":\"Project Lead\"}"
+                "text": "{\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"kind\":\"person\"}"
               }
             },
             {
@@ -100,7 +100,7 @@
               "headers": [
                 [
                   "content-length",
-                  "229"
+                  "47"
                 ],
                 [
                   "content-type",
@@ -138,7 +138,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"department\":\"Design\",\"id\":\"CJrglMsNBxOWWfbihHQSeg\",\"kind\":\"person\",\"strengths\":[\"User Research\",\"Prototyping\",\"Design Systems\"],\"team_dimensions\":{\"amiable\":85,\"analytical\":72,\"driver\":50,\"expressive\":88},\"title\":\"UX Designer\"}"
+                "text": "{\"id\":\"CJrglMsNBxOWWfbihHQSeg\",\"kind\":\"person\"}"
               }
             }
           ],

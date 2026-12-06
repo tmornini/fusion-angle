@@ -436,13 +436,7 @@ async () => {
     const beforeHumanCreate = (await db.messagePairs.getAll()).length;
     const humanPath = '/identities/' + humanId;
     const humanCreated = await handleRequest(db, req(
-        'PUT', humanPath, token, {
-            kind: 'person',
-            title: 't',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', humanPath, token, { kind: 'person' },
     ));
     assertStrictEquals(humanCreated.status, 403);
     assertEquals(await humanCreated.json(), {
@@ -695,13 +689,7 @@ async () => {
 
     const humanPath = '/identities/' + humanId;
     const humanCreated = await handleRequest(db, req(
-        'PUT', humanPath, token, {
-            kind: 'person',
-            title: 't',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', humanPath, token, { kind: 'person' },
     ));
     assertStrictEquals(humanCreated.status, 403);
     assertEquals(await humanCreated.json(), {
@@ -812,13 +800,7 @@ async () => {
     const path = '/identities/' + memberId;
     const before = (await db.messagePairs.getAll()).length;
     const genesis = await handleRequest(db, req(
-        'PUT', path, token, {
-            kind: 'person',
-            title: 'first',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', path, token, { kind: 'person' },
     ));
     assertStrictEquals(genesis.status, 403);
     assertEquals(await genesis.json(), {

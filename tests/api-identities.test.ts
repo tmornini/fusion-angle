@@ -5,7 +5,6 @@ import {
     assertThrows,
 } from '@std/assert';
 import { RequestError } from '../shared/http-errors.ts';
-import type { IdentityEntityFields } from '../shared/types.ts';
 import {
     validateIdentityEntity,
     validateIdentityPiiEntity,
@@ -28,7 +27,7 @@ import { seedPersonIdentity } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { operationIdHeader } from
     './operation-id-header.ts';
-import { framedRequest } from './http-fixtures.ts';
+import { apiRequest, framedRequest } from './http-fixtures.ts';
 
 
 Deno.test('SYSTEM_MEMBER_ID is NIL_IDENTIFIER', () => {
@@ -43,26 +42,6 @@ Deno.test('validateIdentityEntity accepts person/service', () => {
     assertEquals(
         validateIdentityEntity({ kind: 'service' }),
         { kind: 'service' },
-    );
-});
-
-Deno.test('validateIdentityEntity rejects a partial profile', () => {
-    assertThrows(
-        () => validateIdentityEntity({
-            kind: 'person', title: 'Engineer',
-        }),
-        Error,
-        'missing required key "department"',
-    );
-    const whole = {
-        kind: 'person',
-        title: 'Engineer',
-        department: 'Product',
-        strengths: ['Leadership'],
-        team_dimensions: { driver: 60 },
-    };
-    assertEquals(
-        validateIdentityEntity(whole), whole as IdentityEntityFields,
     );
 });
 
@@ -144,6 +123,39 @@ Deno.test('an admin cannot round-trip a membership-less'
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );
+});
+
+// The identity is its kind alone: each of the four keys a
+// membership's profile carries is refused on it, and the
+// refusal stores nothing.
+Deno.test('an identity body naming a profile key is refused',
+async (t) => {
+    const profile: Readonly<Record<string, unknown>> = {
+        title: 'x',
+        department: 'x',
+        strengths: ['x'],
+        team_dimensions: { x: 1 },
+    };
+    for (const [key, value] of Object.entries(profile)) {
+        await t.step(key, async () => {
+            const db = await freshDb();
+            const before = (await db.messagePairs.getAll()).length;
+            const refused = await handleRequest(db, apiRequest({
+                method: 'PUT',
+                path: '/identities/XXZruirZyAOoRpNxaDnpSA',
+                token: DEV_TOKEN,
+                body: { kind: 'person', [key]: value },
+            }));
+            assertStrictEquals(refused.status, 400);
+            assertEquals(await refused.json(), {
+                error: 'unexpected key "' + key
+                    + '" for IdentityEntity',
+            });
+            assertStrictEquals(
+                (await db.messagePairs.getAll()).length, before,
+            );
+        });
+    }
 });
 
 Deno.test('bootstrap keeps the caller identity and fences'

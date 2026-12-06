@@ -29,6 +29,8 @@ import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const DAVE = generateIdentifier();
+// organizationToken's subject.
+const ORGANIZATION_ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const AT = '2026-01-01T00:00:00.000000Z';
 const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
 const INVITATION_ALPHABET =
@@ -439,6 +441,9 @@ Deno.test('a human statement lands the membership, the'
         strengths: [],
         team_dimensions: {},
     });
+    const identity = await read(db, admin, '/identities/' + id);
+    assertStrictEquals(identity.status, 200);
+    assertEquals(await identity.json(), { id, kind: 'person' });
     const pairs = await ownerPairsOf(db);
     const landed = [
         ['/invitations/', name],
@@ -455,6 +460,11 @@ Deno.test('a human statement lands the membership, the'
         new Set(landed.map((found) => found[0]!.response_at))
             .size,
         1,
+    );
+    // The identity's pair is stamped with the token's
+    // identity, the organization admin who sent the statement.
+    assertStrictEquals(
+        landed[1]![0]!.requester_identity_id, ORGANIZATION_ADMIN,
     );
 });
 

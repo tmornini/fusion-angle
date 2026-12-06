@@ -1644,25 +1644,14 @@ export async function postObjectiveDocumentOp(
 }
 
 // The wire body a synthesized PUT identities/:id carries:
-// `kind` alone. A live PUT may also fold a person profile;
-// this builder is the create/seed path, where a person
-// without a profile is valid. The identity kind is a
-// server-supplied fact the caller pins, never read off a
-// request body — the ONE builder the identity-create route
-// and the seed share.
+// `kind` alone, as every identity body is. The identity
+// kind is a server-supplied fact the caller pins, never
+// read off a request body — the ONE builder the
+// identity-create route and the seed share.
 export function identityDocumentBodyOf(
     kind: IdentityKind,
-    profile?: {
-        readonly title: string;
-        readonly department: string;
-        readonly strengths: string[];
-        readonly team_dimensions: Record<string, number>;
-    },
 ): Record<string, unknown> {
-    if (kind === 'service' || profile === undefined) {
-        return { kind };
-    }
-    return { kind, ...profile };
+    return { kind };
 }
 
 // A wired route forms its pair before dispatch; only a

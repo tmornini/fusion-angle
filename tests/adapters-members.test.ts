@@ -125,10 +125,13 @@ Deno.test(
         // Phase Final Task 2: members/human_members ROW
         // halves stripped — parent via message-plane GET.
         const row = (await ctx.GET<{
-            id: string; kind: string; title: string;
+            id: string; kind: string;
         }>('identities/' + ALICE)).body().toValue();
         assertStrictEquals(row.kind, 'person');
-        assertStrictEquals(row.title, 'Engineer');
+        const profile = (await ctx.GET<MembershipProfileEntity>(
+            profileResource(ALICE),
+        )).body().toValue();
+        assertStrictEquals(profile.title, 'Engineer');
         const pii = await deriveIdentityPii(db, ALICE);
         assertStrictEquals(pii.name, 'Alice');
         const membership = (await ctx.GET<MembershipEntity>(

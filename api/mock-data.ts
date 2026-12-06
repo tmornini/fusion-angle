@@ -133,7 +133,6 @@ import {
     membershipSeedBody,
     membershipProfileSeedBody,
     identityPersonSeedBody,
-    bootstrapCurrentIdentityBody,
     bootstrapCurrentProfileBody,
     humanMemberPiiSeedBody,
     bootstrapCurrentMemberPiiBody,
@@ -643,7 +642,7 @@ async function postMockDataLoadIn(
                 postIdentityDocumentOp(
                     adapter,
                     member.id,
-                    identityPersonSeedBody(member),
+                    identityPersonSeedBody(),
                     SYSTEM_MEMBER_ID,
                     requireMessagePair(
                         messagePairs,
@@ -714,7 +713,7 @@ async function postMockDataLoadIn(
         postIdentityDocumentOp(
             adapter,
             unaffiliated.id,
-            identityPersonSeedBody(unaffiliated),
+            identityPersonSeedBody(),
             SYSTEM_MEMBER_ID,
             requireMessagePair(
                 messagePairs,
@@ -1372,7 +1371,7 @@ export async function postBootstrapIn(
         postIdentityDocumentOp(
             adapter,
             'XXZruirZyAOoRpNxaDnpSA',
-            bootstrapCurrentIdentityBody(),
+            identityPersonSeedBody(),
             SYSTEM_MEMBER_ID,
             identityMessagePair,
         ),

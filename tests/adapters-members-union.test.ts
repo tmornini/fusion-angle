@@ -283,14 +283,7 @@ Deno.test(
             postIdentityDocumentOp,
             identityDocumentBodyOf,
         } = await import('../api/routes.ts');
-        const identityBody = identityDocumentBodyOf(
-            'person', {
-                title: 'product_manager',
-                department: 'Product',
-                strengths: [],
-                team_dimensions: {},
-            },
-        );
+        const identityBody = identityDocumentBodyOf('person');
         const spec = WRITE_RESPONSE_SPECS['identities/:id'];
         if (spec === undefined || !('conditional' in spec)) {
             throw new Error('no identities/:id spec');

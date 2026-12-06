@@ -30,6 +30,7 @@ import {
     humanMemberPiiSeedBody,
     identityCredentialSeedBody,
     identityPersonSeedBody,
+    membershipProfileSeedBody,
     mockFlowRecords,
     mockProjectFlows,
     mockStateFieldValues,
@@ -1729,18 +1730,18 @@ function claimRelease(workOrderId: string): WriteRecipe {
 }
 
 // The web app's human member creation (client/members.ts):
-// the seat, the profile, and the PII the seed builds for
-// the identity no organization seats.
+// the seat, and the profile and the PII the seed builds for
+// the identity no organization seats, at the story
+// organization.
 function humanMembershipBody(): unknown {
     const person = buildUnaffiliatedIdentity();
-    const { kind: _kind, ...profile } = identityPersonSeedBody(
-        person,
-    );
     return {
         id: generateIdentifier(),
         kind: 'human',
         membership: seatSeedBody('member', nowUtc()),
-        profile,
+        profile: membershipProfileSeedBody(
+            person, STARK_ORGANIZATION,
+        ),
         pii: humanMemberPiiSeedBody(person),
     };
 }
@@ -2150,9 +2151,7 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/token', refreshRecipe],
     ['POST identities/', posting(() => ({
         id: generateIdentifier(),
-        kind: identityPersonSeedBody(
-            buildUnaffiliatedIdentity(),
-        )['kind'],
+        kind: identityPersonSeedBody()['kind'],
     }))],
     ['PUT identities/:id', seededDocumentPut],
     // A revocation of the caller's password: the seed's

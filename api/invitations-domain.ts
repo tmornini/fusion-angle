@@ -1003,11 +1003,7 @@ function memberGeneses(
                     method: 'PUT',
                     path: identities,
                     name: created.id,
-                    state: {
-                        id: created.id,
-                        kind: 'person',
-                        ...created.profile,
-                    },
+                    state: { id: created.id, kind: 'person' },
                     condition: genesis,
                 },
                 {

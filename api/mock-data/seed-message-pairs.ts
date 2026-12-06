@@ -1041,18 +1041,12 @@ export function seatSeedBody(
     return { type, at };
 }
 
-export function identityPersonSeedBody(
-    member: SeedHumanMember,
-): Record<string, unknown> {
-    return identityDocumentBodyOf('person', {
-        title: member.title,
-        department: member.department,
-        strengths: member.strengths,
-        team_dimensions: member.team_dimensions,
-    });
+export function identityPersonSeedBody():
+    Record<string, unknown> {
+    return identityDocumentBodyOf('person');
 }
 
-// A human seat's profile: its identity's four values, but
+// A human seat's profile: its member's four values, but
 // for the organization admin's title, which differs at
 // each of its organizations (spec decision 13). The one
 // construction pass 1 forms the pair from and pass 2
@@ -1071,8 +1065,8 @@ export function membershipProfileSeedBody(
     };
 }
 
-// The bootstrap seat's profile, the values its identity
-// carries: the bootstrap keeps the title 'Admin'.
+// The bootstrap seat's profile: the bootstrap keeps the
+// title 'Admin'.
 export function bootstrapCurrentProfileBody():
     Omit<MembershipProfileEntity, 'id'> {
     return {
@@ -1090,13 +1084,6 @@ export function bootstrapCurrentProfileBody():
             amiable: 80,
         },
     };
-}
-
-export function bootstrapCurrentIdentityBody():
-    Record<string, unknown> {
-    return identityDocumentBodyOf(
-        'person', bootstrapCurrentProfileBody(),
-    );
 }
 
 // The wire body a live PUT identities/:id/credentials/:cid would
@@ -1414,7 +1401,7 @@ export function buildMockDataInvocations():
             idParams: [member.id],
             organization: undefined,
             requesterIdentityId: SYSTEM_MEMBER_ID,
-            body: identityPersonSeedBody(member),
+            body: identityPersonSeedBody(),
             operation: identityKey,
         });
         // Phase 10 Task 2: the PII facet's own document
@@ -1462,7 +1449,7 @@ export function buildMockDataInvocations():
         idParams: [unaffiliated.id],
         organization: undefined,
         requesterIdentityId: SYSTEM_MEMBER_ID,
-        body: identityPersonSeedBody(unaffiliated),
+        body: identityPersonSeedBody(),
         operation: unaffiliatedIdentityKey,
     });
     const unaffiliatedPiiKey = seedMessagePairKey(
@@ -2560,7 +2547,7 @@ export async function formBootstrapMessagePair(
             idParams: ['XXZruirZyAOoRpNxaDnpSA'],
             organization: undefined,
             requesterIdentityId: SYSTEM_MEMBER_ID,
-            body: bootstrapCurrentIdentityBody(),
+            body: identityPersonSeedBody(),
             operation: identityKey,
         },
         requestAt,

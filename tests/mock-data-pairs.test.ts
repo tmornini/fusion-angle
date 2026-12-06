@@ -301,7 +301,7 @@ Deno.test('a seeded human member\'s identities-document message pair'
         body: Record<string, unknown>;
     };
     assertStrictEquals(embedded.body['kind'], 'person');
-    assertStrictEquals(typeof embedded.body['title'], 'string');
+    assertStrictEquals('title' in embedded.body, false);
 });
 
 Deno.test('a seeded flow create pair sits at its org-nested'
@@ -499,6 +499,30 @@ async () => {
         ) + '/'),
         'Contractor',
     );
+});
+
+// The profile lives beside each membership; the identity is
+// its kind alone, in either seed.
+Deno.test('no seeded identity carries a profile key',
+async () => {
+    const bootstrap = memoryDbAdapter();
+    await postBootstrap(bootstrap, {
+        hashPassword: testHashPassword,
+    });
+    const identities = [
+        ...await (await sharedMockDb()).messagePairs.getAll(),
+        ...await bootstrap.messagePairs.getAll(),
+    ].filter(r => r.path === '/identities/');
+    assert(identities.length > 0, 'no seeded identity pair');
+    for (const row of identities) {
+        const body = messagePairJsonOf(row.response).body;
+        assertEquals(
+            ['title', 'department', 'strengths', 'team_dimensions']
+                .filter(key => key in body),
+            [],
+            row.name,
+        );
+    }
 });
 
 Deno.test('a seeded default-organization pair sits at its'

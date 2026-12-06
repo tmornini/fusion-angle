@@ -453,50 +453,14 @@ export function assertOnlyKeys(
 
 const IDENTITY_BODY_KEYS: readonly string[] = ['kind'];
 
-// Person-only. The same four fields MembershipProfileEntity
-// validates — whole or none: `{ kind }` admits a person
-// without a profile; any one to three of the four is 400;
-// a service that names any of them is 400.
-const IDENTITY_PROFILE_KEYS: readonly string[] = [
-    'title', 'department',
-    'strengths', 'team_dimensions',
-];
-
 export function validateIdentityEntity(
     body: Record<string, unknown>,
 ): IdentityEntityFields {
-    assertOnlyKeys(
-        body, IDENTITY_BODY_KEYS, 'IdentityEntity',
-        IDENTITY_PROFILE_KEYS,
-    );
-    const kind = validateEnumField(
-        body, 'kind', ['person', 'service'],
-        'identity kind', 'IdentityEntity',
-    );
-    if (kind === 'service') {
-        assertOnlyKeys(
-            body, IDENTITY_BODY_KEYS, 'IdentityEntity',
-        );
-        return { kind };
-    }
-    const namesProfile = IDENTITY_PROFILE_KEYS.some(
-        (key) => key in body,
-    );
-    if (!namesProfile) {
-        return { kind };
-    }
-    assertOnlyKeys(
-        body,
-        [...IDENTITY_BODY_KEYS, ...IDENTITY_PROFILE_KEYS],
-        'IdentityEntity',
-    );
+    assertOnlyKeys(body, IDENTITY_BODY_KEYS, 'IdentityEntity');
     return {
-        kind,
-        title: pickString(body, 'title'),
-        department: pickString(body, 'department'),
-        strengths: pickStringArray(body, 'strengths'),
-        team_dimensions: pickStringNumberRecord(
-            body, 'team_dimensions',
+        kind: validateEnumField(
+            body, 'kind', ['person', 'service'],
+            'identity kind', 'IdentityEntity',
         ),
     };
 }
@@ -521,11 +485,11 @@ export interface IdentityDocumentBody {
 // 'IdentityDocumentBody' naming convention every other
 // *DocumentBody validator uses — the label appears in the wire
 // 400 body ("unexpected key ... for IdentityEntity"), and the
-// convention's label would change those bytes. A person carries
-// the four MembershipProfileEntity profile fields whole or not at all;
-// a service that names any of them is 400. Existing `{ kind }`
-// PUTs still admit a person without a profile. Global plane
-// (family-registry.ts: organizationNested:false).
+// convention's label would change those bytes. The body is
+// `kind` alone, for a person and a service: the profile is
+// each membership's own document, and naming one of its keys
+// here is 400. Global plane (family-registry.ts:
+// organizationNested:false).
 export function validateIdentityDocumentBody(
     body: Record<string, unknown>,
 ): IdentityDocumentBody {

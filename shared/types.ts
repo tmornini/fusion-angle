@@ -468,24 +468,10 @@ export const SYSTEM_MEMBER_NAME = 'System';
 // the universal key: member.id === identity.id, always.
 export type IdentityKind = 'person' | 'service';
 
-// Person-only org profile. Whole or absent — never a
-// partial. Title is not PII; name/email/phone/bio stay
-// on the pii facet.
-export interface IdentityProfileFields {
-    title: string;
-    department: string;
-    strengths: string[];
-    team_dimensions: Record<string, number>;
-}
-
-// The entity less its id: a service, a person without
-// a profile, or a person with all four profile fields.
-// `Omit<IdentityEntity, 'id'>` would collapse the union
-// to its common keys, so callers name this type instead.
-export type IdentityEntityFields =
-    | { kind: 'service' }
-    | { kind: 'person' }
-    | ({ kind: 'person' } & IdentityProfileFields);
+// The entity less its id: its kind alone. A person's
+// profile is each membership's own document
+// (MembershipProfileEntity).
+export type IdentityEntityFields = { kind: IdentityKind };
 
 export type IdentityEntity =
     IdentityEntityFields & { id: Id };
@@ -676,10 +662,11 @@ export interface MembershipProfileEntity {
     team_dimensions: Record<string, number>;
 }
 
-// A person's org profile as read from the identity
-// document: whole, or absent. No field is ever
-// defaulted — a reader that needs a label decides what
-// absence looks like at its own call site.
+// A person's profile at one organization, as the roster's
+// join or the membership's profile document carried it:
+// whole, or absent. No field is ever defaulted — a reader
+// that needs a label decides what absence looks like at
+// its own call site.
 export type MembershipProfile =
     | {
         readonly present: true;
