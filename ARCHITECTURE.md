@@ -373,10 +373,10 @@ creates a login or handles a database password.
   keeps. `serve` connects as a member of `fa_api`.
 
 `fa_api` reads rows through one policy, `fa_api_select`,
-which hides the PII pairs that precede a DELETE at their
-document. SCHEMA.md `## The fence` states the policies,
-and SCHEMA.svg draws each role's read and write of every
-column.
+which hides the removed PII and removed profile pairs
+that precede a DELETE at their document. SCHEMA.md
+`## The fence` states the policies, and SCHEMA.svg draws
+each role's read and write of every column.
 
 A login belongs to the deployment, and the role it is a
 member of decides what it sees of `fa_message_pairs`:
@@ -385,10 +385,10 @@ member of decides what it sees of `fa_message_pairs`:
 |---|---|---|---|---|---|
 | compose | `fa_root` | `FA_POSTGRES_ROOT_URL` | none: the image's superuser | the first-login SQL and the Postgres suite | everything: a superuser bypasses the fence |
 | compose | `fa_owner_compose` | `FA_POSTGRES_OWNER_URL` | `fa_owner` | `seed`, `wipe`, and creating the api login | every column of every row |
-| compose | `fa_api_compose` | `FA_POSTGRES_API_URL` | `fa_api` | `serve` | twelve columns, and every row but the hidden PII pairs |
+| compose | `fa_api_compose` | `FA_POSTGRES_API_URL` | `fa_api` | `serve` | twelve columns, and every row but the hidden PII and profile pairs |
 | Render | `fusion_angle` | `FA_POSTGRES_HOST_URL` | `fa_owner`, keeping ADMIN alone | the host step's one job | nothing: it cannot connect after the first seed |
 | Render | the owner login | `FA_POSTGRES_OWNER_URL` | `fa_owner` | the `seed` and `wipe` jobs on OWNER | every column of every row |
-| Render | the api login | `FA_POSTGRES_API_URL` | `fa_api` | `serve` on WEB | twelve columns, and every row but the hidden PII pairs |
+| Render | the api login | `FA_POSTGRES_API_URL` | `fa_api` | `serve` on WEB | twelve columns, and every row but the hidden PII and profile pairs |
 
 The operator names Render's owner and api logins in
 their URLs. The fence gives no other role a right on the
@@ -621,7 +621,18 @@ A membership read serves the stored body plus a derived
 `identity_kind`, `person` or `service`, and a member is
 human if and only if it is `person`. Live PII joins
 `invitee_name` and `invitee_email` when the slot exists;
-removed PII omits them. A service identity
+removed PII omits them. The identity document is
+`{ kind }` and no more: how it signs in, never what an
+organization says about it. That is the membership's
+profile, the organization's own document stored beside
+the membership at
+`/invitations/<organization-id>:<identity-id>/`, named
+`profile`, so one identity seated at two organizations
+reads two profiles. An organization admin alone reads,
+writes, and removes it, a person's own included. It
+outlives the membership's removal and the removal of the
+identity's PII, and an organization admin's roster reads
+join it. A service identity
 is an AI member when it names a document in the
 organization's `ai-agents/`, and a service member when it
 names one in `services/`. An AI or a service is live

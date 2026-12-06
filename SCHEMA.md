@@ -18,9 +18,15 @@ document is `path` plus `name`: `pathname = path +
 name`, the URL API's word. `path`
 is the collection's path, always slash-bounded; `name` is
 the document's name within it — an identifier for most
-documents, a word (`pii`, `default-organization`, `binding`)
-for the singleton sub-documents, and empty for an
-operation. The ledger stores writes only — no GET rows. The
+documents, a word (`pii`, `profile`, `default-organization`,
+`binding`) for the singleton sub-documents, and empty for an
+operation. A person's PII is stored at
+(`/identities/<id>/`, `pii`); a membership's profile, the
+organization's own document, at
+(`/invitations/<organization-id>:<identity-id>/`, `profile`),
+beside the membership at (`/invitations/`,
+`<organization-id>:<identity-id>`). The ledger stores
+writes only — no GET rows. The
 table is named once, here, and anchored to `TABLE_NAMES` in
 `api/db.ts` (length 1). The name is `fa_message_pairs`.
 

@@ -282,8 +282,9 @@ name: specs, plans, and code comments cite it.
   `api/mock-data/seed-message-pairs.ts:2458`), and a
   service signs in by `client_credentials` and holds
   none; `postHumanMemberCreation`
-  (`client/members.ts:278`) lands the identity, its
-  PII, and a membership, and no credential, for a
+  (`client/members.ts:308`) lands the identity, its
+  PII, its profile, and a membership, and no
+  credential, for a
   member who cannot sign in. One primitive, two flows:
   a single-use, expiring, emailed link whose holder
   sets a password — sent when an invitation is
@@ -566,13 +567,15 @@ Each entry carries its oracle.
   lands over a DELETE head), and a singleton's first
   write sends no declaration: `putClientRegistration`
   and `deleteClientRegistration`
-  (`client/identities.ts:237`, `:258`) and the PII hop
-  of `putHumanMember` (`client/members.ts:292`) send no
+  (`client/identities.ts:237`, `:258`) and `putMemberPii`
+  (`client/members.ts:299`) send no
   conditional when the page read absence, though the
   transport has `'creates'` (`If-None-Match: *`,
   `client/request-context.ts:106`), used by the
   instance create (`client/record-instances.ts:117`) and
-  the profile hop of `putHumanMember` where its read
+  by `putMembershipProfile`
+  (`client/members.ts:280`), which sends the `'creates'`
+  latch `getMembershipProfile` returns where its read
   found none (`client/members.ts:216`), so
   two tabs registering the same client at once overwrite
   each other silently. An id is
@@ -2678,7 +2681,7 @@ measurement, and internal work.
   Rank: 4 · III · C3
 - Roster map mints `{ deleted: true }` before the PII
   fill. `buildHumanMemberMap` plants a tombstone on
-  every seat (`client/members.ts:128`);
+  every seat (`client/members.ts:127`);
   `getHumanMemberMap` then overwrites it: a sentinel
   standing in for absence. A fill that throws leaves seats looking
   erased. Oracle: `buildHumanMemberMap` carries no
@@ -3699,9 +3702,9 @@ measurement, and internal work.
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:225-229`,
-  `:261-271`, beside the save's own re-read at
-  `:563`); `#noteMutation` / `history()` beside
+  bell, `web-app/members/detail.ts:279-287`,
+  `:349-366`, beside the save's own re-read at
+  `:685`); `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header
@@ -4021,7 +4024,7 @@ measurement, and internal work.
   out. The quick reductions come first, before any
   memo: decode once before sorting rather than inside
   the comparator (`client/admin.ts:46`,
-  `client/members.ts:80-81`,
+  `client/members.ts:94-95`,
   `client/organizations.ts:22`, and
   `client/objectives.ts:52-55`, whose four callers are
   `client/objectives.ts:244`,
