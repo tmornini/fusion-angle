@@ -558,7 +558,7 @@ them for the fenced org
 via `projectClaimRolesForOrganization`. NAMED COVENANT:
 de-membership, demotion, and logout-everywhere bite at the
 next mint/refresh/exchange or access-token expiry
-(`ACCESS_TTL_SECONDS`, 15 min in `api/authentication.ts`),
+(`ACCESS_TTL_SECONDS`, 15 min in `api/token-lifetimes.ts`),
 not on the very next request.
 Sign out sends logout-everywhere: one stamp for the
 identity, which ends its sessions in every cookie jar,

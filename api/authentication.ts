@@ -119,6 +119,9 @@ import {
     REQUEST_HEADERS,
     requestHeaderOf,
 } from './request-header-names.ts';
+import {
+    ACCESS_TTL_SECONDS,
+} from './token-lifetimes.ts';
 
 // The OAuth 2.1 token + authorize logic, kept out of the route
 // table. Each function returns a RESULT (success | failure) — an
@@ -179,7 +182,6 @@ export function wireGrantError(error: string): string {
     return error;
 }
 
-const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const AUTHORIZATION_CODE_TTL_SECONDS = 10 * 60;
 
