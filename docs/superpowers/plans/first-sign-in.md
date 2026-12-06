@@ -2817,7 +2817,13 @@ Order: `requireAdmin`; body `{ at }` only (400
 otherwise); read the invitation head under the path
 organization (absent or foreign name 404; a foreign path
 is the fence's 403); not pending, or `expires_at` at or
-before `requestAt` → 409; `If-Match` naming another head
+before `requestAt` → 409; the invitee holds no live
+address (its PII removed, or its address `''`) → 409 (the
+manager's call: there is nowhere to send, a `refused`
+event would say a provider refused mail it never saw,
+and the invitations view already omits that row's
+address, so the 409 tells the organization admin nothing
+new); `If-Match` naming another head
 → 412 (`isStalePairLatch` on the head read; the gate
 answers 428 for none); then, before the send, ticket or
 notice alike (outside the ticket branch),
@@ -2849,6 +2855,10 @@ event. Earlier tickets stay valid to their own expiry.
     is 428'.
   - 'an accepted invitation is 409'; 'an expired one is
     409'.
+  - 'an invitee with no address is 409': once with the
+    invitee's PII removed, once with its address `''`;
+    nothing is sent, no ticket and no event land, and the
+    counter is not spent.
   - 'a foreign membership name is 404'.
   - 'a non-PUT credential head is a 500, and nothing is
     sent': a DELETE pair landed under the invitee's
