@@ -70,12 +70,14 @@ import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
     authenticateRequest,
-    unauthorizedBearerResponse,
     fenceRequest,
     authorizeRequest,
     authorizeIdentityPii,
     parseObjectBody,
 } from './request-auth.ts';
+import {
+    unauthorizedBearerResponse,
+} from './bearer-challenge.ts';
 import {
     routes,
     matchRoute,

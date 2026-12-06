@@ -19,7 +19,6 @@ import {
 } from './request-header-names.ts';
 import {
     HTTP_FORBIDDEN,
-    HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
 import {
     projectClaimRolesForOrganization,
@@ -80,18 +79,6 @@ export async function authenticateRequest(
         ...ctx,
         principal: principalFromClaims(result.claims),
     };
-}
-
-// Wire body is the named class. The specific reason is
-// logged only — never returned.
-export function unauthorizedBearerResponse(
-    reason: string,
-): Response {
-    console.warn('authentication failed', { reason });
-    return Response.json(
-        { error: 'invalid_token' },
-        { status: HTTP_UNAUTHORIZED },
-    );
 }
 
 type FenceResult =
