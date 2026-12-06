@@ -89,7 +89,7 @@ name: specs, plans, and code comments cite it.
   gate (`assertServingPrivileges`) does not measure:
   TRUNCATE, REFERENCES, TRIGGER, and MAINTAIN on
   `fa_message_pairs`; UPDATE and DELETE on
-  `fa_pii_deletes`, a simple view without
+  `fa_erasure_deletes`, a simple view without
   `security_invoker`, so a write through it runs as
   `fa_owner`, past every row policy; BYPASSRLS; CREATE
   on the schema or the database; and a SET-only

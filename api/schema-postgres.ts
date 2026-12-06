@@ -358,12 +358,12 @@ const FA_FUNCTIONS = [
 // body only reads or locks. A SQL function's bare `path`
 // binds to the column, so its parameters are qualified by
 // its name. The
-// select policy reads fa_pii_deletes as fa_api, which is
+// select policy reads fa_erasure_deletes as fa_api, which is
 // refused without SELECT on the view (measured: 42501).
 export const POSTGRES_FENCE = POSTGRES_SCHEMA_FENCE + '\n'
     + String.raw`ALTER TABLE fa_message_pairs ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE VIEW fa_pii_deletes AS
+CREATE OR REPLACE VIEW fa_erasure_deletes AS
 SELECT path, response_at
 FROM fa_message_pairs
 WHERE name = 'pii'
@@ -414,7 +414,7 @@ CREATE POLICY fa_api_select ON fa_message_pairs
         name = 'pii'
         AND left(path, 12) = '/identities/'
         AND EXISTS (
-            SELECT 1 FROM fa_pii_deletes d
+            SELECT 1 FROM fa_erasure_deletes d
             WHERE d.path = fa_message_pairs.path
               AND d.response_at > fa_message_pairs.response_at
         )
@@ -424,7 +424,7 @@ CREATE POLICY fa_api_insert ON fa_message_pairs
     FOR INSERT TO fa_api
     WITH CHECK (true);
 
-REVOKE ALL ON fa_message_pairs, fa_pii_deletes
+REVOKE ALL ON fa_message_pairs, fa_erasure_deletes
     FROM PUBLIC, fa_api;
 REVOKE ALL ON FUNCTION
     ${FA_FUNCTIONS}
@@ -433,7 +433,7 @@ REVOKE ALL ON FUNCTION
 GRANT INSERT ON fa_message_pairs TO fa_api;
 GRANT SELECT (${VISIBLE_PAIR_COLUMNS.join(', ')})
     ON fa_message_pairs TO fa_api;
-GRANT SELECT ON fa_pii_deletes TO fa_api;
+GRANT SELECT ON fa_erasure_deletes TO fa_api;
 GRANT EXECUTE ON FUNCTION
     ${FA_FUNCTIONS}
     TO fa_api;`;

@@ -84,7 +84,7 @@ function headOf(
 // hidden pair is never a head.
 const IDENTITIES_PREFIX = '/identities/';
 
-function isHiddenPii(
+function isErased(
     row: { id: string },
     rows: readonly { id: string }[],
 ): boolean {
@@ -192,7 +192,7 @@ function documentRows(
         return rec['path'] === path
             && rec['name'] === name
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     });
 }
 
@@ -225,7 +225,7 @@ function collectionHeadPairs(
         const rec = row as Record<string, unknown>;
         return rec['path'] === path
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     }));
 }
 
@@ -241,7 +241,7 @@ function collectionHeadPairsContaining(
     for (const row of buffer) {
         const rec = row as Record<string, unknown>;
         if (rec['path'] !== path) continue;
-        if (isHiddenPii(row, buffer)) continue;
+        if (isErased(row, buffer)) continue;
         if (!bodyContains(row, contains)) continue;
         names.add(String(rec['name']));
     }
@@ -250,7 +250,7 @@ function collectionHeadPairsContaining(
         return rec['path'] === path
             && names.has(String(rec['name']))
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     }));
 }
 
@@ -291,13 +291,13 @@ export function bufferTx(
             const row = buffer.find(
                 r => r.id === id,
             );
-            return row === undefined || isHiddenPii(row, buffer)
+            return row === undefined || isErased(row, buffer)
                 ? null
                 : visiblePairOf(row);
         },
         async getAll(): Promise<VisiblePair[]> {
             return buffer
-                .filter((row) => !isHiddenPii(row, buffer))
+                .filter((row) => !isErased(row, buffer))
                 .map(visiblePairOf);
         },
         async getCollectionPairs(
@@ -307,7 +307,7 @@ export function bufferTx(
                 .filter(row => (
                     row as Record<string, unknown>
                 )['path'] === path
-                    && !isHiddenPii(row, buffer))
+                    && !isErased(row, buffer))
                 .sort(byResponseAtThenId)
                 .map(visiblePairOf);
         },
@@ -322,7 +322,7 @@ export function bufferTx(
                     return rec['path']
                         === path
                         && rec['name'] === name
-                        && !isHiddenPii(row, buffer);
+                        && !isErased(row, buffer);
                 })
                 .sort(byResponseAtThenId)
                 .map(visiblePairOf);

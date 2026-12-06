@@ -364,7 +364,7 @@ creates a login or handles a database password.
 - `fa_api` holds CONNECT on the database and USAGE on
   schema `public`, INSERT on `fa_message_pairs` and
   SELECT on its twelve readable columns, SELECT on
-  `fa_pii_deletes`, and EXECUTE on eight named
+  `fa_erasure_deletes`, and EXECUTE on eight named
   functions: the DDL's five, the two organization-row
   locks, and `fa_credential_secrets`.
   On the ledger's objects, nothing else: no UPDATE,

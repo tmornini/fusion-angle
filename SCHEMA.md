@@ -202,7 +202,7 @@ columns, `id`, `operation_id`, `path`, `name`,
 `supersedes`, `requester_identity_id`, `method`,
 `response_at`, `request_hash`, `response`,
 `response_salt`, and `response_hash`; SELECT on the
-view `fa_pii_deletes`; and EXECUTE on eight functions,
+view `fa_erasure_deletes`; and EXECUTE on eight functions,
 the DDL's five and the fence's three below
 (`FA_FUNCTIONS`, `api/schema-postgres.ts`). The seven fenced
 columns — `request`, `request_salt`, `request_secrets`,
@@ -221,7 +221,7 @@ whole by every seed:
   `identities/:id/pii` pair that precedes a DELETE at
   its document; the DELETE head stays visible.
   `fa_api_insert` admits every insert.
-- The view `fa_pii_deletes` (`path`, `response_at` of
+- The view `fa_erasure_deletes` (`path`, `response_at` of
   each PII DELETE). The select policy reads it, not its
   own table, which Postgres refuses as recursion; the
   view runs with its owner's rights.

@@ -1590,7 +1590,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         }
     });
 
-    // The SELECT policy reads fa_pii_deletes as the api
+    // The SELECT policy reads fa_erasure_deletes as the api
     // login: the DELETE stays, the PUT before it is hidden.
     // The read needs SELECT on the view, which shows the api
     // login a path and a stamp, nothing more.
@@ -1601,7 +1601,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 SELECT id FROM fa_message_pairs WHERE name = 'pii'
             `], [{ id: piiDeleteUuid }]);
             const deletes = await api.query<Record<string, unknown>>`
-                SELECT * FROM fa_pii_deletes
+                SELECT * FROM fa_erasure_deletes
             `;
             assertEquals(
                 deletes.map((row) => Object.keys(row).sort()),
@@ -1663,7 +1663,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         const rows = await owner.query<{ held: string }>`
             SELECT o.relation || ' ' || p.privilege AS held
             FROM unnest(ARRAY[
-                'fa_message_pairs', 'fa_pii_deletes'
+                'fa_message_pairs', 'fa_erasure_deletes'
             ]) AS o(relation)
             CROSS JOIN unnest(ARRAY[
                 'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
@@ -1696,9 +1696,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         );
         try {
             assertEquals(await relationRights(owner, 'fa_api'), [
+                'fa_erasure_deletes SELECT',
                 'fa_message_pairs INSERT',
                 'fa_message_pairs SELECT',
-                'fa_pii_deletes SELECT',
             ]);
             assertEquals(await relationRights(owner, 'public'), []);
         } finally {
