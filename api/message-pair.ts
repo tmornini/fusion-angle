@@ -785,6 +785,17 @@ export function attemptFor(
     return 'blind';
 }
 
+// A wired route forms its pair before dispatch; only a
+// below-facade caller could arrive without one.
+export function requirePair(
+    messagePair: MessagePair | undefined,
+): MessagePair {
+    if (messagePair === undefined) {
+        throw new Error('a wired route formed no pair');
+    }
+    return messagePair;
+}
+
 // The statement's own latch judgment, run ahead against a
 // head the write's transaction read: true when its lone
 // row would answer stale.

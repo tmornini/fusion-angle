@@ -19,8 +19,8 @@ import {
     attemptFor,
     membershipProfilePathOf,
     PROFILE_DOCUMENT_NAME,
+    requirePair,
     runWrite,
-    type MessagePair,
 } from './message-pair.ts';
 import type {
     DeleteHandler,
@@ -47,17 +47,6 @@ export function unacceptedProfileRefusal(
 ): string {
     return 'a profile is written for an accepted'
         + ' membership; this one is ' + state;
-}
-
-// The gate forms the pair of every wired write. Its absence
-// is a wiring fault, never a write to skip.
-function requirePair(
-    messagePair: MessagePair | undefined,
-): MessagePair {
-    if (messagePair === undefined) {
-        throw new Error('a wired route formed no pair');
-    }
-    return messagePair;
 }
 
 // GET …/invitations/:membership-id/profile. The profile

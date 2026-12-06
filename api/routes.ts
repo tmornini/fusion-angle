@@ -106,6 +106,7 @@ import {
     rawIfMatchFromMessagePair,
     PII_DOCUMENT_NAME,
     PROFILE_ROUTE_PATTERN,
+    requirePair,
 } from './message-pair.ts';
 import type {
     MessagePair,
@@ -1652,17 +1653,6 @@ export function identityDocumentBodyOf(
     kind: IdentityKind,
 ): Record<string, unknown> {
     return { kind };
-}
-
-// A wired route forms its pair before dispatch; only a
-// below-facade caller could arrive without one.
-function requirePair(
-    messagePair: MessagePair | undefined,
-): MessagePair {
-    if (messagePair === undefined) {
-        throw new Error('a wired route formed no pair');
-    }
-    return messagePair;
 }
 
 // The create's gate: a flow that names a record type
