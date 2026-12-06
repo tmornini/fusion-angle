@@ -1453,15 +1453,21 @@ measurement, and internal work.
   true` beside an empty selection
   Rank: 2 · IV · C1
 - A 401 omits `WWW-Authenticate`. RFC 9110 §15.5.2
-  requires the header (MUST), and RFC 6750 §3
-  requires the Bearer challenge on a resource
-  server. The bearer refusal
-  (`unauthorizedBearerResponse`,
-  `api/request-auth.ts:87-95`) and the token
-  endpoint's refusal both return JSON and a status and no
-  challenge. Oracle: every 401
-  carries `WWW-Authenticate`, Bearer on the
-  resource door.
+  requires the header (MUST). The bearer gate's 401
+  carries the Bearer challenge (RFC 6750 §3,
+  `unauthorizedBearerResponse`,
+  `api/bearer-challenge.ts`); the token endpoint's
+  refusals and `authentication/authorize`'s
+  (`api/authentication.ts:1736`) still return JSON and
+  a status and no challenge. Two token-endpoint flows
+  read `Authorization: Bearer`: token exchange
+  (`api/authentication.ts:1199-1216`, `:1232`, `:1241`)
+  and client credentials (`:1322`); their 401s leave
+  through `api/api.ts:1312-1322`. Oracle: every 401 of
+  `authentication/token` and `authentication/authorize`
+  carries `WWW-Authenticate`, and the token exchange's
+  and the client-credentials refusals carry a Bearer
+  challenge.
   Rank: 2 · IV · C1
 - The not-found page answers 200. A document
   navigation to a path no file serves gets

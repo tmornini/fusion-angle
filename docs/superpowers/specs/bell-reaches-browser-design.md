@@ -428,9 +428,10 @@ operator did not.
    resolves no organization for hears its identity
    alone; a service token is fenced as any other. No
    bearer, or a bad, expired, or anonymous one, is the
-   bearer gate's 401, which carries `WWW-Authenticate:
-   Bearer` on every route (RFC 9110 §15.5.2, RFC 6750
-   §3). Another identity's `:id` is 403. An open first
+   bearer gate's 401, which carries a `WWW-Authenticate`
+   Bearer challenge on every route (RFC 9110 §15.5.2,
+   RFC 6750 §3; R21 gives its values). Another
+   identity's `:id` is 403. An open first
    awaits the process's bell, then judges both caps and
    enters with no wait between. A LISTEN that cannot be
    made is 503 with `Retry-After`, and holds no place, so
@@ -600,8 +601,10 @@ Layer 1, memory, through `handleRequest` and
   fenced organization, the route's identity, and the
   actor, never the identity the body names and never
   `full`.
-- Every 401 of the bearer gate carries
-  `WWW-Authenticate: Bearer`.
+- Every 401 of the bearer gate carries a Bearer
+  challenge: `Bearer realm="api"` where the request
+  held no bearer, and `Bearer realm="api",
+  error="invalid_token"` where it held one (R21).
 - A session ends at sign-in plus 12 hours: a rotation
   keeps the expiry; a presented refresh token that
   outlives its session is refused; an access token and
@@ -671,8 +674,9 @@ stands:
 1. **One bell, named by the operation.** Server only.
    Decision 1.
 1a. **Challenge every bearer refusal.** The bearer
-   gate's 401 carries `WWW-Authenticate: Bearer` on every
-   route. Its own commit, before unit 2, which depends on
+   gate's 401 carries a `WWW-Authenticate` Bearer
+   challenge (R21) on every route. Its own commit,
+   before unit 2, which depends on
    it; it closes the resource-server half of TODO.md's
    "A 401 omits `WWW-Authenticate`".
 2. **Serve the stream.** Decisions 2 to 9, the route in
@@ -769,6 +773,10 @@ entries that cite it ("Two processes", "Chats",
   the bell). Oracle: a credential PUT whose body's
   `identity_id` is not its path's answers 400, as a
   token's and a provider's do.
+- The bearer gate matches the scheme `Bearer` by case
+  (`api/request-auth.ts:63`), where RFC 9110 §11.1
+  makes it case-insensitive. Oracle: `Authorization:
+  bearer <a good token>` is answered as `Bearer` is.
 - The per-process cap is shared by every tenant. Oracle:
   one organization's streams at the cap leave another
   organization's open answered 200.
@@ -989,6 +997,16 @@ plan, the master session ruled and this spec moved:
   or is a membership or an invitation, which names its
   own event. `identityTargetsFor` reads the route's
   `:id` alone.
+- R21 (Decision 4, `## Tests`, `## Units` 1a; from unit
+  1a's review, giving R5 its values): a Bearer
+  challenge always carries an auth-param, since RFC
+  6750 §3 says the scheme "MUST be followed by one or
+  more auth-param values" and the draft's bare
+  `Bearer` broke it. A request that held no bearer is
+  answered `Bearer realm="api"`, with no error (RFC
+  6750 §3.1); a bearer refused is answered
+  `Bearer realm="api", error="invalid_token"`, and
+  nothing more. One protection space, one realm.
 - Citations corrected: fact 3 (`api/api.ts:1430-1449`,
   `api/db-memory.ts:23-27`, `api/ledger-seed.ts:306-310`,
   `server/postgres-seed.ts:111-115`,

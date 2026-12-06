@@ -19,7 +19,8 @@ cross-tab BroadcastChannel bus retired.
 Layer 1 before the next starts, with two move commits of
 their own (M1, M2) between unit 1 and unit 1a (R18). Unit 1 moves the event
 from a dead post into every row's `notify`. Unit 1a
-puts `WWW-Authenticate: Bearer` on the gate's 401.
+puts a `WWW-Authenticate` Bearer challenge on the
+gate's 401.
 Unit 2 adds the bell seam (memory emits after commit;
 Postgres LISTENs on a client of its own), a hub per
 served adapter, the route, the three `FA_NOTIFICATION_*`
@@ -40,7 +41,7 @@ Layer 2, Docker Compose for the Postgres suite.
 approved 2026-12-06 and amended the same day after two
 review rounds, then again from unit 1's review
 (`## Amended after plan review`: R1-R8, R11-R16, R18,
-R20). "D*n*" is its Decision *n*; "fact *n*" its
+R20, R21). "D*n*" is its Decision *n*; "fact *n*" its
 `## Facts` item *n*; "R*n*" a ruling recorded there. R9,
 R10, R17, and R19 are the master session's plan rules,
 held in this plan, not the spec: R9 and R10 in
@@ -171,7 +172,7 @@ touches.
 
 Within the spec's `## Left to the builder`, its
 strictures, and the spec's rulings R1-R8, R11-R16, R18,
-and R20. A
+R20, and R21. A
 reviewer may overturn any one.
 
 1. **The event rides the row as a domain value.**
@@ -745,9 +746,12 @@ Spec: `## Units` 1a, D4 (R5), `## Docs` (TODO.md
 `MISSING_BEARER_TOKEN = 'missing bearer token'`, which
 `authenticateRequest` (:64) returns and
 `unauthorizedBearerResponse(reason)` compares: that
-reason answers `WWW-Authenticate: Bearer`, every other
-`WWW-Authenticate: Bearer error="invalid_token"` (RFC
-6750 §3, §3.1). The header's name is a constant there,
+reason answers `WWW-Authenticate: Bearer realm="api"`,
+every other `WWW-Authenticate: Bearer realm="api",
+error="invalid_token"` (RFC 6750 §3, §3.1; R21: a
+bare `Bearer`, as first written here, breaks §3's
+"MUST be followed by one or more auth-param
+values"). The header's name is a constant there,
 outside `RESPONSE_HEADERS` (Decision 12). The body is unchanged.
 The anonymous principal stays 401 at the gate (R5).
 
@@ -762,18 +766,20 @@ The anonymous principal stays 401 at the gate (R5).
   // GET /identities/<ADMIN>/notifications and
   // GET /organizations/STARK/ideas/, no Authorization
   assertEquals(res.status, 401);
-  assertEquals(res.headers.get('www-authenticate'), 'Bearer');
+  assertEquals(res.headers.get('www-authenticate'),
+      'Bearer realm="api"');
   'an expired bearer is 401 with invalid_token'
   // expiredToken() on both paths
   assertEquals(res.headers.get('www-authenticate'),
-      'Bearer error="invalid_token"');
+      'Bearer realm="api", error="invalid_token"');
   'an anonymous bearer is 401 with invalid_token'
   // an access token whose sub is ANONYMOUS_ID
   'a forged bearer is 401 with invalid_token'
   // organizationToken() with its signature's last
   // character changed
   'a non-Bearer scheme is 401 with a Bearer challenge'
-  // Authorization: Basic <base64> → exactly 'Bearer'
+  // Authorization: Basic <base64> → exactly
+  // 'Bearer realm="api"'
   ```
 
   `$ONE tests/api-bearer-challenge.test.ts` — FAIL (no
@@ -1131,7 +1137,8 @@ reaches one `leave` (Decision 14).
   'a token that expires while its open waits is 401 with no timer'
   // FakeTime; expiresAt now + 5; the subscribe held;
   // tick 6 s; resolve → 401, www-authenticate
-  // 'Bearer error="invalid_token"'; the sanitizers see
+  // 'Bearer realm="api", error="invalid_token"'; the
+  // sanitizers see
   // no timer
   'a lost bell ends every stream and the next open subscribes'
   'building a hub subscribes nothing and starts no timer'
