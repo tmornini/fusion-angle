@@ -1046,10 +1046,72 @@ a later task's text differ, this note is the tree.
   `MAIL_CAP_WINDOW_MS` old still counts; a refusal counts
   nothing and does not refresh the key's place.
   `settled()` is a snapshot of the work run so far.
-- **T1.2:** the status special case in
-  `server/http-server.ts` now reads
-  `requestHandlerFor(options.commit, undefined)`; T1.2
-  removes it.
+- **T1.2 is built** (`Boot the listener with mail from
+  the env`). Where it differs from its Interfaces block:
+  - `server/mail-refusals.ts` is a leaf holding the
+    refusal constants, which `server/mail-env.ts`
+    re-exports (the allowlist in `postgres-gate.ts` and
+    `mail-env.ts` would otherwise import each other's
+    values). Two constants are new:
+    `MAIL_API_KEY_MISSING` and `OUTBOX_NOT_PRIVATE`.
+  - `boot(listenEnv, staticRoot, build, mail)`: `main`
+    reads the listen env, then the mail env, then
+    `mailSenderFor`, `prepareOutbox` (outbox only),
+    `mailOf(sender, env.publicOrigin, Date.now)`.
+  - The `listening` line gains `mailTransport`, and
+    nothing else of the mail env is logged.
+  - `FA_MAIL_TRANSPORT` is exactly `provider`, or
+    `outbox:` and an absolute path, untrimmed and never
+    canonicalized; an empty `FA_MAIL_API_KEY` counts as
+    absent; `FA_MAIL_FROM` admits no whitespace or
+    control character.
+  - `prepareOutbox` makes a missing directory 0700, then
+    `lstat`s it, then probe-writes. It refuses with
+    `OUTBOX_NOT_PRIVATE` a leaf that is a symbolic link
+    or no directory, a mode group or others can read
+    (`mode & 0o044`), a mode the platform does not
+    report, and a directory it cannot examine (the
+    manager's call, on an automated security finding:
+    a message file is 0644 by necessity and holds a live
+    link, so the directory is what protects it). 0700,
+    0733, and 0711 pass. The owner is not checked.
+  - An outbox file is
+    `<directory>/<generateIdentifier()>.txt`, mode 0644,
+    holding `From`, `To`, `Subject`, a blank line, and
+    the text. The sender logs nothing; a failed write is
+    `unreachable` with the error's name.
+  - `MAIL_DRAIN_MS = 4_000`; `Origin` (browser fixtures)
+    gains `sender` and `mail`.
+- **`deno eval` binds no permission.** On Deno 2.9.8 it
+  holds every permission whatever flags it is given, so
+  it proves no grant. A test of a grant runs
+  `deno run --no-prompt … -` with the program on stdin,
+  as `tests/server-main.test.ts` now does. T1.2's and
+  T1.3's text saying `deno eval` parses a grant as
+  `deno compile` does is false.
+- **T1.3: the outbox grant is read and write on the one
+  directory** (the manager's call: the `lstat` needs
+  read, and a relative read grant resolves against the
+  launch directory as the write grant does, measured).
+  `bin/build` compiles with `--allow-read=fa-outbox
+  --allow-write=fa-outbox`; `bin/develop` and compose
+  grant read on their outbox too. T1.3's pin is "the
+  binary may read and write only `fa-outbox`", and its
+  text saying the binary holds no `--allow-read` is
+  superseded. Also: the compose mount must exist before
+  boot with mode 0733 (a boot-made directory is 0700);
+  every launcher names the outbox by its canonical
+  path; `FA_MAIL_API_KEY` may be interpolated empty
+  beside an outbox; `mailTransport` is on the
+  `listening` line. If the mount's mode as the
+  container sees it is refused as `OUTBOX_NOT_PRIVATE`,
+  that is BLOCKED and reported, never a weaker check.
+  Until T1.3 lands every launcher's serve refuses with
+  `missing required env FA_MAIL_TRANSPORT`.
+- **T1.9:** await `origin.mail.supervisor.settled()`
+  before reading `origin.sender.messages`. Links name
+  `MAIL_TEST_ORIGIN`; follow one as
+  `baseUrl + url.pathname + url.hash`.
 - **T1.6:** `tests/request-header-states.test.ts` builds
   one module-level handler with no mail, so the forgot
   door answers 500 there once it joins that file's pins.
@@ -1063,8 +1125,12 @@ a later task's text differ, this note is the tree.
   and the op sanitizer sees it.
 - **T1.11 also corrects:** `TODO.md:3937-3942` (the
   in-process transport no longer routes through
-  `handleRequest`), and AGENTS.md's `tests/fixtures/` list,
-  which must name `mail-handler.ts`.
+  `handleRequest`); AGENTS.md's `tests/fixtures/` list,
+  which must name `mail-handler.ts`; AGENTS.md's
+  required-env section, which must name the four mail
+  variables and that `FA_MAIL_API_KEY` is never logged;
+  and the covenant sentence in ARCHITECTURE.md, which
+  gains the read and write grant on `fa-outbox`.
 
 ### T1.1: The mail value and the API's door
 
