@@ -34,7 +34,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"etrsi0vX0QS3oi35SuUX4g\",\"kind\":\"human\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.133000Z\"},\"identity\":{\"title\":\"Consultant\",\"department\":\"Advisory\",\"strengths\":[\"Process Design\",\"Facilitation\"],\"team_dimensions\":{\"driver\":60,\"analytical\":70,\"expressive\":65,\"amiable\":72}},\"pii\":{\"name\":\"Riley Okafor\",\"email\":\"riley.okafor@example.net\",\"phone\":\"+1 (555) 310-6642\",\"bio\":\"Independent consultant awaiting a first organization membership.\"}}"
+          "text": "{\"id\":\"etrsi0vX0QS3oi35SuUX4g\",\"kind\":\"human\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.132000Z\"},\"identity\":{\"title\":\"Consultant\",\"department\":\"Advisory\",\"strengths\":[\"Process Design\",\"Facilitation\"],\"team_dimensions\":{\"driver\":60,\"analytical\":70,\"expressive\":65,\"amiable\":72}},\"pii\":{\"name\":\"Riley Okafor\",\"email\":\"riley.okafor@example.net\",\"phone\":\"+1 (555) 310-6642\",\"bio\":\"Independent consultant awaiting a first organization membership.\"}}"
         }
       },
       "response": {
@@ -82,16 +82,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.136000Z"
+            "2020-01-01T00:00:02.135000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.133000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:etrsi0vX0QS3oi35SuUX4g\",\"identity_id\":\"etrsi0vX0QS3oi35SuUX4g\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.132000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:etrsi0vX0QS3oi35SuUX4g\",\"identity_id\":\"etrsi0vX0QS3oi35SuUX4g\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"etrsi0vX0QS3oi35SuUX4g\",\"kind\":\"human\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.133000Z\"},\"identity\":{\"title\":\"Consultant\",\"department\":\"Advisory\",\"strengths\":[\"Process Design\",\"Facilitation\"],\"team_dimensions\":{\"driver\":60,\"analytical\":70,\"expressive\":65,\"amiable\":72}},\"pii\":{\"name\":\"Riley Okafor\",\"email\":\"riley.okafor@example.net\",\"phone\":\"+1 (555) 310-6642\",\"bio\":\"Independent consultant awaiting a first organization membership.\"}}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"etrsi0vX0QS3oi35SuUX4g\",\"kind\":\"human\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.132000Z\"},\"identity\":{\"title\":\"Consultant\",\"department\":\"Advisory\",\"strengths\":[\"Process Design\",\"Facilitation\"],\"team_dimensions\":{\"driver\":60,\"analytical\":70,\"expressive\":65,\"amiable\":72}},\"pii\":{\"name\":\"Riley Okafor\",\"email\":\"riley.okafor@example.net\",\"phone\":\"+1 (555) 310-6642\",\"bio\":\"Independent consultant awaiting a first organization membership.\"}}'"
     }
   ]
 }

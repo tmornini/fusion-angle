@@ -569,6 +569,12 @@ de-membership, demotion, and logout-everywhere bite at the
 next mint/refresh/exchange or access-token expiry
 (`ACCESS_TTL_SECONDS`, 15 min in `api/token-lifetimes.ts`),
 not on the very next request.
+A session ends 12 hours after sign-in
+(`SESSION_TTL_SECONDS`): a rotation inherits that end
+and an exchange its presented token's `exp`, so neither
+slides it; an access token lives to the earlier of 15
+minutes and the end it inherits; and a refresh token
+that outlives its session is refused.
 Sign out sends logout-everywhere: one stamp for the
 identity, which ends its sessions in every cookie jar,
 each at its own next refresh.

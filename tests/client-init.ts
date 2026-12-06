@@ -43,7 +43,7 @@ export function getDbAdapter(): ClientFacadeAdapter {
     return adapter;
 }
 
-const SESSION_TTL_SECONDS = 15 * 60;
+const CLIENT_TOKEN_TTL_SECONDS = 15 * 60;
 
 async function mintSessionToken(
     sub: string,
@@ -55,7 +55,7 @@ async function mintSessionToken(
         roles: [],
         name,
         iat: nowEpochSeconds(),
-        ttlSeconds: SESSION_TTL_SECONDS,
+        ttlSeconds: CLIENT_TOKEN_TTL_SECONDS,
         jti: generateIdentifier(),
     });
 }

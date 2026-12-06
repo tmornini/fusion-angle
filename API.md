@@ -720,7 +720,12 @@ body. The code grant's 401 wire body is
 that from `invalid or used authorization code`, maps
 a client_credentials replay of `invalid_grant` to
 the same body, maps `missing refresh token` to the
-same body, and maps a failure that starts with
+same body, maps `refresh token outlives its session`
+(a refresh token signed for longer than its 12-hour
+session) to the same body, maps `refresh token is not
+an exchange subject` (a refresh token presented as the
+exchange's Bearer) to `invalid_request` (RFC 8693
+§2.2.2), and maps a failure that starts with
 `invalid client_assertion` to `invalid_client`. An
 absent refresh cookie is that missing-token grant,
 and the token door does not log it. The token

@@ -611,7 +611,8 @@ Layer 1, memory, through `handleRequest` and
 - A session ends at sign-in plus 12 hours: a rotation
   keeps the expiry; a presented refresh token that
   outlives its session is refused; an access token and
-  an exchange never outlive it.
+  an exchange never outlive it; a refresh token, live or
+  spent, is refused as an exchange subject (R12, R23).
 - Building an adapter opens no LISTEN and starts no
   timer.
 - The client's count: three failed opens stop it; a
@@ -649,8 +650,6 @@ origin:
   `not-found` signed in open none; a refused refresh on
   a public page does not navigate.
 - A multi-row write rings a memory stream once.
-- A 30-day refresh token is refused as an exchange
-  subject.
 - A test that stales a page on purpose mutes the bell
   for that body.
 
@@ -771,6 +770,23 @@ entries that cite it ("Two processes", "Chats",
   refresh token minted before the deploy stays usable
   that way until it expires, unless the operator rotates
   `FA_JWT_HMAC_SIGNING_KEY`.
+- The exchange bounds no subject's span. R12 refuses a
+  subject by its token head, and a wipe erases every
+  head and keeps the key, so a refresh token minted
+  before a wipe is headless and exchanges until its own
+  `exp`: 30 days for one minted before unit 2a deploys,
+  12 hours after. Rotating `FA_JWT_HMAC_SIGNING_KEY` with
+  the wipe ends it. Oracle: an exchange subject whose
+  `exp - iat` exceeds the access lifetime is refused,
+  with no ledger read.
+- The token endpoint's older refusals pass their reason
+  through as `error` (`wireGrantError`,
+  `api/authentication.ts`: `invalid refresh token:
+  expired`, `token chain revoked`), where RFC 6749 §5.2
+  and RFC 8693 §2.2.2 name registered codes. Oracle:
+  every refusal of `POST authentication/token` carries a
+  registered `error` code and its reason in the log
+  alone.
 - A credential's stored `identity_id` is tied to no
   path (`api/routes.ts:3909-3916`; R20 keeps it from
   the bell). Oracle: a credential PUT whose body's
@@ -1031,6 +1047,19 @@ plan, the master session ruled and this spec moved:
   2. Memory is bounded a stream by the transport's
   buffer. The page's reader reads once for a run of
   rings.
+- R23 (`## Tests`, `## Close-out`; from unit 2a's
+  review): the two refusals unit 2a adds answer a
+  registered code and keep their reason in the log. A
+  refresh token that outlives its session answers
+  `invalid_grant` (RFC 6749 §5.2); a refresh token as
+  an exchange subject answers `invalid_request`, since
+  RFC 8693 §2.2.2 says a subject token unacceptable for
+  any reason "MUST" answer that code. Neither body is
+  an oracle: each tells a holder what the token's own
+  claims already say. The pin on the exchange subject
+  is Layer 1, where `## Tests` listed it under Layer 2
+  by a slip: the refusal is the token endpoint's and
+  paints nothing.
 - Citations corrected: fact 3 (`api/api.ts:1430-1449`,
   `api/db-memory.ts:23-27`, `api/ledger-seed.ts:306-310`,
   `server/postgres-seed.ts:111-115`,

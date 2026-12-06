@@ -83,13 +83,13 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.096000Z"
+            "2020-01-01T00:00:02.095000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.095000Z\",\"chain_id\":\"wFyiUP16cHwqjtMWgUnJhQ\",\"id\":\"G4H0_nAYLbTBb0HzPTOdCQ\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"G4H0_nAYLbTBb0HzPTOdCQ\"}"
+          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.094000Z\",\"chain_id\":\"wFyiUP16cHwqjtMWgUnJhQ\",\"id\":\"G4H0_nAYLbTBb0HzPTOdCQ\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"G4H0_nAYLbTBb0HzPTOdCQ\"}"
         }
       },
       "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/G4H0_nAYLbTBb0HzPTOdCQ/revocation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"
