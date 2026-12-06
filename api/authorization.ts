@@ -212,6 +212,17 @@ export function isPermitted(
             && pathSegs.length === 3
             && pathSegs[2] === 'invitations'
         ) continue;
+        // Nor does it admit a member to a membership's
+        // profile: every verb there is the organization
+        // admin's, the person's own profile included.
+        // This names `profile` alone, so the membership
+        // and its versions stay a member's to read.
+        if (
+            entry.pathPrefix === '/organizations/:id'
+            && pathSegs.length === 5
+            && pathSegs[2] === 'invitations'
+            && pathSegs[4] === 'profile'
+        ) continue;
         for (const role of entry.roles) {
             if (heldRoles.includes(role)) return true;
         }

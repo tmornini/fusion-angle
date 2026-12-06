@@ -8,6 +8,7 @@ import {
     INSTANCE_DETAIL_PATTERN,
     RECORD_TYPE_DETAIL_PATTERN,
 } from '../api/family-registry.ts';
+import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { createArchiveGraph } from
@@ -123,6 +124,10 @@ const DUMMY_BODIES: Readonly<
     'identities/:id/pii': {
         name: 'N', email: 'e@x', phone: 'AjdvjuECVZEgZoFajaIEkg',
         bio: 'b',
+    },
+    [PROFILE_ROUTE_PATTERN]: {
+        title: 'T', department: 'D',
+        strengths: [], team_dimensions: {},
     },
     'identities/:id/credentials/:cid': {
         identity_id: ID, kind: 'password',

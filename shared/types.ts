@@ -663,11 +663,13 @@ export interface MemberEntity {
     type: MemberKind;
 }
 
-// human_members detail row, keyed by the shared member id.
-// Contact PII (name/email/phone/bio) lives in identity_pii;
-// this row carries only the org profile.
+// A membership's profile: what its organization says about
+// the person in the seat. `id` is the membership name,
+// `<organization-id>:<identity-id>`, as PII's is its
+// identity's id. Contact PII (name/email/phone/bio) lives
+// in identity_pii.
 export interface MembershipProfileEntity {
-    id: MemberId;
+    id: string;
     title: string;
     department: string;
     strengths: string[];

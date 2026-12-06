@@ -1,11 +1,15 @@
 import type {
+    MemberId,
     MembershipProfileEntity,
 } from '../../shared/types.ts';
 
 export type SeedHumanMember = Omit<
     MembershipProfileEntity,
-    'strengths' | 'team_dimensions'
+    'id' | 'strengths' | 'team_dimensions'
 > & {
+    // The member's own id: its identity's, where the
+    // profile's is its membership's name.
+    id: MemberId;
     // Contact PII lives in identity_pii, not the
     // human_members detail row. The seed carries it
     // here and the writer routes it into the PII row.

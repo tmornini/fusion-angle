@@ -255,17 +255,35 @@ function headerFieldsWithOperationId(
 // The stored (path, name) of a write, in ONE place for the
 // gate (api.ts's head read, DELETE table, and locks) and the
 // former: the route splitter, then the canonical
-// organization prefix, then the two named overrides — a
+// organization prefix, then the named overrides — a
 // create-shaped collection POST names its created entity
-// (createdEntityName), and PII names its singleton. PII is
-// the one route whose literal last segment is a document
-// name, not an operation (spec 2026-09-15 exact-read folds
-// § 3): `path = /identities/<id>/`, `name = pii`, the same
-// pathname as its URL. pathAndNameOf keeps its literal-tail
-// rule — widening it would rename every operation
-// (transition, rotation, acceptance).
+// (createdEntityName), and PII and the membership profile
+// each name their singleton. Theirs are the two routes
+// whose literal last segment is a document name, not an
+// operation (spec 2026-09-15 exact-read folds § 3). PII:
+// `path = /identities/<id>/`, `name = pii`, the same
+// pathname as its URL. The profile: `path =
+// /invitations/<membership-name>/`, `name = profile`,
+// beside its membership and under no organization prefix,
+// so its URL's `organizations/<id>/` is no part of it.
+// pathAndNameOf keeps its literal-tail rule — widening it
+// would rename every operation (transition, rotation,
+// acceptance).
 const PII_ROUTE_PATTERN = 'identities/:id/pii';
 export const PII_DOCUMENT_NAME = 'pii';
+export const PROFILE_ROUTE_PATTERN =
+    'organizations/:id/invitations/:membership-id/profile';
+export const PROFILE_DOCUMENT_NAME = 'profile';
+// Where the membership name sits in the profile's path.
+const PROFILE_MEMBERSHIP_SEGMENT = 3;
+
+export function membershipProfilePathOf(
+    membershipName: string,
+): string {
+    return canonicalPath(
+        undefined, '/invitations/' + membershipName + '/',
+    );
+}
 
 export function storedPathAndNameOf(input: {
     readonly routePattern: string;
@@ -282,6 +300,19 @@ export function storedPathAndNameOf(input: {
                     + '/',
             ),
             name: PII_DOCUMENT_NAME,
+        };
+    }
+    if (input.routePattern === PROFILE_ROUTE_PATTERN) {
+        const membershipName =
+            input.pathSegments[PROFILE_MEMBERSHIP_SEGMENT];
+        if (membershipName === undefined) {
+            throw new Error(
+                'a profile path names no membership',
+            );
+        }
+        return {
+            path: membershipProfilePathOf(membershipName),
+            name: PROFILE_DOCUMENT_NAME,
         };
     }
     const pathAndName = pathAndNameOf(
@@ -1852,6 +1883,7 @@ export const MESSAGE_PAIR_WIRED_ROUTE_PATTERNS: Set<string> = new Set([
     'identities/',
     'identities/:id',
     'identities/:id/pii',
+    PROFILE_ROUTE_PATTERN,
     'identities/:id/credentials/:cid',
     'identities/:id/registration',
     'identities/:id/default-organization',

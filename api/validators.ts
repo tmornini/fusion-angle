@@ -748,7 +748,7 @@ export function validateMembershipProfileEntity(
     assertOnlyKeys(
         body,
         MEMBERSHIP_PROFILE_KEYS,
-        'HumanMemberEntity',
+        'MembershipProfileEntity',
     );
     const strengths = pickStringArray(
         body, 'strengths',

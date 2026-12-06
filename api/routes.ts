@@ -59,6 +59,7 @@ import {
     validateIdentityCreateBody,
     validateIdentityDocumentBody,
     validateIdentityCredentialEntity,
+    validateMembershipProfileEntity,
     validateObjectiveCreateBody,
     validateObjectiveDocumentBody,
     validateObjectiveRevisionEntity,
@@ -104,6 +105,7 @@ import {
     ifMatchFromMessagePair,
     rawIfMatchFromMessagePair,
     PII_DOCUMENT_NAME,
+    PROFILE_ROUTE_PATTERN,
 } from './message-pair.ts';
 import type {
     MessagePair,
@@ -319,6 +321,11 @@ import {
     getInvitationVersionsOnIdentityNest,
     getInvitationVersionOnIdentityNest,
 } from './invitations-domain.ts';
+import {
+    deleteMembershipProfile,
+    putMembershipProfile,
+    selectMembershipProfile,
+} from './membership-profile.ts';
 import {
     headsAdmitting,
     membershipOfHead,
@@ -669,7 +676,7 @@ export type PatchHandler = (
     received?: ReceivedRequest,
 ) => Promise<unknown>;
 
-type DeleteHandler = (
+export type DeleteHandler = (
     adapter: DbAdapter,
     params: string[],
     actor: Id,
@@ -2878,8 +2885,11 @@ export type WriteMethod = 'PUT' | 'POST' | 'PATCH' | 'DELETE';
 // response body. Keyed by route pattern, not verb: a DELETE
 // never consults its successBody (the gate forms no body for
 // any DELETE — see api/api.ts), so a pattern that carries both
-// a PUT and a DELETE needs exactly one entry here, and its
-// conditional governs both.
+// a PUT and a DELETE needs one entry here, whose conditional
+// governs both. A pattern whose verbs take different
+// conditionals carries one per verb instead
+// (PerVerbWriteResponseSpec, below): the membership profile
+// requires one to PUT and takes one or none to DELETE.
 export interface WriteResponseSpec {
     readonly conditional: Conditional;
     readonly successBody?: (
@@ -3149,6 +3159,22 @@ export const WRITE_RESPONSE_SPECS:
                 body: withoutId(body ?? {}),
             },
         ),
+    },
+    // The membership's profile. Class B: a PUT declares its
+    // genesis or names the head it replaces. Its id is the
+    // membership name (param 1), as PII's is its identity's.
+    // DELETE is a tombstone, its precondition optional.
+    [PROFILE_ROUTE_PATTERN]: {
+        put: {
+            conditional: 'required',
+            successBody: (params, body) => ({
+                id: param(params, 1),
+                ...validateMembershipProfileEntity(
+                    withoutId(body ?? {}),
+                ),
+            }),
+        },
+        delete: { conditional: 'optional' },
     },
     // The state holds no secret (spec decision 6).
     [CREDENTIAL_DETAIL_PATTERN]: {
@@ -5325,6 +5351,17 @@ export const routes: Route[] = [
             put: putInvitationOnOrganizationNest,
         },
     ),
+    // The membership's profile: what this organization
+    // says about the person in the seat. Every verb is the
+    // organization admin's (isPermitted names this path).
+    // The pattern's last segment ('profile') is a document
+    // name, as PII's is: storedPathAndNameOf keeps the
+    // document beside its membership.
+    route(PROFILE_ROUTE_PATTERN, {
+        select: selectMembershipProfile,
+        put: putMembershipProfile,
+        delete: deleteMembershipProfile,
+    }),
     route(
         'organizations/:id/invitations/:membership-id'
             + '/versions/',
