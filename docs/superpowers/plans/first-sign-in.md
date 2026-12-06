@@ -1179,6 +1179,72 @@ a later task's text differ, this note is the tree.
     whether an identity id exists; `staleAnswerAhead` is
     a second producer of the stale answer, pinned
     byte-equal to the statement's.
+- **T1.5 is built** (`Add the password ticket and its
+  verdict`), every signature as its Interfaces block has
+  it; no DDL, and `fa_api` reads the whole ticket.
+  - The token is 256 bits, 43 characters of base64url;
+    the name is its sha256 in hex. It rests in no
+    column.
+  - `passwordTicketSibling`'s latch is `never-written`,
+    not the code document's plain `genesis` (accepted by
+    the manager): a name lands once even over a
+    tombstone, so single use holds by the statement.
+    It throws on a name that is not 64 hex, a
+    non-identifier identity, or an `expiresAt` that is
+    not six-digit zulu.
+  - A malformed stored ticket throws a plain `Error`
+    (a 500), with no `cause` and no stored value in it.
+  - The verdict judges in order and stops at the first
+    refusal: `unknown`, `spent`, `expired`,
+    `superseded` (the latest password head of any
+    status, a revocation too, landed after the ticket),
+    `no-address`. A refusal is exactly
+    `{ kind: 'refused', reason }`.
+  - The live verdict carries `ticketHeadId` and
+    `piiHeadId`, the heads T1.7 latches (the verdict's
+    reads are not one snapshot), and `pii` with its
+    `id`: the PII successor's state is
+    `{ name, email, phone, bio }` only.
+  - An in-order DELETE of the ticket as a later sibling
+    lands, and the verdict then reads `spent` (probed).
+  - `api/mail-messages.ts` holds `setPasswordLinkOf`,
+    `signInLinkOf` (`origin + '/auth/'`), and, from
+    T1.6, `forgotPasswordMessage(to, link)`.
+- **T1.6 is built** (`Answer forgot password with a
+  mailed link`).
+  - `receivePasswordTicketRequest(adapter, mail, body,
+    seed): Response` is synchronous, so it reads nothing
+    before it answers. `api/forgot-password.ts` also
+    exports `MAX_EMAIL_LENGTH` and
+    `PASSWORD_TICKET_REQUEST_REFUSED` (the one 400 body).
+    `PASSWORD_TICKETS_ROUTE` is the third member of
+    `AUTHENTICATION_ROUTES`; the throttle admits it;
+    `shared/http-errors.ts` gains `HTTP_ACCEPTED`.
+  - Answers: 202 `{}`; 400 with the one body for any
+    fault of the body; 429 `{"error":"too many
+    requests"}` past the cap; 405 with `Allow: POST`,
+    judged right after the route match; 500 from a
+    handler built without mail.
+  - The work logs one line,
+    `password ticket request { requestId, outcome }`,
+    outcome `no-match`, `not-landed`, `sent`, `refused`,
+    or `unreachable`. It reads no credentials: a person
+    with a password and one without get the same link.
+    The received POST pair rests at the tickets path
+    with name `''`, which no ticket read sees. A sender
+    failure leaves the ticket landed.
+  - `tests/request-header-ban.test.ts` flags any
+    `.name ===`; destructure a PII row instead.
+  - **T1.8:** the client meets 202 `{}`, 400
+    `{ error: PASSWORD_TICKET_REQUEST_REFUSED }`, and
+    429 `{ error: 'too many requests' }`.
+  - **Q1:** the API documentation's pane height moved
+    from 834px to 830px, pinned only at Layer 2.
+  - **R1 judges:** `not-landed` has no test; the
+    throttle's 429 and the cap's differ in their
+    `content-type` (`; charset=utf-8`); matched work
+    finishes later than unmatched work on the one event
+    loop, which T1.11 files as a residual.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
@@ -1209,7 +1275,10 @@ a later task's text differ, this note is the tree.
   cost as built: a standalone local `./bin/postgres-seed`
   or `./bin/postgres-wipe` needs `FA_MAIL_FROM`,
   `FA_PUBLIC_ORIGIN`, and `FA_MAIL_OUTBOX_DIRECTORY`
-  naming an existing directory.
+  naming an existing directory. From T1.6: API.md's
+  bearer-exempt set and dispatch; the work's one log
+  line; and that `tests/fixtures/console-capture.ts`
+  now captures `info`.
 
 ### T1.1: The mail value and the API's door
 
