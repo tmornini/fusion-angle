@@ -1,12 +1,11 @@
 # A profile for each membership
 
 - Date: 2026-12-03
-- Status: brainstormed with the operator, pre-plan,
-  awaiting the operator's approval. The operator
-  picked the fields (decision 2) and the shape
-  (decision 1). Every other decision is Claude's call
-  and is listed under "Calls for the operator to
-  check".
+- Status: approved by the operator on 2026-12-06,
+  pre-plan. The operator picked the fields (decision
+  2) and the shape (decision 1). Every other decision
+  is Claude's call, listed under "Calls the operator
+  approved", and approved as written.
 - Worktree: `.worktrees/membership-profile`, branch
   `membership-profile`, slug `membership-profile`
 - Base: `master` at `3cb7522b4`
@@ -266,7 +265,7 @@ Also dropped: a default on the identity that a
 membership overrides. It is a fallback, and it keeps
 the fault.
 
-## Calls for the operator to check
+## Calls the operator approved
 
 Claude's calls, most consequential first.
 
