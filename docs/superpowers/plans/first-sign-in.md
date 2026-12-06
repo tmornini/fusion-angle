@@ -1245,6 +1245,65 @@ a later task's text differ, this note is the tree.
     `content-type` (`; charset=utf-8`); matched work
     finishes later than unmatched work on the one event
     loop, which T1.11 files as a residual.
+- **T1.7 is built** in four commits, which Q1 folds:
+  `Let a state sibling carry response lines`, `Share the
+  code's forming across authorize methods`, `Redeem a
+  ticket at authorize: set-password`, and `Point the
+  rehash cite at its new line`.
+  - `ParentSibling` gains `responseFields?: readonly
+    FieldLine[]`; `shared/password-hash.ts` exports
+    `NEW_PASSWORD_MIN_LENGTH` (15, counted in code
+    points); `wireGrantError` maps `invalid ticket:
+    <kind>` to `invalid_grant`, so the existing arm logs
+    the kind and no door answers it.
+  - The statement's rows, in order: the received POST,
+    its requester the ticket's identity; the credential
+    PUT (`set`, a fresh cid, the verifier in
+    `responseFields`); the code PUT; the ticket's DELETE,
+    in order on `ticketHeadId`; the PII successor, in
+    order on `piiHeadId`, only where the stored name was
+    blank; one `revoked` version per jti of every chain
+    holding an `issued` head, each in order on that head.
+  - A stale statement restarts from the verdict. Three
+    stale attempts answer 409 `set-password contended`,
+    and the link survives. The password is hashed once.
+  - Judged before any read, each a 400: no S256
+    challenge; no `client_id`; a credential key in the
+    body; and a header that is absent, not Basic,
+    without a colon, or under the minimum (`a new
+    password is at least 15 characters`).
+  - Every dead ticket and a raced loser answer sign-in's
+    401 `{"error":"invalid_grant"}`, byte for byte.
+  - On a live ticket: 400 `a name is required` where the
+    stored name is blank and no usable `name` came; 400
+    `the name is already set` where the person is named
+    and the body holds a `name` key at all. Each leaves
+    the ticket live.
+  - The redemption pair's fenced request secrets hold
+    the Basic line, as the design's "What a link leaves
+    behind" says; the literal token and password rest in
+    no other column. Its fenced request body holds the
+    person's name.
+  - **T1.8:** the verb sends `name` only as a non-empty
+    string, and no `name` key otherwise. The length 400
+    comes before the ticket's 401. The 409 is retryable.
+  - **T1.9:** count `[...password].length`.
+  - **T1.11:** the API documentation tells set-password
+    in the authorize door's 400, 401, 501, and a stated
+    409; TODO.md's cites into `api/authentication.ts`
+    moved again.
+  - **T2.3:** a person with no password and no chains
+    redeems. The redemption's `set` supersedes every
+    other live ticket of that identity.
+  - **R1 judges:** a named person's PII DELETE between
+    the verdict and the statement does not refuse the
+    redemption (the design latches the PII only where
+    the name was blank), and the code's exchange after
+    that interleave has no test; a refusal at the first
+    verdict pays no hash where sign-in's 401 always pays
+    one, and the verdict's reads differ by kind (a
+    guessed token is always `unknown`); the statement
+    carries one row per jti of each live chain.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
