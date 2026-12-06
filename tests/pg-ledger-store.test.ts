@@ -317,7 +317,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
     const adapter = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
     const landToken = schema + '-land';
     const matchToken = schema + '-match';

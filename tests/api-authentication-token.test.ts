@@ -33,6 +33,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { nowUtc } from '../shared/types.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import {
@@ -1210,6 +1211,7 @@ async () => {
         requesterIdentityId: 'uYaHKbNeVUcsFjuooOjMew',
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { exp: now - 60 },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

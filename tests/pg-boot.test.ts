@@ -500,7 +500,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     new BackedDbAdapter(
                         new PostgresBackend(owner),
                         async () => {},
-                        () => {},
                     ),
                     'bootstrap',
                     {
@@ -664,7 +663,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         const ownerAdapter = new BackedDbAdapter(
             new PostgresBackend(owner),
             async () => {},
-            () => {},
         );
 
         Deno.test.beforeAll(async () => {

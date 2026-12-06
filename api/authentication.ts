@@ -88,6 +88,7 @@ import type {
     StateWrite,
     WriteAnswer,
 } from './message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     membershipOf,
     membershipsOfIdentity,
@@ -642,9 +643,9 @@ function tokenSiblingOf(
     };
 }
 
-// The ids a token write shares: the request's when one
-// arrived, else fresh ones stamped now for the token's own
-// identity.
+// The ids and the bell a token write shares: the request's
+// when one arrived, else fresh ids stamped now for the
+// token's own identity, ringing nobody.
 function tokenContextOf(
     received: MessagePair | undefined,
     identityId: Id,
@@ -655,6 +656,7 @@ function tokenContextOf(
         requestId: generateIdentifier(),
         requesterIdentityId: identityId,
         requestAt: nowUtc(),
+        event: EVENT_FOR_NOBODY,
     };
 }
 
@@ -1798,6 +1800,7 @@ async function authorizePassword(
         requesterIdentityId: identityId,
         requestAt: seed.requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: codeBody,
         operationId: messagePair.operationId,
         requestId: messagePair.requestId,
@@ -1833,6 +1836,7 @@ async function authorizePassword(
             requesterIdentityId: identityId,
             requestAt: at,
             organization: undefined,
+            event: EVENT_FOR_NOBODY,
             responseBody: {
                 id: cid,
                 ...validateIdentityCredentialEntity(

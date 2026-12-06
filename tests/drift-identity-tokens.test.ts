@@ -38,6 +38,7 @@ import {
     tokenHeadFor,
 } from '../api/derive-identity-tokens.ts';
 import { formStateWrite } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { WRITE_RESPONSE_SPECS } from '../api/routes.ts';
 import { operationIdHeader } from
     './operation-id-header.ts';
@@ -231,6 +232,7 @@ Deno.test('a token event\'s stored body equals '
             requestId: generateIdentifier(),
             requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
             requestAt: AT,
+            event: EVENT_FOR_NOBODY,
         },
         siblings: [{
             method: 'PUT',

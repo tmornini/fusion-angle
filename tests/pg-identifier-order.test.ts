@@ -153,7 +153,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             const postgres = new BackedDbAdapter(
                 backend,
                 async () => {},
-                () => {},
             );
             const memory = memoryDbAdapter();
             await memory.postSchemaCreation();

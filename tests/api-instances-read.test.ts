@@ -18,6 +18,7 @@ import {
     strongEtagOf,
     IF_NONE_MATCH_HEADER,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     INSTANCE_DETAIL_PATTERN,
 } from '../api/family-registry.ts';
@@ -222,6 +223,7 @@ async function appendInstanceMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: method === 'DELETE'
             ? undefined
             : body,

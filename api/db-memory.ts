@@ -23,7 +23,6 @@ export function memoryDbAdapterOver(
     return new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
 }
 

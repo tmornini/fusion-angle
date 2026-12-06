@@ -131,7 +131,6 @@ export async function boot(
         const adapter = new BackedDbAdapter(
             new PostgresBackend(sql),
             async () => {},
-            () => {},
         );
         const listener = await listenHttp({
             adapter,

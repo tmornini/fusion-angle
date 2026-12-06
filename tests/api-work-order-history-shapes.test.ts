@@ -14,6 +14,7 @@ import { seedCurrentMember } from './member-fixtures.ts';
 import { seedMemberReadableAttributes } from
     './fixtures/record-attributes.ts';
 import { formWriteMessagePair } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { postSeedWorkOrderTransitionOp } from '../api/routes.ts';
 import {
     nowUtc,
@@ -199,6 +200,7 @@ async function appendTransitionPair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

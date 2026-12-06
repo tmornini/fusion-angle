@@ -25,6 +25,7 @@ import {
     parseIfMatch,
     IF_NONE_MATCH_HEADER,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { RetiredEntityError } from '../api/db.ts';
 import {
     INSTANCE_DETAIL_PATTERN,
@@ -502,6 +503,7 @@ async () => {
         requesterIdentityId: 'nkgaOHZISTQrILTfPThWCA',
         requestAt: nowUtc(),
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id: INSTANCE_ID,
             organization_id: ORGANIZATION,

@@ -30,6 +30,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     documentFamilyWiring,
     documentGetHandler,
@@ -227,6 +228,7 @@ async () => {
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-01-01T00:00:00.000000Z',
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -295,6 +297,7 @@ async function putDocumentMessagePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: at,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -321,6 +324,7 @@ async function deleteDocumentMessagePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: at,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

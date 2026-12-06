@@ -2,10 +2,6 @@ import type {
     MessagePairEntity,
 } from '../shared/types.ts';
 import type {
-    NotificationEvent,
-    NotificationPost,
-} from '../shared/notifications.ts';
-import type {
     Attempt,
     StatementAnswer,
     StatementBind,
@@ -246,10 +242,6 @@ export interface Tx {
     // lands before the hold or after the commit. Throws when
     // the organization has no document; a writer refuses it.
     holdOrganization(organizationId: string): Promise<void>;
-    // In-transaction notify. A read handle omits it.
-    // The statement is the api's bell; this stays for a
-    // caller that already holds the client.
-    notify?(event: NotificationEvent): Promise<void>;
     // The open memory buffer, when this handle is one.
     ledgerBuffer?(): { id: string }[];
 }
@@ -338,10 +330,6 @@ export interface DbLifecycle {
         rows: readonly StatementBind[],
         now?: string,
     ): Promise<StatementAnswer[]>;
-    // Fired AFTER a write commits, so cross-tab (and future
-    // cross-process) subscribers are informed of state
-    // changes — never polled.
-    postNotification: NotificationPost;
     probe(): Promise<ComponentState>;
 }
 

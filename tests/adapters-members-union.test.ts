@@ -70,6 +70,7 @@ import {
 import {
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
@@ -310,6 +311,7 @@ Deno.test(
             requesterIdentityId: SYSTEM_MEMBER_ID,
             requestAt: nowUtc(),
             organization: undefined,
+            event: EVENT_FOR_NOBODY,
             responseBody: spec.successBody?.(
                 [memberId], identityBody,
                 SYSTEM_MEMBER_ID, undefined,

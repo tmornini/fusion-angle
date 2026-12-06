@@ -121,12 +121,12 @@ const repoRoot = fromFileUrl(
 
 Deno.test('postgres notify is issued; server never LISTENs',
 () => {
-    const postgresPath = join(
-        repoRoot, 'api/backend-postgres.ts',
+    const statementPath = join(
+        repoRoot, 'api/ledger-statement-sql.ts',
     );
-    const postgres = Deno.readTextFileSync(postgresPath);
-    assertMatch(postgres, /pg_notify/);
-    assertNotMatch(postgres, /\bLISTEN\b/);
+    const statement = Deno.readTextFileSync(statementPath);
+    assertMatch(statement, /pg_notify/);
+    assertNotMatch(statement, /\bLISTEN\b/);
     const serverDir = join(repoRoot, 'server');
     const files: string[] = [];
     const walk = (dir: string): void => {

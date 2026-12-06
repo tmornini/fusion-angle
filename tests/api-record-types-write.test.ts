@@ -17,6 +17,7 @@ import {
     postRecordDocumentOp,
 } from '../api/routes.ts';
 import { formWriteMessagePair } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     nowUtc,
     SYSTEM_MEMBER_ID,
@@ -124,6 +125,7 @@ async function seedRecordTypeBelowGate(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id,
             organization_id: organization,

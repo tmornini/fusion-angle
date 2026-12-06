@@ -4,6 +4,7 @@ import {
     deriveDocumentsAt,
 } from '../api/derive-documents.ts';
 import { formWriteMessagePair } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import type {
     MessagePairEntity,
 } from '../shared/types.ts';
@@ -32,6 +33,7 @@ async function storedMessagePairAt(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

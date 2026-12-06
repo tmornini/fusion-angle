@@ -111,7 +111,6 @@ async function runSeed(
             const adapter = new BackedDbAdapter(
                 new PostgresBackend(sql),
                 async () => {},
-                () => {},
             );
             const rootPairHashHex = await seedPostgres(
                 sql, adapter, mode, {

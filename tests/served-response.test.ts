@@ -17,6 +17,7 @@ import {
 } from '../api/message-form.ts';
 import { formWriteMessagePair } from
     '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { parseWire } from
     '../shared/http-message/wire-codec.ts';
 import { sortFields } from
@@ -250,6 +251,7 @@ Deno.test('a read serves no credential line', async () => {
         requesterIdentityId: 'IdIdIdIdIdIdIdIdIdIdIQ',
         requestAt: '2026-09-30T12:00:00.000000Z',
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: 'RvRvRvRvRvRvRvRvRvRvRQ' },
         responseFields: [{
             name: 'set-cookie',

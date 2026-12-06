@@ -17,6 +17,7 @@ import {
     type SiblingCondition,
     type ParentSibling,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
@@ -53,7 +54,6 @@ function openLedger(): {
     const db = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
     return { backend, db };
 }
@@ -80,6 +80,7 @@ function received(
         requesterIdentityId: MEMBER,
         requestAt: AT,
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody,
         operationId,
         requestId: operationId,
@@ -221,6 +222,7 @@ Deno.test(
             requesterIdentityId: MEMBER,
             requestAt: AT,
             organization: ORGANIZATION,
+            event: EVENT_FOR_NOBODY,
             responseBody: undefined,
             responseFields: [
                 { name: 'set-cookie', value: 'received=1' },
@@ -645,6 +647,7 @@ Deno.test(
             requesterIdentityId: MEMBER,
             requestAt: AT,
             organization: ORGANIZATION,
+            event: EVENT_FOR_NOBODY,
             responseBody: undefined,
             operationId,
             requestId: operationId,

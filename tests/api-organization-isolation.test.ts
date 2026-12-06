@@ -28,6 +28,7 @@ import {
 import {
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     deriveIdentityPii,
     deriveIdentityPiiRows,
@@ -698,6 +699,7 @@ async function seedChain(
         requesterIdentityId: identity,
         requestAt: T8_AT,
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

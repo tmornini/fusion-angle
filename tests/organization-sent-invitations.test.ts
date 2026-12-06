@@ -161,7 +161,6 @@ Deno.test(
             const db = new BackedDbAdapter(
                 new MemoryStorageBackend(),
                 () => gate.held,
-                () => {},
             );
             await seedAdminSchema(db);
             await seedPersonIdentity(

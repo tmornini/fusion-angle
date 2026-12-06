@@ -10,6 +10,7 @@ import { MemoryStorageBackend } from
     '../api/backend-memory.ts';
 import { runWrite } from '../api/message-pair.ts';
 import type { WriteRow } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { DATE_PLACEHOLDER } from '../api/ledger-root.ts';
 import { Octets } from
     '../shared/http-message/octets.ts';
@@ -922,7 +923,6 @@ function openLedger(): {
     const db = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
     return { backend, db };
 }
@@ -956,6 +956,7 @@ function writeRow(fields: {
         response: wireOf(fields.body),
         responseSecrets: new Uint8Array(0),
         ifMatch: fields.ifMatch,
+        event: EVENT_FOR_NOBODY,
     };
 }
 

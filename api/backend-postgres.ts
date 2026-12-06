@@ -27,12 +27,6 @@ import { probePostgres } from './postgres-probe.ts';
 import type { ComponentState } from
     '../shared/system-status.ts';
 import { Octets } from '../shared/http-message/octets.ts';
-import type { NotificationEvent } from
-    '../shared/notifications.ts';
-import {
-    FA_EVENTS_CHANNEL,
-    notifyPayload,
-} from './advisory-lock.ts';
 import {
     identifierOfUuidText,
     uuidTextOfIdentifier,
@@ -189,7 +183,6 @@ export interface PostgresTx extends Tx {
         readonly id: string;
         readonly method: string;
     } | null>;
-    notify(event: NotificationEvent): Promise<void>;
 }
 
 export class PostgresBackend implements StorageBackend {
@@ -204,7 +197,7 @@ export class PostgresBackend implements StorageBackend {
     ): Promise<R> {
         try {
             return await fn(
-                postgresTx(this.#sql, 'readonly', false),
+                postgresTx(this.#sql, 'readonly'),
             );
         } catch (error) {
             throw mapPostgresError(error);
@@ -218,7 +211,7 @@ export class PostgresBackend implements StorageBackend {
         try {
             return await this.#sql.begin(
                 (sql) => fn(
-                    postgresTx(sql, mode, true),
+                    postgresTx(sql, mode),
                 ),
             );
         } catch (error) {
@@ -235,7 +228,7 @@ export class PostgresBackend implements StorageBackend {
             await postDatabaseReduction(sql);
             await sql.unsafe(POSTGRES_SCHEMA);
             await postFence(sql);
-            return fn(postgresTx(sql, 'readwrite', true));
+            return fn(postgresTx(sql, 'readwrite'));
         });
     }
 
@@ -351,7 +344,6 @@ function clientOf(tx: Tx): SqlClient {
 function postgresTx(
     sql: SqlClient,
     mode: TxMode,
-    coordination: boolean,
 ): Tx {
     const assertWritable = (): void => {
         if (mode === 'readonly') {
@@ -457,21 +449,6 @@ function postgresTx(
             );
             return insertPair(sql, written);
         },
-        ...(coordination
-            ? {
-                async notify(
-                    event: NotificationEvent,
-                ): Promise<void> {
-                    const payload = notifyPayload(event);
-                    await sql.query`
-                        SELECT pg_notify(
-                            ${FA_EVENTS_CHANNEL},
-                            ${payload}
-                        )
-                    `;
-                },
-            }
-            : {}),
         async getHead(
             path: string,
             name: string,

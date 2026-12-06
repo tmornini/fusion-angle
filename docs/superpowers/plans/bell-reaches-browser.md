@@ -38,11 +38,14 @@ Layer 2, Docker Compose for the Postgres suite.
 
 **Spec:** `docs/superpowers/specs/bell-reaches-browser-design.md`,
 approved 2026-12-06 and amended the same day after two
-review rounds (`## Amended after plan review`: R1-R8,
-R11-R16). "D*n*" is its Decision *n*; "fact *n*" its
+review rounds, then again from unit 1's review
+(`## Amended after plan review`: R1-R8, R11-R16, R18,
+R20). "D*n*" is its Decision *n*; "fact *n*" its
 `## Facts` item *n*; "R*n*" a ruling recorded there. R9,
-R10, and R17 are the master session's plan rules, held
-in `## Global Constraints`, not the spec. Line numbers
+R10, R17, and R19 are the master session's plan rules,
+held in this plan, not the spec: R9 and R10 in
+`## Global Constraints`, R17 the rule that they live
+here, R19 at T2.5's and T2.10's sweeps. Line numbers
 were re-read at `1e66d7706`; trust quoted text over a
 number.
 
@@ -167,7 +170,8 @@ touches.
 ## Decisions this plan makes
 
 Within the spec's `## Left to the builder`, its
-strictures, and the spec's rulings R1-R8 and R11-R18. A
+strictures, and the spec's rulings R1-R8, R11-R16, R18,
+and R20. A
 reviewer may overturn any one.
 
 1. **The event rides the row as a domain value.**
@@ -188,13 +192,16 @@ reviewer may overturn any one.
    `postWriteNotification` (`api/api.ts:187-208`) made a
    pure function, `writeEventFor`, in a new
    `api/write-events.ts`, beside `membershipEventFor`
-   (its organization, its identity, the actor). Its body
-   argument is the route's validated success body. It
-   calls `identityTargetsFor` (`shared/notifications.ts:17`),
-   which becomes the one place the rule lives: a body's
-   `identity_id` counts only when `isIdentifier` holds
-   (R3, R15). `identityTargetsFor`'s four tests
-   (`tests/notifications.test.ts:8-45`) move to that rule.
+   (its organization, its identity, the actor). It calls
+   `identityTargetsFor` (`shared/notifications.ts`), the
+   one place the rule lives (R15): the route's `:id` on
+   the identity plane, and nothing a body names. As
+   built, unit 1 took the validated success body's
+   `identity_id` too (R3); its review found a
+   credential PUT ringing another organization's member
+   through it, and R20 removed the body from both
+   functions. T1.1's and T1.2's text below is as
+   executed, before R20.
 4. **The bell seam is its own face** (R7). `api/db.ts`
    gains `Bell` (`subscribeBell(hearer): Promise<() =>
    void>`) and `BellHearer` (`ring(payload)`, `lost()`).

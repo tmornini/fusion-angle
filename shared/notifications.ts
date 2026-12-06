@@ -3,6 +3,7 @@
 // transport is an adapter (BroadcastChannel at the browser
 // tier, LISTEN/NOTIFY at the server tier); this module owns
 // only the event shape and target derivation — Decision 5.
+
 export type NotificationEvent =
     | {
         readonly kind: 'scoped';
@@ -11,27 +12,27 @@ export type NotificationEvent =
     }
     | { readonly kind: 'full' };
 
-export type NotificationPost =
-    (event: NotificationEvent) => void;
+// A write that rings nobody: a token mint, and the seed's
+// formed pairs.
+export const EVENT_FOR_NOBODY: NotificationEvent = {
+    kind: 'scoped',
+    organizationIds: [],
+    identityIds: [],
+};
 
+// The identity a route's write names: the `:id` of an
+// `identities/:id…` route, and no other. A body names
+// nobody: a credential keeps its body's own `identity_id`,
+// tied to no path, so a body could ring any identity.
 export function identityTargetsFor(
     routePattern: string,
     params: readonly string[],
-    body: Record<string, unknown> | undefined,
 ): readonly string[] {
-    const targets = new Set<string>();
-    if (routePattern.startsWith('identities/:id')) {
-        const id = params[0];
-        if (id !== undefined && id !== '') {
-            targets.add(id);
-        }
+    if (!routePattern.startsWith('identities/:id')) {
+        return [];
     }
-    const bodyIdentity = body?.['identity_id'];
-    if (typeof bodyIdentity === 'string'
-        && bodyIdentity !== '') {
-        targets.add(bodyIdentity);
-    }
-    return [...targets];
+    const id = params[0];
+    return id === undefined || id === '' ? [] : [id];
 }
 
 function isStringArray(

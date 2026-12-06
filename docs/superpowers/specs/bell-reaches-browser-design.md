@@ -366,7 +366,7 @@ operator did not.
 
    | Write | Rings |
    |---|---|
-   | A route's write, as `postWriteNotification` names it today | the fenced organization, the actor, the route's `:id` on the identity plane, and the `identity_id` of the route's validated success body when it is an identifier, by `identityTargetsFor`, the one place that rule lives |
+   | A route's write, as `postWriteNotification` names it today | the fenced organization, the actor, and the route's `:id` on the identity plane, by `identityTargetsFor`, the one place that rule lives; a body names nobody (R20) |
    | An invitation or a membership | its organization, its identity, the actor |
    | A grant: a token, an authorization code, a refresh rotation, a rehash, and every row each lands | nobody |
    | The ledger root | nobody, as its literal does today (`api/ledger-root.ts:59`) |
@@ -593,9 +593,13 @@ Layer 1, memory, through `handleRequest` and
   opens hold no place, and ten concurrent opens of one
   identity under a cap of two answer two 200 and eight
   429.
-- A body's `identity_id` of 9000 bytes on
-  `identities/:id/tokens/:jti/rotation` leaves the stored
-  bind scoped, never `full`.
+- A body's `identity_id` names no bell (R20): a
+  credential PUT whose body names a member of another
+  organization, and a 9000-byte one on
+  `identities/:id/tokens/:jti/rotation`, each ring the
+  fenced organization, the route's identity, and the
+  actor, never the identity the body names and never
+  `full`.
 - Every 401 of the bearer gate carries
   `WWW-Authenticate: Bearer`.
 - A session ends at sign-in plus 12 hours: a rotation
@@ -760,6 +764,11 @@ entries that cite it ("Two processes", "Chats",
   refresh token minted before the deploy stays usable
   that way until it expires, unless the operator rotates
   `FA_JWT_HMAC_SIGNING_KEY`.
+- A credential's stored `identity_id` is tied to no
+  path (`api/routes.ts:3909-3916`; R20 keeps it from
+  the bell). Oracle: a credential PUT whose body's
+  `identity_id` is not its path's answers 400, as a
+  token's and a provider's do.
 - The per-process cap is shared by every tenant. Oracle:
   one organization's streams at the cap leave another
   organization's open answered 200.
@@ -969,6 +978,17 @@ plan, the master session ruled and this spec moved:
 - R18 (`## Units`): a move is never folded by a
   squash, so the two moves the hub needs land as commits
   of their own between unit 1 and unit 1a.
+- R20 (Decision 1, `## Tests`, `## Close-out`; from unit
+  1's review, superseding R3 and narrowing R15): a
+  body's `identity_id` reaches no event. A credential
+  PUT keeps its body's own `identity_id`, tied to no
+  path (`api/routes.ts:3909-3916`), so an organization
+  admin could ring a member of another organization at
+  will. Every other route that keeps one is on the
+  identity plane, where the path names that identity,
+  or is a membership or an invitation, which names its
+  own event. `identityTargetsFor` reads the route's
+  `:id` alone.
 - Citations corrected: fact 3 (`api/api.ts:1430-1449`,
   `api/db-memory.ts:23-27`, `api/ledger-seed.ts:306-310`,
   `server/postgres-seed.ts:111-115`,

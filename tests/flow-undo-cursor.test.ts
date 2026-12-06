@@ -27,6 +27,7 @@ import {
     formWriteMessagePair, canonicalPath, responseRecordOf,
     writeAnswerOf,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     organizationToken, DEV_TOKEN,
 } from './token-fixtures.ts';
@@ -629,6 +630,7 @@ Deno.test(
             requesterIdentityId: actor,
             requestAt: AT,
             organization,
+            event: EVENT_FOR_NOBODY,
             responseBody: undefined,
             operationId: generateIdentifier(),
             requestId: generateIdentifier(),

@@ -551,6 +551,11 @@ when asked.
   `recording-fetch.ts` (a `fetch` that
   records each request's method, path, preconditions,
   and body, for pins that count requests),
+  `recording-backend.ts` (a storage backend over a
+  memory backend that keeps each ledger statement's
+  binds and answers in call order, and `rungOf`, the
+  payloads its inserted rows rang, for pins on what an
+  operation rings),
   `response-message.ts` (a JSON `HttpMessage` for a
   test standing in for a transport or a verb),
   `cross-tab-refresh.ts` (run one body with the refresh

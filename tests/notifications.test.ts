@@ -5,22 +5,12 @@ import {
     type NotificationEvent,
 } from '../shared/notifications.ts';
 
+const ID = 'XXZruirZyAOoRpNxaDnpSA';
+
 Deno.test('an identities route targets the path identity', () => {
     assertEquals(
-        identityTargetsFor(
-            'identities/:id/pii', ['ada'], undefined,
-        ),
-        ['ada'],
-    );
-});
-
-Deno.test('a body identity_id is a target', () => {
-    assertEquals(
-        identityTargetsFor(
-            'organizations/:id/ideas/:id', ['42'],
-            { identity_id: 'ada' },
-        ),
-        ['ada'],
+        identityTargetsFor('identities/:id/pii', [ID]),
+        [ID],
     );
 });
 
@@ -29,16 +19,15 @@ Deno.test('a nested token-revocation targets the path identity',
     assertEquals(
         identityTargetsFor(
             'identities/:id/token-revocations/:rid',
-            ['ada', 't1'],
-            { at: '2026-01-01T00:00:00.000000Z' },
+            [ID, 't1'],
         ),
-        ['ada'],
+        [ID],
     );
 });
 
 Deno.test('no identity facet yields no targets', () => {
     assertEquals(
-        identityTargetsFor('organizations/:id/ideas/:id', ['42'], {}),
+        identityTargetsFor('organizations/:id/ideas/:id', ['42']),
         [],
     );
 });

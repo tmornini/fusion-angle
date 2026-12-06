@@ -16,10 +16,6 @@ import type {
 import type { LatencySimulation } from './latency.ts';
 import type { ComponentState } from
     '../shared/system-status.ts';
-import type {
-    NotificationEvent,
-    NotificationPost,
-} from '../shared/notifications.ts';
 import { HistoryEntityStore }
     from './store-history-entity.ts';
 import {
@@ -27,10 +23,9 @@ import {
 } from './validators.ts';
 
 // One adapter over any StorageBackend. The per-backend
-// variation rides in the constructor: the backend, a
-// latency shim, and a post-commit hook — both presets
-// pass no-ops for the last two today. Schema lifecycle
-// delegates to the backend.
+// variation rides in the constructor: the backend and a
+// latency shim — both presets pass a no-op shim today.
+// Schema lifecycle delegates to the backend.
 //
 // The surviving store rides HistoryEntityStore (message
 // plane only — clients table eliminated).
@@ -39,7 +34,6 @@ export class BackedDbAdapter
 {
     readonly #backend: StorageBackend;
     readonly #latency: () => Promise<void>;
-    readonly #notify: NotificationPost;
 
     // Declared concrete, not as the `EntityStore` face: a
     // test holding the adapter keeps `getAll()` as its
@@ -51,11 +45,9 @@ export class BackedDbAdapter
     constructor(
         backend: StorageBackend,
         latency: () => Promise<void>,
-        notify: NotificationPost,
     ) {
         this.#backend = backend;
         this.#latency = latency;
-        this.#notify = notify;
         Object.assign(
             this,
             this.#buildStores(backendRunner(backend)),
@@ -64,10 +56,6 @@ export class BackedDbAdapter
 
     simulateLatency(): Promise<void> {
         return this.#latency();
-    }
-
-    postNotification(event: NotificationEvent): void {
-        this.#notify(event);
     }
 
     hasSchema(): Promise<boolean> {
@@ -137,8 +125,6 @@ export class BackedDbAdapter
             ensureTable: () => this.ensureTable(),
             executeLedger: (attempt, rows, now) =>
                 this.executeLedger(attempt, rows, now, tx),
-            postNotification: (e) =>
-                this.postNotification(e),
             probe: () => this.probe(),
             readTransaction: (fn) => fn(view),
         };
