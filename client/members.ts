@@ -1,9 +1,9 @@
 import type {
     MemberId,
     MemberEntity,
-    HumanMemberEntity,
+    MembershipProfileEntity,
     IdentityEntity,
-    HumanProfile,
+    MembershipProfile,
     IdentityPiiEntity,
     MemberPii,
     MembershipEntity,
@@ -36,7 +36,7 @@ import {
 } from '../shared/http-errors.ts';
 
 export type HumanMemberDraft =
-    Omit<HumanMemberEntity, 'id'>
+    Omit<MembershipProfileEntity, 'id'>
     & {
         name: string;
         email: string;
@@ -90,7 +90,7 @@ function byAtThenIdentity(
 
 function profileOf(
     identity: IdentityEntity,
-): HumanProfile {
+): MembershipProfile {
     if (!('title' in identity)) {
         return { present: false };
     }
@@ -233,7 +233,7 @@ export async function getHumanMemberProfile(
     ctx: RequestContext,
     id: string,
 ): Promise<{
-    profile: HumanProfile;
+    profile: MembershipProfile;
     read: HttpMessage<IdentityEntity>;
 }> {
     const read = await ctx.GET<IdentityEntity>(
@@ -251,7 +251,7 @@ export async function putHumanMember(
     id: string,
     identity: {
         held: HttpMessage<IdentityEntity>;
-        body: Omit<HumanMemberEntity, 'id'>;
+        body: Omit<MembershipProfileEntity, 'id'>;
     },
     pii?: {
         current: MemberPii;

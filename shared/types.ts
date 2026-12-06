@@ -666,7 +666,7 @@ export interface MemberEntity {
 // human_members detail row, keyed by the shared member id.
 // Contact PII (name/email/phone/bio) lives in identity_pii;
 // this row carries only the org profile.
-export interface HumanMemberEntity {
+export interface MembershipProfileEntity {
     id: MemberId;
     title: string;
     department: string;
@@ -678,7 +678,7 @@ export interface HumanMemberEntity {
 // document: whole, or absent. No field is ever
 // defaulted — a reader that needs a label decides what
 // absence looks like at its own call site.
-export type HumanProfile =
+export type MembershipProfile =
     | {
         readonly present: true;
         readonly title: string;
@@ -696,11 +696,11 @@ export class HumanMember {
     readonly membership: HttpMessage<MembershipEntity>;
     readonly #id: MemberId;
     readonly #pii: MemberPii;
-    readonly #profile: HumanProfile;
+    readonly #profile: MembershipProfile;
 
     constructor(
         parent: MemberEntity,
-        profile: HumanProfile,
+        profile: MembershipProfile,
         pii: MemberPii,
         membership: HttpMessage<MembershipEntity>,
     ) {
@@ -718,7 +718,7 @@ export class HumanMember {
         return this.#pii;
     }
 
-    profile(): HumanProfile {
+    profile(): MembershipProfile {
         return this.#profile;
     }
 

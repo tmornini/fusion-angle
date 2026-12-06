@@ -11,7 +11,7 @@ import type {
     IdentityTokenEntity,
     ClientRegistrationEntity,
     IdentityProviderEntity,
-    HumanMemberEntity,
+    MembershipProfileEntity,
     AIMemberEntity,
     AIAgentEntity,
     ServiceEntity,
@@ -453,7 +453,7 @@ export function assertOnlyKeys(
 
 const IDENTITY_BODY_KEYS: readonly string[] = ['kind'];
 
-// Person-only. The same four fields HumanMemberEntity
+// Person-only. The same four fields MembershipProfileEntity
 // validates — whole or none: `{ kind }` admits a person
 // without a profile; any one to three of the four is 400;
 // a service that names any of them is 400.
@@ -522,7 +522,7 @@ export interface IdentityDocumentBody {
 // *DocumentBody validator uses — the label appears in the wire
 // 400 body ("unexpected key ... for IdentityEntity"), and the
 // convention's label would change those bytes. A person carries
-// the four HumanMemberEntity profile fields whole or not at all;
+// the four MembershipProfileEntity profile fields whole or not at all;
 // a service that names any of them is 400. Existing `{ kind }`
 // PUTs still admit a person without a profile. Global plane
 // (family-registry.ts: organizationNested:false).
@@ -736,18 +736,18 @@ export function validateIdentityProviderEntity(
     };
 }
 
-const HUMAN_MEMBER_BODY_KEYS:
+const MEMBERSHIP_PROFILE_KEYS:
     readonly string[] = [
     'title', 'department',
     'strengths', 'team_dimensions',
 ];
 
-export function validateHumanMemberEntity(
+export function validateMembershipProfileEntity(
     body: Record<string, unknown>,
-): Omit<HumanMemberEntity, 'id'> {
+): Omit<MembershipProfileEntity, 'id'> {
     assertOnlyKeys(
         body,
-        HUMAN_MEMBER_BODY_KEYS,
+        MEMBERSHIP_PROFILE_KEYS,
         'HumanMemberEntity',
     );
     const strengths = pickStringArray(

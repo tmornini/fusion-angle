@@ -1,9 +1,9 @@
 import type {
-    HumanMemberEntity,
+    MembershipProfileEntity,
 } from '../../shared/types.ts';
 
 export type SeedHumanMember = Omit<
-    HumanMemberEntity,
+    MembershipProfileEntity,
     'strengths' | 'team_dimensions'
 > & {
     // Contact PII lives in identity_pii, not the
