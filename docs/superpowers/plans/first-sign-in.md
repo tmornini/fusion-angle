@@ -1304,6 +1304,59 @@ a later task's text differ, this note is the tree.
     one, and the verdict's reads differ by kind (a
     guessed token is always `unknown`); the statement
     carries one row per jti of each live chain.
+- **T1.8 is built** in two commits (`Lift sign-in's
+  code grant into a shared helper`, `Add the client's
+  password verbs`), both signatures as its Interfaces
+  block has them.
+  - `postPasswordSetting` answers `null` on a 401 from
+    either door, and throws `RequestError` on a 400 (its
+    message the server's words plus ` ()`), a 409, and a
+    429. It sends `name` only as a non-empty string and
+    trims nothing.
+  - `postPasswordTicketRequest` answers the 202's
+    message and throws `RequestError` on a 400 or a 429.
+  - Neither verb persists or logs anything.
+- **T1.9 is built** in its two commits.
+  - The page is `auth/set-password.html`; a mailed link
+    is `<origin>/auth/set-password.html#token=<43
+    characters>`, with `&name` where the person has no
+    name. Forgot mode is `auth/index.html?mode=forgot`
+    (`AUTH_MODE_PARAM`, `FORGOT_MODE`,
+    `web-app/app/auth-redirect.ts`).
+  - The page reads the fragment and replaces the history
+    entry in its first statement, holds the token in a
+    closure alone, and refuses at once a token that is
+    not 43 characters of base64url, sending nothing.
+  - A name blank after trimming is sent as no `name`
+    key. The name field shows on the link's hint, or
+    after the server's 400.
+  - The design gives only the notice and the refusal;
+    every other line of copy is the builder's, shaped
+    after the sign-in page's.
+  - The design does not decide a link opened by a person
+    signed in as another: the redemption's session
+    replaces the stored one, as a second sign-in does.
+  - **R1 judges:** the two name-rule sentences are
+    page-local constants citing `api/authentication.ts`,
+    pinned only end to end; after a fault at the token
+    door the password is set, so "Please try again"
+    leads to the refusal; the signed-out request context
+    is formed in three places.
+- **T1.10 is built** in its two commits.
+  - The address renders through `buildReadonlyField` in
+    view and edit mode, `—` where there is none. The
+    page's draft holds no address.
+  - `putHumanMember`'s PII body is
+    `Omit<IdentityPiiEntity, 'id' | 'email'>`; the verb
+    adds the address it read, or `''` over removed PII,
+    so no caller can name one.
+  - **T2.6:** the Add Member dialog
+    (`web-app/members/index.ts` to
+    `postHumanMemberCreation`) is the one place a person
+    still types an address.
+  - **R1 judges:** a save over removed PII carries no
+    precondition, as before, so the freeze alone judges
+    it.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
@@ -1337,7 +1390,12 @@ a later task's text differ, this note is the tree.
   naming an existing directory. From T1.6: API.md's
   bearer-exempt set and dispatch; the work's one log
   line; and that `tests/fixtures/console-capture.ts`
-  now captures `info`.
+  now captures `info`. From T1.7: the redemption pair's
+  fenced request body holds the person's name. From
+  T1.9 and T1.10: TEST-PLAN.md's Members detail case
+  says the address is read-only and shows `—` where
+  there is none; `measurements/budgets.json` holds no
+  `set-password` entry, which is left as it is.
 
 ### T1.1: The mail value and the API's door
 
