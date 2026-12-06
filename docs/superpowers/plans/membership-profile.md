@@ -71,8 +71,9 @@ what the spec left to the builder, the call is in
   loosened. An unnamed pin that flips is fixed to the new
   truth and listed in the task's report (file:line, old
   and new assertion); deleting an unnamed test is not the
-  executor's call: report it to the manager. Removing an import, local, or parameter that a
-  named deletion orphans is part of that deletion
+  executor's call: report it to the manager. Removing an
+  import, local, or parameter that a named deletion
+  orphans is part of that deletion
   (`noUnusedLocals`, `noUnusedParameters`).
 
 ## Global Constraints
