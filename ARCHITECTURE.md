@@ -989,13 +989,6 @@ through notification channels. Named non-void exceptions:
   offered; the seed reports them as `publicHoldings` —
   `tests/pg-fence.test.ts` ('seed: seed reports what
   PUBLIC still holds')
-- No route rotates a Render login's password after the
-  first seed: the host step rotates both only before
-  it, and afterwards `fusion_angle` cannot connect to
-  the database (it owns it no longer, its membership
-  inherits nothing, and PUBLIC has lost CONNECT) —
-  `tests/pg-fence.test.ts` ('seed: a foreign login
-  cannot connect', a login that inherits no CONNECT)
 - No route rotates the owner login once its password
   is lost or changed by another holder: the rotation
   signs in with the new URL or the previous one, and
