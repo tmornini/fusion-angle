@@ -697,7 +697,7 @@ Deno.test(
             admin, leaverId,
         );
         assert(leaver !== null);
-        await postMembershipRemoval(admin, leaver);
+        await postMembershipRemoval(admin, leaver.member);
         const t = await collectTables(db);
         const lists = listsOf(
             t.workOrders,

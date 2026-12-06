@@ -1,6 +1,7 @@
 import { assertEquals, assertNotEquals } from '@std/assert';
 import {
-    type Origin, useBrowser, withAdminPage,
+    type Origin, type Page, type PausedRequest, stays, useBrowser,
+    withAdminPage, withHeldRequests,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
@@ -8,9 +9,11 @@ import {
     ORGANIZATION_TWO,
     STARK_ORGANIZATION,
 } from '../../api/mock-data/seed-constants.ts';
-import type { MembershipProfileEntity } from
-    '../../shared/types.ts';
-import { GET } from '../in-page-facade.ts';
+import type {
+    IdentityPiiEntity,
+    MembershipProfileEntity,
+} from '../../shared/types.ts';
+import { DELETE, GET } from '../in-page-facade.ts';
 import { operationIdHeader } from '../operation-id-header.ts';
 import { organizationToken } from '../token-fixtures.ts';
 
@@ -105,6 +108,269 @@ Deno.test(
                         origin, ORGANIZATION_TWO,
                     ),
                     TITLE_AT_ORGANIZATION_TWO,
+                );
+            },
+        );
+    },
+);
+
+const FIRST_TITLE = 'Field Engineer';
+const SECOND_TITLE = 'Principal Engineer';
+
+// What the page saves for a seat that had no profile: the
+// title typed, and nothing the form did not collect.
+function createdProfile(title: string): MembershipProfileEntity {
+    return {
+        id: `${STARK_ORGANIZATION}:${ADMIN_MEMBER_ID}`,
+        title,
+        department: '',
+        strengths: [],
+        team_dimensions: {},
+    };
+}
+
+Deno.test(
+    'two saves in a row land on a seat that had no profile',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const token = await organizationToken(
+                    ADMIN_MEMBER_ID, STARK_ORGANIZATION,
+                );
+                const stored = async () =>
+                    (await GET<MembershipProfileEntity>(
+                        origin.db,
+                        profilePath(STARK_ORGANIZATION),
+                        token,
+                        operationIdHeader(),
+                    )).body().toValue();
+                // Each step is one task in the page, so a
+                // bell's repaint between two of them drops
+                // neither the click nor the typed value.
+                const saveTitle = async (title: string) => {
+                    await page.waitFor('#member-edit-btn');
+                    await page.evaluate(`document.querySelector(`
+                        + `'#member-edit-btn').click()`);
+                    await page.waitFor('#member-title');
+                    await page.evaluate(`(() => {
+                        const title = document.querySelector(
+                            '#member-title');
+                        title.value = ${JSON.stringify(title)};
+                        title.dispatchEvent(new Event(
+                            'input', { bubbles: true }));
+                    })()`);
+                    await page.evaluate(`document.querySelector(`
+                        + `'#member-save-btn').click()`);
+                    await page.until(
+                        `document.querySelector(`
+                        + `'#member-title') === null && (`
+                        + PAGE_TITLE
+                        + `) === ${JSON.stringify(title)}`,
+                        `read mode showing ${title}`,
+                    );
+                };
+                // Every seeded seat has a profile; this one
+                // is removed before the page reads it.
+                await DELETE(
+                    origin.db,
+                    profilePath(STARK_ORGANIZATION),
+                    token,
+                    operationIdHeader(),
+                );
+                await page.navigate(registryUrl(
+                    origin.baseUrl,
+                    'member-detail',
+                    `memberId=${ADMIN_MEMBER_ID}`,
+                ));
+                await page.ready('member-detail');
+                await saveTitle(FIRST_TITLE);
+                assertEquals(
+                    await stored(), createdProfile(FIRST_TITLE),
+                );
+                await saveTitle(SECOND_TITLE);
+                assertEquals(
+                    await stored(), createdProfile(SECOND_TITLE),
+                );
+            },
+        );
+    },
+);
+
+const EDITED_PHONE = '+1 (555) 987-6543';
+
+function isPiiPut(request: PausedRequest): boolean {
+    return request.method === 'PUT'
+        && request.url.endsWith('/pii');
+}
+
+// The organization admin's detail page in edit mode, its
+// title and phone edited: the title rides the profile hop,
+// the phone the contact hop. Both are set in one task, so a
+// bell's repaint drops neither.
+async function editTitleAndPhone(
+    page: Page, origin: Origin,
+): Promise<void> {
+    await page.navigate(registryUrl(
+        origin.baseUrl,
+        'member-detail',
+        `memberId=${ADMIN_MEMBER_ID}`,
+    ));
+    await page.ready('member-detail');
+    await page.waitFor('#member-edit-btn');
+    await page.evaluate(`document.querySelector(`
+        + `'#member-edit-btn').click()`);
+    await page.waitFor('#member-title');
+    await page.evaluate(`(() => {
+        for (const [id, value] of [
+            ['#member-title', ${JSON.stringify(EDITED_TITLE)}],
+            ['#member-phone', ${JSON.stringify(EDITED_PHONE)}],
+        ]) {
+            const field = document.querySelector(id);
+            field.value = value;
+            field.dispatchEvent(new Event(
+                'input', { bubbles: true }));
+        }
+    })()`);
+}
+
+// The profile lands and the contact hop is lost. The page
+// holds the head the profile landed, so the retry replaces
+// it: a page still holding the head it read would send a
+// stale If-Match, and the retry would answer 412.
+Deno.test(
+    'a retry after a lost contact hop saves the member',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const token = await organizationToken(
+                    ADMIN_MEMBER_ID, STARK_ORGANIZATION,
+                );
+                await editTitleAndPhone(page, origin);
+                await withHeldRequests(
+                    page, '*/identities/*', isPiiPut,
+                    async (hold) => {
+                        await page.evaluate(`document.querySelector(`
+                            + `'#member-save-btn').click()`);
+                        await hold.fail(await hold.next());
+                        await page.until(
+                            `[...document.querySelectorAll(`
+                            + `'.toast-error')].some(t => t`
+                            + `.textContent.includes(`
+                            + `'Failed to save member'))`,
+                            'Failed to save member toast',
+                        );
+                        assertEquals(
+                            await page.evaluate<boolean>(
+                                `document.querySelector(`
+                                + `'#member-title') !== null`,
+                            ),
+                            true,
+                        );
+                        hold.stopHolding();
+                        await page.evaluate(`document.querySelector(`
+                            + `'#member-save-btn').click()`);
+                        await page.until(
+                            `[...document.querySelectorAll(`
+                            + `'.toast')].some(t => t.textContent`
+                            + `.includes('Member saved'))`
+                            + ` && document.querySelector(`
+                            + `'#member-title') === null`,
+                            'Member saved in read mode',
+                        );
+                    },
+                );
+                assertEquals(
+                    await profileTitleAt(
+                        origin, STARK_ORGANIZATION,
+                    ),
+                    EDITED_TITLE,
+                );
+                assertEquals(
+                    (await GET<IdentityPiiEntity>(
+                        origin.db,
+                        `identities/${ADMIN_MEMBER_ID}/pii`,
+                        token,
+                        operationIdHeader(),
+                    )).body().toValue().phone,
+                    EDITED_PHONE,
+                );
+            },
+        );
+    },
+);
+
+// The read-mode Phone field's value.
+const PAGE_PHONE = `[...document.querySelectorAll(`
+    + `'.member-cards-slot p.label')]`
+    + `.find(p => p.textContent.trim() === 'Phone')`
+    + `?.nextElementSibling?.textContent.trim()`;
+// Long enough for a released read to land and repaint.
+const STAY_MS = 1500;
+
+// The refresh's admin-seat read, which it sends after its
+// member read has answered.
+function isSeatsRead(request: PausedRequest): boolean {
+    return request.method === 'GET'
+        && request.url.includes('/memberships/?state=accepted');
+}
+
+// The profile's bell starts a refresh whose member read
+// answers before the contact hop lands. Held at its next
+// read, it resolves after the save's reload: it must not
+// bring back the phone the page's own write replaced.
+Deno.test(
+    'a refresh sent before the contact hop never undoes the save',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                await editTitleAndPhone(page, origin);
+                // Which request each held one is, in order.
+                const kinds: string[] = [];
+                await withHeldRequests(
+                    page, '*/api/*',
+                    (request) => {
+                        const kind = isPiiPut(request)
+                            ? 'pii'
+                            : isSeatsRead(request)
+                            ? 'seats'
+                            : undefined;
+                        if (kind !== undefined) kinds.push(kind);
+                        return kind !== undefined;
+                    },
+                    async (hold) => {
+                        await page.evaluate(`document.querySelector(`
+                            + `'#member-save-btn').click()`);
+                        // The seats read is sent only once the
+                        // refresh's member read has answered,
+                        // which the held contact hop precedes.
+                        await hold.heldAtLeast(2);
+                        hold.stopHolding();
+                        assertEquals(kinds, ['pii', 'seats']);
+                        const pii = await hold.next();
+                        const seats = await hold.next();
+                        await hold.release(pii);
+                        await page.until(
+                            `[...document.querySelectorAll(`
+                            + `'.toast')].some(t => t.textContent`
+                            + `.includes('Member saved'))`
+                            + ` && document.querySelector(`
+                            + `'#member-title') === null`
+                            + ` && (${PAGE_PHONE}) === `
+                            + JSON.stringify(EDITED_PHONE),
+                            'saved, in read mode, with the new phone',
+                        );
+                        await hold.release(seats);
+                        await stays(page, PAGE_PHONE, STAY_MS);
+                    },
+                );
+                assertEquals(
+                    await page.evaluate<string | undefined>(
+                        PAGE_PHONE,
+                    ),
+                    EDITED_PHONE,
                 );
             },
         );

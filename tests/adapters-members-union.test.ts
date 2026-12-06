@@ -440,7 +440,7 @@ Deno.test(
         );
         const leaver = await getHumanMember(ctx, leaverId);
         assert(leaver !== null);
-        await postMembershipRemoval(ctx, leaver);
+        await postMembershipRemoval(ctx, leaver.member);
         const map = await getMemberMap(ctx);
         const former = map.get(leaverId);
         assert(former !== undefined, 'former member mapped');

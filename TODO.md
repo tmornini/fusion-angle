@@ -578,13 +578,13 @@ Each entry carries its oracle.
   write sends no declaration: `putClientRegistration`
   and `deleteClientRegistration`
   (`client/identities.ts:237`, `:258`) and the PII hop
-  of `putHumanMember` (`client/members.ts:270`) send no
+  of `putHumanMember` (`client/members.ts:292`) send no
   conditional when the page read absence, though the
   transport has `'creates'` (`If-None-Match: *`,
   `client/request-context.ts:106`), used by the
   instance create (`client/record-instances.ts:117`) and
-  the membership seat of `postHumanMemberCreation`
-  (`client/members.ts:304`), so
+  the profile hop of `putHumanMember` where its read
+  found none (`client/members.ts:216`), so
   two tabs registering the same client at once overwrite
   each other silently. An id is
   an identity: reusing one lets a stale reference — a
@@ -986,9 +986,16 @@ Each entry carries its oracle.
   `web-app/projects/index.ts`,
   `web-app/records/record-panel.ts`,
   `web-app/records/index.ts`,
-  `web-app/organization/index.ts`, and the PII hop of
-  `putHumanMember` in `client/members.ts`), so every
+  `web-app/organization/index.ts`, and the profile and
+  PII saves of `web-app/members/detail.ts`, through
+  `putMembershipProfile` and `putMemberPii` in
+  `client/members.ts`),
+  so every
   retry refuses until a bell refetch or a reload; the
+  members page holds the profile head its own save
+  lands (`reduceProfileSave`) and not the PII head,
+  which a save whose reload fails leaves stale by its
+  own write; the
   drag reorders surface nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
@@ -2633,14 +2640,9 @@ measurement, and internal work.
   `FlowSummary`, `FlowListItem`, `BoundFlowSummary`,
   and the transition and claim projections — keep
   their shapes and drop the responses they were built
-  from. `putHumanMember` (`client/members.ts`) answers
-  void: its two heads, the identity's and the PII's,
-  have no holder — the members page re-reads after a
-  save (`web-app/members/detail.ts:563`) — and the one
-  head a write verb owes is a composite shape for this
-  bullet to name. `postObjectiveCreation` and
+  from. `postObjectiveCreation` and
   `postObjectiveRevision` (`client/objectives.ts:261`,
-  `:296`) answer void too. Oracle: every client read verb returns a
+  `:296`) answer void. Oracle: every client read verb returns a
   message, an array of messages, or a value whose
   `message` members name every response it was built
   from

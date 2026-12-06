@@ -1,8 +1,8 @@
 import type {
+    Id,
     MemberId,
     MemberEntity,
     MembershipProfileEntity,
-    IdentityEntity,
     MembershipProfile,
     IdentityPiiEntity,
     MemberPii,
@@ -14,7 +14,10 @@ import {
     HumanMember,
     nowUtc,
 } from '../shared/types.ts';
-import type { RequestContext } from './request-context.ts';
+import type {
+    Latch,
+    RequestContext,
+} from './request-context.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import { byAtThenIdAscending } from '../shared/identifier.ts';
@@ -32,6 +35,7 @@ export {
 } from './membership-changes.ts';
 import {
     RequestError,
+    HTTP_GONE,
     HTTP_NOT_FOUND,
 } from '../shared/http-errors.ts';
 
@@ -76,6 +80,13 @@ function membershipItem(
         + membershipNameOf(organization, identityId);
 }
 
+function membershipProfileItem(
+    ctx: RequestContext,
+    identityId: string,
+): string {
+    return membershipItem(ctx, identityId) + '/profile';
+}
+
 function byAtThenIdentity(
     a: HttpMessage<MembershipEntity>,
     b: HttpMessage<MembershipEntity>,
@@ -88,22 +99,7 @@ function byAtThenIdentity(
     );
 }
 
-function profileOf(
-    identity: IdentityEntity,
-): MembershipProfile {
-    if (!('title' in identity)) {
-        return { present: false };
-    }
-    return {
-        present: true,
-        title: identity.title,
-        department: identity.department,
-        strengths: identity.strengths,
-        team_dimensions: identity.team_dimensions,
-    };
-}
-
-function seatedHumanParent(
+export function seatedHumanParent(
     id: MemberId,
 ): MemberEntity {
     return { id, type: 'human' };
@@ -194,10 +190,48 @@ export function featuredHumanMembers(
         .slice(0, TOP_HUMAN_MEMBER_COUNT);
 }
 
+// A membership's profile with the latch a save over it
+// sends: the read it came from, or a create where the read
+// found none, never written (404) or removed (410).
+type HeldMembershipProfile = {
+    readonly profile: MembershipProfile;
+    readonly latch: Latch;
+};
+
+async function getMembershipProfile(
+    ctx: RequestContext,
+    identityId: Id,
+): Promise<HeldMembershipProfile> {
+    let read: HttpMessage<MembershipProfileEntity>;
+    try {
+        read = await ctx.GET<MembershipProfileEntity>(
+            membershipProfileItem(ctx, identityId),
+        );
+    } catch (err) {
+        if (
+            err instanceof RequestError
+            && (err.status === HTTP_NOT_FOUND
+                || err.status === HTTP_GONE)
+        ) {
+            return { profile: { present: false }, latch: 'creates' };
+        }
+        throw err;
+    }
+    const { id: _id, ...profile } = read.body().toValue();
+    return { profile: { present: true, ...profile }, latch: [read] };
+}
+
+// A human member's detail, with the latch its profile save
+// sends.
+export type HumanMemberDetail = {
+    readonly member: HumanMember;
+    readonly profileLatch: Latch;
+};
+
 export async function getHumanMember(
     ctx: RequestContext,
     id: string,
-): Promise<HumanMember | null> {
+): Promise<HumanMemberDetail | null> {
     let membership: HttpMessage<MembershipReadEntity>;
     try {
         membership = await ctx.GET<MembershipReadEntity>(
@@ -216,66 +250,59 @@ export async function getHumanMember(
     if (body.state !== 'accepted' || !isHumanSeat(membership)) {
         return null;
     }
-    const [identity, pii] = await Promise.all([
-        ctx.GET<IdentityEntity>(
-            `identities/${id}`,
-        ).then(read => read.body().toValue()),
+    const [held, pii] = await Promise.all([
+        getMembershipProfile(ctx, id),
         getMemberPii(ctx, id),
     ]);
-    return new HumanMember(
-        seatedHumanParent(id),
-        profileOf(identity),
-        pii,
-        membership,
-    );
+    return {
+        member: new HumanMember(
+            seatedHumanParent(id),
+            held.profile,
+            pii,
+            membership,
+        ),
+        profileLatch: held.latch,
+    };
 }
 
-// The profile with the read it came from, so a save over
-// it names the head it replaces.
-export async function getHumanMemberProfile(
+// A profile save sends the latch of the read, or of the
+// save, it was formed from: the head it replaces, or a
+// create where the read found none. It answers the head it
+// landed, which the next save from the same page latches.
+export async function putMembershipProfile(
     ctx: RequestContext,
     id: string,
-): Promise<{
-    profile: MembershipProfile;
-    read: HttpMessage<IdentityEntity>;
-}> {
-    const read = await ctx.GET<IdentityEntity>(
-        `identities/${id}`,
+    profile: {
+        readonly latch: Latch;
+        readonly body: Omit<MembershipProfileEntity, 'id'>;
+    },
+): Promise<HttpMessage<MembershipProfileEntity>> {
+    const saved = await ctx.PUT<MembershipProfileEntity>(
+        membershipProfileItem(ctx, id),
+        { ...profile.body },
+        profile.latch,
     );
-    return { profile: profileOf(read.body().toValue()), read };
-}
-
-// The identity save latches the identity read it was formed
-// from; the PII save, when there is one, latches the held
-// PII, and goes unlatched when the member had none (a
-// singleton's first write).
-export async function putHumanMember(
-    ctx: RequestContext,
-    id: string,
-    identity: {
-        held: HttpMessage<IdentityEntity>;
-        body: Omit<MembershipProfileEntity, 'id'>;
-    },
-    pii?: {
-        current: MemberPii;
-        body: Omit<IdentityPiiEntity, 'id'>;
-    },
-): Promise<void> {
-    await ctx.PUT(`identities/${id}`, {
-        kind: 'person',
-        title: identity.body.title,
-        department: identity.body.department,
-        strengths: identity.body.strengths,
-        team_dimensions: identity.body.team_dimensions,
-    }, [identity.held]);
-    if (pii !== undefined) {
-        await ctx.PUT(
-            `identities/${id}/pii`,
-            { ...pii.body },
-            pii.current.deleted ? undefined : [pii.current.message],
-        );
-    }
     notifyHumanMemberChanges();
+    return saved;
+}
+
+// A PII save latches the held PII, and goes unlatched when
+// the member had none (a singleton's first write).
+export async function putMemberPii(
+    ctx: RequestContext,
+    id: string,
+    pii: {
+        readonly current: MemberPii;
+        readonly body: Omit<IdentityPiiEntity, 'id'>;
+    },
+): Promise<HttpMessage<IdentityPiiEntity>> {
+    const saved = await ctx.PUT<IdentityPiiEntity>(
+        `identities/${id}/pii`,
+        { ...pii.body },
+        pii.current.deleted ? undefined : [pii.current.message],
+    );
+    notifyHumanMemberChanges();
+    return saved;
 }
 
 export async function postHumanMemberCreation(
