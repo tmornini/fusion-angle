@@ -112,7 +112,7 @@ name: specs, plans, and code comments cite it.
   move stays the owner's `pg_dump`. The brainstorm
   settles whether the archiver's view also applies the
   ledger fence's hiding rule, so an archive never holds
-  removed PII.
+  removed PII or a removed profile.
   Cross-environment blocking, so
   `./bin/deploy --render TOKEN --commit SHA --postgres
   mock-data` can never wipe the tenant database from a

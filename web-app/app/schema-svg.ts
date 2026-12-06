@@ -540,7 +540,7 @@ const PUBLIC_ROLE = 'PUBLIC';
 
 const POLICY_CAPTION: Record<string, string> = {
     fa_api_select:
-        'hides an /identities/:id/pii pair older than its DELETE',
+        'hides a pii or profile pair older than its DELETE',
     fa_api_insert: 'admits every insert',
 };
 

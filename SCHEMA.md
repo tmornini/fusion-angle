@@ -217,14 +217,19 @@ The fence is fixed SQL beside the DDL
 whole by every seed:
 
 - Two policies on `fa_message_pairs`, both bound to
-  `fa_api`. `fa_api_select` hides every
-  `identities/:id/pii` pair that precedes a DELETE at
-  its document; the DELETE head stays visible.
+  `fa_api`. `fa_api_select` hides, in two named cases,
+  every pair that precedes a DELETE at its document: a
+  `pii` pair under `/identities/`, and a `profile`
+  pair under `/invitations/`. The DELETE head and every
+  PUT after it stay visible, and so does every other
+  name at those paths: a membership's transitions,
+  stored at its profile's path, are never hidden.
   `fa_api_insert` admits every insert.
-- The view `fa_erasure_deletes` (`path`, `response_at` of
-  each PII DELETE). The select policy reads it, not its
-  own table, which Postgres refuses as recursion; the
-  view runs with its owner's rights.
+- The view `fa_erasure_deletes` (`path`, `name`,
+  `response_at` of each DELETE of those two cases). The
+  select policy reads it, not its own table, which
+  Postgres refuses as recursion; the view runs with its
+  owner's rights.
 - Three `SECURITY DEFINER` functions the owner runs for
   `fa_api`: `fa_organization_row_for_share` and
   `fa_organization_row_for_update` take the
@@ -238,9 +243,10 @@ whole by every seed:
   paragraph names.
 
 The memory backend projects every read to the same
-twelve fields and hides the same PII pairs in
-TypeScript, so a fenced read fails in the memory suite
-before it reaches Postgres.
+twelve fields and hides the same PII and profile pairs
+in TypeScript (`isErased`, `api/backend-buffer-tx.ts`),
+so a fenced read fails in the memory suite before it
+reaches Postgres. `fa_owner` still reads every pair.
 
 ## PII removal is a tombstone
 

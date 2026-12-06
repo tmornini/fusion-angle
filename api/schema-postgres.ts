@@ -364,11 +364,11 @@ export const POSTGRES_FENCE = POSTGRES_SCHEMA_FENCE + '\n'
     + String.raw`ALTER TABLE fa_message_pairs ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE VIEW fa_erasure_deletes AS
-SELECT path, response_at
+SELECT path, name, response_at
 FROM fa_message_pairs
-WHERE name = 'pii'
-  AND method = 'DELETE'
-  AND left(path, 12) = '/identities/';
+WHERE method = 'DELETE'
+  AND ((name = 'pii' AND left(path, 12) = '/identities/')
+    OR (name = 'profile' AND left(path, 13) = '/invitations/'));
 
 CREATE OR REPLACE FUNCTION
     fa_organization_row_for_share(organization text)
@@ -411,11 +411,13 @@ DROP POLICY IF EXISTS fa_api_select ON fa_message_pairs;
 CREATE POLICY fa_api_select ON fa_message_pairs
     FOR SELECT TO fa_api
     USING (NOT (
-        name = 'pii'
-        AND left(path, 12) = '/identities/'
+        ((name = 'pii' AND left(path, 12) = '/identities/')
+          OR (name = 'profile'
+              AND left(path, 13) = '/invitations/'))
         AND EXISTS (
             SELECT 1 FROM fa_erasure_deletes d
             WHERE d.path = fa_message_pairs.path
+              AND d.name = fa_message_pairs.name
               AND d.response_at > fa_message_pairs.response_at
         )
     ));
