@@ -13,7 +13,7 @@
     },
     {
       "name": ":attribute-id",
-      "value": "P-tpULiKycyXekBO3vlFYw",
+      "value": "StWsY8jQuNkYkpe3sq5C_w",
       "source": "put/organizations/organization-id/record-types/record-type-id/attributes/attribute-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "admin",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/attributes/P-tpULiKycyXekBO3vlFYw",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/attributes/StWsY8jQuNkYkpe3sq5C_w",
         "headers": [
           [
             "authorization",
@@ -30,7 +30,7 @@
           ],
           [
             "if-match",
-            "\"CPhCsIl6Mge4qQxEheVD9g\""
+            "\"y1RSOm6ZqmmNwW9q4jyb2Q\""
           ],
           [
             "operation-id",
@@ -54,7 +54,7 @@
           ],
           [
             "etag",
-            "\"hZxdZAO7Zy6AR_H5AM8k8Q\""
+            "\"IWslVSHXZ_Bgvv1a-NcISw\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "request-id",
-            "2FW3zB6dhOethsvw4rLSgw"
+            "HcELG6lBIgbikv-M01veqg"
           ],
           [
             "requester-identity-id",
@@ -74,14 +74,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.734000Z"
+            "2020-01-01T00:00:01.752000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/attributes/P-tpULiKycyXekBO3vlFYw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/attributes/StWsY8jQuNkYkpe3sq5C_w\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

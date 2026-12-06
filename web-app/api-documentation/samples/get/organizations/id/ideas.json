@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=a3bceae2-9c45-4e1a-923e-a8918b883458"
+            "multipart/mixed; boundary=28f227fb-b9e3-4ca9-9cfa-309c8d5e04ef"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "T5DFWYmwTJJHxu-PVKfEkw"
+            "hA0jK22x5hgIt6UX6hLYiQ"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "a3bceae2-9c45-4e1a-923e-a8918b883458",
+          "boundary": "28f227fb-b9e3-4ca9-9cfa-309c8d5e04ef",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "558"
+                  "657"
                 ],
                 [
                   "content-type",
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"AgNpqsbGKcv-mN6NXoTvhg\""
+                  "\"BEN-6-uDxEBX_YjHhlls3A\""
                 ],
                 [
                   "last-modified",
@@ -80,57 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "BCrMWQJMFE1IpxlWMFDiPA"
+                  "rYs3VIxYDQ3C-41luAFPhA"
                 ],
                 [
                   "request-id",
-                  "T5DFWYmwTJJHxu-PVKfEkw"
-                ],
-                [
-                  "requester-identity-id",
-                  "CJrglMsNBxOWWfbihHQSeg"
-                ],
-                [
-                  "response-at",
-                  "2020-01-01T00:00:01.628000Z"
-                ]
-              ],
-              "body": {
-                "kind": "text",
-                "mediaType": "application/json",
-                "text": "{\"expected_outcome\":\"Achieve 15% reduction in energy costs and meet annual ESG reporting requirements.\",\"id\":\"eizcntIrQMWrajcGkQZvUA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":9,\"problem_statement\":\"No centralized view of energy, water, and waste metrics across facilities.\",\"proposed_solution\":\"Build a dashboard that aggregates utility data and tracks ESG goals in real time.\",\"state\":\"in_review\",\"success_metrics\":\"15% energy cost reduction, ESG report delivery on schedule\",\"target_users\":\"\",\"title\":\"Sustainability Dashboard for Operations\"}"
-              }
-            },
-            {
-              "status": 200,
-              "headers": [
-                [
-                  "content-length",
-                  "677"
-                ],
-                [
-                  "content-type",
-                  "application/json"
-                ],
-                [
-                  "date",
-                  "Wed, 01 Jan 2020 00:00:01 GMT"
-                ],
-                [
-                  "etag",
-                  "\"SqhhF77Wd2-u0ashQbBZKA\""
-                ],
-                [
-                  "last-modified",
-                  "Wed, 01 Jan 2020 00:00:01 GMT"
-                ],
-                [
-                  "operation-id",
-                  "UcBVQz4irJAr4ZaJstXG4w"
-                ],
-                [
-                  "request-id",
-                  "T5DFWYmwTJJHxu-PVKfEkw"
+                  "hA0jK22x5hgIt6UX6hLYiQ"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +92,59 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.628000Z"
+                  "2020-01-01T00:00:01.640000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"expected_outcome\":\"Reduce segmentation time by 80% and increase conversion rates by 25%.\",\"id\":\"YvOylAxOjQcgmNmsSoVBPQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"problem_statement\":\"Marketing team spends 20+ hours weekly manually segmenting customers, leading to delayed campaigns and missed opportunities.\",\"proposed_solution\":\"Implement machine learning model to automatically segment customers based on behavior patterns.\",\"state\":\"in_review\",\"success_metrics\":\"80% reduction in manual segmentation time, 25% increase in campaign conversion rates\",\"target_users\":\"Marketing team, campaign managers, data analysts\",\"title\":\"AI-Powered Customer Segmentation\"}"
+                "text": "{\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"id\":\"MmMKBsQBLxNfbMAOlAaKkQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"state\":\"in_review\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"target_users\":\"Customer support team, customers, support operations manager\",\"title\":\"AI-Powered Customer Support Chatbot\"}"
+              }
+            },
+            {
+              "status": 200,
+              "headers": [
+                [
+                  "content-length",
+                  "623"
+                ],
+                [
+                  "content-type",
+                  "application/json"
+                ],
+                [
+                  "date",
+                  "Wed, 01 Jan 2020 00:00:01 GMT"
+                ],
+                [
+                  "etag",
+                  "\"ImgLxgXJ4MpFHMCrQeRVoQ\""
+                ],
+                [
+                  "last-modified",
+                  "Wed, 01 Jan 2020 00:00:01 GMT"
+                ],
+                [
+                  "operation-id",
+                  "bKfzQYOB2ZYX7N97Gaj0TQ"
+                ],
+                [
+                  "request-id",
+                  "hA0jK22x5hgIt6UX6hLYiQ"
+                ],
+                [
+                  "requester-identity-id",
+                  "RPzLGrWcstxLaHoBcViPLQ"
+                ],
+                [
+                  "response-at",
+                  "2020-01-01T00:00:01.640000Z"
+                ]
+              ],
+              "body": {
+                "kind": "text",
+                "mediaType": "application/json",
+                "text": "{\"expected_outcome\":\"Achieve 99.5% inventory accuracy and eliminate end-of-day manual reconciliation.\",\"id\":\"PkrEwSLQlrldLRwlAMVhRA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":7,\"problem_statement\":\"Inventory counts rely on manual audits that lag 48 hours behind actual stock movements.\",\"proposed_solution\":\"Deploy barcode and RFID scanning with live sync to the warehouse management system.\",\"state\":\"in_review\",\"success_metrics\":\"99.5% inventory accuracy, zero manual reconciliation needed\",\"target_users\":\"Warehouse staff, supply chain team, logistics managers\",\"title\":\"Real-time Inventory Tracking System\"}"
               }
             }
           ],

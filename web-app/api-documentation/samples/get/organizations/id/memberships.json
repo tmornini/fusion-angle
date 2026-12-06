@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=7526a496-4067-4b5f-89ab-bc490f587145"
+            "multipart/mixed; boundary=ab34eadc-142b-4cd5-8bee-2e4ffc2817cf"
           ],
           [
             "date",
@@ -48,13 +48,59 @@
           ],
           [
             "request-id",
-            "n2rFD1ShTfCHb4fIvDqEiw"
+            "TIeAFHiqSYkbe9g8BlrbRA"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "7526a496-4067-4b5f-89ab-bc490f587145",
+          "boundary": "ab34eadc-142b-4cd5-8bee-2e4ffc2817cf",
           "parts": [
+            {
+              "status": 200,
+              "headers": [
+                [
+                  "content-length",
+                  "294"
+                ],
+                [
+                  "content-type",
+                  "application/json"
+                ],
+                [
+                  "date",
+                  "Wed, 01 Jan 2020 00:00:01 GMT"
+                ],
+                [
+                  "etag",
+                  "\"L7es0mvUZ81eXL_KRBSlBw\""
+                ],
+                [
+                  "last-modified",
+                  "Wed, 01 Jan 2020 00:00:01 GMT"
+                ],
+                [
+                  "operation-id",
+                  "G8cjgZuk28HfWVscj89wmw"
+                ],
+                [
+                  "request-id",
+                  "TIeAFHiqSYkbe9g8BlrbRA"
+                ],
+                [
+                  "requester-identity-id",
+                  "AAAAAAAAAAAAAAAAAAAAAA"
+                ],
+                [
+                  "response-at",
+                  "2020-01-01T00:00:01.640000Z"
+                ]
+              ],
+              "body": {
+                "kind": "text",
+                "mediaType": "application/json",
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:RPzLGrWcstxLaHoBcViPLQ\",\"identity_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"identity_kind\":\"person\",\"invitee_email\":\"lisa@acmecorp.com\",\"invitee_name\":\"Lisa Wang\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+              }
+            },
             {
               "status": 200,
               "headers": [
@@ -72,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"GcziroliUxsIWE2X7oPEtQ\""
+                  "\"UlfthHEK5-4FmYz6s7ctXA\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "gYkebNYV8BiTxhFTMv2xEw"
+                  "BAfmQ2cW3uMuO04DW75YQQ"
                 ],
                 [
                   "request-id",
-                  "n2rFD1ShTfCHb4fIvDqEiw"
+                  "TIeAFHiqSYkbe9g8BlrbRA"
                 ],
                 [
                   "requester-identity-id",
@@ -92,59 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.628000Z"
+                  "2020-01-01T00:00:01.640000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
                 "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:SsVAZghfSzMZRZmxNKIizw\",\"identity_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"identity_kind\":\"person\",\"invitee_email\":\"marcus@acmecorp.com\",\"invitee_name\":\"Marcus Johnson\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
-              }
-            },
-            {
-              "status": 200,
-              "headers": [
-                [
-                  "content-length",
-                  "304"
-                ],
-                [
-                  "content-type",
-                  "application/json"
-                ],
-                [
-                  "date",
-                  "Wed, 01 Jan 2020 00:00:01 GMT"
-                ],
-                [
-                  "etag",
-                  "\"K9G0UANYq5gWe8OGBjeY3Q\""
-                ],
-                [
-                  "last-modified",
-                  "Wed, 01 Jan 2020 00:00:01 GMT"
-                ],
-                [
-                  "operation-id",
-                  "d6kdri7ZW30xWL3J7GTSNQ"
-                ],
-                [
-                  "request-id",
-                  "n2rFD1ShTfCHb4fIvDqEiw"
-                ],
-                [
-                  "requester-identity-id",
-                  "AAAAAAAAAAAAAAAAAAAAAA"
-                ],
-                [
-                  "response-at",
-                  "2020-01-01T00:00:01.628000Z"
-                ]
-              ],
-              "body": {
-                "kind": "text",
-                "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:zyGBRshxOnKHUfcyFRqowg\",\"identity_id\":\"zyGBRshxOnKHUfcyFRqowg\",\"identity_kind\":\"person\",\"invitee_email\":\"jessica.park@company.com\",\"invitee_name\":\"Jessica Park\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

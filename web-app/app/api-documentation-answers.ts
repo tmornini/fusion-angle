@@ -24,6 +24,7 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
+import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
 import {
@@ -564,7 +565,8 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // states the others: a membership whose identity half is not
 // the path's (api/api.ts membershipNameGate), a direct seat
 // of an identity that does not exist, a write under a
-// parent that does not exist, a work order born bound to a
+// parent that does not exist, a profile beside a
+// membership never written, a work order born bound to a
 // record type deleted while its flow still joins it
 // (api/routes.ts postWorkOrderCreationOp), an identity's
 // facet or a DELETE's document never written, and a read of
@@ -595,6 +597,13 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
     ) {
         return stated(HTTP_NOT_FOUND, 'No identity has this id:'
             + ' a direct seat names an identity that exists.');
+    }
+    if (
+        facts.verb === 'put'
+        && facts.pattern === PROFILE_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_NOT_FOUND, 'No membership has this'
+            + ' name: a profile is written beside a seat.');
     }
     if (
         facts.verb === 'post'
@@ -679,7 +688,8 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // A transition outside the table, the last accepted
 // organization admin, a repeated accept, decline, or revoke,
 // a seat for the system identity, and the statement's
-// resend; a create sent again, whose body names an id that
+// resend; a profile for a seat that is not accepted or not
+// a person's; a create sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); and
 // a rotation of a jti that is not live.
 function conflictOf(facts: Facts): AnswerRule | undefined {
@@ -696,6 +706,14 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
         return stated(HTTP_CONFLICT, 'A document already exists at'
             + ' the id the body names, as when a create is sent'
             + ' twice. Read it, or create under a fresh id.');
+    }
+    if (
+        facts.verb === 'put'
+        && facts.pattern === PROFILE_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
+            + ' it is an AI\'s or a service\'s: a profile is written'
+            + ' for an accepted human seat.');
     }
     if (facts.pattern === ROTATION_PATTERN) {
         return stated(HTTP_CONFLICT, 'The jti is not live: rotating'

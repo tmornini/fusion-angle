@@ -3,7 +3,7 @@
   "pathIds": [
     {
       "name": ":id",
-      "value": "HcELG6lBIgbikv-M01veqg",
+      "value": "JgeeqfuAJEYm90oR0Q5sug",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -12,7 +12,7 @@
       "caller": "admin",
       "request": {
         "method": "GET",
-        "target": "/api/identities/HcELG6lBIgbikv-M01veqg/registration",
+        "target": "/api/identities/JgeeqfuAJEYm90oR0Q5sug/registration",
         "headers": [
           [
             "authorization",
@@ -48,7 +48,7 @@
           ],
           [
             "etag",
-            "\"dp_Sm2hWu8-znrYL48Jy1A\""
+            "\"QiRFLqQFadMKdWKIC5upHg\""
           ],
           [
             "last-modified",
@@ -56,11 +56,11 @@
           ],
           [
             "operation-id",
-            "CSJGUEpJ7hSJkitltJ8t-A"
+            "ZzEWcDrFa3FculwwN1P6RQ"
           ],
           [
             "request-id",
-            "2uS6mwouGSOmwdXdllnH2Q"
+            "E9H3PdmNbz3TvU1WKAgC3w"
           ],
           [
             "requester-identity-id",
@@ -68,16 +68,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.796000Z"
+            "2020-01-01T00:00:01.814000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"HcELG6lBIgbikv-M01veqg\",\"jwks\":\"{\\\"keys\\\":[]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
+          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"JgeeqfuAJEYm90oR0Q5sug\",\"jwks\":\"{\\\"keys\\\":[]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/identities/HcELG6lBIgbikv-M01veqg/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/identities/JgeeqfuAJEYm90oR0Q5sug/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

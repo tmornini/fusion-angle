@@ -13,7 +13,7 @@
     },
     {
       "name": ":etag",
-      "value": "YJUh5uYbMkXhwJXPhb-yhg",
+      "value": "CBshkKgXSNu2FRLuZP80OA",
       "source": "get/organizations/id/projects/id/versions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/versions/YJUh5uYbMkXhwJXPhb-yhg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/versions/CBshkKgXSNu2FRLuZP80OA",
         "headers": [
           [
             "authorization",
@@ -54,11 +54,11 @@
           ],
           [
             "date",
-            "Wed, 01 Jan 2020 00:00:01 GMT"
+            "Wed, 01 Jan 2020 00:00:02 GMT"
           ],
           [
             "etag",
-            "\"YJUh5uYbMkXhwJXPhb-yhg\""
+            "\"CBshkKgXSNu2FRLuZP80OA\""
           ],
           [
             "last-modified",
@@ -66,11 +66,11 @@
           ],
           [
             "operation-id",
-            "TKeO2R8eg6HfeFOKG6VVTA"
+            "miM7ff6IRTAzAhuqveT9gQ"
           ],
           [
             "request-id",
-            "C-MVHBG17q7Xj9lxBrdKRA"
+            "2vlaZioIVRVCUlI-ryFf9w"
           ],
           [
             "requester-identity-id",
@@ -78,7 +78,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
@@ -87,7 +87,7 @@
           "text": "{\"actual_cost\":51000,\"description\":\"Machine-learning model that segments customers in real time from behavior, purchase history, and engagement.\",\"estimated_cost\":88000,\"id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"progress\":67,\"start_date\":\"2019-11-02\",\"state\":\"approved\",\"target_end_date\":\"2020-01-31\",\"title\":\"AI-Powered Customer Segmentation\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/versions/YJUh5uYbMkXhwJXPhb-yhg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/versions/CBshkKgXSNu2FRLuZP80OA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

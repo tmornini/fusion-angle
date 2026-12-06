@@ -3,7 +3,7 @@
   "pathIds": [
     {
       "name": ":id",
-      "value": "szt_6tf7IqwbLVSY4D8fow",
+      "value": "HODXtTbaXHNbqVfrxQrk0Q",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -12,7 +12,7 @@
       "caller": "admin",
       "request": {
         "method": "DELETE",
-        "target": "/api/identities/szt_6tf7IqwbLVSY4D8fow/registration",
+        "target": "/api/identities/HODXtTbaXHNbqVfrxQrk0Q/registration",
         "headers": [
           [
             "authorization",
@@ -20,7 +20,7 @@
           ],
           [
             "if-match",
-            "\"o2I99ffsTHTee53TDTA24A\""
+            "\"vQ2G2QWVBR63CQk4KEDDPg\""
           ],
           [
             "operation-id",
@@ -44,7 +44,7 @@
           ],
           [
             "etag",
-            "\"EKzrcCR6XKio3AXEYI-MjQ\""
+            "\"uMfxFVv23I3QZeRxn3SdVg\""
           ],
           [
             "last-modified",
@@ -56,7 +56,7 @@
           ],
           [
             "request-id",
-            "S31vEqgWCkWnvT38A3SmOg"
+            "-9AmAgdAAt9Gm193_TLUAg"
           ],
           [
             "requester-identity-id",
@@ -64,14 +64,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.675000Z"
+            "2020-01-01T00:00:01.687000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/identities/szt_6tf7IqwbLVSY4D8fow/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/identities/HODXtTbaXHNbqVfrxQrk0Q/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

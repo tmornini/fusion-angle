@@ -44,6 +44,7 @@ import {
     buildFlowWorkOrderJoins,
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
+import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { conditionalOf, routes } from '../../api/routes.ts';
 import type {
     Conditional,
@@ -2222,6 +2223,10 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     // End the story member's seat (client/members.ts).
     ['PUT organizations/:id/invitations/:membership-id',
         latchedOperation('PUT', membershipStateBody('removed'))],
+    // The story member's profile, replaced and removed by
+    // the organization admin.
+    ['PUT ' + PROFILE_ROUTE_PATTERN, seededDocumentPut],
+    ['DELETE ' + PROFILE_ROUTE_PATTERN, seededDocumentDelete],
     ['POST organizations/:id/memberships/',
         posting(humanMembershipBody)],
     ['POST organizations/:id/objectives/', posting(seededCreation(

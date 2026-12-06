@@ -8,7 +8,7 @@
     },
     {
       "name": ":etag",
-      "value": "L7es0mvUZ81eXL_KRBSlBw",
+      "value": "Ihj3oLtCnD2ec6QMVawp2A",
       "source": "get/identities/id/versions"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "GET",
-        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/L7es0mvUZ81eXL_KRBSlBw",
+        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/Ihj3oLtCnD2ec6QMVawp2A",
         "headers": [
           [
             "authorization",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"L7es0mvUZ81eXL_KRBSlBw\""
+            "\"Ihj3oLtCnD2ec6QMVawp2A\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "G8cjgZuk28HfWVscj89wmw"
+            "eeHNW4jjtBsqrXF_QMBNEA"
           ],
           [
             "request-id",
-            "usXKO4Q0ywyJtCsh1FXtoA"
+            "4IN8SOATHdjQ9EQ2X7cKsw"
           ],
           [
             "requester-identity-id",
@@ -73,7 +73,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
@@ -82,7 +82,7 @@
           "text": "{\"department\":\"Product\",\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"team_dimensions\":{\"amiable\":80,\"analytical\":80,\"driver\":80,\"expressive\":80},\"title\":\"Admin\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/L7es0mvUZ81eXL_KRBSlBw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/Ihj3oLtCnD2ec6QMVawp2A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

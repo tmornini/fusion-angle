@@ -1,0 +1,102 @@
+{
+  "hash": "put/organizations/id/invitations/membership-id/profile",
+  "pathIds": [
+    {
+      "name": ":id",
+      "value": "AjdvjuECVZEgZoFajaIEkg",
+      "source": "get/identities/id/organizations"
+    },
+    {
+      "name": ":membership-id",
+      "value": "AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA",
+      "source": "get/organizations/id/memberships"
+    }
+  ],
+  "exchanges": [
+    {
+      "caller": "admin",
+      "request": {
+        "method": "PUT",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile",
+        "headers": [
+          [
+            "authorization",
+            "Bearer $TOKEN"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "if-match",
+            "\"T9JwG7NoHybXyySqeH2YWA\""
+          ],
+          [
+            "operation-id",
+            "$OPERATION_ID"
+          ],
+          [
+            "content-length",
+            "198"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"driver\":78,\"analytical\":85,\"expressive\":62,\"amiable\":70}}"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "cache-control",
+            "no-store"
+          ],
+          [
+            "content-length",
+            "251"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Wed, 01 Jan 2020 00:00:02 GMT"
+          ],
+          [
+            "etag",
+            "\"T9JwG7NoHybXyySqeH2YWA\""
+          ],
+          [
+            "last-modified",
+            "Wed, 01 Jan 2020 00:00:01 GMT"
+          ],
+          [
+            "operation-id",
+            "qbztxzU2bH_gtvfMVdVefw"
+          ],
+          [
+            "request-id",
+            "jwJTt86oUzeLdAMLAu7W1w"
+          ],
+          [
+            "requester-identity-id",
+            "AAAAAAAAAAAAAAAAAAAAAA"
+          ],
+          [
+            "response-at",
+            "2020-01-01T00:00:01.640000Z"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{\"department\":\"Operations\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"amiable\":70,\"analytical\":85,\"driver\":78,\"expressive\":62},\"title\":\"Project Lead\"}"
+        }
+      },
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"driver\":78,\"analytical\":85,\"expressive\":62,\"amiable\":70}}'"
+    }
+  ]
+}

@@ -1,8 +1,11 @@
 import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
+import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
+import { routePatternOf } from '../api/route-surface.ts';
 import { buildMembers } from '../api/mock-data/members.ts';
 import {
     assignOrganization,
+    MOCK_SEED_TIMESTAMP,
     ORGANIZATION_TWO,
 } from '../api/mock-data/seed-constants.ts';
 import { membershipNameOf, parsedMembershipName } from
@@ -170,7 +173,9 @@ function successful(
 // write that may create answers 201; undefined where the
 // only parameter is the owner. The organization nest's
 // membership is created by a direct seat: an identity
-// seated elsewhere, accepted with its type.
+// seated elsewhere, accepted with its type. A profile is
+// created at a seat that has none: that direct seat, made
+// first on the same copy.
 async function createdAtFreshId(
     stage: ReplayStage,
     endpoint: Endpoint,
@@ -181,10 +186,20 @@ async function createdAtFreshId(
     );
     if (at <= OWNER_INDEX) return undefined;
     const membership = endpoint.row.segments[at] === MEMBERSHIP_ID;
+    const profile = routePatternOf(endpoint.row)
+        === PROFILE_ROUTE_PATTERN;
     const seat = membership
-        && endpoint.row.segments[0] === ORGANIZATIONS;
+        && endpoint.row.segments[0] === ORGANIZATIONS
+        && !profile;
     const exchange = await sendPlan(
-        stage, { ...plan, latch: { kind: 'unlatched' } },
+        stage,
+        {
+            ...plan,
+            setup: profile
+                ? [...plan.setup, directSeatOf(plan.request, at)]
+                : plan.setup,
+            latch: { kind: 'unlatched' },
+        },
         (request) => {
             const segments = request.target.split('/');
             const held = segments[at + TARGET_OFFSET];
@@ -194,7 +209,8 @@ async function createdAtFreshId(
             }
             segments[at + TARGET_OFFSET] = membership
                 ? membershipOf(
-                    held, seat ? DIRECT_SEAT_IDENTITY : FRESH_ID,
+                    held,
+                    seat || profile ? DIRECT_SEAT_IDENTITY : FRESH_ID,
                 )
                 : FRESH_ID;
             return withHeader(
@@ -208,6 +224,32 @@ async function createdAtFreshId(
         },
     );
     return exchange.response;
+}
+
+// The direct seat at the organization a profile's request
+// names, accepted at the seed's moment: the seat a fresh
+// profile is written beside.
+function directSeatOf(
+    request: ReplayRequest,
+    at: number,
+): ReplayRequest {
+    const segments = request.target.split('/');
+    const held = segments[at + TARGET_OFFSET];
+    if (held === undefined) {
+        throw new Error(request.target + ' names no membership');
+    }
+    segments[at + TARGET_OFFSET] = membershipOf(
+        held, DIRECT_SEAT_IDENTITY,
+    );
+    return withHeader(
+        withoutPreconditions({
+            ...request,
+            target: segments.slice(0, at + TARGET_OFFSET + 1)
+                .join('/'),
+            body: directSeatBodyAt(MOCK_SEED_TIMESTAMP),
+        }),
+        IF_NONE_MATCH, ANY_REPRESENTATION,
+    );
 }
 
 // The organization's half kept, the identity's given.
@@ -229,10 +271,15 @@ function directSeatBody(request: ReplayRequest): string {
     ) {
         throw new Error('a membership sample names no at');
     }
+    return directSeatBodyAt(sample.at);
+}
+
+// A direct seat's body: accepted, with its type, at `at`.
+function directSeatBodyAt(at: string): string {
     return JSON.stringify({
         state: DIRECT_SEAT_STATE,
         type: DIRECT_SEAT_TYPE,
-        at: sample.at,
+        at,
     });
 }
 

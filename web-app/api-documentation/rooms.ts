@@ -325,6 +325,88 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'delete/organizations/id/invitations/membership-id/profile',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/invitations/:membership-id/profile',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/invitations/membership-id/p'
+                + 'rofile.json',
+        },
+    },
+    {
         hash: 'delete/organizations/id/projects/id/flows/pfid',
         verb: 'DELETE',
         uri: '/api/organizations/:id/projects/:id/flows/:pfid',
@@ -3368,11 +3450,88 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'get/organizations/id/invitations/membership-id/versions',
                 label: 'versions',
             },
+            {
+                hash:
+                    'get/organizations/id/invitations/membership-id/profile',
+                label: 'profile',
+            },
         ],
         sample: {
             kind: 'sample',
             path:
                 'samples/get/organizations/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/invitations/membership-id/profile',
+        verb: 'GET',
+        uri: '/api/organizations/:id/invitations/:membership-id/profile',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '410',
+                line:
+                    'The document was deleted. Its versions/ still list its '
+                    + 'history.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/invitations/membership-id/prof'
+                + 'ile.json',
         },
     },
     {
@@ -8929,11 +9088,129 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'get/organizations/id/invitations/membership-id/versions',
                 label: 'versions',
             },
+            {
+                hash:
+                    'get/organizations/id/invitations/membership-id/profile',
+                label: 'profile',
+            },
         ],
         sample: {
             kind: 'sample',
             path:
                 'samples/put/organizations/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'put/organizations/id/invitations/membership-id/profile',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/invitations/:membership-id/profile',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'No membership has this name: a profile is written besid'
+                    + 'e a seat.',
+            },
+            {
+                code: '409',
+                line:
+                    'The seat is not accepted, or it is an AI\'s or a servic'
+                    + 'e\'s: a profile is written for an accepted human seat'
+                    + '.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/invitations/membership-id/prof'
+                + 'ile.json',
         },
     },
     {

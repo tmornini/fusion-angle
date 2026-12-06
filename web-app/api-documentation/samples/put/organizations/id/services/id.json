@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "wC0VG1YgA2uSHTXucRFo_Q",
+      "value": "SWD9t9P7fWXQLPmaQR8NUw",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/wC0VG1YgA2uSHTXucRFo_Q",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/SWD9t9P7fWXQLPmaQR8NUw",
         "headers": [
           [
             "authorization",
@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"jwJTt86oUzeLdAMLAu7W1w\""
+            "\"1Gzm2ao74JvgiTMOh3r5ng\""
           ],
           [
             "operation-id",
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"d4jBwJACLchP45lnV_j1JQ\""
+            "\"OtL4eUXfSxQUWsqbUPiewQ\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "9BKamlYsW8B-aeYfWsPxiw"
+            "YF7TbA_g9OTVslJm8VAJMQ"
           ],
           [
             "requester-identity-id",
@@ -87,16 +87,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.347000Z"
+            "2020-01-01T00:00:02.375000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"wC0VG1YgA2uSHTXucRFo_Q\",\"name\":\"Nightly archive\"}"
+          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"SWD9t9P7fWXQLPmaQR8NUw\",\"name\":\"Nightly archive\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/wC0VG1YgA2uSHTXucRFo_Q\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Nightly archive\",\"description\":\"Exports the day'\\''s work orders.\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/SWD9t9P7fWXQLPmaQR8NUw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Nightly archive\",\"description\":\"Exports the day'\\''s work orders.\"}'"
     }
   ]
 }

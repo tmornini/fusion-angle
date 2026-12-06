@@ -8,7 +8,7 @@
     },
     {
       "name": ":jti",
-      "value": "G4H0_nAYLbTBb0HzPTOdCQ",
+      "value": "0jQ4tuO856SeXgU81XsMbQ",
       "source": "get/identities/id/tokens"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "POST",
-        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/G4H0_nAYLbTBb0HzPTOdCQ/revocation",
+        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/0jQ4tuO856SeXgU81XsMbQ/revocation",
         "headers": [
           [
             "authorization",
@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"3aZW1PvVLRFy5s7ZsjoUpQ\""
+            "\"ceKDVPcUdzFjPdqu2BKzxw\""
           ],
           [
             "last-modified",
@@ -75,7 +75,7 @@
           ],
           [
             "request-id",
-            "dXGlKjD1-RV_86NAOY9N5w"
+            "H3zNfrhjkPirIARow-I3bg"
           ],
           [
             "requester-identity-id",
@@ -83,16 +83,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.096000Z"
+            "2020-01-01T00:00:02.117000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.095000Z\",\"chain_id\":\"wFyiUP16cHwqjtMWgUnJhQ\",\"id\":\"G4H0_nAYLbTBb0HzPTOdCQ\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"G4H0_nAYLbTBb0HzPTOdCQ\"}"
+          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.116000Z\",\"chain_id\":\"LvejrK2fjZoxSX0GHO08RA\",\"id\":\"0jQ4tuO856SeXgU81XsMbQ\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"0jQ4tuO856SeXgU81XsMbQ\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/G4H0_nAYLbTBb0HzPTOdCQ/revocation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/0jQ4tuO856SeXgU81XsMbQ/revocation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"
     }
   ]
 }
