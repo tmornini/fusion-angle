@@ -67,18 +67,18 @@ password:
 
 - The body is `identity_id`, `kind`, `status`, `at`
   and nothing else (`validateIdentityCredentialEntity`,
-  `api/validators.ts:555-582`). A `secret` is refused
-  at the gate (`tests/api-credential-write-answer.test.ts:44`).
+  `api/validators.ts:562-589`). A `secret` is refused
+  at the gate (`tests/api-credential-write-answer.test.ts:101`).
 - `password` may not ride an auth body; it rides the
   `Authorization` line (`credentialRides`,
-  `api/authentication.ts:296-318`).
+  `api/authentication.ts:295-317`).
 - The server mints every verifier and stores it as
   `authentication-info: secret="<PHC>"` in the pair's
   response secrets (ledger fence decision 6,
   `docs/superpowers/specs/ledger-fence-design.md:473-540`;
   `SCHEMA.md:170-176`). Only the seed
-  (`api/mock-data/seed-message-pairs.ts:2421-2449`) and
-  the sign-in rehash (`api/authentication.ts:1807-1848`)
+  (`api/mock-data/seed-message-pairs.ts:2423-2469`) and
+  the sign-in rehash (`api/authentication.ts:1797-1838`)
   form one.
 
 So a link cannot "reach" the wire PUT. It must reach a
@@ -98,33 +98,33 @@ server-formed credential pair, as the rehash does.
   (`api/api.ts:808-837`; `api/memberships.ts:275-289`).
 - Reach: the whole identity. Sign-in reads no
   organization (`authorizePassword`,
-  `api/authentication.ts:1741-1764`), so the effect
+  `api/authentication.ts:1726-1754`), so the effect
   holds in every organization the target belongs to.
 - How:
   - The current credential is the latest by the
     client-supplied `at`, ties by id
     (`currentPasswordCredential`,
-    `api/authentication.ts:1645-1659`;
+    `api/authentication.ts:1645-1659` at master;
     `latestByKey`, `shared/ledger-reduction.ts:16-38`).
   - A wire PUT of a fresh cid with `status: 'set'` and
     an `at` at or after the current one becomes
     current. Its head's response secrets hold no
     verifier, so `passwordVerifierOf` answers null
-    (`api/authentication.ts:1664-1673`) and sign-in is
-    the uniform 401 (`:1758-1761`).
+    (`api/authentication.ts:1643-1652`) and sign-in is
+    the uniform 401 (`:1748-1751`).
   - A blind re-PUT of the current cid does the same,
     since the route's conditional is `optional`
-    (`api/routes.ts:3181-3189`) and the secrets read
+    (`api/routes.ts:3187-3195`) and the secrets read
     is the head PUT's (`api/db.ts:173-180`).
   - A future-dated `at` beats every later set, the
     rehash's included, because a server-formed
-    credential takes `at = nowUtc()` (`:1809`).
+    credential takes `at = nowUtc()` (`:1799`).
 
 **Who can put an address on an identity.** Every
 writer of `/identities/<id>/pii`, the one document
 that holds an address:
 
-- `PUT identities/:id/pii` (`api/routes.ts:3881-3909`;
+- `PUT identities/:id/pii` (`api/routes.ts:3884-3912`;
   `postIdentityPiiDocumentOp`, `:2674-2695`).
   - Its authorization is `authorizeIdentityPii`, not
     the route policy (`api/api.ts:725-728`). It admits
@@ -135,7 +135,7 @@ that holds an address:
     admin to co-members (`api/api.ts:808-837`).
   - The body takes any address, including one another
     identity holds (`validateIdentityPiiEntity`,
-    `api/validators.ts:540-552`). A PUT over a DELETE
+    `api/validators.ts:548-559`). A PUT over a DELETE
     head is live again
     (`tests/api-pii-tombstone.test.ts:209`).
   - The Members page's edit sends it
@@ -146,18 +146,18 @@ that holds an address:
   'human'` (`postHumanMemberCreation`,
   `client/members.ts:278-305`;
   `postOrganizationMembership`,
-  `api/invitations-domain.ts:818-902`).
+  `api/invitations-domain.ts:822-906`).
   - It lands identity and PII geneses (`memberGeneses`,
-    `:920-945`) and an **accepted** membership, but no
+    `:924-949`) and an **accepted** membership, but no
     credential. The member it adds can never sign in.
   - Its identity id is the caller's choice
-    (`pickIdentifier`, `api/validators.ts:2028`).
+    (`pickIdentifier`, `api/validators.ts:2053`).
   - Naming an existing identity cannot reach that
     identity's PII. The identity genesis is a nil latch,
     refused over a live PUT head
     (`shared/ledger-statement.ts:194-208`), and an
     identity document has no DELETE (its route offers
-    select and put only, `api/routes.ts:3825-3828`), so
+    select and put only, `api/routes.ts:3828-3831`), so
     the whole statement is refused.
 - The seed and the bootstrap (`api/mock-data.ts:659`,
   `:730`), which only the operator runs.
@@ -166,16 +166,16 @@ that holds an address:
 `kind` and the four profile keys
 (`api/validators.ts:454-463`). `POST identities/`
 lands an identity with no PII and no seat
-(`api/routes.ts:3789-3818`).
+(`api/routes.ts:3792-3821`).
 
 **Duplicate addresses shadow, today.** Sign-in, and
 the invitation's lookup, take the first identity whose
 address matches (`identityByEmail`,
-`api/authentication.ts:1632-1639`, through
+`api/authentication.ts:1631-1638`, through
 `findFirstByKey`, `shared/ledger-reduction.ts:45-52`)
 over rows sorted by ascending identity id
 (`deriveIdentityPiiRows`,
-`api/derive-identity-spine.ts:102-126`). Read, not
+`api/derive-identity-spine.ts:104-128`). Read, not
 run:
 
 1. An organization admin adds a human through the
@@ -210,15 +210,15 @@ Stage 1 closes the first. The second waits for Stage
 
 **An invitation reaches only an existing identity.**
 `postOrganizationInvitation`
-(`api/invitations-domain.ts:745-813`) scans every live
+(`api/invitations-domain.ts:749-817`) scans every live
 PII slot for an exact `===` match on the address
-(`:766-767`) and answers 404 `no identity with that
-email` otherwise (`:768-772`).
+(`:770-771`) and answers 404 `no identity with that
+email` otherwise (`:772-776`).
 
-- The pending membership it lands (`:794-808`) can be
+- The pending membership it lands (`:798-812`) can be
   accepted only by a person who can already sign in.
   Accept is the invitee's PUT (`requireInvitee`,
-  `:148-163`), and a signed-in identity with no
+  `:149-164`), and a signed-in identity with no
   reachable organization lands on its invitations
   (`web-app/auth/index.ts:584-588`).
 - The Members page toasts "Invitation sent", but
@@ -231,11 +231,11 @@ email` otherwise (`:768-772`).
 
 - The 404 tells any organization admin whether an
   address has an identity anywhere, in any
-  organization (`:768-772`).
+  organization (`:772-776`).
 - After a 201, the organization's invitations view
   joins the invitee's live name (`identityKindJoin`,
-  `api/invitations-domain.ts:499-530`, name at
-  `:518-526`). The client carries it to the sent list
+  `api/invitations-domain.ts:500-531`, name at
+  `:519-527`). The client carries it to the sent list
   (`client/invitations.ts:104-125`;
   `web-app/app/presenters/invitation-list.ts:90`,
   `:103`). An organization admin who guesses an
@@ -340,7 +340,7 @@ that binds this work, and what it forces:
   function to the fence. That is a DDL change, and
   with no `migrate` verb it lands only by wipe and
   reseed (`ARCHITECTURE.md:488-490`;
-  `SCHEMA.md:270-276`). Stage 0 changes what a stored
+  `SCHEMA.md:289-295`). Stage 0 changes what a stored
   address and a stored credential mean. Both ship
   with a wipe and reseed (see "The operator's
   decisions").
@@ -378,10 +378,10 @@ at once. The mail follows the commit.
 - Every invariant stands as it is:
   - A seat always names an identity with a document
     (`identityKindJoin` throws otherwise,
-    `api/invitations-domain.ts:509-514`).
+    `api/invitations-domain.ts:510-515`).
   - PII lives only in the PII document, which the
     fence's row policy hides after a DELETE
-    (`SCHEMA.md:245-252`).
+    (`SCHEMA.md:264-271`).
   - The membership stays the invitation.
   - The pending view still shows the address.
 - The 404 oracle goes, because every invitation
@@ -441,10 +441,10 @@ runs the existing `authorization_code` grant.
 
 - It follows two precedents:
   - the code document
-    (`api/authentication.ts:1422-1430`), spent by a
+    (`api/authentication.ts:1421-1429`), spent by a
     latched DELETE in the issuing statement
-    (`:1534-1541`);
-  - the assertion-jti ticket (`:1392-1400`).
+    (`:1533-1540`);
+  - the assertion-jti ticket (`:1391-1399`).
 - Authorize already authenticates a person and already
   writes a credential as a side effect (the rehash).
   It is already bearer-exempt
@@ -481,7 +481,7 @@ latest credential document by its head pair's
 stamp, never the client's `at`.
 
 - The derive that feeds it (`fetchCredentialDocuments`,
-  `api/derive-identity-spine.ts:240-248`) already reads
+  `api/derive-identity-spine.ts:242-250`) already reads
   the pairs.
 - Within one succession stamps strictly increase.
   Across documents, the order is the one process's
@@ -494,7 +494,7 @@ server-formed only.
 
 - A revocation over any cid, the current one included,
   is a revoke. That is the route's purpose
-  (`client/identity-credentials.ts:16-44`), and Stage
+  (`client/identity-credentials.ts:19-47`), and Stage
   1 lets the person recover from it.
 - With both changes, no caller of the wire PUT can
   make a credential without a verifier current, and no
@@ -540,6 +540,59 @@ guard.
 Stage 0 mails nothing and adds no env. It fixes a
 standing lockout, so it may merge and deploy alone.
 
+#### As built (Stage 0, commit `e2ac9203a`)
+
+Stage 0 built seven rules this section's text does not
+name:
+
+1. The wire credential PUT refuses a body whose
+   `identity_id` is not the path's identity: 400
+   `identity_id does not match path identity`, nothing
+   stored (`pathCredentialRevocationOf`,
+   `api/routes.ts:3558-3567`, which runs
+   `validateCredentialRevocationBody`,
+   `api/validators.ts:595`). Without it a revocation
+   naming another identity hid a head from the ranking
+   and could un-revoke or un-rotate a password.
+2. The path decides whose a credential is. No reader
+   filters by the stored `identity_id`:
+   `currentPasswordCredential(heads)` and
+   `latestPasswordCredential(heads)` take no identity,
+   and the credentials collection serves every head under
+   the prefix.
+3. A credential head that is not a PUT is the store's
+   fault: `deriveCredentialHeadsFor` throws an `Error`
+   (`api/derive-identity-spine.ts:296-302`), so the
+   request is a 500, never a refusal.
+4. An empty username names no one: sign-in with `''` or
+   whitespace matches no identity and answers the
+   uniform 401 (`api/authentication.ts:1727-1729`).
+5. An invitation POST whose `email` is only whitespace
+   answers 400 `an "email" is required`
+   (`api/invitations-domain.ts:719-746`).
+6. The client ranks served credentials by `response-at`,
+   ties by the pair id in the ETag
+   (`client/identity-credentials.ts`).
+7. `normalizedEmail` (`api/validators.ts:540`) has three
+   callers: `validateIdentityPiiEntity`,
+   `invitationFields`, and `authorizePassword`.
+
+Corrections of fact:
+
+- "The wire credential PUT is revocation only" above says
+  `validateIdentityCredentialEntity` admits `revoked`
+  alone. It still admits all three statuses, as the state
+  validator the rehash and the seed form `set` with; the
+  wire gate is `validateCredentialRevocationBody`.
+- The derive that feeds the ranking is
+  `deriveCredentialHeadsFor`
+  (`api/derive-identity-spine.ts:284-309`), not
+  `fetchCredentialDocuments`.
+- "The wire PUT can lock a person out" (Problem) is true
+  of master and closed at Stage 0's commit; its cites
+  that name moved code point where that code lives now,
+  and the ranking it describes is marked "at master".
+
 ### Stage 1: the freeze, the mail, the ticket, the links
 
 #### The address freeze
@@ -566,13 +619,13 @@ What each address writer can do by the end of Stage 1:
 | PII PUT onto an identity with no PII slot (a service co-member, an orphan person) | can write only `''` |
 | Members statement naming an existing identity id | refused whole: the identity genesis is stale over a live head (`shared/ledger-statement.ts:194-208`) |
 | Members statement with a fresh id | still lands an address on a **new** identity. It can duplicate an existing address, which is the shadowing above. Stage 2 retires it, and Stage 1 never deploys without Stage 2. |
-| `PUT identities/:id`, `POST identities/` | carry no address (`api/validators.ts:454-463`; `api/routes.ts:3789-3818`) |
+| `PUT identities/:id`, `POST identities/` | carry no address (`api/validators.ts:454-463`; `api/routes.ts:3792-3821`) |
 | Redemption's PII successor (below) | copies the address from the head it latches, so it never changes it |
 | Seed, bootstrap | the operator's |
 
 No other code writes the `pii` name
 (`PII_DOCUMENT_NAME` writers: `api/routes.ts:2682`,
-`api/invitations-domain.ts:936`, the seed).
+`api/invitations-domain.ts:940`, the seed).
 
 **Residual.** An organization admin can still DELETE a
 co-member's PII (`authorizeIdentityPii` admits it).
@@ -751,9 +804,9 @@ PUT /authentication/password-tickets/<sha256(token) hex>
   - its head is a PUT, not a DELETE;
   - its `expires_at` is after the redeeming request's
     `requestAt`, as invitation accept judges
-    (`api/invitations-domain.ts:1059-1069`), never a
+    (`api/invitations-domain.ts:1063-1073`), never a
     second clock read such as the code grant's
-    `msSinceUtc` (`api/authentication.ts:1465-1470`);
+    `msSinceUtc` (`api/authentication.ts:1464-1469`);
   - no password credential of its identity landed
     after it, in ledger order;
   - its identity is a person whose PII has a live
@@ -782,9 +835,9 @@ The `Authorization` line:
   colon (RFC 7617 §2).
 - The password may hold colons, because `parseBasic`
   splits at the first one
-  (`api/authentication.ts:251-284`).
+  (`api/authentication.ts:250-283`).
 - The code grant already puts its code in that slot
-  (`:1442-1451`).
+  (`:1441-1450`).
 
 **`name`** is present exactly when the ticket's
 identity has a blank PII name. The server decides from
@@ -805,7 +858,7 @@ themself".
   ticket learns anything about the identity's name.
 - The reason is logged by kind, never with the token.
   A new internal reason joins `wireGrantError`'s
-  `invalid_grant` set (`api/authentication.ts:166-179`).
+  `invalid_grant` set (`api/authentication.ts:165-178`).
 - **Outside the transaction:**
   - the gate checks;
   - the token's sha256 and the password's scrypt hash;
@@ -822,7 +875,7 @@ themself".
     secrets, an empty request, and a handler-declared
     genesis. This is the rehash's shape;
   - the code document, as `authorizePassword` forms it
-    (`:1775-1806`);
+    (`:1765-1796`);
   - `DELETE /authentication/password-tickets/<hash>`,
     latched in order on the head it read;
   - when the name was blank, the PII successor
@@ -841,7 +894,7 @@ themself".
   (`:1265-1313`). So the credential cannot ride as a
   sibling. The rehash it copies hand-forms its pairs
   and lands them with `runWrite`
-  (`api/authentication.ts:1849-1854`), and the former
+  (`api/authentication.ts:1839-1844`), and the former
   takes both a latch and a genesis
   (`latchedHeadMessagePairId`, `genesis`,
   `api/message-pair.ts:165-206`). Two ways fit:
@@ -853,18 +906,27 @@ themself".
 
   The builder chooses. Either way it is one statement,
   with every latch above, and any stale row refuses
-  the whole.
+  the whole. One liveness condition has no latch: the
+  third, no password credential landed after the
+  ticket, so a `set` the redemption forms can land after
+  a revocation it did not see; that is harmless, because
+  the mailbox's holder could ask for a link after the
+  revocation and set a password anyway. The sign-in
+  rehash has the same shape and predates this work; no
+  seeded database holds a head that takes it, since both
+  product hashers are scrypt (`server/boot.ts:120`,
+  `server/postgres-seed.ts:95`).
 - **Retries.** A stale or refused statement re-reads
   and re-forms, up to three attempts, the token writes'
   budget (`MAX_TOKEN_WRITE_ATTEMPTS`,
-  `api/authentication.ts:740`). The password is hashed
+  `api/authentication.ts:739`). The password is hashed
   once. A second redemption finds a DELETE head and
   answers 401.
 - **Why chains and not the stamp (agent's call).**
   - The coarse logout-everywhere stamp fails closed for
     its whole second (`api/access-token.ts:217-223`;
     `tokenRevocationReason`,
-    `api/authentication.ts:683-706`). The code grant
+    `api/authentication.ts:682-705`). The code grant
     the client runs next usually lands in that same
     second, so the stamp would kill the new session at
     its first refresh.
@@ -881,7 +943,7 @@ themself".
   They are fenced from `fa_api` and readable by the
   owner, as every sign-in's are (KNOWN seam "A raw dump
   still has verbatim auth messages",
-  `ARCHITECTURE.md:923-927`). The token there is
+  `ARCHITECTURE.md:932-936`). The token there is
   spent. "Stored nowhere" holds for a live token, not
   for a spent one.
 - **The client** gains `postPasswordSetting(ctx, token,
@@ -895,8 +957,8 @@ themself".
 
 An invited identity's PII name is `''`. The token's
 `name` claim reads it at mint (`nameFor`,
-`api/authentication.ts:369-387`), and the invitations
-view omits a blank name (`api/invitations-domain.ts:520-522`).
+`api/authentication.ts:368-386`), and the invitations
+view omits a blank name (`api/invitations-domain.ts:521-523`).
 
 So the set-password page asks for a name when the
 identity has none, and the redemption statement lands
@@ -974,7 +1036,7 @@ Operation-ID: <id>
   address. Both that limit and the forgot counter are
   per process, under the existing KNOWN seam "Throttle
   is a global cap if `FA_TRUSTED_PROXY_HOPS` is wrong"
-  (`ARCHITECTURE.md:930-932`).
+  (`ARCHITECTURE.md:939-941`).
 
 #### Pages
 
@@ -1128,14 +1190,14 @@ AS $$ SELECT id FROM fa_message_pairs
 - **Flow writes do it today.** They open a readwrite
   transaction, take the organization share, read, judge
   the law, and land on that transaction
-  (`api/routes.ts:1401-1426`, `:4434-4446`).
+  (`api/routes.ts:1401-1426`, `:4428-4440`).
 - **Roster writes do not decide under theirs.**
   `executeLedger` takes `fa_organization_row_for_update`
   and runs the statement with no read between
   (`api/backend-postgres.ts:264-301`, `:514-528`).
   Their counting checks read earlier, in a transaction
   of their own (`refuseLastAdmin`,
-  `api/invitations-domain.ts:396-416`). That is the
+  `api/invitations-domain.ts:397-417`). That is the
   gap "The four counting checks close before their
   statement" names.
 
@@ -1148,7 +1210,7 @@ AS $$ SELECT id FROM fa_message_pairs
    mint a new identity.
 4. Land the statement on the same transaction
    (`landStateWrite`, the precedent at
-   `api/routes.ts:4444`). `executeLedger` then takes the
+   `api/routes.ts:4437`). `executeLedger` then takes the
    organization's update lock inside it (`:293-300`)
    before the statement.
 
@@ -1196,9 +1258,9 @@ seeded after the wipe.
 #### `POST organizations/:id/invitations/`
 
 Who may call: an organization admin of the path
-organization, as today (`api/invitations-domain.ts:757-758`).
+organization, as today (`api/invitations-domain.ts:761-762`).
 The body is unchanged: `{ email, at, expiresAt }`
-(`:718-742`).
+(`:719-746`).
 
 - **Before the transaction:**
   - validate and normalize the body;
@@ -1215,9 +1277,9 @@ The body is unchanged: `{ email, at, expiresAt }`
   - `PUT /identities/<id>/pii`, `{ name: '', email,
     phone: '', bio: '' }`, a genesis. These are the
     house's existing absence markers, which the join
-    already reads (`:520-525`). The person replaces the
+    already reads (`:521-526`). The person replaces the
     name at redemption;
-  - the pending membership, as today (`:794-808`);
+  - the pending membership, as today (`:798-812`);
   - the ticket, its `expires_at` equal to the
     invitation's.
 - **An address that names an identity.** Today's
@@ -1231,9 +1293,9 @@ The body is unchanged: `{ email, at, expiresAt }`
 
 | Outcome | Status |
 |---|---|
-| landed | 201, the membership, `Location` the invitation, as today (`:803-807`) |
-| a resend of a pending invitation's POST | the served head, as today (`:785-790`); no ticket and no mail |
-| already accepted here, or another refused transition | 409, as today (`:791-793`) |
+| landed | 201, the membership, `Location` the invitation, as today (`:807-811`) |
+| a resend of a pending invitation's POST | the served head, as today (`:789-794`); no ticket and no mail |
+| already accepted here, or another refused transition | 409, as today (`:795-797`) |
 | the invitation counter | 429 |
 | a malformed body | 400 |
 
@@ -1320,9 +1382,9 @@ Two residuals stay, named and not closed:
 #### The members statement
 
 - `validateMembershipCreateBody` refuses `kind:
-  'human'` with 400 (`api/validators.ts:1959-2079`).
+  'human'` with 400 (`api/validators.ts:1984-2104`).
 - `memberGeneses` keeps the AI and service kinds
-  (`api/invitations-domain.ts:946-986`).
+  (`api/invitations-domain.ts:950-990`).
 - `postHumanMemberCreation` and the Members page's
   human form go. Invite is how a person joins: an
   address only, with no profile, which "The membership
@@ -1427,7 +1489,7 @@ and the operator merges a finished unit with
 
 | Copy | What removal reaches |
 |---|---|
-| The PII document | A DELETE hides every earlier version from `fa_api` (`SCHEMA.md:245-252`). |
+| The PII document | A DELETE hides every earlier version from `fa_api` (`SCHEMA.md:264-271`). |
 | The invitation POST's request body, and the forgot request's body | Owner-only, never removed, under "Physical PII erasure — waits on its trigger". The message-plane spec already lists the invitation's address there (`docs/superpowers/specs/2026-09-23-message-plane-design.md:870-876`). |
 | The provider's records | Outside our reach. Their retention is stated once the vendor is named. |
 | An outbox | On the operator's machine, in development and `--local` only. |
@@ -1484,8 +1546,8 @@ It is filed as a new TODO entry, not closed here.
 - "The membership profile" notes that a person no
   longer gets a profile at creation.
 - This entry's own stale cites go with it: `:500-531`,
-  now `api/invitations-domain.ts:499-530`; and
-  `:2458`, now `api/mock-data/seed-message-pairs.ts:2421`.
+  now `api/invitations-domain.ts:500-531`; and
+  `:2458`, now `api/mock-data/seed-message-pairs.ts:2423`.
 - New entries:
   - "A verified change of a person's address". The
     ticket and the mail seam carry it, and it restores
@@ -1494,7 +1556,7 @@ It is filed as a new TODO entry, not closed here.
     signed in."
   - "A client chooses an invitation's lifetime, and so
     its ticket's": `invitationFields` checks only that
-    `expiresAt` is after `at` (`:733-740`).
+    `expiresAt` is after `at` (`:737-744`).
   - "Cap mail per organization, and handle bounces."
 
 **Docs:**
@@ -1543,7 +1605,8 @@ It is filed as a new TODO entry, not closed here.
 - How the invite dialog learns the delivery outcome: a
   read of the latest event, or a composed answer.
 - How the derive carries a head's `response_at` to
-  `currentPasswordCredential`.
+  `currentPasswordCredential`. Settled at Stage 0:
+  `CredentialHead.landedAt`.
 - How the redemption statement lands: hand-formed
   pairs through `runWrite`, or `StateSibling` with
   response lines.
@@ -1618,7 +1681,7 @@ one approved.
    only upgrade path is a wipe and reseed
    (`ARCHITECTURE.md:488-490`), and every live database
    was wiped and reseeded on 2026-12-02
-   (`SCHEMA.md:274-276`). Options:
+   (`SCHEMA.md:293-295`). Options:
    - **(a)** the units that change what stored data
      means ship with a wipe and reseed, and the design
      carries no tolerance for an older ledger.
@@ -1644,9 +1707,9 @@ one approved.
    - (b) blank until an organization admin edits the
      Members detail page. The token's `name` claim is
      then `''` (`nameFor`,
-     `api/authentication.ts:369-387`), and the
+     `api/authentication.ts:368-386`), and the
      invitations and memberships joins omit the name
-     (`api/invitations-domain.ts:520-522`). How the
+     (`api/invitations-domain.ts:521-523`). How the
      roster, the sidebar chip, and the name resolver
      render a missing name is unverified;
    - (c) the organization admin types it in the Invite
