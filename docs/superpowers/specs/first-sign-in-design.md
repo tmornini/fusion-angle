@@ -643,7 +643,7 @@ it listens (`readListenEnv`, `server/boot.ts:64-90`).
 
 | Name | Value | Secret |
 |---|---|---|
-| `FA_MAIL_TRANSPORT` | `provider`, or `outbox:<absolute directory>` | no |
+| `FA_MAIL_TRANSPORT` | `provider`, or `outbox:<absolute directory>`; for the compiled binary that directory is `<launch dir>/fa-outbox`, the one directory it may write | no |
 | `FA_MAIL_API_KEY` | the provider key; required with `provider`, refused with `outbox:` | yes |
 | `FA_MAIL_FROM` | the sending address | no |
 | `FA_PUBLIC_ORIGIN` | `https://<host>`, no path, query, or fragment; `http:` only for a loopback host | no |
@@ -687,7 +687,7 @@ that grep).
 | `./bin/test postgres` | a recording sender; the suite pins statements and the hold, not delivery |
 | `./bin/develop` | `outbox:`, a directory beside the request log, one file per message, its path printed with the seeded sign-ins |
 | `./bin/deploy --local` | `outbox:`, a directory bind-mounted from the host, its path printed with the sign-ins |
-| `./bin/serve` | whatever the operator exports |
+| `./bin/serve` | whatever the operator exports; an outbox is `<dir>/fa-outbox`, the one directory the compiled binary is granted write on |
 | Production | `provider`, once the adapter exists |
 
 An outbox holds live tokens on the operator's machine.
@@ -704,8 +704,11 @@ in the mail value, each with its own keys and limits
 | Resend | the invitation (its membership name) |
 
 - Each counts every request it admits, whether or not
-  the address names anyone, and answers 429 past its
-  limit before any read or write.
+  the address names anyone. The forgot counter answers
+  429 past its limit before any read or write. The
+  invitation POST and Resend count just before the send,
+  ticket or notice alike, after their 409 and 412
+  judgments, so a refused request spends nothing.
 - The forgot counter therefore reveals only how often
   that address was asked for.
 - The invitation counter is keyed by organization
