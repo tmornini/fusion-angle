@@ -1649,6 +1649,52 @@ async function invitationAcceptance(
     };
 }
 
+const MEMBERSHIP_ID = ':membership-id';
+
+// The seed's one pending invitation, which no mail has
+// delivered (the seed sends none).
+const SEEDED_INVITATION = membershipNameOf(
+    STARK_ORGANIZATION, buildUnaffiliatedIdentity().id,
+);
+
+// That invitation resent by the organization admin under
+// the validator a read of it answers (client/invitations.ts).
+async function invitationResend(
+    scene: WriteScene,
+): Promise<PlannedWrite | Unfilled> {
+    const path = await wholePathOf(scene);
+    if (path.kind === 'none') return path;
+    const at = scene.endpoint.row.segments.indexOf(MEMBERSHIP_ID);
+    const values = path.values.map(
+        (value, index) => index === at ? SEEDED_INVITATION : value,
+    );
+    return {
+        kind: 'planned',
+        latch: {
+            kind: 'if-match',
+            read: readOf(
+                targetOf(values.slice(0, at + 1)), scene.caller,
+            ),
+        },
+        setup: path.setup,
+        request: writeRequestOf(
+            'POST', targetOf(values), scene.caller, [],
+            { at: nowUtc() },
+        ),
+        pathIds: path.pathIds.map((pathId) =>
+            pathId.name === MEMBERSHIP_ID
+                ? {
+                    name: MEMBERSHIP_ID,
+                    value: SEEDED_INVITATION,
+                    source: roomHashOf(
+                        'get', INVITATIONS_COLLECTION.split('/'),
+                    ),
+                }
+                : pathId
+        ),
+    };
+}
+
 const FLOW_ITEM = 'organizations/:id/flows/:id';
 
 // The story flow renamed by a setup PUT under its seeded
@@ -1728,20 +1774,15 @@ function claimRelease(workOrderId: string): WriteRecipe {
     };
 }
 
-// The web app's human member creation (client/members.ts):
-// the seat, the identity, and the PII the seed builds for
-// the identity no organization seats.
-function humanMembershipBody(): unknown {
-    const person = buildUnaffiliatedIdentity();
-    const { kind: _kind, ...identity } = identityPersonSeedBody(
-        person,
-    );
+// The web app's service member creation
+// (client/service-members.ts): the seat and the service. A
+// person joins by invitation, never by this statement.
+function serviceMembershipBody(): unknown {
     return {
         id: generateIdentifier(),
-        kind: 'human',
+        kind: 'service',
         membership: seatSeedBody('member', nowUtc()),
-        identity,
-        pii: humanMemberPiiSeedBody(person),
+        service: SERVICE_FIELDS,
     };
 }
 
@@ -2251,8 +2292,10 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     // End the story member's seat (client/members.ts).
     ['PUT organizations/:id/invitations/:membership-id',
         latchedOperation('PUT', membershipStateBody('removed'))],
+    ['POST organizations/:id/invitations/:membership-id'
+        + '/deliveries/', invitationResend],
     ['POST organizations/:id/memberships/',
-        posting(humanMembershipBody)],
+        posting(serviceMembershipBody)],
     ['POST organizations/:id/objectives/', posting(seededCreation(
         'organizations/:id/objectives/',
         mintedAtEach('id', 'revisionId'),

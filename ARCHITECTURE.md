@@ -385,9 +385,11 @@ creates a login or handles a database password.
 - `fa_api` holds CONNECT on the database and USAGE on
   schema `public`, INSERT on `fa_message_pairs` and
   SELECT on its twelve readable columns, SELECT on
-  `fa_pii_deletes`, and EXECUTE on eight named
+  `fa_pii_deletes`, and EXECUTE on nine named
   functions: the DDL's five, the two organization-row
-  locks, and `fa_credential_secrets`.
+  locks, the identity-creation hold
+  (`fa_identity_creation_hold`), and
+  `fa_credential_secrets`.
   On the ledger's objects, nothing else: no UPDATE,
   DELETE, or TRUNCATE, and none of the seven fenced
   columns. Beyond these rights it holds only what PUBLIC
@@ -646,6 +648,23 @@ reaches no other organization's documents. The
 and the wipe. The operator is not an identity, holds
 no token, and never acts over HTTP. Organizations come
 only from the operator's seed; no request creates one.
+A person identity comes from the seed or from an
+invitation: an organization admin's invitation to an
+address that no identity's live PII holds creates that
+person, under the global identity-creation hold
+(`## Identity and memberships`). An AI or a service
+identity comes from the memberships statement.
+`POST identities/`
+with a person body still mints an identity no view
+lists, which TODO.md's "A person identity is created
+only by its person, or by an invitation granted to its
+address, which its person names at first sign-in"
+retires. The identity fence admits an organization admin
+to co-members alone, so an invited person who holds no
+accepted seat is outside it, and the PII of one who
+never signed in is no caller's to remove: TODO.md's "No
+route removes the PII of an invitee who never signed
+in".
 
 Every actor is an identity with an accepted membership,
 so a service is a co-member like a person or an AI. The
@@ -687,8 +706,18 @@ memberships (not a members collection, not identities).
 A membership read serves the stored body plus a derived
 `identity_kind`, `person` or `service`, and a member is
 human if and only if it is `person`. Live PII joins
-`invitee_name` and `invitee_email` when the slot exists;
-removed PII omits them. A service identity
+`invitee_email` when the slot holds an address, and
+`invitee_name`, when not empty, only on an `accepted` or
+`removed` row; removed PII omits both. A `pending`,
+`declined`, or `revoked` row joins no name, on the
+invitations view and the item GET alike, each row judged
+by its own state (`identityKindJoin`,
+`api/invitations-domain.ts`): a name present for a
+person who already held the address and absent for one
+the invitation made would tell an organization admin
+which it was. A `pending` row also joins
+`latest_delivery`, its latest delivery event (below),
+when one landed. A service identity
 is an AI member when it names a document in the
 organization's `ai-agents/`, and a service member when it
 names one in `services/`. An AI or a service is live
@@ -720,17 +749,88 @@ membership stays a PUT head in state `removed`, and
 the name resolver paints it "Former member" — an
 author who left is not an unknown id.
 
-An admin's invitation POST lands `pending`. Accept
-(invitee) lands `accepted` on that same document. It
-does not write a seat. Decline and revoke land their
-states on it. The invitee reads their own pending
-invitation on the identity nest.
+An organization admin's invitation POST lands `pending`,
+to any address. Accept (invitee) lands `accepted` on
+that same document. It does not write a seat. Decline
+and revoke land their states on it. The invitee reads
+their own pending invitation on the identity nest.
+
+A person joins only by invitation: the members statement
+creates an AI or a service, never a person. The
+invitation (`postOrganizationInvitation`,
+`api/invitations-domain.ts`) decides under a lock. In
+one readwrite transaction it takes the identity-creation
+hold (`fa_identity_creation_hold`, SCHEMA.md
+`## The fence`; a no-op on the memory backend, whose
+transactions are already serial), reads which identity's
+live PII holds the address, and lands one statement: the
+received pair, the pending membership, and, where no
+identity holds the address, a new `person` identity and
+its PII `{ name: '', email, phone: '', bio: '' }`, each
+a handler genesis under an id the server mints. Where
+the person holds no live password, as a new one never
+does, a password ticket rides too, expiring with the
+invitation or fourteen days after the request, whichever
+is earlier (`INVITATION_TICKET_LIFETIME_SECONDS`,
+`api/password-tickets.ts`): the client chooses the
+invitation's lifetime, and only the ticket sets a
+password. Every invitation takes the hold, whatever
+its address, and reads the same documents either way, so
+two invitations of one new address make one identity and
+the second attaches to it. An attempt whose read under
+the hold differs from its read before lands nothing and
+starts again, and so does one whose statement finds the
+membership head moved since its read (stale or refused),
+so a double submit is served the first one's invitation
+on every path; three such attempts answer 409
+`the invitation contended; retry`. The invitation counter,
+five an hour per organization and address
+(`INVITATION_MAIL_LIMIT`, `api/mail.ts`), answers 429
+before the statement. A pending invitation sent again
+stores nothing, mails nothing, and answers its head.
+After the commit the invitee is mailed: a set-password
+link where a ticket rode, which asks for a name where
+the stored one is blank, else a notice with the sign-in
+link. Neither mail names the organization or the
+inviter, since an organization's name is an organization
+admin's text. The person names themself when the link
+sets their password (API.md, `set-password`).
+
+Each send's outcome is a delivery event,
+`{ at, outcome }` with `outcome` `sent`, `refused`, or `unreachable`, a
+document at `/invitations/<membership-name>/deliveries/`
+landed after the send, in a statement apart from the
+invitation's. It holds no address, no token, and nothing
+that says whether a ticket rode, which would tell an
+organization admin that an account exists. "Not
+delivered" is derived, never stored: a pending
+invitation with no event reads so, as after a stop
+between the commit and the send, or a sender that throws
+(a 500; the invitation and its ticket stand). A pending
+row's `latest_delivery` is its last event in the store's
+(`response_at`, `id`) order. Resend,
+`POST organizations/:id/invitations/:membership-id/deliveries/`
+(`postInvitationDelivery`), mails a pending, unexpired
+invitation again, latched by If-Match on the
+invitation's head: a new ticket where the person still
+holds no live password, else the notice, three an hour
+per invitation (`RESEND_MAIL_LIMIT`), and one event,
+which its 201 answers. Earlier tickets stay valid to
+their own expiry, and the invitation's head does not
+move. Resend judges its If-Match against the head it
+read, before it mints or sends, and no row it lands
+latches the invitation, so a revoke that lands between
+that read and the event leaves one event on a revoked
+invitation and, where a ticket rode, one live ticket,
+which sets the invitee's own password from their own
+mailbox: no takeover.
 
 Every gate that takes an address trims and lowercases it
 with `normalizedEmail` (`api/validators.ts`): the identity
-PII entity, which the members statement and the PII PUT
-both form; the invitation POST (`invitationFields`); and
-the sign-in username (`authorizePassword`). The reason is
+PII entity, which the PII PUT and the invitation's new
+person both form; the invitation POST
+(`invitationFields`); and the sign-in username
+(`authorizePassword`). The reason is
 account matching, not transport: two spellings of one
 address must find one identity. Forgot password trims and
 lowercases its `email` the same way (`requestedAddressOf`,
@@ -748,10 +848,10 @@ and a `To` line that holds it holds one address. The
 gates are the PII PUT (`putIdentityPii`), 400 before any
 read; `postIdentityPiiDocumentOp`, which the seed lands
 each address through, so the seed is no way around it;
-the members statement (`validateMembershipCreateBody`);
-the invitation POST (`invitationFields`); forgot
+the invitation POST (`invitationFields`), whose new
+person's PII carries the address it judged; forgot
 password, with its one 400; and `FA_MAIL_FROM` at boot
-(`server/mail-env.ts`). The three PII gates still admit
+(`server/mail-env.ts`). The two PII gates still admit
 the empty address, the no-address value, and the others
 refuse it. Every other refusal is 400 `email is not a
 mailbox address`, which repeats nothing of the address.
@@ -784,10 +884,11 @@ sits under the `/` rows of `ROUTE_POLICY`, and
 `authorizeIdentityPii` admits an organization admin
 for another identity), and a DELETE ends that person's
 sign-in, which finds a person by the address a live PII
-slot holds, until a verified change of a person's
-address is built. The Members detail page shows
+slot holds, until TODO.md's "A verified change of a
+person's address" ships. The Members detail page shows
 the address as read-only text and sends the one it
-read.
+read. The freeze also keeps the address an invitations
+view joins the one the organization admin typed.
 
 Forgot password is `POST authentication/password-tickets/`
 (`api/forgot-password.ts`), bearer-exempt and throttled

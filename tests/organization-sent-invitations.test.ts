@@ -192,11 +192,11 @@ Deno.test(
                 '../client/invitations.ts'
             );
             assertStrictEquals(
-                await postInvitation(
+                (await postInvitation(
                     inPageContext(db, token),
                     INVITEE_EMAIL,
-                ),
-                'sent',
+                )).kind,
+                'granted',
             );
             const { init } = await import(
                 '../web-app/organization/index.ts'

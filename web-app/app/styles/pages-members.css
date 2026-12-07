@@ -58,3 +58,27 @@
     flex-direction: column;
     gap: var(--space-1);
 }
+
+/* The invite dialog's report of a delivery. Information,
+   never an error: a refusal is the mail provider's answer.
+   Empty, the live region keeps its place in the
+   accessibility tree and takes no room, so the words are
+   announced when they arrive. */
+.invite-report {
+    background-color: hsl(var(--info-soft));
+    border: 1px solid hsl(var(--info-border));
+    color: hsl(var(--info-text));
+    border-radius: var(--radius);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+}
+
+.invite-report:empty {
+    padding: 0;
+    border-width: 0;
+}
+
+.invite-report a {
+    font-weight: var(--font-weight-medium);
+    text-decoration: underline;
+}

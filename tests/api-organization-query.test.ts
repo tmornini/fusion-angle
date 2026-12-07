@@ -5,7 +5,11 @@ import {
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
-import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    seedPersonIdentity,
+    seedProfiledPerson,
+} from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -109,32 +113,31 @@ async function seatAtId(
 
 async function human(
     db: MemoryDbAdapter,
-    admin: string,
     name: string,
     email: string,
     profile: Profile,
 ): Promise<Seated> {
     return await humanAtId(
-        db, admin, generateIdentifier(), name, email, profile,
+        db, generateIdentifier(), name, email, profile,
     );
 }
 
+// A person joins by invitation, which lands no profile, so
+// a profiled member is seeded as the seed lands one.
 async function humanAtId(
     db: MemoryDbAdapter,
-    admin: string,
     id: string,
     name: string,
     email: string,
     profile: Profile,
 ): Promise<Seated> {
-    const membership = await seatAtId(db, admin, id, {
-        kind: 'human',
-        identity: { ...profile, strengths: [], team_dimensions: {} },
-        pii: { name, email, phone: '', bio: '' },
-    }, 'member');
+    await seedProfiledPerson(db, id, profile, {
+        name, email, phone: '', bio: '',
+    });
+    await seedSeat(db, ORGANIZATION, id, 'member', AT);
     return {
         id,
-        name: membership,
+        name: membershipNameOf(ORGANIZATION, id),
         token: await organizationToken(id, ORGANIZATION),
     };
 }
@@ -277,11 +280,11 @@ Deno.test('groups ideas, projects, members in that order',
 async () => {
     const { db, admin } = await basis();
     const reader = await humanAtId(
-        db, admin, 'ReaderPersonXxxxxxxxxA',
+        db, 'ReaderPersonXxxxxxxxxA',
         'Reader Person', 'reader@example.com', ENGINEER,
     );
     const zephyr = await human(
-        db, admin, 'Zephyr Quinn', 'quinn@example.com', ENGINEER,
+        db, 'Zephyr Quinn', 'quinn@example.com', ENGINEER,
     );
     const rollout = await project(db, admin, 'Zephyr rollout', 0);
     const intake = await idea(db, admin, 'Zephyr intake', TONY);
@@ -312,7 +315,7 @@ Deno.test('ranks within a family', async () => {
 Deno.test('matches an idea by its submitter\'s name', async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
-        db, admin, 'Zebulon Quartermaine', 'zebulon@example.com',
+        db, 'Zebulon Quartermaine', 'zebulon@example.com',
         ENGINEER,
     );
     const harbor = await idea(db, admin, 'Harbor plan', zebulon.id);
@@ -396,7 +399,7 @@ Deno.test('a deleted idea does not match, even by id', async () => {
 Deno.test('a deleted member\'s email does not match', async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
-        db, admin, 'Zebulon Quartermaine', 'zebulon@example.com',
+        db, 'Zebulon Quartermaine', 'zebulon@example.com',
         ENGINEER,
     );
     await sent(
@@ -412,7 +415,7 @@ Deno.test('a member cannot match a profile title; an admin can',
 async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
-        db, admin, 'Zebulon Quartermaine', 'zebulon@example.com',
+        db, 'Zebulon Quartermaine', 'zebulon@example.com',
         { title: 'Lighthouse Keeper', department: 'Maritime' },
     );
     assertEquals(
@@ -441,7 +444,7 @@ Deno.test('a member search keeps people only', async () => {
 Deno.test('a removed member does not match', async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
-        db, admin, 'Zebulon Quartermaine', 'zebulon@example.com',
+        db, 'Zebulon Quartermaine', 'zebulon@example.com',
         ENGINEER,
     );
     const res = await handleRequest(db, await invitationLatched(

@@ -169,7 +169,7 @@ function messagePairJsonOf(message: string): {
 // no membership, no default-organization pair) + 2
 // invitation pairs (the seeded pending Stark
 // invitation's operation + document, granted by
-// postOrganizationInvitation). Measure after
+// postSeedInvitation). Measure after
 // seed — do not invent. Bootstrap absolute is 8.
 const EXPECTED_MESSAGE_PAIR_COUNT = 2553;
 

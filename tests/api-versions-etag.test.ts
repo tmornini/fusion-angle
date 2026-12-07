@@ -14,6 +14,8 @@ import {
 } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     claimToken,
     organizationToken,
@@ -242,7 +244,7 @@ async function seedInviteeWorld(): Promise<DbAdapter> {
 }
 
 async function inviteDave(db: DbAdapter): Promise<string> {
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA'

@@ -10,6 +10,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { GET } from './in-page-facade.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import {
@@ -1498,7 +1500,7 @@ async () => {
         organizations: [starkOrganization],
         roles: ['admin:' + starkOrganization],
     });
-    const granted = await handleRequest(db, framedRequest(
+    const granted = await mailHandler(alwaysSent).handle(db, framedRequest(
         `${BASE}/organizations/` + starkOrganization
             + '/invitations/',
         {

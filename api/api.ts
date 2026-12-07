@@ -159,7 +159,10 @@ function invitationWriteOwnsNotification(
                 + ':membership-id'
         || routePattern
             === 'identities/:id/invitations/'
-                + ':membership-id';
+                + ':membership-id'
+        || routePattern
+            === 'organizations/:id/invitations/'
+                + ':membership-id/deliveries/';
 }
 
 // Tenant-root document and its version reads. Path org

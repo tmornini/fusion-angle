@@ -1,11 +1,13 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../../api/api.ts';
+import { alwaysSent } from '../../api/mail-memory.ts';
 import { nowUtc } from '../../shared/types.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 import { membershipNameOf } from
     '../../shared/membership-name.ts';
 import { apiRequest } from '../http-fixtures.ts';
+import { mailHandler } from '../fixtures/mail-handler.ts';
 import {
     adminToken, signIn, startOrigin, useBrowser,
     withTimeout,
@@ -30,7 +32,7 @@ Deno.test('an accept over a revoke paints the row'
         const origin = await startOrigin({ commit: TEST_COMMIT });
         try {
             const at = nowUtc();
-            const granted = await handleRequest(
+            const granted = await mailHandler(alwaysSent).handle(
                 origin.db, apiRequest({
                     method: 'POST',
                     path: INVITATIONS,

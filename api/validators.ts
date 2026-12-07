@@ -1910,9 +1910,6 @@ export function validateInvitationEntity(
     };
 }
 
-const MEMBERSHIP_CREATE_HUMAN_KEYS: readonly string[] = [
-    'id', 'kind', 'membership', 'identity', 'pii',
-];
 const MEMBERSHIP_CREATE_AI_KEYS: readonly string[] = [
     'id', 'kind', 'membership', 'ai',
 ];
@@ -1928,18 +1925,6 @@ export interface MembershipCreateSeat {
 }
 
 export type MembershipCreate =
-    | {
-        readonly kind: 'human';
-        readonly id: string;
-        readonly membership: MembershipCreateSeat;
-        readonly identity: {
-            readonly title: string;
-            readonly department: string;
-            readonly strengths: string[];
-            readonly team_dimensions: Record<string, number>;
-        };
-        readonly pii: Omit<IdentityPiiEntity, 'id'>;
-    }
     | {
         readonly kind: 'ai';
         readonly id: string;
@@ -1994,12 +1979,13 @@ export const SYSTEM_SEAT_REFUSAL =
     'the system identity cannot hold a seat';
 
 // The kind is read first and never defaulted: a body that
-// names none is refused, not read as a human.
+// names none is refused. A person joins by invitation, so
+// 'human' is refused as any unknown kind is.
 export function validateMembershipCreateBody(
     body: Record<string, unknown>,
 ): MembershipCreate {
     const kind = validateEnumField(
-        body, 'kind', ['human', 'ai', 'service'],
+        body, 'kind', ['ai', 'service'],
         'member kind', 'MembershipCreate',
     );
     if (kind === 'ai') {
@@ -2031,92 +2017,32 @@ export function validateMembershipCreateBody(
             ).entity,
         };
     }
-    if (kind === 'service') {
-        assertOnlyKeys(
-            body, MEMBERSHIP_CREATE_SERVICE_KEYS,
-            'MembershipCreate',
-        );
-        const serviceRaw = body['service'];
-        if (
-            serviceRaw === null
-            || typeof serviceRaw !== 'object'
-            || Array.isArray(serviceRaw)
-        ) {
-            throw new ValidationError(
-                'service must be an object',
-            );
-        }
-        const id = pickIdentifier(body, 'id');
-        const membership = membershipCreateSeat(body);
-        if (membership.type === 'admin') {
-            throw new ValidationError(SERVICE_ADMIN_REFUSAL);
-        }
-        return {
-            kind,
-            id,
-            membership,
-            service: validateServiceDocumentBody(
-                serviceRaw as Record<string, unknown>,
-            ).entity,
-        };
-    }
     assertOnlyKeys(
-        body, MEMBERSHIP_CREATE_HUMAN_KEYS,
+        body, MEMBERSHIP_CREATE_SERVICE_KEYS,
         'MembershipCreate',
     );
+    const serviceRaw = body['service'];
+    if (
+        serviceRaw === null
+        || typeof serviceRaw !== 'object'
+        || Array.isArray(serviceRaw)
+    ) {
+        throw new ValidationError(
+            'service must be an object',
+        );
+    }
     const id = pickIdentifier(body, 'id');
     const membership = membershipCreateSeat(body);
-    const identityRaw = body['identity'];
-    if (
-        identityRaw === null
-        || typeof identityRaw !== 'object'
-        || Array.isArray(identityRaw)
-    ) {
-        throw new ValidationError(
-            'identity must be an object',
-        );
+    if (membership.type === 'admin') {
+        throw new ValidationError(SERVICE_ADMIN_REFUSAL);
     }
-    const identityBody = identityRaw as
-        Record<string, unknown>;
-    assertOnlyKeys(
-        identityBody, IDENTITY_PROFILE_KEYS,
-        'MembershipCreate.identity',
-    );
-    const identity = validateIdentityEntity({
-        kind: 'person',
-        ...identityBody,
-    });
-    if (identity.kind !== 'person'
-        || !('title' in identity)) {
-        throw new ValidationError(
-            'identity requires the four profile keys',
-        );
-    }
-    const piiRaw = body['pii'];
-    if (
-        piiRaw === null
-        || typeof piiRaw !== 'object'
-        || Array.isArray(piiRaw)
-    ) {
-        throw new ValidationError(
-            'pii must be an object',
-        );
-    }
-    const pii = validateIdentityPiiEntity(
-        piiRaw as Record<string, unknown>,
-    );
-    assertStorableAddress(pii.email);
     return {
         kind,
         id,
         membership,
-        identity: {
-            title: identity.title,
-            department: identity.department,
-            strengths: identity.strengths,
-            team_dimensions: identity.team_dimensions,
-        },
-        pii,
+        service: validateServiceDocumentBody(
+            serviceRaw as Record<string, unknown>,
+        ).entity,
     };
 }
 

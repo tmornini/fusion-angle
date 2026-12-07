@@ -1383,11 +1383,11 @@ export function buildMockDataInvocations():
     // B25–B29). Its credential is hashed first, in
     // hashSeedCredentials, before pass 1, like every
     // human's.
-    // Its invitation is granted through the live
-    // postOrganizationInvitation in pass 2
-    // (mock-data.ts) — the invitations side channel has
-    // no WRITE_RESPONSE_SPECS entry, so it cannot ride
-    // formSeedMessagePair.
+    // Its invitation is granted through
+    // postSeedInvitation, the live statement without its
+    // mail, in pass 2 (mock-data.ts) — the invitations
+    // side channel has no WRITE_RESPONSE_SPECS entry, so
+    // it cannot ride formSeedMessagePair.
     const unaffiliated = buildUnaffiliatedIdentity();
     const unaffiliatedIdentityKey = seedMessagePairKey(
         'identities/:id', unaffiliated.id,

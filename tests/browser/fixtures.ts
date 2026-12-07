@@ -10,7 +10,12 @@ import {
     memoryDbAdapterOver,
     type MemoryDbAdapter,
 } from '../../api/db-memory.ts';
-import { mailOf, type Mail } from '../../api/mail.ts';
+import {
+    mailOf,
+    type Mail,
+    type MailMessage,
+    type MailOutcome,
+} from '../../api/mail.ts';
 import {
     alwaysSent,
     MemoryMailSender,
@@ -270,11 +275,17 @@ function seededOnce(): Promise<FileSeed> {
     return fileSeed;
 }
 
+// What an origin's sender answers each message: every one
+// sent, unless a test names another answer.
+export type MailAnswer = (message: MailMessage) => MailOutcome;
+
 // Every origin names its build, and holds a mail of its
-// own over a recording sender. A status test also widens
-// the API's wait past a loaded machine's.
+// own over a recording sender, which answers `answer`. A
+// status test also widens the API's wait past a loaded
+// machine's.
 export async function startOrigin(
     listen: Pick<HttpListenOptions, 'commit' | 'apiStatusWaitMs'>,
+    answer: MailAnswer = alwaysSent,
 ): Promise<Origin> {
     const staticRoot =
         Deno.env.get('FA_STATIC_ROOT');
@@ -286,7 +297,7 @@ export async function startOrigin(
     }
     const seed = await seededOnce();
     const db = memoryDbAdapterOver(seed.backend.copy());
-    const sender = new MemoryMailSender(alwaysSent);
+    const sender = new MemoryMailSender(answer);
     const mail = mailOf(sender, MAIL_TEST_ORIGIN, Date.now);
     const listener = await listenHttp({
         adapter: db,
@@ -880,6 +891,7 @@ export async function withTimeout<T>(
 export async function withAdminPage(
     browser: Browser,
     fn: (page: Page, origin: Origin) => Promise<void>,
+    answer: MailAnswer = alwaysSent,
 ): Promise<void> {
     await withTimeout((async () => {
         // One try per acquisition, so a later failure
@@ -887,7 +899,9 @@ export async function withAdminPage(
         // the context closes its targets, so page.close()
         // is redundant — and a redundant reject would
         // strand the listener.
-        const origin = await startOrigin({ commit: TEST_COMMIT });
+        const origin = await startOrigin(
+            { commit: TEST_COMMIT }, answer,
+        );
         try {
             const page = await browser.newPage();
             try {

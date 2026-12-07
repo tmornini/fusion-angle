@@ -21,10 +21,8 @@ import {
     getHumanMember,
     getHumanMemberProfile,
     getHumanMembers,
-    postHumanMemberCreation,
     postMembershipRemoval,
     putHumanMember,
-    type HumanMemberDraft,
 } from '../client/members.ts';
 import {
     getAIMember,
@@ -50,7 +48,6 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    HTTP_CONFLICT,
     HTTP_NOT_FOUND,
     RequestError,
 } from '../shared/http-errors.ts';
@@ -62,164 +59,12 @@ import {
     seedHumanMember,
 } from './member-fixtures.ts';
 
-function buildHumanMember(
-    name: string,
-): HumanMemberDraft {
-    return {
-        name,
-        email:
-            `${name}@example.com`.toLowerCase(),
-        title: 'Engineer',
-        department: 'Product',
-        strengths: [],
-        team_dimensions: {},
-        phone: '',
-        bio: '',
-    };
-}
-
-const ALICE = 'xdaJyuuPyHfffCGLhqDrOQ';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 
 function membershipResource(identityId: string): string {
     return 'organizations/' + STARK + '/invitations/'
         + membershipNameOf(STARK, identityId);
 }
-
-Deno.test(
-    'postHumanMemberCreation persists identity'
-    + ' PII and an accepted membership',
-    async () => {
-        const { db } = await adminContext();
-        await seedCurrentMember(db);
-        const { ctx, sent } = recordedContext(
-            db, await organizationToken(),
-        );
-
-        await postHumanMemberCreation(
-            ctx, ALICE, buildHumanMember('Alice'),
-        );
-
-        // Phase Final Task 2: members/human_members ROW
-        // halves stripped — parent via message-plane GET.
-        const row = (await ctx.GET<{
-            id: string; kind: string; title: string;
-        }>('identities/' + ALICE)).body().toValue();
-        assertStrictEquals(row.kind, 'person');
-        assertStrictEquals(row.title, 'Engineer');
-        const pii = await deriveIdentityPii(db, ALICE);
-        assertStrictEquals(pii.name, 'Alice');
-        const membership = (await ctx.GET<MembershipEntity>(
-            membershipResource(ALICE),
-        )).body().toValue();
-        assertStrictEquals(membership.identity_id, ALICE);
-        assertStrictEquals(membership.state, 'accepted');
-        assertStrictEquals(membership.type, 'member');
-        const writes = sent.filter((request) =>
-            request.method !== 'GET'
-        );
-        assertStrictEquals(writes.length, 1);
-        const wrote = writes[0]!;
-        assertStrictEquals(wrote.method, 'POST');
-        assertStrictEquals(
-            wrote.path,
-            '/api/organizations/' + STARK
-                + '/memberships/',
-        );
-        assertStrictEquals(wrote.ifMatch, null);
-        assertStrictEquals(wrote.ifNoneMatch, null);
-        assertEquals(JSON.parse(wrote.body ?? 'null'), {
-            id: ALICE,
-            kind: 'human',
-            membership: {
-                type: 'member',
-                at: membership.at,
-            },
-            identity: {
-                title: 'Engineer',
-                department: 'Product',
-                strengths: [],
-                team_dimensions: {},
-            },
-            pii: {
-                name: 'Alice',
-                email: 'alice@example.com',
-                phone: '',
-                bio: '',
-            },
-        });
-    },
-);
-
-Deno.test(
-    'postHumanMemberCreation run twice leaves one'
-    + ' accepted membership',
-    async () => {
-        const { db, ctx } = await adminContext();
-        await seedCurrentMember(db);
-        const draft = buildHumanMember('Alice');
-        await postHumanMemberCreation(ctx, ALICE, draft);
-        const err = await assertRejects(
-            () => postHumanMemberCreation(
-                ctx, ALICE, draft,
-            ),
-            RequestError,
-        );
-        assertStrictEquals(err.status, HTTP_CONFLICT);
-        const accepted = await ctx.GETCollection<
-            MembershipEntity
-        >(
-            'organizations/' + STARK
-                + '/memberships/?state=accepted',
-        );
-        const mine = accepted.filter((part) =>
-            part.body().toValue().identity_id === ALICE
-        );
-        assertStrictEquals(mine.length, 1);
-        assertStrictEquals(
-            mine[0]!.body().toValue().state, 'accepted',
-        );
-        assertStrictEquals(
-            mine[0]!.body().toValue().type, 'member',
-        );
-    },
-);
-
-Deno.test(
-    'postHumanMemberCreation of a removed id is 409',
-    async () => {
-        const { db, ctx } = await adminContext();
-        await seedCurrentMember(db);
-        const id = generateIdentifier();
-        const draft = buildHumanMember('Returning');
-        await postHumanMemberCreation(ctx, id, draft);
-        const member = await getHumanMember(ctx, id);
-        assert(member !== null);
-        await postMembershipRemoval(ctx, member);
-        const removed = await ctx.GET<MembershipEntity>(
-            membershipResource(id),
-        );
-        assertStrictEquals(
-            removed.body().toValue().state, 'removed',
-        );
-        const err = await assertRejects(
-            () => postHumanMemberCreation(
-                ctx, id, draft,
-            ),
-            RequestError,
-        );
-        assertStrictEquals(err.status, HTTP_CONFLICT);
-        const after = await ctx.GET<MembershipEntity>(
-            membershipResource(id),
-        );
-        assertStrictEquals(
-            after.body().toValue().state, 'removed',
-        );
-        assertStrictEquals(
-            after.body().toValue().type, 'member',
-        );
-    },
-);
 
 Deno.test(
     'putHumanMember updates the identity profile',

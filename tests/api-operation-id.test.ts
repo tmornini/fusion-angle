@@ -5,6 +5,8 @@ import {
 } from '@std/assert';
 import { IF_NONE_MATCH_HEADER } from '../api/message-pair.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import {
     DEV_TOKEN,
@@ -203,7 +205,7 @@ async () => {
     const db = memoryDbAdapter();
     await seedAdminSchema(db);
     const raw = JSON.stringify({});
-    const res = await handleRequest(
+    const res = await mailHandler(alwaysSent).handle(
         db,
         new Request(
             'http://localhost/organizations/AjdvjuECVZEgZoFajaIEkg/'

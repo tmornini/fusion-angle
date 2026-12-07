@@ -18,12 +18,15 @@ import type {
     DbAdapter,
     StorageBackend,
     Tx,
+    TxMode,
     VisiblePair,
 } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { basicAuthorization } from '../api/authentication.ts';
-import { deriveCredentialHeadsFor } from
-    '../api/derive-identity-spine.ts';
+import {
+    deriveCredentialHeadsFor,
+    deriveIdentityPiiRows,
+} from '../api/derive-identity-spine.ts';
 import { tokensPrefixFor } from
     '../api/derive-identity-tokens.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
@@ -33,7 +36,10 @@ import {
     passwordTicketNameOf,
 } from '../api/password-tickets.ts';
 import { organizationToken } from './token-fixtures.ts';
-import { seedAdminSchema } from './test-fixtures.ts';
+import {
+    seedAdminSchema,
+    seedOrganizationDocument,
+} from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import {
@@ -74,8 +80,9 @@ import {
 // genesis, a seat removal under a flow PUT, a flow PUT
 // under a seat removal, a program member created under a
 // flow write, two flow writes that do not wait on each
-// other, two redemptions of one mailed link's token, and a
-// redemption beside the person's other sessions.
+// other, two redemptions of one mailed link's token, a
+// redemption beside the person's other sessions, and two
+// invitations of one new address.
 // The product's clients connect as the api login;
 // the owner sets the schema up and holds the If-Match
 // race's row, root probes the waits and holds the advisory
@@ -670,6 +677,45 @@ function pausedBeforeStatement(
                     return target.executeLedger(...statement);
                 };
             }
+            const value: unknown = Reflect.get(target, key, target);
+            return typeof value === 'function'
+                ? value.bind(target)
+                : value;
+        },
+    });
+}
+
+// `db`, except that its first transaction first runs
+// `before`. An invitation reads who holds its address, then
+// opens the one transaction that takes the creation hold.
+function pausedBeforeTransaction(
+    db: BackedDbAdapter,
+    before: () => Promise<void>,
+): DbAdapter {
+    let armed = true;
+    const backend = new Proxy(db.backend, {
+        get(target, key) {
+            if (key === 'transaction') {
+                return async <R>(
+                    mode: TxMode,
+                    fn: (tx: Tx) => Promise<R>,
+                ): Promise<R> => {
+                    if (armed) {
+                        armed = false;
+                        await before();
+                    }
+                    return target.transaction(mode, fn);
+                };
+            }
+            const value: unknown = Reflect.get(target, key, target);
+            return typeof value === 'function'
+                ? value.bind(target)
+                : value;
+        },
+    });
+    return new Proxy(db, {
+        get(target, key) {
+            if (key === 'backend') return backend;
             const value: unknown = Reflect.get(target, key, target);
             return typeof value === 'function'
                 ? value.bind(target)
@@ -1543,5 +1589,84 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         ));
         assertStrictEquals(refreshed.status, 200);
         await refreshed.body?.cancel();
+    });
+
+    // The race the creation hold decides. Each invitation
+    // reads that no identity holds the address, and neither
+    // opens its transaction until both have. One takes the
+    // hold and lands the identity. The other waits on the
+    // hold, reads again under it, finds that identity, lands
+    // nothing, and starts over: it attaches.
+    Deno.test('two organizations invite one new address at once:'
+    + ' both 201, one identity', async () => {
+        const door = mailHandler(alwaysSent);
+        const other = generateIdentifier();
+        await seedOrganizationDocument(db, other, 'Raced');
+        const email = ('race-' + generateIdentifier()
+            + '@example.com').toLowerCase();
+        const invitationOf = async (
+            organization: string,
+        ): Promise<Request> => req(
+            'POST',
+            '/organizations/' + organization + '/invitations/',
+            await organizationToken(
+                'XXZruirZyAOoRpNxaDnpSA', organization,
+            ),
+            {
+                email,
+                at: AT,
+                expiresAt: '2099-12-31T00:00:00.000000Z',
+            },
+        );
+        let read = 0;
+        let open!: () => void;
+        const opened = new Promise<void>((resolve) => {
+            open = resolve;
+        });
+        const bothRead = (): Promise<void> => {
+            read += 1;
+            if (read === 2) open();
+            return opened;
+        };
+        // An answer opens the gate too, so a request that
+        // never reaches a transaction leaves no one waiting.
+        const racing = async (
+            organization: string,
+        ): Promise<Response> => door.handle(
+            pausedBeforeTransaction(db, bothRead),
+            await invitationOf(organization),
+        ).finally(open);
+        const answers = await Promise.all([
+            racing(ORGANIZATION), racing(other),
+        ]);
+        assertEquals(
+            answers.map((answer) => answer.status), [201, 201],
+        );
+        assertStrictEquals(read, 2);
+        const [first, second] = await Promise.all(answers.map(
+            (answer) => answer.json() as Promise<{
+                identity_id: string;
+            }>,
+        ));
+        assertStrictEquals(first!.identity_id, second!.identity_id);
+        assertEquals(
+            (await deriveIdentityPiiRows(db))
+                .filter((row) => row.email === email)
+                .map((row) => row.id),
+            [first!.identity_id],
+        );
+        for (const organization of [ORGANIZATION, other]) {
+            assertStrictEquals(
+                await putHeadsAt(db, MEMBERSHIPS_PATH, membershipNameOf(
+                    organization, first!.identity_id,
+                )),
+                1,
+            );
+        }
+        await door.mail.supervisor.settled();
+        assertEquals(
+            door.sender.messages.map((message) => message.to),
+            [email, email],
+        );
     });
 }

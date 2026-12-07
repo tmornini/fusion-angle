@@ -3,6 +3,8 @@ import {
     memoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { decodeAccessToken } from '../api/access-token.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { membershipOf } from '../api/memberships.ts';
@@ -77,7 +79,7 @@ Deno.test('accept writes the seat at the invitation'
     const db = await seededMockDb();
     const admin = await organizationToken(
         TONY, ORGANIZATION_TWO);
-    const grant = await handleRequest(db, req(
+    const grant = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
             email: 'sarah.chen@company.com',

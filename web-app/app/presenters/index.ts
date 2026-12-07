@@ -62,6 +62,9 @@ export {
 export {
     InvitationListPresenter,
     SentInvitationsPresenter,
+    INVITATION_NO_LONGER_PENDING,
+    buildInviteReport,
+    invitationDeliverySentence,
 } from './invitation-list.ts';
 export {
     FlowPresenter,
@@ -89,11 +92,9 @@ export {
     HumanMemberDetailEditPresenter,
     humanMemberDraftFromMember,
     humanMemberPatchFromDraft,
-    humanMemberCreationFromDraft,
     isHumanMemberFieldKey,
     seatRemovalOf,
     type HumanMemberDraftFields,
-    type HumanMemberCreationDraft,
     type HumanMemberFieldKey,
     type SeatRemoval,
 } from './human-member-detail.ts';

@@ -114,37 +114,6 @@ export function humanMemberPatchFromDraft(
     };
 }
 
-// The Add Member dialog's fields, as the roster collects
-// them.
-export interface HumanMemberCreationDraft {
-    name: string;
-    email: string;
-    title: string;
-    department: string;
-    phone: string;
-    bio: string;
-}
-
-// The create body from the dialog's draft — the sibling of
-// humanMemberPatchFromDraft for the roster's Add Member.
-export function humanMemberCreationFromDraft(
-    draft: HumanMemberCreationDraft,
-): HumanMemberDraft {
-    return {
-        name: draft.name,
-        email: draft.email,
-        title: draft.title,
-        department: draft.department,
-        strengths: [],
-        // No page collects an assessment, so none is
-        // recorded — an empty map, never a fabricated
-        // score.
-        team_dimensions: {},
-        phone: draft.phone,
-        bio: draft.bio,
-    };
-}
-
 // Whether this seat may be removed from member detail, and
 // whose it is — the dialog's copy differs for the viewer's
 // own seat. The API refuses the last admin seat (409); the

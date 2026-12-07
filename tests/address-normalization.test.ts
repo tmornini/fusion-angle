@@ -4,6 +4,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { DEV_TOKEN, organizationToken } from
     './token-fixtures.ts';
 import { apiRequest, framedRequest } from './http-fixtures.ts';
@@ -149,7 +151,7 @@ async () => {
     const db = await freshDb();
     const ann = generateIdentifier();
     await seedPersonIdentity(db, ann, piiOf('ann@example.com'));
-    const answer = await handleRequest(db, apiRequest({
+    const answer = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + STARK + '/invitations/',
         token: await organizationToken(),
@@ -172,7 +174,7 @@ Deno.test('an invitation to a whitespace address is refused'
     + ' and stores nothing', async () => {
     const db = await freshDb();
     const before = await db.messagePairs.getAll();
-    const answer = await handleRequest(db, apiRequest({
+    const answer = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + STARK + '/invitations/',
         token: await organizationToken(),
@@ -183,43 +185,4 @@ Deno.test('an invitation to a whitespace address is refused'
         error: 'an "email" is required',
     });
     assertEquals(await db.messagePairs.getAll(), before);
-});
-
-// Stage 2 retires this door; T2.6 deletes this case with it.
-Deno.test('the members statement stores the normalized address',
-async () => {
-    const db = await freshDb();
-    const token = await organizationToken();
-    const bo = generateIdentifier();
-    const created = await handleRequest(db, apiRequest({
-        method: 'POST',
-        path: '/organizations/' + STARK + '/memberships/',
-        token,
-        body: {
-            id: bo,
-            kind: 'human',
-            membership: { type: 'member', at: AT },
-            identity: {
-                title: 'Engineer',
-                department: 'Product',
-                strengths: [],
-                team_dimensions: {},
-            },
-            pii: {
-                name: 'Bo', email: ' Bo@Example.com',
-                phone: '', bio: '',
-            },
-        },
-    }));
-    assertStrictEquals(created.status, 201);
-    await created.body?.cancel();
-    const got = await handleRequest(db, apiRequest({
-        method: 'GET',
-        path: '/identities/' + bo + '/pii',
-        token,
-    }));
-    assertStrictEquals(got.status, 200);
-    assertStrictEquals(
-        (await got.json()).email, 'bo@example.com',
-    );
 });

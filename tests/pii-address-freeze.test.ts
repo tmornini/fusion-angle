@@ -28,13 +28,11 @@ const AT = '2026-01-01T00:00:00.000000Z';
 const MEMBER_EMAIL = 'ann@example.com';
 const OTHER_EMAIL = 'other@example.com';
 const FRESH_EMAIL = 'fresh@example.com';
-const OUTSIDER_EMAIL = 'outsider@example.com';
 
 type World = {
     readonly db: MemoryDbAdapter;
     readonly organization: string;
     readonly member: string;
-    readonly outsider: string;
     readonly service: string;
     readonly adminToken: string;
     readonly memberToken: string;
@@ -46,7 +44,6 @@ async function world(): Promise<World> {
     const organization = generateIdentifier();
     const member = generateIdentifier();
     const other = generateIdentifier();
-    const outsider = generateIdentifier();
     const service = generateIdentifier();
     await seedOrganizationDocument(db, organization, 'Alpha');
     await seedPersonIdentity(db, ADMIN, {
@@ -61,17 +58,13 @@ async function world(): Promise<World> {
         name: 'Other', email: OTHER_EMAIL,
         phone: '', bio: '',
     });
-    await seedPersonIdentity(db, outsider, {
-        name: 'Outsider', email: OUTSIDER_EMAIL,
-        phone: '', bio: '',
-    });
     await seedServiceIdentity(db, service);
     await seedSeat(db, organization, ADMIN, 'admin', AT);
     await seedSeat(db, organization, member, 'member', AT);
     await seedSeat(db, organization, other, 'member', AT);
     await seedSeat(db, organization, service, 'member', AT);
     return {
-        db, organization, member, outsider, service,
+        db, organization, member, service,
         adminToken: await organizationToken(ADMIN, organization),
         memberToken: await organizationToken(
             member, organization,
@@ -425,36 +418,3 @@ async () => {
 function headerNamesOf(response: Response): string[] {
     return [...response.headers.keys()].sort();
 }
-
-// The identity genesis is stale over the live identity, so
-// the statement lands nothing, its PII included.
-Deno.test('the members statement cannot reach an existing'
-+ ' identity PII', async () => {
-    const fx = await world();
-    const before = await ownerPairsOf(fx.db);
-    const refused = await handleRequest(fx.db, apiRequest({
-        method: 'POST',
-        path: '/organizations/' + fx.organization
-            + '/memberships/',
-        token: fx.adminToken,
-        body: {
-            id: fx.outsider,
-            kind: 'human',
-            membership: { type: 'member', at: AT },
-            identity: {
-                title: '', department: '',
-                strengths: [], team_dimensions: {},
-            },
-            pii: {
-                name: 'Ann', email: FRESH_EMAIL,
-                phone: '', bio: '',
-            },
-        },
-    }));
-    assertStrictEquals(refused.status, 409);
-    assertEquals(await refused.json(), {
-        error: 'Document already exists at /identities/'
-            + fx.outsider,
-    });
-    assertEquals(await ownerPairsOf(fx.db), before);
-});

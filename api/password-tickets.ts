@@ -1,10 +1,12 @@
 import type { DbAdapter, VisiblePair } from './db.ts';
 import {
+    SECONDS_PER_DAY,
     ValidationError,
     type Id,
     type IdentityPiiEntity,
 } from '../shared/types.ts';
 import { byAtThenIdAscending } from '../shared/identifier.ts';
+import { addUtcSeconds } from '../shared/work-order-claims.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { generateSecret } from '../shared/secret.ts';
 import {
@@ -51,9 +53,31 @@ import {
 export const PASSWORD_TICKETS_PATH =
     '/authentication/password-tickets/';
 
-// Sixty minutes. An invitation's ticket expires with its
-// invitation instead.
+// Sixty minutes.
 export const FORGOT_TICKET_LIFETIME_SECONDS = 60 * 60;
+
+// Fourteen days: the longest an invitation's ticket lives,
+// whatever lifetime the client chose for the invitation.
+export const INVITATION_TICKET_LIFETIME_SECONDS =
+    14 * SECONDS_PER_DAY;
+
+// When the ticket an invitation or a Resend mints expires:
+// the earlier of the invitation's expires_at and requestAt,
+// the minting request's stamp, plus the cap. The two are
+// compared as instants. The cap is written to the
+// millisecond, its last three digits zero, so at one
+// millisecond it is the earlier, or the same instant.
+export function invitationTicketExpiry(
+    invitationExpiresAt: string,
+    requestAt: string,
+): string {
+    const cap = addUtcSeconds(
+        requestAt, INVITATION_TICKET_LIFETIME_SECONDS,
+    );
+    return Date.parse(invitationExpiresAt) < Date.parse(cap)
+        ? invitationExpiresAt
+        : cap;
+}
 
 export interface PasswordTicket {
     // Mailed. Nothing that lands the ticket stores it.

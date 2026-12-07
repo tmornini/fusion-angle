@@ -5,6 +5,8 @@ import { membershipNameOf } from
     '../shared/membership-name.ts';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { DbAdapter } from '../api/db.ts';
 import type { Id, StateEntity } from '../shared/types.ts';
 import {
@@ -1137,7 +1139,7 @@ Deno.test('case 5b: a LIVE invitation grant/accept chain, a LIVE'
     const acceptInviteeToken = await organizationToken(
         acceptInvitee, STARK_ORGANIZATION,
     );
-    const acceptGrant = await handleRequest(db, req(
+    const acceptGrant = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + STARK_ORGANIZATION
             + '/invitations/',
@@ -1177,7 +1179,7 @@ Deno.test('case 5b: a LIVE invitation grant/accept chain, a LIVE'
     const declineInviteeToken = await organizationToken(
         declineInvitee, STARK_ORGANIZATION,
     );
-    const declineGrant = await handleRequest(db, req(
+    const declineGrant = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + STARK_ORGANIZATION
             + '/invitations/',
@@ -1218,7 +1220,7 @@ Deno.test('case 5b: a LIVE invitation grant/accept chain, a LIVE'
         db, revokeInvitee, 'Revoke Invitee',
         'drift-states-invitee-revoke@x.com',
     );
-    const revokeGrant = await handleRequest(db, req(
+    const revokeGrant = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + STARK_ORGANIZATION
             + '/invitations/',

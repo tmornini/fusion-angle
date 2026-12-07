@@ -13,6 +13,8 @@ import { handleRequest } from '../api/api.ts';
 import { messageStore } from '../api/message-store.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import {
     apiRequest,
     pairIdOf,
@@ -805,27 +807,13 @@ export function defineStoreAcceptance(
         const ids: string[] = [];
         for (const personName of ['Kestral Moss', 'Kestrel Moss']) {
             const id = generateIdentifier();
-            const seated = await handleRequest(db, req(
-                'POST', memberships, token, {
-                    id,
-                    kind: 'human',
-                    membership: { type: 'member', at: AT },
-                    identity: {
-                        title: 'Engineer',
-                        department: 'Product',
-                        strengths: [],
-                        team_dimensions: {},
-                    },
-                    pii: {
-                        name: personName,
-                        email: id.toLowerCase() + '@example.com',
-                        phone: '',
-                        bio: '',
-                    },
-                },
-            ));
-            assertStrictEquals(seated.status, 201);
-            await seated.body?.cancel();
+            await seedPersonIdentity(db, id, {
+                name: personName,
+                email: id.toLowerCase() + '@example.com',
+                phone: '',
+                bio: '',
+            });
+            await seedSeat(db, ORGANIZATION, id, 'member', AT);
             ids.push(membershipNameOf(ORGANIZATION, id));
         }
         const searched = await handleRequest(db, req(
@@ -846,27 +834,13 @@ export function defineStoreAcceptance(
         const { db, token } = await ready();
         const root = '/organizations/' + ORGANIZATION;
         const member = generateIdentifier();
-        const seated = await handleRequest(db, req(
-            'POST', root + '/memberships/', token, {
-                id: member,
-                kind: 'human',
-                membership: { type: 'member', at: AT },
-                identity: {
-                    title: 'Engineer',
-                    department: 'Product',
-                    strengths: [],
-                    team_dimensions: {},
-                },
-                pii: {
-                    name: 'Kestrel Moss',
-                    email: 'moss@example.com',
-                    phone: '',
-                    bio: '',
-                },
-            },
-        ));
-        assertStrictEquals(seated.status, 201);
-        await seated.body?.cancel();
+        await seedPersonIdentity(db, member, {
+            name: 'Kestrel Moss',
+            email: 'moss@example.com',
+            phone: '',
+            bio: '',
+        });
+        await seedSeat(db, ORGANIZATION, member, 'member', AT);
         const project = generateIdentifier();
         const projected = await handleRequest(db, req(
             'PUT', root + '/projects/' + project, token, {

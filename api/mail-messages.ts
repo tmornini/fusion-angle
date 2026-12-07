@@ -56,3 +56,57 @@ export function forgotPasswordMessage(
             + ' changes unless the link is followed.\n',
     };
 }
+
+// Both invitation mails open alike. They name no
+// organization and no inviter: the address is all the
+// organization admin gave, and all a mail repeats.
+const INVITATION_SUBJECT =
+    'You are invited to an organization on Fusion Angle';
+const INVITATION_OPENING =
+    'An organization on Fusion Angle has invited this address'
+    + ' to join it.\n';
+
+// The mail an invitation sends a person who has no password
+// to sign in with: a link that sets one, after which the
+// person answers the invitation. The link's ticket expires
+// with the invitation.
+export function invitationMessage(
+    to: string,
+    link: string,
+): MailMessage {
+    return {
+        to,
+        subject: INVITATION_SUBJECT,
+        text: INVITATION_OPENING
+            + '\n'
+            + 'To answer, first set a password by opening this'
+            + ' link:\n'
+            + '\n'
+            + link + '\n'
+            + '\n'
+            + 'The link works once, until the invitation expires.'
+            + ' If you were not expecting it, ignore this mail.'
+            + ' Nothing changes unless the link is followed.\n',
+    };
+}
+
+// The mail an invitation sends a person who signs in with a
+// password: a notice and the sign-in link. It holds no
+// token.
+export function invitationNoticeMessage(
+    to: string,
+    link: string,
+): MailMessage {
+    return {
+        to,
+        subject: INVITATION_SUBJECT,
+        text: INVITATION_OPENING
+            + '\n'
+            + 'To answer, sign in:\n'
+            + '\n'
+            + link + '\n'
+            + '\n'
+            + 'If you were not expecting it, ignore this mail.'
+            + ' Nothing changes unless you accept.\n',
+    };
+}

@@ -4,6 +4,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     claimToken,
     organizationToken,
@@ -412,7 +414,7 @@ async function inviteAndAccept(
     acceptAt: string, organization: string,
 ): Promise<string> {
     const name = membershipNameOf(organization, inviteeId);
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + organization + '/invitations/',
         adminToken,
@@ -874,7 +876,7 @@ Deno.test('deriveInvitationStates: a repeated accept is 409'
         inviteeId, organizationA,
     );
 
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + organizationA
             + '/invitations/',
         tokenA,
@@ -945,7 +947,7 @@ Deno.test('deriveInvitationStates: a repeated decline is 409'
         inviteeId, organizationA,
     );
 
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + organizationA
             + '/invitations/',
         tokenA,

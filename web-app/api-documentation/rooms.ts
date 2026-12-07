@@ -6896,8 +6896,17 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '409',
                 line:
-                    'The membership\'s state does not allow this change. Rea'
-                    + 'd it again; the error names the rule.',
+                    'The person is a member here already; or every attempt m'
+                    + 'et another write to the address or the invitation (th'
+                    + 'e invitation contended; retry), and nothing landed: s'
+                    + 'end it again.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many invitations to this address from this organiza'
+                    + 'tion within the hour. Nothing landed and nothing was '
+                    + 'sent. Wait, then retry.',
             },
         ],
         related: [
@@ -6909,6 +6918,110 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/post/organizations/id/invitations.json',
+        },
+    },
+    {
+        hash: 'post/organizations/id/invitations/membership-id/deliveries',
+        verb: 'POST',
+        uri: '/api/organizations/:id/invitations/:membership-id/deliveries/',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '201',
+                line:
+                    'Resent, or tried: the body is the delivery event that l'
+                    + 'anded, { at, outcome }, which is now the invitation\''
+                    + 's latest delivery. The outcome is sent, refused, or u'
+                    + 'nreachable.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '409',
+                line:
+                    'The invitation is not pending, or it has expired, or th'
+                    + 'e invitee holds no address to send to. Nothing was se'
+                    + 'nt.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '428',
+                line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many Resends of this invitation within the hour. No'
+                    + 'thing was sent. Wait, then retry.',
+            },
+        ],
+        related: [],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/post/organizations/id/invitations/membership-id/del'
+                + 'iveries.json',
         },
     },
     {

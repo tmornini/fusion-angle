@@ -20,6 +20,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest, UnauthorizedError } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { Client } from '../client/create-client.ts';
 import { createAppClient } from '../web-app/app/client.ts';
 import { inPageClient } from './in-page-facade.ts';
@@ -508,7 +510,7 @@ Deno.test('a concurrent facade refresh and remint present'
         name: 'Tony', email: 'demo@example.com',
         phone: '', bio: '',
     });
-    const granted = await handleRequest(db, apiRequest({
+    const granted = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + ORGANIZATION_B
             + '/invitations/',

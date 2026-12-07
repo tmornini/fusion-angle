@@ -625,11 +625,16 @@ when asked.
   and `tests/fail-closed-spawn.test.ts` names),
   `head-sha.ts` (the sha this checkout's
   HEAD names, for a pin on what a launcher reads from
-  git), and `mail-handler.ts` (the API over a memory
+  git), `mail-handler.ts` (the API over a memory
   sender and the `Mail` built on it, with its test
   origin, for a test that reaches a mail door; await
   `mail.supervisor.settled()` before reading the sender
-  or the ledger);
+  or the ledger), and `whole-answer.ts` (an answer as a
+  caller receives it, its status, every header in order,
+  and its body, a collection's parts each such an answer,
+  with the values that name one transmission or one pair,
+  a collection's boundary, and each value a test names
+  replaced, for a pin that two answers say the same);
   `client-init.ts` (the test composition
   root) and `in-page-facade.ts` (the in-process
   transport)

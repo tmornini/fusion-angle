@@ -28,6 +28,7 @@ import {
 import {
     HTTP_CONFLICT,
     HTTP_PRECONDITION_FAILED,
+    HTTP_TOO_MANY_REQUESTS,
     RequestError,
     UnauthorizedError,
 } from '../shared/http-errors.ts';
@@ -69,11 +70,12 @@ import {
 } from '../client/invitations.ts';
 import {
     getHumanMemberProfile,
-    postHumanMemberCreation,
     putHumanMember,
     subscribeHumanMemberChanges,
 } from '../client/members.ts';
 import { deleteBellSession } from '../client/channels.ts';
+import { deriveIdentityPiiRows } from
+    '../api/derive-identity-spine.ts';
 import { deriveInvitations } from
     '../api/derive-invitations.ts';
 import { deriveOrganizations } from
@@ -483,12 +485,16 @@ Deno.test('grant by email appends a pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    assertStrictEquals(
-        await postInvitation(ctx, 'sarah@x.com'), 'sent');
+    const granted = await postInvitation(ctx, 'sarah@x.com');
+    assertStrictEquals(granted.kind, 'granted');
     // Phase Final Task 2: invitations ROW half stripped.
     const rows = await deriveInvitations(db);
     assertStrictEquals(rows.length, 4);
     const grant = await invitationOf(db, WAYNE, SARAH);
+    // The outcome keeps the invitation the server answered.
+    assert(granted.kind === 'granted');
+    assertStrictEquals(
+        granted.invitation.body().toValue().id, grant.id);
     assertStrictEquals(grant.organization_id, WAYNE);
     assertStrictEquals(grant.identity_id, SARAH);
     assertStrictEquals(grant.state, 'pending');
@@ -506,13 +512,21 @@ Deno.test('grant stamps the org from the verified token',
     assertStrictEquals(grant.organization_id, WAYNE);
 }));
 
-Deno.test('grant by unknown email returns no-identity',
+Deno.test('grant by an address no identity holds is sent, to'
++ ' an identity it makes',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+    const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     assertStrictEquals(
-        await postInvitation(ctx, 'nobody@x.com'),
-        'no-identity');
+        (await postInvitation(ctx, 'nobody@x.com')).kind,
+        'granted');
+    const holders = (await deriveIdentityPiiRows(db))
+        .filter((person) => person.email === 'nobody@x.com');
+    assertStrictEquals(holders.length, 1);
+    const invitation = await invitationOf(
+        db, WAYNE, holders[0]!.id,
+    );
+    assertStrictEquals(invitation.state, 'pending');
 }));
 
 Deno.test('grant for an existing member returns already-member',
@@ -521,8 +535,46 @@ Deno.test('grant for an existing member returns already-member',
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'AjdvjuECVZEgZoFajaIEkg');
     assertStrictEquals(
-        await postInvitation(ctx, 'sarah@x.com'),
+        (await postInvitation(ctx, 'sarah@x.com')).kind,
         'already-member');
+}));
+
+// `ctx`, except that its POST is answered `status` and
+// `{ error }` without reaching the server: an answer the
+// in-page server gives only under a race or a flood.
+function postAnsweredWith(
+    ctx: RequestContext,
+    status: number,
+    error: string,
+): RequestContext {
+    return {
+        ...ctx,
+        POST: () => Promise.reject(new RequestError(
+            error, status, responseMessage({ error }, {}, status),
+        )),
+    };
+}
+
+Deno.test('a contended invitation is an outcome of its own, never'
++ ' already-member',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+        , 'BBjWJsjYIDkTRKIIPrzWRw');
+    const outcome = await postInvitation(postAnsweredWith(
+        ctx, HTTP_CONFLICT, 'the invitation contended; retry',
+    ), 'sarah@x.com');
+    assertStrictEquals(outcome.kind as string, 'contended');
+}));
+
+Deno.test('an invitation past its counter is an outcome of its own',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+        , 'BBjWJsjYIDkTRKIIPrzWRw');
+    const outcome = await postInvitation(postAnsweredWith(
+        ctx, HTTP_TOO_MANY_REQUESTS,
+        'too many invitations to that address',
+    ), 'sarah@x.com');
+    assertStrictEquals(outcome.kind as string, 'limited');
 }));
 
 Deno.test('a non-admin cannot grant',
@@ -855,7 +907,8 @@ Deno.test('re-inviting a declined invitee lands pending on the'
     );
 
     assertStrictEquals(
-        await postInvitation(tony, 'sarah@x.com'), 'sent');
+        (await postInvitation(tony, 'sarah@x.com')).kind,
+        'granted');
 
     const invs = await deriveInvitations(db);
     assertStrictEquals(invs.length, 4);
@@ -911,8 +964,11 @@ Deno.test('sent invitations list the active org pending only',
     assertStrictEquals(
         sent[0]!.identityId, 'toccYYkLEABmlbpHJalgtQ',
     );
-    assertStrictEquals(sent[0]!.inviteeName, 'Sarah');
+    // An invitation names its address, never its person
+    // (spec decision 7), and carries its latest delivery.
+    assert(!('inviteeName' in sent[0]!));
     assertStrictEquals(sent[0]!.inviteeEmail, 'sarah@x.com');
+    assertStrictEquals(sent[0]!.latestDelivery?.outcome, 'sent');
     assert(sent[0]!.expiresAt !== undefined);
     // Switched to Stark, the Wayne invitation is out of scope.
     const tonyStark = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
@@ -1511,8 +1567,11 @@ Deno.test('a stale held invitation answers 412'
 
 Deno.test('a membership write notifies both channels',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+    const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
+    const id = generateIdentifier();
+    await seedPerson(db, id, 'New Member', 'new-member@example.com');
+    await seedSeat(db, WAYNE, id, 'member', AT);
     deleteBellSession();
     let invitations = 0;
     let humans = 0;
@@ -1527,17 +1586,10 @@ Deno.test('a membership write notifies both channels',
         },
     );
     try {
-        const id = generateIdentifier();
-        await postHumanMemberCreation(ctx, id, {
-            name: 'New Member',
-            email: 'new-member@example.com',
-            title: 'Engineer',
-            department: 'Product',
-            strengths: [],
-            team_dimensions: {},
-            phone: '',
-            bio: '',
-        });
+        assertStrictEquals(
+            (await postInvitation(ctx, 'invitee@example.com')).kind,
+            'granted',
+        );
         assertStrictEquals(invitations, 1);
         assertStrictEquals(humans, 1);
         invitations = 0;

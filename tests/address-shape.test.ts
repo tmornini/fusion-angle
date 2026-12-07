@@ -170,37 +170,13 @@ Deno.test('the PII write the seed shares refuses an address'
     );
 });
 
-// Stage 2 retires this door; T2.6 deletes this case with it.
-Deno.test('the members statement refuses an address that is no'
-    + ' mailbox and stores nothing', async () => {
-    const db = await freshDb();
-    const before = (await ownerPairsOf(db)).length;
-    for (const email of REFUSED_AT_A_GATE) {
-        await assertMalformed(await handleRequest(db, apiRequest({
-            method: 'POST',
-            path: '/organizations/' + STARK + '/memberships/',
-            token: await organizationToken(),
-            body: {
-                id: generateIdentifier(),
-                kind: 'human',
-                membership: { type: 'member', at: AT },
-                identity: {
-                    title: '', department: '',
-                    strengths: [], team_dimensions: {},
-                },
-                pii: piiOf(email),
-            },
-        })));
-    }
-    assertStrictEquals((await ownerPairsOf(db)).length, before);
-});
-
 Deno.test('an invitation to an address that is no mailbox is 400'
     + ' and stores nothing', async () => {
     const db = await freshDb();
     const before = (await ownerPairsOf(db)).length;
+    const { handle } = mailHandler(alwaysSent);
     for (const email of REFUSED_AT_A_GATE) {
-        await assertMalformed(await handleRequest(db, apiRequest({
+        await assertMalformed(await handle(db, apiRequest({
             method: 'POST',
             path: '/organizations/' + STARK + '/invitations/',
             token: await organizationToken(),

@@ -8,6 +8,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { documentMessagePairsAt } from '../api/derive-documents.ts';
 import { withoutId } from '../api/document-family.ts';
@@ -123,7 +125,7 @@ async function invite(
     db: MemoryDbAdapter,
     email = 'sarah@x.com',
 ): Promise<Response> {
-    return handleRequest(db, req(
+    return mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + STARK + '/invitations/',
         await organizationToken(),
         { email, at: AT, expiresAt: EXPIRES_AT },
@@ -132,19 +134,21 @@ async function invite(
 
 // ── grant: the invitation document message pair ──
 
-Deno.test('a fresh grant appends 2 pairs — the operation and the'
+Deno.test('a fresh grant appends the operation and the'
 + ' invitation document, email ABSENT by construction',
 async () => {
     const db = await freshDb();
     const res = await invite(db);
     assertStrictEquals(res.status, 201);
     const requests = await db.messagePairs.getAll();
-    // 9: nil root + the fixture's own membership pair
+    // 11: nil root + the fixture's own membership pair
     // (Phase 13 Task 1; role-grant retired), two seeded
     // people (an identities/:id document and its pii
     // document each), the organizations/:id document
-    // (Stage B), and the grant's own 2 pairs.
-    assertStrictEquals(requests.length, 9);
+    // (Stage B), the grant's own 2 pairs, the password
+    // ticket that rides them (Sarah has no password),
+    // and the delivery event of the mail.
+    assertStrictEquals(requests.length, 11);
     const pairsAt = requests.filter(
         r => r.path === '/invitations/'
             && r.name === SARAH_NAME,
@@ -504,14 +508,16 @@ Deno.test('every stored invitation-family message verifies against'
         '2026-01-01T00:00:01.000000Z',
     );
     const messagePairs = await db.messagePairs.getAll();
-    // 3 grants x 2 (operation + invitation document) + 1 accept
-    // x 3 (operation + memberships document + the invitation's
-    // terminal document PUT) + 1 decline x 2 (operation +
-    // terminal document PUT) = 11, plus the fixture's own
-    // membership pair, four seeded people (an identities/:id
-    // document and its pii document each), and the
-    // organizations/:id document = 21.
-    assertStrictEquals(messagePairs.length, 21);
+    // 3 grants x 4 (operation + invitation document + the
+    // password ticket of a person with no password + the
+    // mail's delivery event) + 1 accept x 3 (operation +
+    // memberships document + the invitation's terminal
+    // document PUT) + 1 decline x 2 (operation + terminal
+    // document PUT) = 17, plus the fixture's own membership
+    // pair, four seeded people (an identities/:id document
+    // and its pii document each), and the
+    // organizations/:id document = 27.
+    assertStrictEquals(messagePairs.length, 27);
     for (const row of await ownerPairsOf(db)) {
         assertStrictEquals(
             await requestHashOfStored(row),

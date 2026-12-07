@@ -5,6 +5,8 @@ import {
 } from '@std/assert';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { DbAdapter } from '../api/db.ts';
 import type {
     Id,
@@ -471,7 +473,7 @@ async () => {
     async function inviteTo(
         email: string, at: string,
     ): Promise<Response> {
-        return handleRequest(db, req(
+        return mailHandler(alwaysSent).handle(db, req(
             'POST',
             '/organizations/' + organization
                 + '/invitations/',

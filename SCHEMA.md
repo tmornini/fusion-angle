@@ -249,8 +249,8 @@ columns, `id`, `operation_id`, `path`, `name`,
 `supersedes`, `requester_identity_id`, `method`,
 `response_at`, `request_hash`, `response`,
 `response_salt`, and `response_hash`; SELECT on the
-view `fa_pii_deletes`; and EXECUTE on eight functions,
-the DDL's five and the fence's three below
+view `fa_pii_deletes`; and EXECUTE on nine functions,
+the DDL's five and the fence's four below
 (`FA_FUNCTIONS`, `api/schema-postgres.ts`). The seven fenced
 columns — `request`, `request_salt`, `request_secrets`,
 `request_secrets_hash`, `response_secrets`,
@@ -272,13 +272,23 @@ whole by every seed:
   each PII DELETE). The select policy reads it, not its
   own table, which Postgres refuses as recursion; the
   view runs with its owner's rights.
-- Three `SECURITY DEFINER` functions the owner runs for
+- Four `SECURITY DEFINER` functions the owner runs for
   `fa_api`: `fa_organization_row_for_share` and
   `fa_organization_row_for_update` take the
   organization's genesis row lock, which needs UPDATE
-  `fa_api` does not hold; `fa_credential_secrets`
+  `fa_api` does not hold; `fa_identity_creation_hold`
+  takes the ledger root's row lock (`/migrations/`,
+  `0000-root`) FOR UPDATE, the global hold under which
+  an invitation decides whether its address names an
+  identity or mints one; `fa_credential_secrets`
   answers a live credential's response secrets, its
-  verifier line, for sign-in.
+  verifier line, for sign-in. The hold stores nothing:
+  it writes no row, needs no key, and leaves no
+  tombstone, and the lock ends with its transaction.
+  It contends only with itself, since no statement
+  locks, updates, or deletes the root row, and it is
+  taken before the organization row, so the two never
+  wait on each other in a cycle.
 - Every right on the table, the view, and each `fa_`
   function revoked from PUBLIC and `fa_api`, then
   granted to `fa_api`: exactly the rights the first

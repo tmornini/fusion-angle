@@ -332,6 +332,21 @@ export const ORGANIZATION_ROW_FOR_SHARE_BODY =
 export const ORGANIZATION_ROW_FOR_UPDATE_BODY =
     ORGANIZATION_ROW_BODY + ' FOR UPDATE';
 
+// The ledger root, the lock a write that may mint an
+// identity for an address takes first: the one row every
+// ledger holds, so two such writes meet whatever they name
+// (first-sign-in design, "The uniqueness guard"). The root's
+// address is written in the statement, as
+// ORGANIZATION_ROW_BODY writes its path;
+// tests/schema-postgres.test.ts pins it to ROOT_PATH and
+// ROOT_NAME (ledger-root.ts). An imported constant cannot
+// stand here: the schema SVG reads a function's body from
+// this file alone.
+export const IDENTITY_CREATION_HOLD_BODY =
+    "SELECT id FROM fa_message_pairs"
+    + " WHERE path = '/migrations/' AND name = '0000-root'"
+    + ' FOR UPDATE';
+
 // Every function of ours, by signature: PUBLIC runs none of
 // them, and fa_api runs each.
 const FA_FUNCTIONS = [
@@ -343,6 +358,7 @@ const FA_FUNCTIONS = [
     'fa_request_id_of(bytea)',
     'fa_organization_row_for_share(text)',
     'fa_organization_row_for_update(text)',
+    'fa_identity_creation_hold()',
     'fa_credential_secrets(text, text)',
 ].join(',\n    ');
 
@@ -383,6 +399,12 @@ RETURNS SETOF uuid
 LANGUAGE sql VOLATILE SECURITY DEFINER
 SET search_path FROM CURRENT
 AS $$ ${ORGANIZATION_ROW_FOR_UPDATE_BODY} $$;
+
+CREATE OR REPLACE FUNCTION fa_identity_creation_hold()
+RETURNS SETOF uuid
+LANGUAGE sql VOLATILE SECURITY DEFINER
+SET search_path FROM CURRENT
+AS $$ ${IDENTITY_CREATION_HOLD_BODY} $$;
 
 CREATE OR REPLACE FUNCTION
     fa_credential_secrets(path text, name text)

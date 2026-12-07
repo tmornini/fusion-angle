@@ -15,7 +15,6 @@ import { buildPageUrl } from '../web-app/app/navigation.ts';
 import {
     HumanMemberDetailPresenter,
     HumanMemberDetailEditPresenter,
-    humanMemberCreationFromDraft,
     humanMemberDraftFromMember,
     seatRemovalOf, type SeatRemoval,
 } from '../web-app/app/presenters/human-member-detail.ts';
@@ -317,23 +316,6 @@ for (const [mode, render] of [
         },
     );
 }
-
-// No page collects an assessment, so a fresh member records
-// none: an empty map renders as zero rows, never as four
-// fabricated 50% scores.
-Deno.test('a fresh creation draft records no dimension scores',
-() => {
-    const body = humanMemberCreationFromDraft({
-        name: 'Ada',
-        email: 'ada@example.com',
-        title: 'Engineer',
-        department: 'Product',
-        phone: '',
-        bio: '',
-    });
-    assertEquals(body.team_dimensions, {});
-    assertEquals(body.strengths, []);
-});
 
 Deno.test(
     'a removable seat renders Remove and its confirm dialog',

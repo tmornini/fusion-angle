@@ -394,7 +394,7 @@ through E are the write shapes the spec audits
 |---|---|---|
 | `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release |
 | `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id` |
-| `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, and the identity-nest membership PUTs (accept and decline) |
+| `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, the identity-nest membership PUTs (accept and decline), and Resend, `organizations/:id/invitations/:membership-id/deliveries/`, whose If-Match names the invitation's head and holds when any tag of its list names it (RFC 9110 §13.1.1) |
 | `none` | no conditional | class D POST creates; class E operations: the invitation POST, token rotation and revocation |
 
 The instance PATCH does two writes: If-None-Match: *
@@ -507,24 +507,113 @@ the invitation item
 `POST organizations/:id/invitations/` →
 `postOrganizationInvitation`
 (`api/invitations-domain.ts`). Conditional `none`.
-The body is `{ email, at, expiresAt }`. A name never
-written, or a declined, revoked, or removed head,
-lands `pending` as the handler's genesis or in order
-on the head. A pending invitation sent again stores
-nothing and answers that head. An accepted membership
-answers 409. One email under one organization names
-one document, `<organization-id>:<identity-id>`.
-`expiresAt` is required and strictly after `at`.
+The body is `{ email, at, expiresAt }`, the address
+trimmed, lowercased, and judged a mailbox; `expiresAt`
+is required and strictly after `at`. Any address may be
+invited. The handler reads which identity's live PII
+holds it and, where none does, mints a new identity id;
+it reads the membership head and the person's credential
+heads either way. A name never written, or a declined,
+revoked, or removed head, lands `pending` as the
+handler's genesis or in order on the head. One
+statement, in a transaction that first takes the
+identity-creation hold (`holdIdentityCreation`; SCHEMA.md
+`## The fence`) and reads the address's holder again:
+the received POST, at `/invitations/<name>/` named
+`pending`; the pending membership, the parent; for a new
+address, `PUT /identities/<id>` `{ id, kind: 'person' }`
+and its PII `{ name: '', email, phone: '', bio: '' }`,
+each a handler genesis; and, where the person holds no
+live password, a password ticket that expires with the
+invitation or fourteen days after the request, whichever
+is earlier (`invitationTicketExpiry`,
+`api/password-tickets.ts`); the invitation keeps the
+lifetime its client chose. A holder that changed between the two reads,
+or a statement that finds the membership head moved since
+its read (stale or refused), lands nothing and the attempt
+starts again, so a double submit is served the first
+one's invitation, never a 409 or a 412. After the
+commit the mail goes: a set-password link where a ticket
+rode, else a notice with the sign-in link. Then the
+delivery event lands, in a second statement under the
+POST's operation id (Resend, below, says where). One
+email under one organization names one document,
+`<organization-id>:<identity-id>`.
+
+| Answer | When |
+|---|---|
+| 201 | landed: the pending membership, `Location` the invitation item |
+| 200 | a pending invitation sent again, a double submit's second among them: its head, served; nothing stored, sent, or counted |
+| 400 | a body fault, as above; any conditional |
+| 403 | a member token, or a foreign organization path, before any read |
+| 409 | an accepted membership here (`no transition from accepted to pending for the admin`, `ALREADY_MEMBER_REFUSAL`, `shared/membership-refusal.ts`, which the client tells apart); three attempts whose holder or membership head moved under them (`the invitation contended; retry`) |
+| 429 | the invitation counter, five an hour per organization and address (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), asked once the membership is judged and before any statement: nothing lands and nothing is sent |
+| 500 | a handler built with no mail; a sender that throws, after the statement landed, with no delivery event |
+
+An address that names no identity is not an error: the
+404 it once answered is gone. The 201, the 429, the
+invitations views, the delivery event, and Resend's 201
+say the same of a new address as of a person with a
+password, but for ids and stamps
+(`tests/invitation-surfaces.test.ts`). Only a person
+already accepted here meets the 409 a new address never
+does, which tells only this organization's own roster.
+The mock seed lands its one pending invitation through
+`postSeedInvitation` (`api/invitations-domain.ts`,
+called from `api/mock-data.ts`), the same membership
+former without the hold, a ticket, a send, or a
+delivery event: the seed has no sender, and an event
+for a mail never sent would be false, so that
+invitation reads as not delivered.
+
+**Resend.**
+`POST organizations/:id/invitations/:membership-id/deliveries/`
+→ `postInvitationDelivery` (`api/invitations-domain.ts`),
+an organization admin's. Conditional `in-order`. The
+body is `{ at }`. It mints a ticket that expires with
+the invitation or fourteen days after the Resend,
+whichever is earlier, where the invitee holds no live
+password, landed alone before the send so the mailed
+link is live, else it sends the notice; earlier tickets
+stay valid to their own expiry, and the invitation's
+head does not move. Then one statement: the received POST, at
+`/invitations/<name>/` named `deliveries`, and its
+delivery event, the parent the 201 answers.
+
+| Answer | When |
+|---|---|
+| 201 | sent or not, the event landed: the event's state, `{ at, outcome }`, `Location` the event's id, a relative reference that resolves under the Resend's own target, `/api/organizations/<organization-id>/invitations/<membership-id>/deliveries/<id>`, which no GET serves yet |
+| 400 | a body other than `{ at }`; a malformed If-Match; an If-None-Match without one (`requires If-Match`) |
+| 403 | a member token; a foreign organization path; a membership name whose organization half is not the path's |
+| 404 | no invitation of that name here |
+| 409 | the invitation is not pending, or has expired by the request's moment, or the invitee's live PII holds no address |
+| 412 | an If-Match none of whose tags names the invitation's head; If-Match and If-None-Match together, at the gate (`cannot both hold`) |
+| 428 | no If-Match |
+| 429 | the Resend counter, three an hour per invitation (`RESEND_MAIL_LIMIT`, `api/mail.ts`), asked after every judgment above: nothing is minted, sent, or landed |
+| 500 | a handler built with no mail; a sender that throws, with any ticket it minted landed and no event |
+
+The 403s come at the gate, before any read of an
+identity, and so do the 400s and 428 of the headers and
+the 412 of both headers together. The 404 and the 409s
+answer before the 412 of a stale If-Match, as RFC 9110
+§13.2.1 has a server ignore a precondition then.
+A delivery event, the invitation POST's or Resend's,
+rests at `/invitations/<membership-name>/deliveries/`
+under a name the handler mints, a handler genesis whose
+state is `{ at, outcome }`, `at` the request's moment
+and `outcome` `sent`, `refused`, or `unreachable`; it
+holds no address and no token. A pending row of the
+invitations views, and the item GET of a pending
+invitation, join the latest as `latest_delivery`.
 
 **Membership statement.**
 `POST organizations/:id/memberships/` →
 `postOrganizationMembership`. The body carries a
-required `kind`: `human`, `ai`, or `service`. A missing
-or unknown kind is 400. One statement, three
-handler-declared geneses, and the kind picks the last
-two:
-- human: the accepted membership at `/invitations/`, the
-  `person` identity, and its PII
+required `kind`: `ai` or `service`. A missing or unknown
+kind is 400, `human` among them (`invalid member kind
+"human" on MembershipCreate`): a person joins by
+invitation alone. One statement, three handler-declared
+geneses, and the kind picks the last two:
 - ai: the accepted membership, a `service` identity, and
   the `organizations/<organization-id>/ai-agents/<id>`
   document
@@ -616,11 +705,16 @@ A read of the organization nest (`memberships/`,
 serves the stored body plus `identity_kind`, `'person'`
 or `'service'`, derived from the seat's identity
 document in the transaction that read the seat and
-never stored, plus `invitee_name` and `invitee_email`
-from live PII when that slot exists (a removed PII
-omits them). A member is human if and only if its
-`identity_kind` is `'person'`. The item PUT genesis
-(`If-None-Match: *`) on
+never stored, plus from live PII `invitee_email` when
+the slot holds an address and `invitee_name` when the
+name is not empty and the row is `accepted` or
+`removed` (a removed PII omits both). Each row is judged
+by its own state, so a `pending`, `declined`, or
+`revoked` row carries no name on any of the three reads,
+and a `pending` row carries `latest_delivery` when an
+event landed (Resend, above). A member is human if and
+only if its `identity_kind` is `'person'`. The item PUT
+genesis (`If-None-Match: *`) on
 `organizations/:id/invitations/:membership-id` naming
 an identity with no identity document answers 404, and a
 read of a seat with no identity document answers 500,

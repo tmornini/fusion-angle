@@ -234,6 +234,8 @@ interface Facts {
 const VERSIONS_COLLECTION = '/versions/';
 const AUTHORIZE_PATTERN = 'authentication/authorize';
 const INVITATIONS_COLLECTION = 'organizations/:id/invitations/';
+const RESEND_PATTERN =
+    'organizations/:id/invitations/:membership-id/deliveries/';
 const WORK_ORDERS_COLLECTION = 'organizations/:id/work-orders/';
 const RECORD_TYPES_COLLECTION =
     'organizations/:organization-id/record-types/';
@@ -365,6 +367,12 @@ function successOf(facts: Facts, code: number): AnswerRule {
     }
     if (code === HTTP_NO_CONTENT) {
         return stated(code, 'Deleted, or already gone. No body.');
+    }
+    if (code === HTTP_CREATED && facts.pattern === RESEND_PATTERN) {
+        return stated(code, 'Resent, or tried: the body is the'
+            + ' delivery event that landed, { at, outcome }, which'
+            + ' is now the invitation\'s latest delivery. The'
+            + ' outcome is sent, refused, or unreachable.');
     }
     if (code === HTTP_CREATED && isMembershipItem(facts.uri)) {
         return stated(code, 'Seated: the organization admin'
@@ -717,19 +725,38 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
         + ' deleted: PUT its state instead.');
 }
 
-// A transition outside the table, the last accepted
-// organization admin, a repeated accept, decline, or revoke,
-// a seat for the system identity, and the statement's
-// resend; a create sent again, whose body names an id that
+// An invitation of a person accepted here, or one whose
+// every attempt met another write to its address or its
+// membership; a transition outside the table, the last
+// accepted organization admin, a repeated accept, decline, or
+// revoke, a seat for the system identity, and the statement's
+// resend; a Resend of an invitation that is not pending, or
+// has expired, or whose invitee has no address; a create
+// sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); a
 // rotation of a jti that is not live; a PII PUT that would
 // change the address; and a set-password whose every try met
 // another write to its person.
 function conflictOf(facts: Facts): AnswerRule | undefined {
+    if (
+        facts.verb === 'post'
+        && facts.pattern === INVITATIONS_COLLECTION
+    ) {
+        return stated(HTTP_CONFLICT, 'The person is a member here'
+            + ' already; or every attempt met another write to the'
+            + ' address or the invitation (the invitation'
+            + ' contended; retry), and nothing landed: send it'
+            + ' again.');
+    }
     if (isMembershipConflict(facts.verb, facts.uri)) {
         return stated(HTTP_CONFLICT, 'The membership\'s state does'
             + ' not allow this change. Read it again; the error'
             + ' names the rule.');
+    }
+    if (facts.pattern === RESEND_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The invitation is not'
+            + ' pending, or it has expired, or the invitee holds no'
+            + ' address to send to. Nothing was sent.');
     }
     if (
         facts.verb === 'post'
@@ -841,9 +868,25 @@ function unsupportedMediaTypeOf(
 }
 
 // The server's sign-in throttle (server/throttle.ts), which a
-// refresh and a token exchange pass, and forgot password's
-// own counter, per address asked for (api/mail.ts).
+// refresh and a token exchange pass, forgot password's own
+// counter, per address asked for, the invitation's, per
+// organization and address, and Resend's, per invitation
+// (api/mail.ts).
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
+    if (
+        facts.verb === 'post'
+        && facts.pattern === INVITATIONS_COLLECTION
+    ) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many'
+            + ' invitations to this address from this organization'
+            + ' within the hour. Nothing landed and nothing was'
+            + ' sent. Wait, then retry.');
+    }
+    if (facts.pattern === RESEND_PATTERN) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many Resends of'
+            + ' this invitation within the hour. Nothing was sent.'
+            + ' Wait, then retry.');
+    }
     if (!facts.signIn) return undefined;
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
         return stated(HTTP_TOO_MANY_REQUESTS, 'Too many requests'

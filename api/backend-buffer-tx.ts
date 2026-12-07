@@ -439,6 +439,12 @@ export function bufferTx(
                 throw noOrganizationDocument(organizationId);
             }
         },
+        // Serial transactions already decide one after the
+        // other, so this hold has nothing to take: the twin of
+        // the Postgres root lock is the writable check alone.
+        async holdIdentityCreation(): Promise<void> {
+            assertWritable();
+        },
         ledgerBuffer(): { id: string }[] {
             return buffer;
         },

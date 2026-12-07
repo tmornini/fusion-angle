@@ -47,7 +47,7 @@ import { FIXTURE_CREDENTIAL } from './token-fixtures.ts';
 
 async function identityDocumentMessagePair(
     id: Id,
-    kind: 'person' | 'service',
+    body: Record<string, unknown>,
     requestAt: string,
 ): Promise<MessagePair> {
     const spec = WRITE_RESPONSE_SPECS['identities/:id'];
@@ -56,7 +56,6 @@ async function identityDocumentMessagePair(
             'no per-write response spec for identities/:id',
         );
     }
-    const body = identityDocumentBodyOf(kind);
     return formWriteMessagePair({
         method: 'PUT',
         pathname: `/identities/${id}`,
@@ -295,10 +294,10 @@ export async function seedIdentityDocument(
     id: string,
     kind: 'person' | 'service',
 ): Promise<void> {
+    const body = identityDocumentBodyOf(kind);
     await postIdentityDocumentOp(
-        db, id, identityDocumentBodyOf(kind),
-        SYSTEM_MEMBER_ID,
-        await identityDocumentMessagePair(id, kind, nowUtc()),
+        db, id, body, SYSTEM_MEMBER_ID,
+        await identityDocumentMessagePair(id, body, nowUtc()),
     );
 }
 
@@ -311,6 +310,27 @@ export async function seedPersonIdentity(
     },
 ): Promise<void> {
     await seedIdentityDocument(db, id, 'person');
+    await seedIdentityPii(db, id, pii);
+}
+
+// A person whose identity document carries a profile, as the
+// seed lands one; an invitation lands none.
+export async function seedProfiledPerson(
+    db: DbAdapter,
+    id: string,
+    profile: { readonly title: string; readonly department: string },
+    pii: {
+        name: string; email: string;
+        phone: string; bio: string;
+    },
+): Promise<void> {
+    const body = identityDocumentBodyOf('person', {
+        ...profile, strengths: [], team_dimensions: {},
+    });
+    await postIdentityDocumentOp(
+        db, id, body, SYSTEM_MEMBER_ID,
+        await identityDocumentMessagePair(id, body, nowUtc()),
+    );
     await seedIdentityPii(db, id, pii);
 }
 

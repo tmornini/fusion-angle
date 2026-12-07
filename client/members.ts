@@ -280,35 +280,6 @@ export async function putHumanMember(
     notifyHumanMemberChanges();
 }
 
-export async function postHumanMemberCreation(
-    ctx: RequestContext,
-    id: string,
-    input: HumanMemberDraft,
-): Promise<void> {
-    const { name, email, phone, bio, ...detail } =
-        input;
-    await ctx.POST(
-        'organizations/' + requireOrganization(ctx)
-            + '/memberships/',
-        {
-            id,
-            kind: 'human',
-            membership: {
-                type: 'member',
-                at: nowUtc(),
-            },
-            identity: {
-                title: detail.title,
-                department: detail.department,
-                strengths: detail.strengths,
-                team_dimensions: detail.team_dimensions,
-            },
-            pii: { name, email, phone, bio },
-        },
-    );
-    notifyMembershipChanges();
-}
-
 // The membership PUT that ends the seat — the identity
 // and the member's document survive. The API refuses the
 // last admin (409); the page mirrors that guard through

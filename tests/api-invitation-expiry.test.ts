@@ -3,6 +3,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
@@ -80,7 +82,7 @@ async function invite(
     db: MemoryDbAdapter,
     body: Record<string, unknown>,
 ): Promise<Response> {
-    return handleRequest(db, req(
+    return mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + STARK + '/invitations/',
         await organizationToken(),

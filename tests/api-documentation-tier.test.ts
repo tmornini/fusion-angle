@@ -41,7 +41,7 @@ Deno.test('each tier counts its endpoints', () => {
             admin: countOf('admin'),
             none: countOf('none'),
         },
-        { member: 98, admin: 31, none: 4 },
+        { member: 98, admin: 32, none: 4 },
     );
 });
 

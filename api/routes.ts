@@ -317,6 +317,7 @@ import {
     putInvitationOnOrganizationNest,
     getInvitationVersionsOnOrganizationNest,
     getInvitationVersionOnOrganizationNest,
+    postInvitationDelivery,
     getIdentityInvitations,
     getInvitationOnIdentityNest,
     putInvitationOnIdentityNest,
@@ -3366,6 +3367,10 @@ export const WRITE_RESPONSE_SPECS:
     'organizations/:id/invitations/:membership-id': {
         conditional: 'required',
     },
+    // Resend latches the invitation it sends again.
+    'organizations/:id/invitations/:membership-id/deliveries/': {
+        conditional: 'in-order',
+    },
 };
 
 // Every write route declares its conditional. A route that
@@ -5435,6 +5440,15 @@ export const routes: Route[] = [
             + '/versions/',
         {
             select: getInvitationVersionsOnOrganizationNest,
+        },
+    ),
+    // Resend: the invitation's mail again, and its delivery
+    // event.
+    route(
+        'organizations/:id/invitations/:membership-id'
+            + '/deliveries/',
+        {
+            post: postInvitationDelivery,
         },
     ),
     route(

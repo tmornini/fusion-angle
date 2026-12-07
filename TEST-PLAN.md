@@ -599,21 +599,21 @@ limit that note already names.
 | AT. Automated Test Suite | 5 |
 | A. Build & Setup | 5 |
 | AA. Data Entry Workflow | 46 |
-| B. Entry Pages | 30 |
+| B. Entry Pages | 38 |
 | C. Core: Dashboard | 9 |
 | D. Core: Ideas Workflow | 43 |
 | E. Core: Projects | 16 |
 | F. Tools | 76 |
 | F2. Workbox | 44 |
 | FS. Flow Statistics | 9 |
-| G. Admin Pages | 41 |
+| G. Admin Pages | 44 |
 | H. Reference & System | 2 |
 | I. Cross-Cutting Concerns | 26 |
 | K. Objectives & Scoring | 30 |
 | R. Records | 30 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **424** |
+| **Total** | **435** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -621,7 +621,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 424 distinct
+The per-section table above counts 435 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
@@ -854,44 +854,81 @@ the second organization.
 
 ### AA2. Create Members
 
-- [ ] **AA4** Navigate to Members (sidebar). Click "+
-  Add Member". PASS: dialog opens with a Kind toggle
-  (Human / AI / Service, Human selected by default), a
-  Human form below showing Name, Email, Title,
-  Department, Phone, Bio, an AI form (hidden by default)
-  with Name, a Model pulldown (grouped by provider, no
-  default selection), Description, and a Skill Focus
-  textarea, and a Service form (hidden by default) with
-  Name and Description — no Auth Token field or security
-  warning.
-  Pin: exploratory — the live dialog affordance
-       (`bindAddMemberDialog` in
-       web-app/members/index.ts carries no CLI or
-       browser test)
+- [ ] **AA4** Navigate to Members (sidebar). PASS: the
+  header holds "Invite member" (`#invite-member-btn`, a
+  secondary button with a mail icon) beside "+ Add
+  Member". Click "+ Add Member". PASS: dialog opens with
+  a Kind toggle (AI / Service, AI selected by default)
+  and no Human choice — a person joins only by
+  invitation (AA5); the AI form shows Name, a Model
+  pulldown (grouped by provider, no default selection),
+  Description, and a Skill Focus textarea, and the
+  Service form (hidden by default) holds Name and
+  Description — no Auth Token field or security warning.
+  Close the dialog.
+  Pin: tests/browser/invite-address.test.ts 'an address
+       invited on the Members page sets a password, is
+       resent, accepts, and is a member' (decides Invite
+       member is visible on the page);
+       tests/api-organization-memberships.test.ts 'a human
+       member statement is 400 and stores nothing'
+       (decides the API refuses the retired Human kind);
+       tests/browser/dialogs.test.ts 'the add-member
+       dialog reopens with every field empty' (decides
+       the AI and Service fields are the dialog's
+       fields); exploratory — the live dialog affordance
+       and its AI default
 - [ ] **AA5** Sarah Chen (`sarah.chen@company.com`,
   Title: Project Lead, Department: Operations) is
-  already seated on Stark — do not Create her again; a
-  second "Sarah Chen" would leave two same-named rows
-  for every later section to trip over. Instead, with
-  Human selected, fill the form for a new person, e.g.
-  "Jordan Rivera" (`jordan.rivera@company.com`, Title:
-  QA Lead, Department: Operations — the select offers
-  Engineering, Product, Design, Sales, Operations,
-  Analytics), and click Create.
-  PASS: toast confirms creation; the person writes as
-  one POST `organizations/:id/memberships/`.
-  It does not write a seat. The
-  person appears in the accepted-membership roster
-  alongside Sarah Chen.
-  Pin: tests/adapters-members.test.ts
-       'postHumanMemberCreation persists identity PII
-       and an accepted membership' (decides the
-       identity + PII + membership write this Create
-       triggers);
-       tests/browser/member-create.test.ts
-       'adding a human member toasts success and
-       stays (AA5)' (the live toast, no-reload, and
-       roster append)
+  already seated on Stark — do not invite her; she is a
+  member, and the dialog says so (V2). Instead invite a
+  new person by address, and that person joins through
+  the mailed link, read from the outbox directory the
+  origin prints as `Outbox:` (one `<id>.txt` file per
+  message, as B30 reads it). This case sends two
+  requests the edge counts, authorize and the code
+  exchange; if AA3's sign-in was less than a minute
+  ago, wait a minute first (the B30 note says why).
+  Click "Invite member", type
+  `jordan.rivera@company.com`, and click "Send
+  invitation". PASS: the dialog stays open, the Email
+  field is cleared and holds the focus, no toast fires,
+  and the report under it (`#invite-member-report`,
+  `role="status"`) reads "The invitation is sent." One
+  new outbox file's `To` is that address, and its text
+  holds a link of the form
+  `<origin>/auth/set-password.html#token=<43
+  characters>&name` — the `&name` asks the newcomer to
+  name themself. Close the dialog. In a second browser,
+  or a private window, never signed in, open that link.
+  PASS: `auth/set-password.html` shows "Set your
+  password" with a "Your name" field above New password
+  and Confirm password. Enter "Jordan Rivera" and a
+  matching password of 15 or more characters, and
+  submit.
+  PASS: the page signs in and lands on
+  `invitations/index.html` — Jordan holds no seat yet —
+  with one pending invitation; click Accept. PASS: an
+  "Invitation accepted" toast; open
+  `dashboard/index.html` and the sidebar names "Jordan
+  Rivera". Back in the first browser, as Tony Stark,
+  reload Members. PASS: Jordan Rivera appears in the
+  accepted-membership roster alongside Sarah Chen, with
+  no title and no department — an invitation carries an
+  address alone. Accept does not write a seat.
+  Pin: tests/browser/invite-address.test.ts 'an address
+       invited on the Members page sets a password, is
+       resent, accepts, and is a member' (decides the
+       report, the `&name` link, the name and password
+       set from it, Accept, and the sidebar's name);
+       tests/api-invitation-address.test.ts 'an invitation
+       to a new address lands one statement' (decides the
+       identity, its address-only PII, the pending
+       membership, and the ticket it lands);
+       tests/api-invitation-address.test.ts 'that link
+       with a name, then sign-in, then Accept, makes a
+       member the roster names'; exploratory
+       — the live outbox file and the second browser
 - [ ] **AA6** The mock seed already holds all 10
   humans — Sarah Chen, Mike Thompson, Jessica Park,
   David Martinez, Emily Rodriguez, Alex Kim, Marcus
@@ -910,9 +947,9 @@ the second organization.
   is the accepted view — the seeded humans and Jordan
   Rivera (AA5) all re-render.
   Pin: exploratory — the live post-reload re-render
-- [ ] **AA7a** Click "+ Add Member", switch the Kind
-  toggle to AI. PASS: the Human form hides and the AI
-  form appears; the AIs group already holds Claude Opus
+- [ ] **AA7a** Click "+ Add Member"; the Kind toggle
+  opens on AI. PASS: the AI form shows; the AIs group
+  already holds Claude Opus
   4.8, Claude Sonnet 4.6, GPT-5.5, and Grok 4.3 (seated
   members of Stark, not global) — do not Create any of
   them.
@@ -926,7 +963,7 @@ the second organization.
   Pin: tests/adapters-ai-members.test.ts
        'postAIMemberCreation posts the memberships
        statement' (decides the one POST this Create
-       triggers); exploratory — the live Kind toggle,
+       triggers); exploratory — the live AI default,
        the disabled-until-Model-chosen gate, and the
        AIs-group append
 
@@ -1659,11 +1696,16 @@ the second organization.
 - [ ] **AA41** Edit human member: navigate to Jordan
   Rivera's (AA5) detail page, click Edit, change phone
   number, Save. Navigate away, return. PASS: changed
-  phone persists.
+  phone persists, and the address the invitation landed
+  is unchanged.
   Pin: tests/members-detail-reduce.test.ts 'a changed
-       field returns the full four-field patch'
-       (decides an edited field produces a PII patch
-       carrying the new value); exploratory — the live
+       field returns the three editable fields and no
+       address' (decides an edited field produces a PII
+       patch carrying the new value and no address);
+       tests/browser/member-address.test.ts 'an
+       organization admin sees a co-member address as
+       text and a name save keeps it' (decides a save
+       keeps the address); exploratory — the live
        navigate-away/return cycle
 - [ ] **AA42** Edit organization: click the page-level
   Edit button, change Domain in the overview card.
@@ -2001,7 +2043,7 @@ the second organization.
        shows the refusal and the way to ask again';
        tests/browser/set-password.test.ts 'a page with no
        token sends no ticket request'
-- [ ] **B35** Layer 2 only on a mock-data origin: the seed holds no person without a stored name, which is who is mailed a link whose fragment ends `&name`, so the walk scores this case from its pin. Where an origin holds such a person, open that link. PASS: the page also shows a "Your name" field; submitting it blank is refused with "Name is required"; a name and a matching password of 15 or more characters set the password and land on `invitations/index.html` where the person holds no seat, else on `dashboard/index.html`.
+- [ ] **B35** The seed holds no person without a stored name, which is who is mailed a link whose fragment ends `&name`; an invitation to a new address makes one, and AA5 walked that link live, so the walk scores this case from AA5 and its pin. Where an origin holds such a person, open that link. PASS: the page also shows a "Your name" field; submitting it blank is refused with "Name is required"; a name and a matching password of 15 or more characters set the password and land on `invitations/index.html` where the person holds no seat, else on `dashboard/index.html`.
   Pin: tests/browser/set-password.test.ts 'the server asks
        for a name; a blank one is no name' (a person with
        no seat, landing on `invitations/index.html`)
@@ -6224,7 +6266,7 @@ FSM, unlike `flows/detail`).
   Stark membership. The person rows are Emily
   Rodriguez, Sarah Chen, Lisa Wang, Marcus Johnson, Tony
   Stark, and Jessica Park. Jordan Rivera is added if
-  AA5's create held, and any seat an earlier case
+  AA5's invitation was accepted, and any seat an earlier case
   removed drops out (B28 removes Marcus Johnson). Riley
   Okafor holds no membership and the Wayne-only members
   hold no Stark seat, so the identity fence lists
@@ -6261,27 +6303,25 @@ FSM, unlike `flows/detail`).
        shield-avatar/service-badge styling
 - [ ] **G14** Return to `members/index.html` (G43 left
   the explorer on Identities). Click `+ Add Member`. PASS:
-  dialog opens with the Kind toggle defaulting to Human,
-  the Human form visible, and the AI and Service forms
-  hidden. Switch the toggle to AI. PASS: the Human form
-  hides, the AI form appears
-  with a Model pulldown and a Skill Focus textarea; no
-  Auth Token field or security warning. Create Human
-  writes one POST `organizations/:id/memberships/` at
-  the active organization.
-  It does not write a seat. The
-  person appears in the accepted-membership roster.
-  "Invite member" (V1) still grants a pending
-  membership for an EXISTING identity.
-  Pin: tests/adapters-members.test.ts
-       'postHumanMemberCreation persists identity PII and
-       an accepted membership' (decides the identity +
-       PII + membership write Create Human triggers);
-       exploratory — the live
-       dialog Kind-toggle default and the AI-form
-       hide/show (`bindAddMemberDialog` in
-       web-app/members/index.ts carries no CLI or
-       browser test)
+  dialog opens with the Kind toggle, AI and Service,
+  defaulting to AI: the AI form visible, with a Model
+  pulldown and a Skill Focus textarea, and the Service
+  form hidden; no Human choice, no Auth Token field, and
+  no security warning. Switch the toggle to Service.
+  PASS: the AI form hides and the Service form appears.
+  The members statement creates an AI or a service
+  member; a person joins only by "Invite member" (V1,
+  AA5), for any address, a new one included.
+  Pin: tests/api-organization-memberships.test.ts 'a
+       human member statement is 400 and stores nothing';
+       tests/api-organization-memberships.test.ts 'an
+       organization admin lands an address on a new
+       identity only by invitation';
+       tests/browser/member-create.test.ts 'adding a
+       service member toasts success and lists it'
+       (decides the switch to Service shows its form);
+       exploratory — the live Kind-toggle default and
+       the AI form's hide
 - [ ] **G14a** With Kind=AI selected, leave every field
   empty and click Create. PASS: a toast "Name is
   required" fires and no POST happens. Fill Name, leave
@@ -6329,22 +6369,35 @@ FSM, unlike `flows/detail`).
 
 ### Membership invitations (V) — Members "Invite member"
 
-> "Add Member" writes an accepted membership at the
-> active organization (AA5/G14). Invite grants a
-> pending membership for an EXISTING identity. The
-> invitee reads it on `invitations/` (reached via the
-> top-bar bell) and Accepts (the membership becomes
-> `accepted`; it does not write a seat) or Declines;
-> an admin can Revoke an outstanding one from the
-> Organization page. DEFERRED: email delivery (see
-> `TODO.md`).
+> "Add Member" creates an AI or a service member at the
+> active organization (AA4/G14). Invite grants a
+> pending membership to any address: one no identity
+> holds makes a new person, mailed a link that asks
+> their name and sets a password (AA5); a person who
+> already signs in with a password is mailed a notice
+> with the sign-in link instead, and one who does not
+> a link that sets one. The invitee reads it on
+> `invitations/` (reached via the top-bar bell) and
+> Accepts (the membership becomes `accepted`; it does
+> not write a seat) or Declines; an organization admin
+> can Resend or Revoke an outstanding one from the
+> Organization page. Every mail lands in the outbox
+> directory the origin prints as `Outbox:` (B30's
+> note), so every send on the walk is `sent`; the
+> mail provider's refusals reach the pages only
+> through their pins.
 > Sources:
 > `web-app/members/index.ts` (`handleInviteSubmit`),
+> `web-app/organization/index.ts` (`resendInvitation`),
+> `web-app/app/presenters/invitation-list.ts`
+> (`buildInviteReport`, `SentInvitationsPresenter`),
 > `client/invitations.ts` (`postInvitation`,
+> `postInvitationDelivery`,
 > `postInvitationAcceptance`, `postInvitationDecline`,
 > `postInvitationRevocation`),
 > `api/invitations-domain.ts`
 > (`postOrganizationInvitation`,
+> `postInvitationDelivery`,
 > `putInvitationOnIdentityNest`,
 > `putInvitationOnOrganizationNest`),
 > `web-app/invitations/`,
@@ -6355,19 +6408,25 @@ FSM, unlike `flows/detail`).
   (Stark's admin), click `+ Invite member` (`#invite-
   member-btn`, mail icon). PASS: the `invite-member`
   dialog opens with a single Email input (`#invite-
-  email`), helper text "Invite an existing person to this
-  organization by email. They decide whether to accept or
-  decline.", a Cancel and a "Send invitation"
-  submit (`#invite-member-submit`). Enter the email of an
-  EXISTING identity who is NOT yet a member of the
-  inviting org: `david.martinez@company.com` (Wayne-
-  only). This grant is invitation A. Click "Send
-  invitation". PASS: an "Invitation sent" toast fires,
-  the dialog closes, and the email field is cleared. The
-  grant is idempotent — sending the same email again
-  while still pending returns the same pending invitation
-  (no duplicate, no error). Source: `handleInviteSubmit`,
-  `postInvitation`,
+  email`), helper text "Invite a person to this
+  organization by email. They decide whether to accept
+  or decline.", a "Close" button and a "Send
+  invitation" submit (`#invite-member-submit`), and an
+  empty report (`#invite-member-report`). Enter the
+  email of an EXISTING identity who is NOT yet a member
+  of the inviting organization and signs in with a
+  password: `david.martinez@company.com` (Wayne-only).
+  This grant is invitation A. Click "Send invitation".
+  PASS: the report reads "The invitation is sent.", no
+  toast fires, the dialog stays open, and the Email
+  field is cleared and holds the focus. One new outbox
+  file's `To` is that address, and its text holds no
+  `set-password` link but the sign-in link,
+  `<origin>/auth/`. Inviting is idempotent — sending
+  the same email again while still pending reports the
+  same sentence, lands no second invitation, and mails
+  nothing (no new outbox file). Close the dialog.
+  Source: `handleInviteSubmit`, `postInvitation`,
   `postOrganizationInvitation`. The POST body is
   { email, at, expiresAt }.
   Pin: tests/adapters-invitations.test.ts 'grant by email
@@ -6376,34 +6435,76 @@ FSM, unlike `flows/detail`).
        org from the verified token' (decides the invitation
        lands in Stark, the org Tony's token is scoped to);
        tests/adapters-invitations.test.ts 'granting the
-       same email twice is idempotent'; exploratory — the
-       live dialog affordance, the "Invitation sent" toast,
-       and the field-clear/dialog-close behavior
-- [ ] **V2 — Invite rejects empty / unknown /
+       same email twice is idempotent';
+       tests/api-invitation-address.test.ts 'an existing
+       identity with a password gets a notice and no
+       ticket'; tests/api-invitation-address.test.ts 'a
+       resent POST lands nothing, sends nothing, and spends
+       no cap'; tests/browser/invite-address.test.ts 'the
+       dialog reports a new address and a person with a
+       password alike' (decides the report, its
+       `role="status"`, and that the two read the same);
+       exploratory — the live outbox file and the
+       field-clear and focus
+- [ ] **V2 — Invite refuses empty / malformed /
   already-member** Open the Invite dialog. Submit with
   the Email blank → an "Email is required" toast and no
-  POST. Submit an email that matches NO identity (e.g.
-  `nobody@company.com`) → an inline email-field error "No
-  identity found for that email." (the adapter maps the
-  404 to a 'no-identity' outcome — no toast). Submit the
-  email of someone ALREADY a member of Stark (e.g.
-  `sarah.chen@company.com`) → an inline email-field
-  error "Already a member of this organization." (the
-  409 maps to an 'already-member' outcome). The "Failed
-  to invite: …" toast fires only on an unexpected server
-  fault. In all three the dialog stays usable and no
-  pending invitation is created. Leftover: does not
-  consume invitation A (V1). Source:
-  `setInviteEmailError` in `web-app/members/index.ts`;
+  POST. Submit the email of someone ALREADY a member of
+  Stark (e.g. `sarah.chen@company.com`) → an inline
+  email-field error "Already a member of this
+  organization." (the 409 whose error is
+  `ALREADY_MEMBER_REFUSAL` maps to an 'already-member'
+  outcome) and no report. Submit `not-an-address` (the
+  field's own `type="email"` does not stop a submit
+  through the button) → a "Failed to invite: email is
+  not a mailbox address (…)" toast (400), the request's
+  URL in the parentheses. Three answers are scored from
+  their pins, since the walk provokes none: the
+  invitation counter, past five invitations of one
+  address from Stark within the hour (a pending one sent
+  again counts none), is 429, a warning toast "The
+  invitation limit for this address is reached for now.
+  Try again later." and no error toast; any other 409
+  (`the invitation contended; retry`) is a warning toast
+  "The invitation was not sent: it changed while it was
+  being made. Send it again.", the address kept in the
+  field; and a 500 is an error toast "The invitation
+  could not be confirmed: <message>. Check the
+  Organization page.", since the invitation may stand.
+  In each, the dialog stays usable and, but for the 500,
+  no pending invitation or outbox file is created. An address no
+  identity holds is not refused: it is invited, as AA5
+  showed. Leftover: does not consume invitation A (V1).
+  Source: `setInviteEmailError` in
+  `web-app/members/index.ts`;
   `postOrganizationInvitation`. The POST body is
   { email, at, expiresAt }.
-  Pin: tests/adapters-invitations.test.ts 'grant by unknown
-       email returns no-identity';
-       tests/adapters-invitations.test.ts 'grant for an
-       existing member returns already-member'; exploratory
-       — the live toast/inline-error text mapping
+  Pin: tests/adapters-invitations.test.ts 'grant for an
+       existing member returns already-member';
+       tests/adapters-invitations.test.ts 'grant by an
+       address no identity holds is sent, to an identity
+       it makes'; tests/address-shape.test.ts 'an
+       invitation to an address that is no mailbox is 400
+       and stores nothing';
+       tests/api-invitation-address.test.ts 'the
+       invitation counter answers 429 per organization
+       and address, on both paths alike, and a forgot
+       flood does not move it';
+       tests/adapters-invitations.test.ts 'a contended
+       invitation is an outcome of its own, never
+       already-member'; tests/adapters-invitations.test.ts
+       'an invitation past its counter is an outcome of
+       its own'; tests/browser/invite-address.test.ts 'a
+       contended invitation says so and keeps the address
+       to send again'; tests/browser/invite-address.test.ts
+       'an invitation past its counter says the limit, as
+       Resend does, and is no fault';
+       tests/browser/invite-address.test.ts 'an invitation
+       answered 500 says it could not be confirmed and
+       where to look'; exploratory — the live
+       toast/inline-error text mapping
        (`setInviteEmailError` carries no CLI or browser
-       test) and the dialog staying open in all three cases
+       test) and the dialog staying open in each case
 - [ ] **V6 — Org fence: a pending invite is invisible
   until accepted** While the V1 invitation is still
   PENDING (before V4), confirm the org fence holds: the
@@ -6498,7 +6599,8 @@ FSM, unlike `flows/detail`).
   `members/index.html` as Tony Stark, Invite member with
   a fresh EXISTING identity who is not a member of
   Stark: `alex.kim@company.com` (Wayne-only). PASS:
-  "Invitation sent" toast. Sign in as Alex Kim. On
+  the report reads "The invitation is sent.". Sign in
+  as Alex Kim. On
   `invitations/` click Decline. PASS: an "Invitation
   declined" toast fires, the row leaves the pending
   list, and no membership is accepted (Stark does
@@ -6517,7 +6619,7 @@ FSM, unlike `flows/detail`).
        tests/presenter-invitation-list.test.ts 'an
        empty invitee list shows the empty state' (decides
        the "No invitations." copy); exploratory — the live
-       "Invitation sent"/"Invitation declined" toasts and
+       report, the "Invitation declined" toast, and
        the sidebar switcher staying absent for the
        declined organization
 - [ ] **V8 — Organization "Sent invitations" section +
@@ -6525,7 +6627,7 @@ FSM, unlike `flows/detail`).
   declined B). On
   `members/index.html` as Tony Stark, Invite member:
   `mike.thompson@company.com` (Wayne-only). PASS:
-  "Invitation sent" toast. Then on
+  the report reads "The invitation is sent.". Then on
   `organization/index.html` confirm a "Sent
   invitations" section (`#sent-invitations-box`, h3
   "Sent invitations" in a `.card.card-hover.p-6`)
@@ -6534,11 +6636,14 @@ FSM, unlike `flows/detail`).
   Pending, Declined, and Revoked, one `aria-pressed`.
   Pending is pressed on load. The list (`#sent-
   invitations-list`) shows one row per invitation in
-  that state — invitee name and email when PII is
-  live, the absence marker (`—`) when it is removed,
-  an "Invited {calendar date} · expires in N days"
-  sub-line on a pending row, a state badge,
-  and, on a pending row, a Revoke button. Expired
+  that state — the invitee's address and no name (the
+  invitations view joins none), the absence marker
+  (`—`) when the PII is removed, an "Invited {calendar
+  date}" sub-line that adds " · expires in N days" on a
+  pending row, on a pending row a delivery line (V12),
+  a state badge, and, on a pending row, Resend and
+  Revoke buttons. A declined or revoked row shows the
+  address, the date, and the badge alone. Expired
   pending invitations do not show.
   TWO rows are pending here: invitation C and the SEEDED
   pending invitation to `riley.okafor@example.net`
@@ -6555,7 +6660,7 @@ FSM, unlike `flows/detail`).
   so the live empty state is not reachable on this walk;
   tests/presenter-invitation-list.test.ts 'an empty sent
   list shows the empty state' alone decides the "No
-  outstanding invitations." copy.
+  pending invitations." copy.
   A second revoke latched on the revoked head is
   409 and stores nothing.
   Source: `web-app/organization/index.ts`
@@ -6573,8 +6678,19 @@ FSM, unlike `flows/detail`).
        sent invitation shows the absence marker and
        Revoke';
        tests/presenter-invitation-list.test.ts 'a
-       sent invitation shows the invitee name and
-       email' (decides Invited and expires in N days);
+       sent invitation shows the invitee address'
+       (decides the address as the row's title, once,
+       Invited, and expires in N days);
+       tests/presenter-invitation-list.test.ts 'a
+       declined sent invitation shows its badge and no
+       Revoke'; tests/presenter-invitation-list.test.ts
+       'a revoked sent invitation shows its badge and no
+       Revoke' (each decides no Resend and no delivery
+       line);
+       tests/invitation-surfaces.test.ts 'every surface an
+       organization admin reads says the same of a new
+       address as of a person with a password' (decides
+       the views join no name);
        tests/presenter-invitation-list.test.ts 'an
        expired sent pending invitation does not
        show';
@@ -6583,11 +6699,11 @@ FSM, unlike `flows/detail`).
        invitation';
        tests/presenter-invitation-list.test.ts 'an empty
        sent list shows the empty state' (decides the "No
-       outstanding invitations." copy); exploratory — the
-       live "Invitation sent"/"Invitation revoked" toasts,
-       the section's hidden-until-success reveal, and the
-       state badge on a sent row (claimed by nothing
-       today; see Unpinned but pinnable)
+       pending invitations." copy); exploratory — the
+       live report, the "Invitation revoked" toast, the
+       section's hidden-until-success reveal, and a
+       pending row's own Pending badge (see Unpinned but
+       pinnable)
 - [ ] **V7 — Authz: non-admin grant/revoke rejected;
   invitee may still read & accept** Sign in as a
   non-admin Stark member (e.g. Sarah Chen,
@@ -6657,10 +6773,18 @@ FSM, unlike `flows/detail`).
        a pending invitation item or its versions is 404);
        exploratory — the section staying hidden
 - [ ] **V10 — Accept an invitation revoked in another
-  tab** As the admin, open the Organization page's
-  Sent invitations in one tab; as the invitee, in a
-  second cookie jar, open `invitations/index.html`.
-  Revoke the pending invitation in the first tab, then
+  tab** Do not touch Riley Okafor's seeded row: V12
+  reads it "Not delivered" and V13 resends it. Wait a
+  minute after the last sign-in; this case sends four
+  counted requests, two sign-ins. Sign in as the admin
+  (`demo@example.com`, the password B36 set) and, on
+  `members/index.html`, invite
+  `james@acmecorp.com` (James Miller, Wayne-only, whom
+  no other case invites or signs in as). Open the
+  Organization page's Sent invitations in that tab; as
+  James Miller (stdout password), in a second cookie
+  jar, open `invitations/index.html`. Revoke James
+  Miller's pending invitation in the first tab, then
   click Accept on it in the second without reloading. PASS: the
   accept refuses (PUT 412); the page re-reads the
   invitation and repaints its row in place with the
@@ -6680,12 +6804,147 @@ FSM, unlike `flows/detail`).
        over a revoke paints the row revoked (V10)'
        (decides the repaint and the toast);
        exploratory — the two-jar drive itself
+- [ ] **V11 — The invite dialog reports the delivery**
+  The report (`#invite-member-report`, `role="status"`)
+  says what the sent list reads for the invitation the
+  POST answered, the same words for a new address and
+  for a person with a password. On the walk every send
+  is "The invitation is sent." (V1, V5, V8, V10, AA5), with no
+  link after it. The other answers are scored from their
+  pins: "The invitation is refused by the mail
+  provider.", "The invitation could not reach the mail
+  provider.", and "The invitation is not delivered
+  yet.", each followed by "Resend it from the
+  Organization page.", whose link opens
+  `organization/index.html`; "The invitation is no
+  longer pending." when the answered row is no longer
+  among the pending ones; and, when the read after the
+  POST fails, a "Failed to read the delivery: <message>"
+  toast and no report. No "Invitation sent" toast fires
+  in any of them. PASS: each live invite on the walk
+  showed the sent sentence alone and no toast.
+  Pin: tests/presenter-invitation-list.test.ts 'the
+       invite report says the delivery and, unless sent,
+       where to resend' (decides every sentence, the
+       link, and that the report names no address and no
+       moment); tests/browser/invite-address.test.ts 'the
+       dialog reports a new address and a person with a
+       password alike'; tests/browser/invite-address.test.ts
+       'a refused mail is reported refused by the dialog
+       and by Resend' (decides the report is read from the
+       list, under a sender that refuses every message);
+       exploratory — the "Failed to read the delivery"
+       toast, which no test provokes
+- [ ] **V12 — A pending sent row shows its latest
+  delivery** On `organization/index.html` as Tony
+  Stark, with Pending pressed, each pending row's
+  delivery line (`[data-delivery]`) sits under its
+  "Invited … · expires in N days" sub-line. PASS: the
+  SEEDED invitation to `riley.okafor@example.net` reads
+  "Not delivered" (the seed lands no delivery event, so
+  none was ever sent), and an invitation sent on this
+  walk reads "Sent · {local date and time}". The
+  provider's two refusals read "Refused by the mail
+  provider · {local date and time}" and "Could not
+  reach the mail provider · {local date and time}", and
+  are scored from their pin: the outbox never refuses.
+  The line names the latest delivery event; no row
+  shows a name.
+  Pin: tests/presenter-invitation-list.test.ts 'a
+       pending sent invitation shows its latest delivery
+       and Resend beside Revoke' (decides the four lines);
+       tests/invitation-surfaces.test.ts 'latest_delivery
+       is the latest event by (response_at, id) and holds
+       its at and outcome alone';
+       tests/browser/invite-address.test.ts 'a Resend on an
+       invitation revoked under the page says so and
+       refreshes the list' (decides Riley's seeded row
+       reads "Not delivered"); exploratory — the live
+       local date and time
+- [ ] **V13 — Resend mails a pending invitation again**
+  As Tony Stark on `organization/index.html`, click
+  Resend on Riley Okafor's pending row (do NOT revoke
+  it; B25–B29's fixture stays pending). PASS: the button
+  is disabled while the request is in flight; then a
+  toast reads "The invitation is sent.", the list
+  repaints, the focus returns to that row's Resend, the
+  row's delivery line now reads "Sent · {local date and
+  time}", and one new outbox file's `To` is Riley's
+  address, a notice holding the sign-in link (Riley
+  signs in with a password). The row stays pending.
+  Click Resend on that row twice more. PASS: the same
+  toast each time. Click it a fourth time within the
+  hour. PASS: a warning toast reads "The resend limit
+  is reached for now. Try again later.", no outbox file
+  lands, and the button is enabled again and holds the
+  focus (three Resends an hour per invitation). Then invite a new address
+  from Members, `resend.walk@example.com` (invitation
+  D), and open `organization/index.html`. The rest
+  needs a second cookie jar, since a tab of the same
+  browser repaints on the first one's writes: in a
+  second browser, or a private window, sign in as Tony
+  Stark (two requests the edge counts; wait a minute if
+  the last sign-in was under one ago). There, Revoke D;
+  then, on Members, invite `resend.walk@example.com`
+  again (a revoked invitation lands pending anew). In
+  the first browser, without reloading, click Resend on
+  D's row. PASS: a warning toast reads "This invitation
+  changed. The list is refreshed." (412), the list
+  repaints, and the Resend lands no outbox file. In the
+  second browser Revoke D again; in the first, click
+  Resend on D's repainted row. PASS: a warning toast
+  reads "This invitation can no longer be resent. The
+  list is refreshed." (409), D's row leaves the pending
+  list, the focus rests on the list
+  (`#sent-invitations-list`), and the Resend lands no
+  outbox file. Any other fault toasts
+  "Failed to resend: <message>" and gives the focus
+  back to the enabled button; where the list cannot be
+  read after a Resend that landed, or another state was
+  pressed while it was in flight, the toast still says
+  the delivery, from the Resend's own answer; the walk
+  provokes none of these. Source: `resendInvitation`,
+  `sayResent`, and `refuseResend`
+  (`web-app/organization/index.ts`),
+  `postInvitationDelivery` (`client/invitations.ts`,
+  `api/invitations-domain.ts`).
+  Pin: tests/browser/invite-address.test.ts 'an address
+       invited on the Members page sets a password, is
+       resent, accepts, and is a member' (decides the
+       disabled button in flight, the limit's toast and
+       the button enabled after it, the sent toast, the
+       focus on the row's Resend, and the notice mailed
+       to a person with a password);
+       tests/browser/invite-address.test.ts 'a Resend on an
+       invitation revoked under the page says so and
+       refreshes the list' (decides the 409's toast, the
+       row gone, the focus on the list, and no mail);
+       tests/api-invitation-resend.test.ts 'the Resend
+       counter answers 429 per invitation, on both paths
+       alike, and a 412 spends none of it';
+       tests/api-invitation-resend.test.ts 'a stale
+       If-Match is 412 and sends nothing';
+       tests/api-invitation-resend.test.ts 'a revoked
+       invitation is 409'; tests/api-invitation-resend.test.ts
+       'Resend to an identity with a password sends a
+       notice and mints none';
+       tests/browser/invite-address.test.ts 'Resend says
+       its outcome and gives its button back on every
+       path' (decides the fault's toast and focus, and the
+       outcome said from the answer when the list cannot
+       say it); tests/browser/invite-address.test.ts 'a
+       refused mail is reported refused by the dialog and
+       by Resend'; exploratory — the 412's
+       toast, which no test provokes on the page, and the
+       two-jar drive
 
 ### Member detail — Human (`members/detail.html?memberId=<hw_*>`)
 
-- [ ] **G19** Sign back in as Tony Stark
-  (`demo@example.com`) — V7/V9 left a non-admin session,
-  and `MEMBER_VERBS` grants a member no route this
+- [ ] **G19** Be signed in as Tony Stark
+  (`demo@example.com`); sign in again if the session is
+  another's. V13 ends in his session, but V7 and V9 ran
+  a non-admin one, and `MEMBER_VERBS` grants a member no
+  route this
   subsection through G26 needs (no row for `/identities`,
   `/identities/:id`, `/identities/:id/pii`,
   `/identities/:id/tokens` GET, `/identities/:id/
@@ -6740,9 +6999,9 @@ FSM, unlike `flows/detail`).
        Edit→Cancel/Save swap and the five Personal
        Information input types
 - [ ] **G21** On any **seeded** human member's row (not
-  Jordan Rivera — AA5's Add-Member form writes
-  `strengths: []` with no strengths field on the dialog,
-  so she starts with nothing to toggle off), edit Phone
+  Jordan Rivera — AA5's invitation writes no profile,
+  so that row starts with no strengths to toggle off),
+  edit Phone
   and Bio, toggle one strength on and one off, click
   Save. PASS: toast "Member saved"
   appears. PASS: the page returns to read mode showing
@@ -7220,11 +7479,12 @@ FSM, unlike `flows/detail`).
        updates the identity profile' (decides a Title
        edit persists via `PUT identities/:id`);
        tests/members-detail-reduce.test.ts 'a changed
-       field returns the full four-field patch' (decides
-       a changed PII field — the fixture changes `name`,
-       and `humanMemberPiiPatchIfDirty` ORs all four
-       fields, so a Bio edit takes the same path — fires
-       the full PII PUT);
+       field returns the three editable fields and no
+       address' (decides a changed PII field — the
+       fixture changes `name`, and
+       `humanMemberPiiPatchIfDirty` ORs name, phone, and
+       bio, so a Bio edit takes the same path — fires the
+       PII PUT, which carries the address it read);
        tests/members-detail-reduce.test.ts 'an unchanged
        draft returns undefined — a detail-only save
        omits the PUT identities/:id/pii call' (decides a

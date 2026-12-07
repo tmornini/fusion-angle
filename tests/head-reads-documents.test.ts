@@ -6,6 +6,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { seededMockDb } from './mock-seed.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -228,7 +230,7 @@ Deno.test('a grant\'s 201 carries its own pair\'s three'
     const token = await organizationToken(
         ME, ORGANIZATION_TWO,
     );
-    const grant = await handleRequest(db, apiRequest({
+    const grant = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + ORGANIZATION_TWO
             + '/invitations/',

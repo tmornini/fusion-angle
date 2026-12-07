@@ -1555,6 +1555,145 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         await assertLockOutlivesCall(ORGANIZATION_ROW_FOR_UPDATE_SQL);
     });
 
+    // The identity-creation hold, as the api login calls it,
+    // and the boot gate's read of the row it locks.
+    const CREATION_HOLD_SQL =
+        'SELECT id FROM fa_identity_creation_hold() AS id';
+    const ROOT_ROW_SQL = 'SELECT id FROM fa_message_pairs'
+        + " WHERE path = '/migrations/' AND name = '0000-root'";
+    const rootUuid = uuidTextOfIdentifier(NIL_IDENTIFIER);
+
+    // One api transaction that waits 200 ms at most on a
+    // lock: a wait on a held lock ends as 55P03, and a
+    // statement the hold does not block never meets it.
+    function impatiently<R>(
+        api: SqlClient,
+        body: (tx: SqlClient) => Promise<R>,
+    ): Promise<R> {
+        return api.begin(async (tx) => {
+            await tx.unsafe("SET LOCAL lock_timeout = '200ms'");
+            return body(tx);
+        });
+    }
+
+    // How a case takes the hold: on `api`, in a transaction
+    // it keeps open until `released`, calling `taken` once
+    // the hold is its own.
+    type CreationHolder = (
+        api: SqlClient,
+        taken: () => void,
+        released: Promise<void>,
+    ) => Promise<void>;
+
+    // The hold is the root row's FOR UPDATE, the caller's
+    // until its transaction ends. While it is held a second
+    // holder waits, and here runs out its lock timeout. The
+    // root row still reads and a pair still lands: the hold
+    // is one row lock, which no read and no insert takes.
+    // Once the holder has committed, the second holds.
+    async function assertCreationHoldOutlivesCall(
+        take: CreationHolder,
+    ): Promise<void> {
+        const holder = connectOracleApi();
+        const other = connectOracleApi();
+        const hold = (): Promise<unknown[]> => impatiently(
+            other,
+            async (tx) => [...await tx.unsafe(CREATION_HOLD_SQL)],
+        );
+        const taken = Promise.withResolvers<void>();
+        const released = Promise.withResolvers<void>();
+        const holding = take(
+            holder, () => taken.resolve(), released.promise,
+        );
+        try {
+            // The holder's own refusal ends the wait, too.
+            await Promise.race([taken.promise, holding]);
+            const error = await assertRejects(hold);
+            assertStrictEquals(errorCodeOf(error), '55P03');
+            assertEquals(
+                await impatiently(
+                    other,
+                    async (tx) => [...await tx.unsafe(ROOT_ROW_SQL)],
+                ),
+                [{ id: rootUuid }],
+            );
+            const bind = oracleBind({
+                path: '/flows/', name: generateIdentifier(),
+                method: 'PUT', body: '{}',
+                secrets: new Uint8Array(0),
+            });
+            const answers = await impatiently(
+                other,
+                (tx) => tx.unsafe<{ outcome: string }>(
+                    statementText(1),
+                    statementParametersOf('blind', [bind]),
+                ),
+            );
+            assertEquals(
+                answers.map((answer) => answer.outcome), ['land'],
+            );
+            released.resolve();
+            await holding;
+            assertEquals(await hold(), [{ id: rootUuid }]);
+        } finally {
+            released.resolve();
+            await Promise.allSettled([holding]);
+            await other.end();
+            await holder.end();
+        }
+    }
+
+    Deno.test('oracle: the creation hold blocks a second holder'
+    + ' until commit', async () => {
+        await assertCreationHoldOutlivesCall(
+            (api, taken, released) => api.begin(async (tx) => {
+                const rows = await tx.unsafe(CREATION_HOLD_SQL);
+                assertEquals([...rows], [{ id: rootUuid }]);
+                taken();
+                await released;
+            }),
+        );
+    });
+
+    // The product's own hold, through its backend, is that
+    // lock, held as long as the backend's transaction.
+    Deno.test('oracle: the backend holds identity creation',
+    async () => {
+        await assertCreationHoldOutlivesCall(
+            (api, taken, released) => new PostgresBackend(api)
+                .transaction('readwrite', async (tx) => {
+                    await tx.holdIdentityCreation();
+                    taken();
+                    await released;
+                }),
+        );
+    });
+
+    // A read handle opens no transaction, so a lock taken on
+    // it would end with its own statement: the hold is
+    // refused there, as the organization hold is.
+    Deno.test('oracle: the backend refuses the hold on a read',
+    async () => {
+        const api = connectOracleApi();
+        const backend = new PostgresBackend(api);
+        try {
+            const organizationRefusal = await assertRejects(
+                () => backend.read(
+                    (tx) => tx.holdOrganization(organization),
+                ),
+                Error,
+                'readonly transaction',
+            );
+            await assertRejects(
+                () => backend.read((tx) => tx.holdIdentityCreation()),
+                Error,
+                organizationRefusal.message,
+            );
+        } finally {
+            await api.end();
+        }
+    });
+
     Deno.test('oracle: api reads only a live credential secret',
     async () => {
         const api = connectOracleApi();
@@ -1641,6 +1780,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 row.name, row.public, row.api,
             ]), [
                 ['fa_credential_secrets', false, true],
+                ['fa_identity_creation_hold', false, true],
                 ['fa_imf_fixdate', false, true],
                 ['fa_message_body_bytes', false, true],
                 ['fa_message_body_json', false, true],
@@ -1648,6 +1788,60 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 ['fa_organization_row_for_update', false, true],
                 ['fa_pair_root', false, true],
                 ['fa_request_id_of', false, true],
+            ]);
+        } finally {
+            await owner.end();
+        }
+    });
+
+    // The three lock functions are declared alike: fa_owner's,
+    // run with its rights, VOLATILE so every call locks,
+    // LANGUAGE sql, and their search path fixed to the schema
+    // they were created in.
+    Deno.test('oracle: the lock functions are declared alike',
+    async () => {
+        const owner = connectPostgres(
+            urlWithSearchPath(ownerUrl, oracleSchema),
+        );
+        const declared = {
+            owner: 'fa_owner',
+            definer: true,
+            volatility: 'v',
+            language: 'sql',
+            config: 'search_path=' + oracleSchema,
+        };
+        try {
+            const rows = await owner.query<{
+                name: string;
+                owner: string;
+                definer: boolean;
+                volatility: string;
+                language: string;
+                config: string;
+            }>`
+                SELECT p.proname AS name,
+                    pg_get_userbyid(p.proowner) AS owner,
+                    p.prosecdef AS definer,
+                    p.provolatile AS volatility,
+                    l.lanname AS language,
+                    array_to_string(p.proconfig, ',') AS config
+                FROM pg_proc AS p
+                JOIN pg_language AS l ON l.oid = p.prolang
+                WHERE p.pronamespace = current_schema()::regnamespace
+                  AND p.proname IN (
+                      'fa_identity_creation_hold',
+                      'fa_organization_row_for_share',
+                      'fa_organization_row_for_update'
+                  )
+                ORDER BY p.proname COLLATE "C"
+            `;
+            assertEquals(rows.map((row) => ({ ...row })), [
+                { name: 'fa_identity_creation_hold', ...declared },
+                { name: 'fa_organization_row_for_share', ...declared },
+                {
+                    name: 'fa_organization_row_for_update',
+                    ...declared,
+                },
             ]);
         } finally {
             await owner.end();
