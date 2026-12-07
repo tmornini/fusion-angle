@@ -1357,6 +1357,84 @@ a later task's text differ, this note is the tree.
   - **R1 judges:** a save over removed PII carries no
     precondition, as before, so the freeze alone judges
     it.
+- **T1.11 is built** (`Document the mail seam and the
+  ticket`).
+- **R1 answered REVISE on both sides**, run as two
+  read-only reviewers: two blocking findings on the
+  server side, both against decision 10, and seven
+  should-fix on the client and the documents.
+- **F1 is built** in 24 commits, which Q1 folds. The
+  design is amended to it ("How the other sessions
+  end", and "As built (Stage 1's review)").
+  - **It supersedes T1.7's statement.** The redemption
+    writes and reads no token document: four rows, or
+    five with the name. Only a nameless person's PII
+    head moving under three attempts answers 409.
+  - A session names its credential. The code document
+    carries `credential_id`; the access and refresh
+    tokens carry the signed claim `credential`, set at
+    the code exchange and copied at refresh and
+    token-exchange; `tokenRevocationReason` judges it
+    against `currentPasswordCredential` and answers the
+    revoked chain's 401. A token naming no credential is
+    honored for a service identity alone. A stored code
+    with no `credential_id` is a 500.
+  - `isMailbox` (`shared/mailbox.ts`) judges an address
+    at every write gate, the invitation POST and the
+    seed's write among them, and never on a read.
+  - The suite's preload registers `testScryptHash`
+    (`tests/scrypt-test-hash.ts`): under the pbkdf2
+    test hasher every test sign-in rehashed, which now
+    ends that person's other sessions.
+  - `postPasswordSetting` throws `SignInUnfinishedError`
+    where authorize answered 200 and the token door then
+    refused or faulted. The door's three refusal
+    sentences live in `shared/password-hash.ts`.
+    `signedOutContext()` (`web-app/app/client.ts`) forms
+    the signed-out context. Boot's exchange 401 clears
+    the session and goes to sign-in.
+  - **Stage 2 binds:** a new path that signs a person in
+    mints through a code whose `credential_id` names a
+    current `set` credential; a test that takes a
+    fixture token to the refresh or exchange door first
+    calls `seedFixtureCredential(db, sub)`
+    (`tests/identity-fixtures.ts`); a test that swaps
+    the hasher restores `testScryptHash`.
+  - **T2.8 also files, as TODO entries:**
+    - the wire `PUT identities/:id/tokens/:jti`
+      (`api/routes.ts`, the organization admin's tier)
+      takes any token state, so an organization admin's
+      session re-arms a spent or revoked refresh jti.
+      The red test: sign in and exchange; refresh once;
+      GET the first jti's document for its ETag; PUT
+      `{ action: 'issued', chain_id, at }` with
+      `If-Match`; the spent refresh token then answers
+      200 where 401 is wanted. Smallest fix: the wire
+      takes a revocation alone, as a credential's does;
+    - token-exchange mints from an access token, which
+      holds no token document, so one chain's
+      revocation and a chain's lifetime do not bound a
+      session; and each exchange lands an `issued`
+      chain root nobody holds;
+    - `revocationAppends` writes one row per jti of a
+      chain, so a chain past about 4,368 jtis cannot be
+      revoked in one statement;
+    - "A verified change of a person's address" says
+      that such a change supersedes that person's live
+      tickets, and ARCHITECTURE.md's sentence on the
+      freeze then cites the entry by its title.
+  - **T2.8 also corrects** TODO.md's cites that Stage 1
+    moved: the sentence that the tests' in-process
+    transport goes through `handleRequest` (it goes
+    through `requestHandlerFor` with a mail), every cite
+    into `api/authentication.ts`, and the SP-6 cite into
+    `web-app/auth/index.ts`.
+  - **A2's report says:** a deploy over a live database
+    signs every person out once, and a code written in
+    the ten minutes before it answers 500 until it
+    expires; and that the API documentation's forgot
+    sample names a seeded address on a real-world
+    domain, the operator's call before the adapter.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
