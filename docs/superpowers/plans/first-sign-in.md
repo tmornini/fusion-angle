@@ -3103,6 +3103,59 @@ a later task's text differ, this note is the tree.
     missing from AGENTS.md's list; G21's pin names a
     test that is not on master; older TEST-PLAN and
     TODO cites drift.
+- **R2 ran as two `planner` reviewers** (server; client,
+  pages, and documents). Both said REVISE; one finding
+  blocked: a double-submitted invitation answered 200
+  for a new address and 409 for a person with an
+  account (and 412 to a POST with no precondition on a
+  revoked re-invite), an oracle the byte table claims
+  to close. The manager checked every finding against
+  the code before F2.
+- **F2 is built** (19 commits, from `Pin a
+  double-submitted invitation to its first` to `File
+  the invitation's scan, kind, and expiry stall`).
+  - An attempt whose statement answers `stale` or
+    `refused` starts again as a diverged one does (the
+    membership parent is the only row that can), so a
+    double submit is served the first one's
+    invitation on both paths.
+  - Resend's `Location` is the event's bare id,
+    resolving under the API nest. The invitation POST's
+    own `Location` still names `/organizations/…`
+    without `/api`: older than this unit, left.
+  - `shared/membership-refusal.ts` holds
+    `MembershipActor`, `membershipTransitionRefusal`,
+    and `ALREADY_MEMBER_REFUSAL`; `postInvitation`
+    answers `granted`, `already-member` (that refusal
+    alone), `contended` (any other 409), or `limited`
+    (429). `postInvitationDelivery` answers
+    `HttpMessage<InvitationDelivery>`.
+  - `startOrigin` and `withAdminPage`
+    (`tests/browser/fixtures.ts`) take a `MailAnswer`; a
+    refusing sender pins that the dialog and Resend
+    report from the list.
+  - Resend re-enables its button in a `finally`, gives
+    it focus after a 429 or a fault, and says the
+    outcome from the answer when the list cannot.
+  - TODO.md: "An invitation's PII scan grows with every
+    identity" (`2 · XII · C1`, the reviewer's
+    measurements); "An identity's kind can be changed"
+    gains the invitations case; "Delete a pending
+    invitation after `expires_at`" names the visible
+    stall and is re-ranked `2 · I · C1`.
+  - **Accepted, not changed:** a replayed Resend sends
+    again (three an hour bound it); Resend racing a
+    revoke can leave one extra mail and a ticket
+    bounded by the invitation's expiry; the Postgres
+    hold does not check the root row (boot does); the
+    cap spent before the statement has no refund; a
+    pending invitation sent again reports its earlier
+    delivery.
+  - **For Q2:** the S2 commit alone fails the
+    pane-height test, which the next commit sets; the
+    squash is green. The bell's
+    `void renderSentInvitations()` leaves a failed read
+    unhandled: older code, left.
 
 ### T2.1: Invitation tests hold a handler with mail
 
