@@ -58,18 +58,27 @@ Required env, never logged and never
 defaulted: `FA_POSTGRES_API_URL`,
 `FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`, and four
 that name how mail leaves (`server/mail-env.ts`):
-`FA_MAIL_TRANSPORT`, which is exactly `provider` or
+`FA_MAIL_TRANSPORT`, which is exactly `provider:` and a
+vendor the provider adapter knows (`postmark`,
+`resend`, `sendgrid`, or `sendgrid-eu`;
+`MAIL_VENDOR_NAMES`, `server/mail-provider.ts`), or
 `outbox:` and an absolute directory, and says where a
-mailed link goes; `FA_MAIL_API_KEY`, the provider's
-credential and the one secret of the four, required
-with `provider` and refused at boot, when non-empty,
-beside an outbox; `FA_MAIL_FROM`, the sender's
-address; and `FA_PUBLIC_ORIGIN`, the origin every
-mailed link names, never the request's `Host`. Boot
-refuses `provider` until the provider adapter lands
-(`NO_PROVIDER_ADAPTER`), so an outbox is the only
-transport that serves today. The `listening` line
-names the transport's kind and no other mail value.
+mailed link goes; `FA_MAIL_API_KEY`, that vendor's key
+and the one secret of the four, required with a
+provider and refused at boot, when non-empty, beside an
+outbox; `FA_MAIL_FROM`, the sender's address, and so
+the sending domain; and `FA_PUBLIC_ORIGIN`, the origin
+every mailed link names, never the request's `Host`.
+Boot refuses a `provider` that names no vendor
+(`MAIL_VENDOR_MISSING`) and a vendor the adapter does
+not know (`MAIL_VENDOR_UNKNOWN`), and each transport
+refusal names every accepted form and vendor. It
+refuses a key its vendor's header cannot hold whole
+(`MAIL_API_KEY_MALFORMED`, naming no part of it): past
+the whitespace `Headers` trims from its ends, that
+header is printable ASCII, so no send throws on it. The
+`listening` line names the transport's kind and no
+other mail value.
 Optional `FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
 (`server/http-server.ts`
 `REQUEST_BODY_MAX_BYTES`). `serve` neither
@@ -98,6 +107,73 @@ fourth verb. It `deno run`s the same
 directory on each request. Return
 recomposes it. Exit takes its compose
 project down.
+
+The provider adapter (`server/mail-provider.ts`)
+speaks each vendor's HTTPS send API through platform
+`fetch`; no SDK enters `deno.json`. Each vendor is
+one entry there, and no vendor's name or vocabulary
+goes past that file. A request carries `Content-Type`
+and `Accept` of `application/json`, the `User-Agent`
+`fusion-angle`, the bare `FA_MAIL_FROM` as its sender,
+and the key in the vendor's one header:
+`X-Postmark-Server-Token` at Postmark, `Authorization:
+Bearer` at Resend and SendGrid. A message has three
+attempts (`MAIL_ATTEMPTS`), each bounded at 10 s by
+`AbortSignal.timeout` (`MAIL_ATTEMPT_TIMEOUT_MS`). A
+timeout, a network fault, a 429, a 5xx, or Resend's
+409 `concurrent_idempotent_requests` waits a
+full-jitter backoff, from 250 ms doubling and capped at
+2 s (`MAIL_BACKOFF_BASE_MS`, `MAIL_BACKOFF_CAP_MS`),
+and tries again, so one send takes about 31 s at
+worst, longer than the shutdown drain's 4 s by design.
+The outcomes:
+
+- `sent`: the vendor's success, Postmark's 200 whose
+  `ErrorCode` is 0, Resend's 200, SendGrid's 202. It
+  means the vendor took the message, not that it
+  reached an inbox.
+- `unreachable` at once: Resend's 429 for a spent
+  daily or monthly quota, which no backoff clears.
+- `refused`: every other answer, a Postmark 200 with
+  another `ErrorCode` and a redirect included. A
+  redirect is never followed, since the key would
+  follow it.
+- `unreachable`: the attempts spent.
+
+A reason is ours: the vendor, the status or the
+fault's name, and the attempt count; never the
+address, the text, the key, or a word of the vendor's
+body, which can echo the address. At Postmark and
+SendGrid, which offer no idempotency, a retry can
+deliver a message twice: after a timeout, a network
+fault, or a 5xx, each of which may come after the
+vendor took the message, or after a success whose body
+read failed. A retry at Resend does not: every attempt
+of a message carries one `Idempotency-Key`, which
+Resend keeps 24 hours, so it delivers the message
+once.
+
+The operator's steps outside the tree, before a
+provider serves:
+
+- Verify the sending domain, `FA_MAIL_FROM`'s, at the
+  vendor, and publish the SPF, DKIM, and DMARC records
+  it names for that domain.
+- Use a key scoped to sending: at Resend a
+  `sending_access` key; at SendGrid a Custom Access key
+  with `mail.send` alone. Postmark has no send-only
+  token, so its key is the Server API token of a
+  Postmark server of this product's own.
+- Take the vendor's data processing agreement: every
+  mailed address goes to the vendor.
+- Know the vendor's retention, since its copy of each
+  message holds the address and a link that is live
+  until it is spent or expires. Postmark keeps message
+  content and metadata 45 days by default (7 to 365
+  with an add-on). Resend keeps 30 days. SendGrid keeps
+  no message content, and its email logs up to 30 days.
+  TODO.md's "Physical PII erasure — waits on its
+  trigger" carries this copy.
 
 `./bin/deploy` is the operator path. Compose
 keeps `:?required`; `./bin/deploy` mints before

@@ -1,18 +1,36 @@
 // What boot says when it refuses its mail env. Each names
 // the variable and its rule, never its value, so boot may
-// print it whole. A leaf, imported by both sides:
+// print it whole. A leaf but for the vendors' names, which
+// the adapter alone holds, imported by both sides:
 // postgres-gate.ts allows these and mail-env.ts throws
 // them, and mail-env.ts already imports postgres-gate.ts.
 
+import { MAIL_VENDOR_NAMES } from './mail-provider.ts';
+
+// Every form FA_MAIL_TRANSPORT takes, each vendor by name,
+// so each transport refusal tells the operator what to set.
+const ACCEPTED_TRANSPORTS = 'provider:<vendor>, <vendor> one of '
+    + MAIL_VENDOR_NAMES.join(', ')
+    + ', or outbox:<absolute directory>';
+
 export const MAIL_TRANSPORT_MALFORMED =
-    'FA_MAIL_TRANSPORT must be provider or'
-    + ' outbox:<absolute directory>';
+    'FA_MAIL_TRANSPORT must be ' + ACCEPTED_TRANSPORTS;
+export const MAIL_VENDOR_MISSING =
+    'FA_MAIL_TRANSPORT names a provider and no vendor: it must'
+    + ' be ' + ACCEPTED_TRANSPORTS;
+export const MAIL_VENDOR_UNKNOWN =
+    'FA_MAIL_TRANSPORT names a vendor this build does not'
+    + ' know: it must be ' + ACCEPTED_TRANSPORTS;
 export const MAIL_API_KEY_REFUSED =
     'FA_MAIL_API_KEY is refused with an outbox transport';
 // requiredEnvBy's words for a name it never reads: boot
 // passes them as it passes every missing name.
 export const MAIL_API_KEY_MISSING =
     'missing required env FA_MAIL_API_KEY';
+export const MAIL_API_KEY_MALFORMED =
+    'FA_MAIL_API_KEY cannot ride a header: it must be'
+    + ' printable ASCII, with no line break or control'
+    + ' character within it';
 export const MAIL_FROM_MALFORMED =
     'FA_MAIL_FROM must be an address';
 export const PUBLIC_ORIGIN_MALFORMED =
@@ -29,5 +47,3 @@ export const OUTBOX_NOT_PRIVATE =
     'the FA_MAIL_TRANSPORT outbox is not proven private: it'
     + ' must be a directory, not a symbolic link, that only'
     + ' its owner can list';
-export const NO_PROVIDER_ADAPTER =
-    'this build has no mail provider adapter';

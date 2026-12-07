@@ -1,4 +1,5 @@
 import {
+    assert,
     assertEquals,
     assertFalse,
     assertRejects,
@@ -8,18 +9,21 @@ import {
 import { join } from '@std/path';
 import { stub } from '@std/testing/mock';
 import {
+    MAIL_API_KEY_MALFORMED,
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
     MAIL_TRANSPORT_MALFORMED,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
     mailSenderFor,
-    NO_PROVIDER_ADAPTER,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     prepareOutbox,
     PUBLIC_ORIGIN_MALFORMED,
     readMailEnv,
 } from '../server/mail-env.ts';
+import { MAIL_VENDOR_NAMES } from '../server/mail-provider.ts';
 import { bootErrorMessage } from '../server/postgres-gate.ts';
 import { scratchDirectories } from
     './fixtures/scratch-directory.ts';
@@ -102,9 +106,10 @@ const MALFORMED_TRANSPORTS = [
     'outbox:',
     'outbox',
     'OUTBOX:' + OUTBOX,
-    'provider:',
     ' provider',
     'provider\n',
+    'provider postmark',
+    'PROVIDER:postmark',
 ];
 
 for (const transport of MALFORMED_TRANSPORTS) {
@@ -134,14 +139,20 @@ Deno.test('an empty key with an outbox is no key', () => {
     );
 });
 
+// Each vendor's key is required: a provider with none would
+// send nothing and say so nowhere.
 Deno.test('provider without a key is refused', () => {
-    for (const key of [{}, { FA_MAIL_API_KEY: '' }]) {
-        assertStrictEquals(
-            refusalOf({
-                ...WHOLE, FA_MAIL_TRANSPORT: 'provider', ...key,
-            }),
-            MAIL_API_KEY_MISSING,
-        );
+    for (const vendor of MAIL_VENDOR_NAMES) {
+        for (const key of [{}, { FA_MAIL_API_KEY: '' }]) {
+            assertStrictEquals(
+                refusalOf({
+                    ...WHOLE,
+                    FA_MAIL_TRANSPORT: 'provider:' + vendor,
+                    ...key,
+                }),
+                MAIL_API_KEY_MISSING,
+            );
+        }
     }
     assertStrictEquals(
         MAIL_API_KEY_MISSING,
@@ -149,25 +160,156 @@ Deno.test('provider without a key is refused', () => {
     );
 });
 
-// The env reads; no sender is built for it. A build before
-// the adapter can never accept the production transport and
-// send nothing.
-Deno.test('provider with a key has no sender in this build',
+// A key no header can hold would make every send throw:
+// Headers refuses a line break or a NUL within a value and
+// a character above U+00FF, and empties, without a word, a
+// value with a line break within it and whitespace at its
+// end. Boot refuses each by a constant that holds no part
+// of the key.
+const KEY_HEAD = 'key-head-that-reaches-no-message';
+const KEY_TAIL = 'key-tail-that-reaches-no-message';
+
+const UNHEADERABLE_KEYS: readonly (readonly [string, string])[] = [
+    ['a carriage return', KEY_HEAD + '\r' + KEY_TAIL],
+    ['a line feed', KEY_HEAD + '\n' + KEY_TAIL],
+    ['a NUL', KEY_HEAD + '\0' + KEY_TAIL],
+    ['a character above U+00FF', KEY_HEAD + '\u0100' + KEY_TAIL],
+    [
+        'a line feed and a trailing one',
+        KEY_HEAD + '\n' + KEY_TAIL + '\n',
+    ],
+];
+
+for (const [what, key] of UNHEADERABLE_KEYS) {
+    Deno.test('a key holding ' + what + ' is refused', () => {
+        for (const vendor of MAIL_VENDOR_NAMES) {
+            const refusal = refusalOf({
+                ...WHOLE,
+                FA_MAIL_TRANSPORT: 'provider:' + vendor,
+                FA_MAIL_API_KEY: key,
+            });
+            assertStrictEquals(refusal, MAIL_API_KEY_MALFORMED);
+            assertFalse(refusal.includes(KEY_HEAD));
+            assertFalse(refusal.includes(KEY_TAIL));
+        }
+    });
+}
+
+// Headers trims whitespace from a value's ends, so a key
+// with whitespace only at its ends rides its header whole,
+// and is kept as it was given.
+Deno.test('a key with whitespace only at its ends is accepted',
 () => {
-    const env: Env = {
-        ...WHOLE,
-        FA_MAIL_TRANSPORT: 'provider',
-        FA_MAIL_API_KEY: KEY,
-    };
-    const mailEnv = readMailEnv((name) => env[name]);
-    assertEquals(
-        mailEnv.transport, { kind: 'provider', apiKey: KEY },
-    );
-    const refusal = assertThrows(
-        () => mailSenderFor(mailEnv), Error,
-    ).message;
-    assertStrictEquals(refusal, NO_PROVIDER_ADAPTER);
-    assertFalse(refusal.includes(KEY));
+    const key = '  ' + KEY + ' \t\r\n';
+    for (const vendor of MAIL_VENDOR_NAMES) {
+        const env: Env = {
+            ...WHOLE,
+            FA_MAIL_TRANSPORT: 'provider:' + vendor,
+            FA_MAIL_API_KEY: key,
+        };
+        assertEquals(
+            readMailEnv((name) => env[name]).transport,
+            { kind: 'provider', vendor, apiKey: key },
+        );
+    }
+});
+
+// The key is judged as its vendor's header carries it: a
+// leading line break is an end of Postmark's header, which
+// holds the key alone, and within the others', which hold
+// 'Bearer ' before it.
+Deno.test('a key with a leading line break is judged as its'
+    + ' vendor carries it',
+() => {
+    const key = '\n' + KEY;
+    for (const vendor of MAIL_VENDOR_NAMES) {
+        const env: Env = {
+            ...WHOLE,
+            FA_MAIL_TRANSPORT: 'provider:' + vendor,
+            FA_MAIL_API_KEY: key,
+        };
+        if (vendor === 'postmark') {
+            assertEquals(
+                readMailEnv((name) => env[name]).transport,
+                { kind: 'provider', vendor, apiKey: key },
+            );
+        } else {
+            assertStrictEquals(
+                refusalOf(env), MAIL_API_KEY_MALFORMED, vendor,
+            );
+        }
+    }
+});
+
+// The env reads, and the vendor's sender is built for it.
+// Nothing is sent: no test reaches a vendor.
+for (const vendor of MAIL_VENDOR_NAMES) {
+    Deno.test('provider:' + vendor + ' with a key builds a sender',
+    () => {
+        const env: Env = {
+            ...WHOLE,
+            FA_MAIL_TRANSPORT: 'provider:' + vendor,
+            FA_MAIL_API_KEY: KEY,
+        };
+        const mailEnv = readMailEnv((name) => env[name]);
+        assertEquals(
+            mailEnv.transport,
+            { kind: 'provider', vendor, apiKey: KEY },
+        );
+        assertStrictEquals(
+            typeof mailSenderFor(mailEnv).postMailMessage, 'function',
+        );
+    });
+}
+
+// A provider that names no vendor, with or without a key,
+// is refused by name, before its key is judged.
+for (const transport of ['provider', 'provider:']) {
+    Deno.test('FA_MAIL_TRANSPORT of ' + JSON.stringify(transport)
+        + ' names no vendor and is refused',
+    () => {
+        for (const key of [{}, { FA_MAIL_API_KEY: KEY }]) {
+            const refusal = refusalOf({
+                ...WHOLE, FA_MAIL_TRANSPORT: transport, ...key,
+            });
+            assertStrictEquals(refusal, MAIL_VENDOR_MISSING);
+            assertFalse(refusal.includes(KEY));
+        }
+    });
+}
+
+// The refusal names no part of what it refused.
+for (const vendor of [
+    'mailgun', 'Postmark', 'sendgrid-us', ' resend', 'resend\n',
+]) {
+    Deno.test('provider:' + JSON.stringify(vendor)
+        + ' names a vendor this build does not know and is refused',
+    () => {
+        const refusal = refusalOf({
+            ...WHOLE,
+            FA_MAIL_TRANSPORT: 'provider:' + vendor,
+            FA_MAIL_API_KEY: KEY,
+        });
+        assertStrictEquals(refusal, MAIL_VENDOR_UNKNOWN);
+        assertFalse(refusal.includes(KEY));
+    });
+}
+
+// Each transport refusal tells the operator every form that
+// is accepted, each vendor by name.
+Deno.test('each transport refusal names the accepted forms',
+() => {
+    for (const refusal of [
+        MAIL_TRANSPORT_MALFORMED,
+        MAIL_VENDOR_MISSING,
+        MAIL_VENDOR_UNKNOWN,
+    ]) {
+        assert(refusal.includes('provider:<vendor>'), refusal);
+        assert(refusal.includes('outbox:<absolute directory>'), refusal);
+        for (const vendor of MAIL_VENDOR_NAMES) {
+            assert(refusal.includes(vendor), refusal);
+        }
+    }
 });
 
 const MALFORMED_FROMS = [
@@ -436,11 +578,13 @@ Deno.test('boot names each mail refusal', () => {
         MAIL_TRANSPORT_MALFORMED,
         MAIL_API_KEY_REFUSED,
         MAIL_API_KEY_MISSING,
+        MAIL_API_KEY_MALFORMED,
         MAIL_FROM_MALFORMED,
         PUBLIC_ORIGIN_MALFORMED,
         OUTBOX_NOT_WRITABLE,
         OUTBOX_NOT_PRIVATE,
-        NO_PROVIDER_ADAPTER,
+        MAIL_VENDOR_MISSING,
+        MAIL_VENDOR_UNKNOWN,
         ...Object.keys(WHOLE).map((name) =>
             'missing required env ' + name),
     ];

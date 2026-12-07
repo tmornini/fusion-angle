@@ -10,16 +10,28 @@ import { generateIdentifier } from '../shared/identifier.ts';
 import { isMailbox } from '../shared/mailbox.ts';
 import type { EnvReader } from './boot.ts';
 import {
+    isMailApiKeyHeaderable,
+    isMailVendorName,
+    MAIL_ATTEMPT_TIMEOUT_MS,
+    MAIL_ATTEMPTS,
+    MAIL_BACKOFF_CAP_MS,
+    MAIL_VENDOR_ENDPOINTS,
+    type MailVendorName,
+    providerMailSender,
+} from './mail-provider.ts';
+import {
     OUTBOX_FILE_MODE,
     OUTBOX_WRITE_TIMEOUT_MS,
     outboxMailSender,
 } from './mail-outbox.ts';
 import {
+    MAIL_API_KEY_MALFORMED,
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
     MAIL_TRANSPORT_MALFORMED,
-    NO_PROVIDER_ADAPTER,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
@@ -29,11 +41,13 @@ import { requiredEnvBy } from './postgres-gate.ts';
 // Each refusal is a constant naming the variable and its
 // rule, never its value.
 export {
+    MAIL_API_KEY_MALFORMED,
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
     MAIL_TRANSPORT_MALFORMED,
-    NO_PROVIDER_ADAPTER,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
@@ -41,7 +55,11 @@ export {
 
 export type MailTransport =
     | { readonly kind: 'outbox'; readonly directory: string }
-    | { readonly kind: 'provider'; readonly apiKey: string };
+    | {
+        readonly kind: 'provider';
+        readonly vendor: MailVendorName;
+        readonly apiKey: string;
+    };
 
 export interface MailEnv {
     readonly transport: MailTransport;
@@ -50,6 +68,7 @@ export interface MailEnv {
 }
 
 const PROVIDER = 'provider';
+const PROVIDER_PREFIX = 'provider:';
 const OUTBOX_PREFIX = 'outbox:';
 
 // The hosts a mailed link may name over http.
@@ -80,7 +99,9 @@ function keepsItsFiles(found: Deno.FileInfo): boolean {
         && (found.mode & OUTBOX_LISTABLE_BITS) === 0;
 }
 
-// The key is required with provider and refused with an
+// A provider names a vendor the adapter knows, judged before
+// its key, and the key is required with it, in a form that
+// vendor's header holds whole; the key is refused with an
 // outbox, so a production env pointed at a disk by mistake
 // fails loudly. The outbox directory is kept as it was
 // given, never canonicalized: boot proves it by writing
@@ -91,9 +112,19 @@ function mailTransportOf(
     apiKey: string | undefined,
 ): MailTransport {
     const keyGiven = apiKey !== undefined && apiKey !== '';
-    if (transport === PROVIDER) {
+    if (transport === PROVIDER || transport === PROVIDER_PREFIX) {
+        throw new Error(MAIL_VENDOR_MISSING);
+    }
+    if (transport.startsWith(PROVIDER_PREFIX)) {
+        const vendor = transport.slice(PROVIDER_PREFIX.length);
+        if (!isMailVendorName(vendor)) {
+            throw new Error(MAIL_VENDOR_UNKNOWN);
+        }
         if (!keyGiven) throw new Error(MAIL_API_KEY_MISSING);
-        return { kind: 'provider', apiKey };
+        if (!isMailApiKeyHeaderable(vendor, apiKey)) {
+            throw new Error(MAIL_API_KEY_MALFORMED);
+        }
+        return { kind: 'provider', vendor, apiKey };
     }
     if (!transport.startsWith(OUTBOX_PREFIX)) {
         throw new Error(MAIL_TRANSPORT_MALFORMED);
@@ -195,13 +226,27 @@ export async function prepareOutbox(
     await Deno.remove(probe).catch(refuseOutbox);
 }
 
-// The sender for a transport. Until the provider adapter
-// lands, 'provider' throws NO_PROVIDER_ADAPTER: a build
-// that accepted the production transport with nothing
-// behind it would send no mail and say so nowhere.
+// A backoff's wait, on the platform's timer.
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// The sender for a transport: a provider's is its vendor's
+// adapter at the vendor's endpoint, as FA_MAIL_FROM.
 export function mailSenderFor(env: MailEnv): MailSender {
-    if (env.transport.kind === 'provider') {
-        throw new Error(NO_PROVIDER_ADAPTER);
+    if (env.transport.kind === 'outbox') {
+        return outboxMailSender(env.transport.directory, env.from);
     }
-    return outboxMailSender(env.transport.directory, env.from);
+    const { vendor, apiKey } = env.transport;
+    return providerMailSender({
+        vendor,
+        apiKey,
+        from: env.from,
+        endpoint: MAIL_VENDOR_ENDPOINTS[vendor],
+        attempts: MAIL_ATTEMPTS,
+        attemptTimeoutMs: MAIL_ATTEMPT_TIMEOUT_MS,
+        backoffCapMs: MAIL_BACKOFF_CAP_MS,
+        fetch: globalThis.fetch,
+        sleep,
+    });
 }

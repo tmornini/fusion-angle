@@ -2019,8 +2019,12 @@ measurement, and internal work.
   in its fenced request body — so the brainstorm
   settles whether erasure reaches them. One more copy
   is outside the ledger and outside our reach: the mail
-  provider's record of each message it sent, whose
-  retention is stated once the vendor is named.
+  provider's record of each message it sent, kept for
+  the vendor `FA_MAIL_TRANSPORT` names. Postmark keeps
+  message content and metadata 45 days by default (7
+  to 365 with an add-on), Resend 30 days, and SendGrid
+  no message content and its email logs up to 30 days
+  (ARCHITECTURE.md, the provider adapter).
   Oracle: `tests/api-pii-tombstone.test.ts`
   'deleted PII remains in superseded pairs; login is 401'
   inverted for the erased pairs, and each erased

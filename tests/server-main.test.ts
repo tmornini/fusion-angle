@@ -4,15 +4,18 @@ import {
 } from '@std/assert';
 import { fromFileUrl, join } from '@std/path';
 import {
+    MAIL_API_KEY_MALFORMED,
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
     MAIL_TRANSPORT_MALFORMED,
-    NO_PROVIDER_ADAPTER,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
 } from '../server/mail-env.ts';
+import { MAIL_VENDOR_NAMES } from '../server/mail-provider.ts';
 import { USAGE, dispatch } from '../server/main.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 import { scratchDirectories } from
@@ -509,13 +512,21 @@ const MAIL_REFUSALS: readonly (readonly [
     ],
     [
         'provider without a key',
-        { FA_MAIL_TRANSPORT: 'provider' },
+        { FA_MAIL_TRANSPORT: 'provider:resend' },
         MAIL_API_KEY_MISSING,
     ],
     [
-        'provider, which this build has no adapter for',
+        'a provider that names no vendor',
         { FA_MAIL_TRANSPORT: 'provider', FA_MAIL_API_KEY: MAIL_KEY },
-        NO_PROVIDER_ADAPTER,
+        MAIL_VENDOR_MISSING,
+    ],
+    [
+        'a vendor this build does not know',
+        {
+            FA_MAIL_TRANSPORT: 'provider:mailgun',
+            FA_MAIL_API_KEY: MAIL_KEY,
+        },
+        MAIL_VENDOR_UNKNOWN,
     ],
 ];
 
@@ -551,6 +562,56 @@ for (const [what, env, message] of MAIL_REFUSALS) {
         );
     });
 }
+
+// A key no header can hold is refused before boot listens,
+// and no line holds either part of it.
+const MAIL_KEY_TAIL = 'mail-key-tail-that-reaches-no-log';
+
+Deno.test('serve refuses a key no header can hold by name',
+async () => {
+    const run = await serveAlone(
+        builtProgram(headLog(TEST_GIT_SHA, 'Build')),
+        {
+            FA_GIT_SHA: TEST_GIT_SHA,
+            FA_MAIL_TRANSPORT: 'provider:resend',
+            FA_MAIL_API_KEY: MAIL_KEY + '\r\n' + MAIL_KEY_TAIL,
+        },
+    );
+    assertMailRefused(run, MAIL_API_KEY_MALFORMED);
+    assertNotMatch(run.stderr, new RegExp(MAIL_KEY_TAIL));
+});
+
+// Each vendor the adapter knows, with its key, passes the
+// mail env; past it, the boot fails at the connection. No
+// line holds the key, and no outbox is made.
+Deno.test('serve takes each provider:<vendor> with a key',
+async () => {
+    const runs = await Promise.all(MAIL_VENDOR_NAMES.map(
+        async (vendor) => {
+            const ground = Deno.realPathSync(scratch());
+            const run = recordsOf(await serveOver(
+                ground,
+                builtProgram(headLog(TEST_GIT_SHA, 'Build')),
+                {
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    FA_MAIL_TRANSPORT: 'provider:' + vendor,
+                    FA_MAIL_API_KEY: MAIL_KEY,
+                },
+            ));
+            return { run, ground };
+        },
+    ));
+    for (const { run, ground } of runs) {
+        assertStrictEquals(run.code, 1, run.stderr);
+        assertEquals(
+            run.records.map((record) => record['message']),
+            ['boot failed'],
+        );
+        assertNotMatch(run.stderr, new RegExp(MAIL_KEY));
+        assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
+        assertEquals(namesIn(ground), []);
+    }
+});
 
 function namesIn(directory: string): string[] {
     return Array.from(

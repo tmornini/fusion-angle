@@ -859,8 +859,8 @@ as a `--preload`, not an import.
 (seed and wipe), `FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`,
 and the mail names `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
 `FA_PUBLIC_ORIGIN` are required; `FA_MAIL_API_KEY` is
-required with the `provider` transport and is the one
-secret among them. Never log them, nor the
+required with a `provider:<vendor>` transport and is the
+one secret among them. Never log them, nor the
 compose passwords and URLs `bin/compose-lib` mints. The
 `listening` line names the transport's kind alone.
 `FA_GIT_SHA` is required too — 40 lowercase hex, never
