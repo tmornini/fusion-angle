@@ -3048,6 +3048,61 @@ a later task's text differ, this note is the tree.
     on the human add in AA5 and the later Jordan Rivera
     steps, and describes `no-identity`; `TODO.md` names
     `postHumanMemberCreation`.
+- **T2.7 is built** (`Pin inviting an address from the
+  pages`, `Answer an invitation with the invitation it
+  granted`, `Invite and resend from the members
+  pages`).
+  - `postInvitation` answers `{ kind: 'granted',
+    invitation }` or `{ kind: 'already-member' }`. The
+    dialog reads `getSentInvitations(ctx, 'pending')`
+    and reports the row whose `id` is the answer's
+    `body.id`; nothing in the report comes from the
+    POST, and its markup is the same on both paths.
+  - The dialog stays open and reports in
+    `#invite-member-report` (`role="status"`); its
+    footer reads "Close". The sent list shows, on a
+    pending row, the address, its dates, its delivery
+    line, Resend, and Revoke; declined and revoked rows
+    show no delivery and no Resend.
+  - `tests/browser/invite-address.test.ts` walks the
+    invitee in a fresh browser context, because the
+    auth throttle allows five counted requests a minute
+    per origin. Its Resend 429 is answered by hand.
+  - **For R2:** `postInvitation` maps every 409 to
+    `'already-member'`, `the invitation contended;
+    retry` too, so a contended invite reads as "Already
+    a member"; the invitation POST's 429 shows the
+    generic failure toast; every browser origin's
+    sender is `alwaysSent`, so no browser test tells a
+    report read from the list from one composed as
+    sent; `tests/browser/former-member.test.ts` 'workbox
+    Archived by Me still loads after B28 (WB3)' timed
+    out once and passed on rerun.
+- **T2.8 is built** (`List the invitation's 429 in the
+  API documentation`, `Document invitations to an
+  address`).
+  - New TODO entries are slotted by TODO.md's key, not
+    by the task's "in `## Later work`": the key puts a
+    harm-1 or 1L fix with no trigger in the Critical
+    functionality path, so "An identity's kind can be
+    changed" (`1 · II · C1`), "A client chooses an
+    invitation's lifetime, and so its ticket's", "The
+    wire token PUT re-arms a spent refresh jti", "A
+    long chain cannot be revoked", and "token-exchange
+    mints a session from an access token, so neither a
+    chain's revocation nor its lifetime bounds one" sit
+    there; "Tie the sign-in rehash to the head it
+    verified" waits on a trigger and stays in Later
+    work.
+  - TEST-PLAN.md: AA5 invites Jordan Rivera, who joins
+    through the outbox's `&name` link; V2 retires the
+    404; V11 to V13 are new (the dialog's report, the
+    delivery line, Resend).
+  - Left as found, older than this unit:
+    `tests/fixtures/replay-pins-key-probe.ts` is
+    missing from AGENTS.md's list; G21's pin names a
+    test that is not on master; older TEST-PLAN and
+    TODO cites drift.
 
 ### T2.1: Invitation tests hold a handler with mail
 
