@@ -944,8 +944,10 @@ themself".
   - As built, a session names the password credential
     it was born from, and ends by derivation when that
     credential is no longer the one sign-in would
-    verify (`currentPasswordCredential`: the latest
-    password head, and only while its status is `set`).
+    verify (`isCurrentCredential`: the head
+    `currentPasswordCredential` names, which is the
+    latest password head unless that head is revoked,
+    and only while its status is `set`).
     - The code document carries `credential_id`:
       sign-in writes the credential it verified, or the
       one its rehash lands; the redemption writes the
@@ -995,9 +997,16 @@ themself".
   - Not closed here, because each predates this work
     and no longer bears on decision 10; each becomes a
     TODO entry: token-exchange still renews a session
-    whose chain alone was revoked, and the wire PUT on
+    whose chain alone was revoked; the wire PUT on
     token documents lets an organization admin's
-    session re-arm a spent jti.
+    session re-arm a spent jti; and an organization
+    admin's PUT can change an identity's kind, which
+    the rule for a token that names no credential reads
+    at each request, and which may let that
+    organization admin register keys on a co-member and
+    take a service token in that person's name (read in
+    the second review, not run; the operator's
+    decision).
 - **What lands at rest.** The redemption pair's
   request secrets hold `Basic <token>:<password>`.
   They are fenced from `fa_api` and readable by the
@@ -1242,13 +1251,24 @@ mechanism amended above.
   is set says so.** Where authorize answers 200 and the
   token door then refuses or faults, the page says
   "Your password was set, but sign-in did not finish.
-  Sign in with your new password." and links to
-  sign-in. The password is set and the link is spent,
-  so "try again" was false.
+  Sign in to continue." and links to sign-in. The
+  password is set and the link is spent, so "try
+  again" was false; and the words name no password,
+  because of two live links redeemed at once the
+  earlier password no longer stands.
 - **A session ended elsewhere lands on sign-in.** A
   gated page whose boot meets the 401 at the refresh or
   at the exchange after it clears its session and goes
-  to sign-in, with no fault shown.
+  to sign-in, with no fault shown; any other failure
+  there is still shown as a fault. A public page whose
+  exchange is refused renders signed out.
+- **The sign-in page refuses only what it refused
+  before, less the dot.** At sign-in the door judges no
+  shape, so the page keeps its old pattern without the
+  dot it asked of a domain: a person whose address was
+  stored before the shape, or sits on a domain with no
+  dot, still signs in. Forgot mode judges `isMailbox`,
+  as its door does, and its 400 says so.
 
 ### Stage 2: an invitation to an address
 
