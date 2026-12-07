@@ -696,7 +696,7 @@ it listens (`readListenEnv`, `server/boot.ts:64-90`).
 
 | Name | Value | Secret |
 |---|---|---|
-| `FA_MAIL_TRANSPORT` | `provider`, or `outbox:<absolute directory>`; for the compiled binary that directory is `<launch dir>/fa-outbox`, the one directory it may write | no |
+| `FA_MAIL_TRANSPORT` | `provider:<vendor>` (decision 1), or `outbox:<absolute directory>`; for the compiled binary that directory is `<launch dir>/fa-outbox`, the one directory it may write | no |
 | `FA_MAIL_API_KEY` | the provider key; required with `provider`, refused with `outbox:` | yes |
 | `FA_MAIL_FROM` | the sending address | no |
 | `FA_PUBLIC_ORIGIN` | `https://<host>`, no path, query, or fragment; `http:` only for a loopback host | no |
@@ -1778,7 +1778,8 @@ It is filed as a new TODO entry, not closed here.
 
 The operator approved this design on 2026-12-05 and
 took the pick on items 2 to 12, so each "Pick" below
-is a decision. Item 1, the mail vendor, stays open.
+is a decision. Item 1 was settled on 2026-12-06, with
+item 13 and item 9's cap.
 Most build-changing first. Items marked *new* or
 *reworked* changed between the first draft and the
 one approved.
@@ -1802,6 +1803,20 @@ one approved.
    - the provider's retention window;
    - bounce handling, by webhook or polling;
    - cost.
+
+   Pick (the operator, 2026-12-06): **configurable,
+   through `FA_` variables.** No vendor is named in
+   the tree's configuration; the operator picks one at
+   deploy. `FA_MAIL_TRANSPORT=provider:<vendor>` names
+   one of the vendors the adapter knows, `FA_MAIL_FROM`
+   the sending address and so the sending domain, and
+   `FA_MAIL_API_KEY` that vendor's key. The adapter
+   speaks each vendor's HTTPS API through platform
+   `fetch`, so no dependency; which vendors it knows is
+   the agent's call, each one an entry of its own. The
+   domain's SPF, DKIM, and DMARC, the data processing
+   agreement, and the vendor's retention window are the
+   operator's, outside the tree.
 2. **The uniqueness guard** (*reworked*). Options:
    - **(a) the identity-creation hold.** A new owner
      function, a DDL change that rides the wipe. It
@@ -1909,7 +1924,13 @@ one approved.
    Pick: accept, as sign-in already does.
 9. **Ticket lifetimes.** Pick:
    - an invitation's ticket expires with its
-     invitation;
+     invitation, and lives at most 14 days, a named
+     constant (the operator, 2026-12-06: its
+     `expires_at` is the earlier of the invitation's
+     and the request's moment plus 14 days, at the
+     invitation POST and at Resend; the invitation's
+     own expiry is unchanged, because a client chooses
+     it and only the ticket sets a password);
    - a forgot-password ticket lives 60 minutes, a named
      constant.
 10. **Forgot password ends the identity's other
@@ -1931,3 +1952,16 @@ one approved.
     at the gate, for passwords set from here on.
     Existing verifiers are untouched. The sign-in
     page's 6-character check (B8) stays for sign-in.
+13. **An identity's kind does not change** (*new*, the
+    operator, 2026-12-06). A PUT on an identity that
+    names a kind other than the stored one is refused,
+    and lands nothing. The weakness predates this
+    design (TODO.md "An identity's kind can be
+    changed"): an organization admin who made a
+    co-member a service could register keys on that
+    identity and take a `client_credentials` token in
+    the person's name, with their roles in every
+    organization; and a session that names no
+    credential is honored only for a service. The fix
+    rides unit 2 as its own commit, after Stage 2 and
+    before the adapter, and closes that entry.
