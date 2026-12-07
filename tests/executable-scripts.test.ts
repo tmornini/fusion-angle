@@ -7,7 +7,7 @@ import { git } from './fixtures/script-replica.ts';
 // (tests/fail-closed-spawn.test.ts). This file spawns: the
 // list of tracked files is git's, asked through the replica
 // fixture's `git`, and a fixture's importer spawns as the
-// fixture does. So the four such scripts named here are
+// fixture does. So the five such scripts named here are
 // that oracle's text-only entries, which stand only while
 // this file calls no program of its own and takes `git`
 // alone from a module that spawns.
@@ -35,6 +35,8 @@ const UNTIMED: Record<string, string> = {
         'an operator verb on a database, not a gate',
     'bin/render-host-step':
         'an operator verb on a host, run once, not a gate',
+    'bin/render-rotate-passwords':
+        'an operator verb on a host, run by hand, not a gate',
     'bin/serve':
         'a server ends when the operator ends it',
     'bin/worktree-add':

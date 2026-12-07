@@ -106,28 +106,33 @@ probes pass, step 10). Its environment
 holds one database credential, `FA_POSTGRES_OWNER_URL`,
 the internal URL of an `fa_owner` member's login, and
 no signing key and no port; for the host step's one job
-it also holds, then loses, two more (Ledger roles).
+it also holds, then loses, two more (Ledger roles), and for
+each rotation two others, `FA_POSTGRES_PREVIOUS_OWNER_URL`
+and `FA_POSTGRES_API_URL`.
 WEB's one database credential is an `fa_api` login's
 `FA_POSTGRES_API_URL`; the operator deleted the old
 `POSTGRES_URL`, which held the host login
 `fusion_angle`'s password, once the cutover build was
 live. No job ever runs on WEB: the wipe, the seed, and
-the host step are each a one-off job on OWNER
-(`run_owner_job`, `bin/postgres-lib`, and
-`bin/render-host-step`). The Docker Command is never
+the host step and the password rotation are each a
+one-off job on OWNER (`run_owner_job`, `bin/postgres-lib`,
+`bin/render-host-step`, and
+`bin/render-rotate-passwords`). The Docker Command is never
 empty, since the image's `CMD` serves, and never an
 owner verb, since none is safe unwatched — `wipe`
 destroys and `seed` refuses a seeded database — so the
 yearly run does nothing. A job runs on its base
 service's latest successful build, so both of
 `./bin/deploy`'s `--commit` paths deploy OWNER at SHA
-before WEB, and `./bin/render-host-step` deploys
-OWNER at SHA before its job. The standalone guns
+before WEB, and `./bin/render-host-step` and
+`./bin/render-rotate-passwords` each deploy OWNER at SHA
+before their job. The standalone guns
 (`--postgres render`) run their job on OWNER's latest
 build, and the seed gun then restarts WEB. Every
 caller that creates an owner job — the `--postgres`
-deploy, both guns, and `./bin/render-host-step` —
-first refuses while an owner job has not ended, through
+deploy, both guns, `./bin/render-host-step`, and
+`./bin/render-rotate-passwords` — first refuses while an
+owner job has not ended, through
 the one `refuse_unended_owner_job` (step 3 below).
 
 `./bin/deploy --render TOKEN --commit SHA --postgres
@@ -276,8 +281,9 @@ from step 4 on leaves them off (or, mid-update, either
 may be off), and the last line names `./bin/deploy
 --render TOKEN --auto-deploy on`.
 
-TOKEN is an argument of `./bin/deploy`, the guns, and
-`./bin/render-host-step`, so it is visible in `ps` for
+TOKEN is an argument of `./bin/deploy`, the guns,
+`./bin/render-host-step`, and
+`./bin/render-rotate-passwords`, so it is visible in `ps` for
 the whole run and saved in shell history. Inside each
 script it reaches only the `render` CLI, as
 `RENDER_API_KEY` on each `render` call, through the one
@@ -387,7 +393,7 @@ member of decides what it sees of `fa_message_pairs`:
 | compose | `fa_owner_compose` | `FA_POSTGRES_OWNER_URL` | `fa_owner` | `seed`, `wipe`, and creating the api login | every column of every row |
 | compose | `fa_api_compose` | `FA_POSTGRES_API_URL` | `fa_api` | `serve` | twelve columns, and every row but the hidden PII pairs |
 | Render | `fusion_angle` | `FA_POSTGRES_HOST_URL` | `fa_owner`, keeping ADMIN alone | the host step's one job | nothing: it cannot connect after the first seed |
-| Render | the owner login | `FA_POSTGRES_OWNER_URL` | `fa_owner` | the `seed` and `wipe` jobs on OWNER | every column of every row |
+| Render | the owner login | `FA_POSTGRES_OWNER_URL` | `fa_owner` | the `seed`, `wipe`, and rotation jobs on OWNER | every column of every row |
 | Render | the api login | `FA_POSTGRES_API_URL` | `fa_api` | `serve` on WEB | twelve columns, and every row but the hidden PII pairs |
 
 The operator names Render's owner and api logins in
@@ -430,7 +436,9 @@ lines are in that job's log in the dashboard. Before
 the first seed a rerun of either is safe. The
 image copies that program, `deno.json`, and
 `deno.lock` to `./host/` and caches its dependencies
-at build; the start command runs with `--cached-only`,
+at build, and copies the rotation's program there too,
+its dependencies cached on a line of their own; each
+start command runs with `--cached-only`,
 so the job never asks a registry, and holds no `$` and
 no secret.
 The job reads three variables of OWNER:
@@ -471,6 +479,40 @@ its `fa_owner` membership inherits nothing, and the
 seed revokes CONNECT from PUBLIC — so a rerun is
 refused at connect and changes nothing, and the step
 cannot rotate a password again.
+
+After the first seed the owner login rotates both
+passwords: `./bin/render-rotate-passwords TOKEN --commit
+SHA` checks, discovers, refuses, and deploys OWNER as
+`./bin/render-host-step` does, runs `bin/render-rotate-passwords.ts`
+as one job on OWNER, and waits for it. The job reads
+`FA_POSTGRES_OWNER_URL`, the owner login's new URL;
+`FA_POSTGRES_PREVIOUS_OWNER_URL`, the URL it signs in
+with today; and `FA_POSTGRES_API_URL`, the api login's
+new URL, the same name and value WEB will hold. The
+last two are on OWNER for this job alone. It refuses a
+previous URL that differs from the owner URL beyond its
+password, then signs in as the owner login with the new
+URL, and with the previous one only when Postgres
+answers `28P01`. In one transaction it proves the api
+login (present, able to log in, a member of `fa_api`),
+sets the owner login's verifier as the login itself,
+runs `SET LOCAL ROLE fa_owner`, and sets the api login's
+verifier. It creates, drops, and grants no role, and a
+rerun sets both verifiers again. After the commit it prints one line per
+step — `sign in` (naming the variable it signed in with),
+`api proof`, `owner password`, `owner session`, `api
+password`, and `commit` — and a failure prints one error
+line naming its step, any error not Postgres's own nor
+the program's refusal printing only `rotation failed`.
+Once the job succeeds the script prints `Both passwords are
+rotated: on WEB, Save and deploy the new
+FA_POSTGRES_API_URL now` before it reads the log. It
+never deploys or restarts WEB: the operator's Save and
+deploy takes the new URL, and until that deploy is live
+the running WEB keeps its open connections and is
+refused new ones. The runbook and its failure table are
+the spec's `## Runbook`
+(`docs/superpowers/specs/rotate-login-passwords-design.md`).
 
 `seed` runs as a member of `fa_owner`, in one owner
 transaction: it creates `fa_api` when absent, revokes
@@ -947,18 +989,26 @@ through notification channels. Named non-void exceptions:
   offered; the seed reports them as `publicHoldings` —
   `tests/pg-fence.test.ts` ('seed: seed reports what
   PUBLIC still holds')
-- No route rotates a Render login's password after the
-  first seed: the host step rotates both only before
-  it, and afterwards `fusion_angle` cannot connect to
-  the database (it owns it no longer, its membership
-  inherits nothing, and PUBLIC has lost CONNECT) —
-  `tests/pg-fence.test.ts` ('seed: a foreign login
-  cannot connect', a login that inherits no CONNECT)
+- No route rotates the owner login once its password
+  is lost or changed by another holder: the rotation
+  signs in with the new URL or the previous one, and
+  `fusion_angle` cannot connect —
+  `tests/pg-render-rotate-passwords.test.ts` ('a run
+  whose owner URLs are both refused prints the 28P01
+  line and changes nothing')
+- From an api rotation's commit until WEB's deploy is
+  live, the running WEB is refused new connections and
+  an instance that restarts cannot boot —
+  `tests/pg-render-rotate-passwords.test.ts` ('an open
+  api connection survives a rotation and a new one is
+  refused')
 - A failed `ALTER ROLE … PASSWORD '<verifier>'` in the
-  host step can be written whole to Render's server
-  log: `log_min_error_statement` is a superuser's to
-  lower. It is a salted SCRAM verifier, never a
-  password — `tests/render-host-step.test.ts` ('host
+  host step or the rotation can be written whole to
+  Render's server log: `log_min_error_statement` is a
+  superuser's to lower. It is a salted SCRAM verifier,
+  never a password — `tests/render-host-step.test.ts`
+  ('host statements carry verifiers, never passwords'),
+  `tests/render-rotate-passwords.test.ts` ('rotation
   statements carry verifiers, never passwords')
 - Chrome replaces the client's user-agent: the client
   sends `user-agent: fusion-angle/<sha>`, and Chrome's

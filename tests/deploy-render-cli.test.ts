@@ -1399,6 +1399,7 @@ Deno.test('every deploy wait is bounded by DEPLOY_TIMEOUT_SEC',
     for (const path of [
         'bin/postgres-lib', 'bin/deploy', 'bin/render-host-step',
         'bin/postgres-seed', 'bin/postgres-wipe',
+        'bin/render-rotate-passwords',
     ]) {
         const joined = Deno.readTextFileSync(path)
             .replace(/\\\n\s*/g, ' ');

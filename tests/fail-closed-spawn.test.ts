@@ -27,7 +27,8 @@ const EXCEPTION = {
 } as const;
 
 const REACHES_RENDER_WORD = '(?:deploy|bin/postgres-seed'
-    + '|bin/postgres-wipe|bin/render-host-step|render)';
+    + '|bin/postgres-wipe|bin/render-host-step'
+    + '|bin/render-rotate-passwords|render)';
 
 const REACHES_RENDER = new RegExp(
     String.raw`(?:^|[\s'"\x60/(\[,{=;&|])(?:\.\/)?`
@@ -64,6 +65,7 @@ const TEXT_ONLY = [
         'bin/postgres-seed',
         'bin/postgres-wipe',
         'bin/render-host-step',
+        'bin/render-rotate-passwords',
     ].map((literal) => ({
         file: SCRIPT_PINS,
         literal,
@@ -247,6 +249,7 @@ const GUARDED = [
     './bin/postgres-seed',
     './bin/postgres-wipe',
     './bin/render-host-step',
+    './bin/render-rotate-passwords',
     'render',
 ];
 
@@ -272,6 +275,11 @@ Deno.test('the oracle still flags each spawn it read before',
             'const script = \'./bin/render-host-step\';\n'
                 + `${SPAWNS}'/bin/bash', { args: [script] });`,
             [`${SENTINEL}: names ./bin/render-host-step`],
+        ],
+        [
+            'const script = \'./bin/render-rotate-passwords\';\n'
+                + `${SPAWNS}'/bin/bash', { args: [script] });`,
+            [`${SENTINEL}: names ./bin/render-rotate-passwords`],
         ],
         ['const script = \'./bin/deploy\';', []],
         [

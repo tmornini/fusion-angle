@@ -2,13 +2,20 @@
 // fusion_angle, does once, run as a one-off job on the owner
 // service (spec ledger-wipe-reseed, The host step). Operator
 // tooling, not product: the image carries this file, deno.json,
-// and deno.lock to ./host/ for this job alone, so it imports
+// and deno.lock to ./host/ for one-off jobs alone, so it imports
 // nothing of the repository's. It reads three URLs from the
 // environment, computes a SCRAM-SHA-256 verifier for each
 // login's password, and runs the step's statements in one
 // transaction. No password leaves the job: the wire, the
 // statement log, and pg_authid see only verifiers, and no
 // line it prints names a URL, password, or verifier.
+//
+// The module also serves the rotation program
+// (spec rotate-login-passwords, The program), which the image
+// carries beside it: the verifier, the login and password
+// checks, a login's quoting, the connect and the close, which
+// carry their timeouts, the stepper, and the error line are
+// exported here and used there, never copied.
 
 import postgres, { PostgresError } from 'postgres';
 
@@ -70,29 +77,45 @@ const badPassword = (name: string) =>
 const badVerifier = (name: string) =>
     `${name} verifier is not SCRAM-SHA-256`;
 
-const REFUSALS: ReadonlySet<string> = new Set(
-    VARIABLES.flatMap((name) => [
+// A program's closed set: the six fixed texts for each
+// variable it reads.
+export function refusalsOf(
+    variables: readonly string[],
+): ReadonlySet<string> {
+    return new Set(variables.flatMap((name) => [
         missing(name),
         notUrl(name),
         badLogin(name),
         longLogin(name),
         badPassword(name),
         badVerifier(name),
-    ]),
-);
+    ]));
+}
 
-const FAILED = 'host step failed';
+const REFUSALS = refusalsOf(VARIABLES);
+
+const HOST_STEP = 'host step';
+
+// What a program's error line says of a failure whose own
+// text it may not print.
+const failed = (program: string) => `${program} failed`;
+
+export function requiredEnv(
+    read: (name: string) => string | undefined,
+    name: string,
+): string {
+    const value = read(name);
+    if (value === undefined || value === '') {
+        throw new Error(missing(name));
+    }
+    return value;
+}
 
 export function readHostStepInputs(
     read: (name: string) => string | undefined,
 ): HostStepInputs {
-    const [hostUrl, ownerUrl, apiUrl] = VARIABLES.map((name) => {
-        const value = read(name);
-        if (value === undefined || value === '') {
-            throw new Error(missing(name));
-        }
-        return value;
-    });
+    const [hostUrl, ownerUrl, apiUrl] = VARIABLES.map((name) =>
+        requiredEnv(read, name));
     return { hostUrl: hostUrl!, ownerUrl: ownerUrl!, apiUrl: apiUrl! };
 }
 
@@ -106,7 +129,7 @@ function checkedLogin(name: string, variable: string): string {
     return name;
 }
 
-function parsedUrl(url: string, variable: string): URL {
+export function parsedUrl(url: string, variable: string): URL {
     try {
         return new URL(url);
     } catch {
@@ -200,18 +223,18 @@ function guardedCreate(regrole: string, create: string): string {
         + ` THEN ${create}; END IF; END $$`;
 }
 
-function quotedLogin(name: string, variable: string): string {
+export function quotedLogin(name: string, variable: string): string {
     return quotedIdentifier(checkedLogin(name, variable));
 }
 
-function checkedVerifier(verifier: string, variable: string): string {
+export function checkedVerifier(verifier: string, variable: string): string {
     if (!VERIFIER_PATTERN.test(verifier)) {
         throw new Error(badVerifier(variable));
     }
     return verifier;
 }
 
-type HostStatement = {
+export type HostStatement = {
     readonly step: string;
     readonly line: HostStepLine;
     readonly text: string;
@@ -324,12 +347,16 @@ export function hostStepStatements(
 // prints its fixed message; a Postgres server error its
 // SQLSTATE and message; anything else — connection, DNS, TLS,
 // timeout, driver — only the step, since its text can carry
-// the host URL with fusion_angle's password.
-export function errorLineOf(
+// a URL with its login's password. A refusal is a message in
+// `refusals`, the program's closed set of fixed texts: no
+// other message the program itself throws prints.
+export function stepErrorLineOf(
+    refusals: ReadonlySet<string>,
+    program: string,
     step: string,
     error: unknown,
 ): HostStepLine {
-    if (error instanceof Error && REFUSALS.has(error.message)) {
+    if (error instanceof Error && refusals.has(error.message)) {
         return { level: 'error', step, message: error.message };
     }
     if (error instanceof PostgresError) {
@@ -340,34 +367,53 @@ export function errorLineOf(
             message: error.message,
         };
     }
-    return { level: 'error', step, message: FAILED };
+    return { level: 'error', step, message: failed(program) };
 }
 
-// A failure enriched with the step it happened in.
-class StepFailure extends Error {
+// The host step's own error line.
+export function errorLineOf(
+    step: string,
+    error: unknown,
+): HostStepLine {
+    return stepErrorLineOf(REFUSALS, HOST_STEP, step, error);
+}
+
+// A failure enriched with the step it happened in. Its own
+// message is its program's fallback text, never the
+// failure's.
+export class StepFailure extends Error {
     readonly step: string;
     readonly failure: unknown;
 
-    constructor(step: string, failure: unknown) {
-        super(FAILED);
+    constructor(program: string, step: string, failure: unknown) {
+        super(failed(program));
         this.step = step;
         this.failure = failure;
     }
 }
 
-async function stepped<T>(
-    step: string,
-    run: () => Promise<T> | T,
-): Promise<T> {
-    try {
-        return await run();
-    } catch (error) {
-        if (error instanceof StepFailure) {
-            throw error;
+// A program's stepper: it runs one step and names that step
+// on what the step throws. A failure already named keeps its
+// name.
+export function stepperOf(
+    program: string,
+): <T>(step: string, run: () => Promise<T> | T) => Promise<T> {
+    return async <T>(
+        step: string,
+        run: () => Promise<T> | T,
+    ): Promise<T> => {
+        try {
+            return await run();
+        } catch (error) {
+            if (error instanceof StepFailure) {
+                throw error;
+            }
+            throw new StepFailure(program, step, error);
         }
-        throw new StepFailure(step, error);
-    }
+    };
 }
+
+const stepped = stepperOf(HOST_STEP);
 
 // Bounds on each wait: the connect, every statement, and the
 // close, so no step waits forever.
@@ -377,11 +423,11 @@ const CLOSE_TIMEOUT_SEC = 5;
 
 type DatabaseRow = { readonly name: string };
 
-function freshSalt(): Uint8Array {
+export function freshSalt(): Uint8Array {
     return crypto.getRandomValues(new Uint8Array(SALT_BYTES));
 }
 
-function connect(url: string): postgres.Sql {
+export function connect(url: string): postgres.Sql {
     return postgres(url, {
         max: 1,
         fetch_types: false,
@@ -393,11 +439,15 @@ function connect(url: string): postgres.Sql {
 
 // The driver connects at its first query, so this read is
 // where a connection error surfaces.
-async function currentDatabase(sql: postgres.Sql): Promise<string> {
+export async function currentDatabase(sql: postgres.Sql): Promise<string> {
     const rows = await sql<DatabaseRow[]>`
         SELECT current_database() AS name
     `;
     return rows[0]!.name;
+}
+
+export function disconnect(sql: postgres.Sql): Promise<void> {
+    return sql.end({ timeout: CLOSE_TIMEOUT_SEC });
 }
 
 function printLine(
@@ -445,26 +495,41 @@ async function hostStep(): Promise<readonly HostStepLine[]> {
             { level: 'info', step: 'commit', database },
         ];
     } finally {
-        await stepped('close', () =>
-            sql.end({ timeout: CLOSE_TIMEOUT_SEC }));
+        await stepped('close', () => disconnect(sql));
     }
 }
 
-if (import.meta.main) {
+// A program's whole run: each line on stdout once the run
+// returns them, or one error line on stderr and exit 1. A
+// throw that no step named is named for the program.
+export async function runProgram(
+    program: string,
+    refusals: ReadonlySet<string>,
+    run: () => Promise<readonly HostStepLine[]>,
+): Promise<void> {
     let lines: readonly HostStepLine[];
     try {
-        lines = await hostStep();
+        lines = await run();
     } catch (error) {
         const failure = error instanceof StepFailure
             ? error
-            : new StepFailure('host step', error);
+            : new StepFailure(program, program, error);
         printLine(
             (text) => console.error(text),
-            errorLineOf(failure.step, failure.failure),
+            stepErrorLineOf(
+                refusals,
+                program,
+                failure.step,
+                failure.failure,
+            ),
         );
         Deno.exit(1);
     }
     for (const line of lines) {
         printLine((text) => console.log(text), line);
     }
+}
+
+if (import.meta.main) {
+    await runProgram(HOST_STEP, REFUSALS, hostStep);
 }

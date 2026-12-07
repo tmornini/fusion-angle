@@ -583,7 +583,7 @@ Deno.test('only the library refuses a dirty tree', () => {
     for (const path of [
         'bin/test', 'bin/deploy', 'bin/build',
         'bin/test-postgres', 'bin/test-browser',
-        'bin/render-host-step',
+        'bin/render-host-step', 'bin/render-rotate-passwords',
     ]) {
         assertMatch(
             sources.get(path)!, /^\s*require_clean_tree$/m, path,
