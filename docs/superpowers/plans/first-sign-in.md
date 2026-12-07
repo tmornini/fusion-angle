@@ -1435,6 +1435,47 @@ a later task's text differ, this note is the tree.
     expires; and that the API documentation's forgot
     sample names a seeded address on a real-world
     domain, the operator's call before the adapter.
+- **F1 was reviewed again by two reviewers who wrote
+  none of it.** The server side was approved against 18
+  rules drawn from the amended design; the client side
+  asked for five small fixes. A second round of 16
+  commits closed both, and Q1 folds it.
+  - Sign-in mode's address check is the page's old
+    pattern less its dot; forgot mode's is `isMailbox`.
+    A public page whose exchange is refused renders
+    signed out (`scopeBootIfCredentialed`). The
+    unfinished answer reads "Your password was set, but
+    sign-in did not finish. Sign in to continue."
+  - New pins: two live links redeemed at once; a stored
+    address is never judged on a read (the sign-in
+    assertion is the pin, not the GET); only a 401 at
+    boot's exchange signs out.
+  - No browser test counts toasts on the design-system
+    page, which shows samples of its own.
+  - **Stage 2 binds:** the code fixture
+    (`tests/authorization-code-fixtures.ts`) lands a
+    credential for an identity that has none, so a test
+    of "no credential yet" mints no code through it; a
+    new person's PII write passes the address gate
+    (`postIdentityPiiDocumentOp`, or
+    `assertStorableAddress`); `postOrganizationInvitation`
+    still answers 404 `no identity with that email`.
+  - **T2.8 also files, as a TODO entry:** an identity's
+    kind can be changed. `PUT identities/:id` takes
+    either kind and `postIdentityDocumentOp` writes it
+    without comparing the stored one
+    (`tests/api-versions-etag.test.ts` pins that), for
+    an organization admin on a co-member. By reading,
+    not run: that organization admin can then PUT the
+    co-member's registration with their own keys and
+    take a `client_credentials` token whose subject is
+    that person, with that person's roles in every
+    organization. Smallest fix: refuse a change of
+    kind, which reverses the pin; the operator's
+    decision.
+  - Left as found: the stale header comment on
+    `scopeBootIfCredentialed`, and "root admin's" at
+    `tests/api-shadow-ledger-tokens.test.ts:315`.
 - **T1.9:** await `origin.mail.supervisor.settled()`
   before reading `origin.sender.messages`. Links name
   `MAIL_TEST_ORIGIN`; follow one as
