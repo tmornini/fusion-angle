@@ -131,7 +131,6 @@ async function seedBootstrap(sql: SqlClient): Promise<void> {
     const adapter = new BackedDbAdapter(
         new PostgresBackend(sql),
         async () => {},
-        () => {},
     );
     await seedPostgres(sql, adapter, 'bootstrap', {
         hashPassword: testHashPassword,
