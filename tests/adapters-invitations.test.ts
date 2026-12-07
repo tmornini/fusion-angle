@@ -72,9 +72,10 @@ import {
     type SentInvitation,
 } from '../client/invitations.ts';
 import {
-    getHumanMemberProfile,
+    getHumanMember,
     postHumanMemberCreation,
-    putHumanMember,
+    putMemberPii,
+    putMembershipProfile,
     subscribeHumanMemberChanges,
 } from '../client/members.ts';
 import { deriveInvitations } from
@@ -1585,11 +1586,10 @@ Deno.test('a membership write notifies both channels',
         assertStrictEquals(humans, 1);
         invitations = 0;
         humans = 0;
-        const { read } = await getHumanMemberProfile(
-            ctx, id,
-        );
-        await putHumanMember(ctx, id, {
-            held: read,
+        const detail = await getHumanMember(ctx, id);
+        assert(detail !== null);
+        await putMembershipProfile(ctx, id, {
+            latch: detail.profileLatch,
             body: {
                 title: 'Lead',
                 department: 'Product',
@@ -1599,6 +1599,17 @@ Deno.test('a membership write notifies both channels',
         });
         assertStrictEquals(invitations, 0);
         assertStrictEquals(humans, 1);
+        await putMemberPii(ctx, id, {
+            current: detail.member.pii(),
+            body: {
+                name: 'Renamed Member',
+                email: 'new-member@example.com',
+                phone: '',
+                bio: '',
+            },
+        });
+        assertStrictEquals(invitations, 0);
+        assertStrictEquals(humans, 2);
     } finally {
         stopInvitations();
         stopHumans();

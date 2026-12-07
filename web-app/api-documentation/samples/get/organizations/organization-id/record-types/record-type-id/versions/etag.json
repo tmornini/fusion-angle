@@ -13,7 +13,7 @@
     },
     {
       "name": ":etag",
-      "value": "56xZASWGb6xwBsrJshyMqQ",
+      "value": "f7AxQGAH87EPkvLylmjXtg",
       "source": "get/organizations/organization-id/record-types/record-type-id/versions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/versions/56xZASWGb6xwBsrJshyMqQ",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/versions/f7AxQGAH87EPkvLylmjXtg",
         "headers": [
           [
             "authorization",
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"56xZASWGb6xwBsrJshyMqQ\""
+            "\"f7AxQGAH87EPkvLylmjXtg\""
           ],
           [
             "last-modified",
@@ -66,11 +66,11 @@
           ],
           [
             "operation-id",
-            "Do7ka5xQg75U4IdGUp8q6w"
+            "t5kZR6A3x_EZu1TxQqjCoA"
           ],
           [
             "request-id",
-            "zxkppqfTByfe_hhzXx-i9A"
+            "XVj3i0PMZX-VKVQbZhK-Ug"
           ],
           [
             "requester-identity-id",
@@ -78,7 +78,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
@@ -87,7 +87,7 @@
           "text": "{\"description\":\"Company-side facts captured during onboarding and sales pursuits.\",\"id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"name\":\"Customer Profile\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"state\":\"active\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/versions/56xZASWGb6xwBsrJshyMqQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/versions/f7AxQGAH87EPkvLylmjXtg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

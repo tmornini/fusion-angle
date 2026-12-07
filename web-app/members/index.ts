@@ -29,7 +29,6 @@ import {
 import {
     getMembers,
     getFormerMembers,
-    fillHumanMemberProfile,
     queryMembershipEntities,
     postHumanMemberCreation,
     postAIMemberCreation,
@@ -142,12 +141,7 @@ export async function init(): Promise<void> {
     await loadInto({
         container: memberList,
         skeleton: buildSkeleton('table', 5),
-        fetch: async () => {
-            const members = await fillHumanMemberProfile(
-                ctx, await getMembers(ctx),
-            );
-            return { members };
-        },
+        fetch: async () => ({ members: await getMembers(ctx) }),
         retry: init,
         onData: loaded => {
             membersState =
@@ -182,9 +176,7 @@ async function fetchMemberRoster(
     if (selected === 'removed') {
         return await getFormerMembers(ctx);
     }
-    return await fillHumanMemberProfile(
-        ctx, await getMembers(ctx),
-    );
+    return await getMembers(ctx);
 }
 
 async function queryMemberSearch(

@@ -30,6 +30,7 @@ import {
     humanMemberPiiSeedBody,
     identityCredentialSeedBody,
     identityPersonSeedBody,
+    membershipProfileSeedBody,
     mockFlowRecords,
     mockProjectFlows,
     mockStateFieldValues,
@@ -44,6 +45,7 @@ import {
     buildFlowWorkOrderJoins,
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
+import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { conditionalOf, routes } from '../../api/routes.ts';
 import type {
     Conditional,
@@ -1741,18 +1743,18 @@ function claimRelease(workOrderId: string): WriteRecipe {
 }
 
 // The web app's human member creation (client/members.ts):
-// the seat, the identity, and the PII the seed builds for
-// the identity no organization seats.
+// the seat, and the profile and the PII the seed builds for
+// the identity no organization seats, at the story
+// organization.
 function humanMembershipBody(): unknown {
     const person = buildUnaffiliatedIdentity();
-    const { kind: _kind, ...identity } = identityPersonSeedBody(
-        person,
-    );
     return {
         id: generateIdentifier(),
         kind: 'human',
         membership: seatSeedBody('member', nowUtc()),
-        identity,
+        profile: membershipProfileSeedBody(
+            person, STARK_ORGANIZATION,
+        ),
         pii: humanMemberPiiSeedBody(person),
     };
 }
@@ -2162,9 +2164,7 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/token', refreshRecipe],
     ['POST identities/', posting(() => ({
         id: generateIdentifier(),
-        kind: identityPersonSeedBody(
-            buildUnaffiliatedIdentity(),
-        )['kind'],
+        kind: identityPersonSeedBody()['kind'],
     }))],
     ['PUT identities/:id', seededDocumentPut],
     // A revocation of the caller's password: the seed's
@@ -2235,6 +2235,10 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     // End the story member's seat (client/members.ts).
     ['PUT organizations/:id/invitations/:membership-id',
         latchedOperation('PUT', membershipStateBody('removed'))],
+    // The story member's profile, replaced and removed by
+    // the organization admin.
+    ['PUT ' + PROFILE_ROUTE_PATTERN, seededDocumentPut],
+    ['DELETE ' + PROFILE_ROUTE_PATTERN, seededDocumentDelete],
     ['POST organizations/:id/memberships/',
         posting(humanMembershipBody)],
     ['POST organizations/:id/objectives/', posting(seededCreation(

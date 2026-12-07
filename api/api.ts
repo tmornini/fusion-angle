@@ -161,18 +161,16 @@ function requireWrite(
 }
 
 // Resolve a route pattern's WRITE_RESPONSE_SPECS entry for the
-// verb actually in flight. Every entry but two is a plain
-// WriteResponseSpec, applying regardless of which non-DELETE
-// verb hit it (no prior pattern wired both a PUT and a POST at
-// once). A PerVerbWriteResponseSpec — recognized by the absence
-// of `conditional` at its top level — supplies one spec per verb
-// instead; 'ai-members/:id' needs this because it wires a real
-// PUT alongside its composed-edit POST, and 'human-members/:id'
-// joins it (Phase 8 Task 4) for a DIFFERENT reason — its `put`
-// slot serves no live route at all, only the synthesized
-// detail-document bundle and the seed (see routes.ts). Task 10:
-// resolve put / patch / else post EXPLICITLY — never let PATCH
-// silently fall into the post branch.
+// verb actually in flight. A plain WriteResponseSpec applies
+// regardless of which non-DELETE verb hit it. A
+// PerVerbWriteResponseSpec — recognized by the absence of
+// `conditional` at its top level — supplies one spec per verb
+// instead, for a pattern whose verbs differ in what they
+// answer or in the conditional they take: the membership
+// profile requires one to PUT and takes one or none to
+// DELETE (see routes.ts). Task 10: resolve put / patch / else
+// post EXPLICITLY — never let PATCH silently fall into the
+// post branch.
 function writeResponseSpecFor(
     routePattern: string,
     method: string,
@@ -954,13 +952,15 @@ async function dispatched(
             // WRITE_RESPONSE_SPECS to key by (pattern, verb):
             // a route pattern can carry BOTH a PUT (200, its
             // written row) and a DELETE — the map's one
-            // entry per pattern serves the PUT/POST verb only.
-            // The rare pattern that wires BOTH a PUT and a POST
-            // with genuinely different shapes (ai-members/:id),
-            // or a synthesized-only PUT beside a live POST
-            // (human-members/:id, Phase 8 Task 4), supplies a
-            // PerVerbWriteResponseSpec instead — see
-            // writeResponseSpecFor.
+            // entry per pattern answers the PUT/POST verb's
+            // shape, and its conditional governs the DELETE
+            // too. A pattern whose verbs take different
+            // conditionals, or whose PUT and POST answer
+            // genuinely different shapes, supplies a
+            // PerVerbWriteResponseSpec instead, whose
+            // `delete` conditional is read per verb: the
+            // membership profile, record types, attributes,
+            // and instances. See writeResponseSpecFor.
             const spec = method === 'DELETE'
                 ? undefined
                 : writeResponseSpecFor(routePattern, method);

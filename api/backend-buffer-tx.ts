@@ -22,7 +22,10 @@ import {
 } from '../shared/identifier.ts';
 import { Octets } from '../shared/http-message/octets.ts';
 import { latestByKey } from '../shared/ledger-reduction.ts';
-import { PII_DOCUMENT_NAME } from './message-pair.ts';
+import {
+    PII_DOCUMENT_NAME,
+    PROFILE_DOCUMENT_NAME,
+} from './message-pair.ts';
 
 function compareResponseAtThenId(
     left: { id: string },
@@ -76,27 +79,35 @@ function headOf(
     return head === undefined ? null : head.row;
 }
 
-// The pii row policy (spec decision 4), as the fa_api_select
-// policy draws it: a pii pair under /identities/ is hidden
-// when a pii DELETE at its path has a later response_at.
+// The erasure row policy, as the fa_api_select policy draws
+// it: a pii pair under /identities/ (ledger fence, spec
+// decision 4) or a profile pair under /invitations/
+// (membership profile, spec decision 7) is hidden when a
+// DELETE with its path and name has a later response_at.
 // Stamps strictly increase within a succession, so the
 // latest DELETE and every PUT after it stay visible, and a
-// hidden pair is never a head.
+// hidden pair is never a head. Every other name at those
+// paths, a membership's transitions among them, stays.
 const IDENTITIES_PREFIX = '/identities/';
+const INVITATIONS_PREFIX = '/invitations/';
 
-function isHiddenPii(
+function isErased(
     row: { id: string },
     rows: readonly { id: string }[],
 ): boolean {
     const rec = row as Record<string, unknown>;
-    if (rec['name'] !== PII_DOCUMENT_NAME) return false;
+    const name = rec['name'];
     const path = String(rec['path']);
-    if (!path.startsWith(IDENTITIES_PREFIX)) return false;
+    const erasable = (name === PII_DOCUMENT_NAME
+            && path.startsWith(IDENTITIES_PREFIX))
+        || (name === PROFILE_DOCUMENT_NAME
+            && path.startsWith(INVITATIONS_PREFIX));
+    if (!erasable) return false;
     const at = String(rec['response_at']);
     return rows.some((other) => {
         const deletion = other as Record<string, unknown>;
         return deletion['path'] === path
-            && deletion['name'] === PII_DOCUMENT_NAME
+            && deletion['name'] === name
             && deletion['method'] === DELETE_METHOD
             && String(deletion['response_at']) > at;
     });
@@ -192,7 +203,7 @@ function documentRows(
         return rec['path'] === path
             && rec['name'] === name
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     });
 }
 
@@ -225,7 +236,7 @@ function collectionHeadPairs(
         const rec = row as Record<string, unknown>;
         return rec['path'] === path
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     }));
 }
 
@@ -241,7 +252,7 @@ function collectionHeadPairsContaining(
     for (const row of buffer) {
         const rec = row as Record<string, unknown>;
         if (rec['path'] !== path) continue;
-        if (isHiddenPii(row, buffer)) continue;
+        if (isErased(row, buffer)) continue;
         if (!bodyContains(row, contains)) continue;
         names.add(String(rec['name']));
     }
@@ -250,7 +261,7 @@ function collectionHeadPairsContaining(
         return rec['path'] === path
             && names.has(String(rec['name']))
             && isDocumentMethod(rec['method'])
-            && !isHiddenPii(row, buffer);
+            && !isErased(row, buffer);
     }));
 }
 
@@ -291,13 +302,13 @@ export function bufferTx(
             const row = buffer.find(
                 r => r.id === id,
             );
-            return row === undefined || isHiddenPii(row, buffer)
+            return row === undefined || isErased(row, buffer)
                 ? null
                 : visiblePairOf(row);
         },
         async getAll(): Promise<VisiblePair[]> {
             return buffer
-                .filter((row) => !isHiddenPii(row, buffer))
+                .filter((row) => !isErased(row, buffer))
                 .map(visiblePairOf);
         },
         async getCollectionPairs(
@@ -307,7 +318,7 @@ export function bufferTx(
                 .filter(row => (
                     row as Record<string, unknown>
                 )['path'] === path
-                    && !isHiddenPii(row, buffer))
+                    && !isErased(row, buffer))
                 .sort(byResponseAtThenId)
                 .map(visiblePairOf);
         },
@@ -322,7 +333,7 @@ export function bufferTx(
                     return rec['path']
                         === path
                         && rec['name'] === name
-                        && !isHiddenPii(row, buffer);
+                        && !isErased(row, buffer);
                 })
                 .sort(byResponseAtThenId)
                 .map(visiblePairOf);

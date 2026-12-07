@@ -23,7 +23,6 @@ import type {
     FlowEntity,
     FlowWorkOrderEntity,
     FlowRecordEntity,
-    HumanMemberEntity,
     IdentityEntityFields,
     IdentityKind,
     IdentityPiiEntity,
@@ -60,6 +59,7 @@ import {
     validateIdentityCreateBody,
     validateIdentityDocumentBody,
     validateIdentityCredentialEntity,
+    validateMembershipProfileEntity,
     validateObjectiveCreateBody,
     validateObjectiveDocumentBody,
     validateObjectiveRevisionEntity,
@@ -105,6 +105,8 @@ import {
     ifMatchFromMessagePair,
     rawIfMatchFromMessagePair,
     PII_DOCUMENT_NAME,
+    PROFILE_ROUTE_PATTERN,
+    requirePair,
 } from './message-pair.ts';
 import type {
     MessagePair,
@@ -325,6 +327,11 @@ import {
     getInvitationVersionOnIdentityNest,
 } from './invitations-domain.ts';
 import {
+    deleteMembershipProfile,
+    putMembershipProfile,
+    selectMembershipProfile,
+} from './membership-profile.ts';
+import {
     headsAdmitting,
     membershipOfHead,
     organizationMembershipHeads,
@@ -502,8 +509,8 @@ export function identityDocumentEntityOf(
 // 'stateless' bucket (see its own comment above for the full
 // rationale-contrast): the shared id (member.id === identity.id,
 // always) has its ACTIVE/ARCHIVED lifecycle carried by the
-// membership SEAT itself, added and removed via PUT/DELETE
-// organizations/:id/members/:id (postMembershipDocumentOp), so
+// membership SEAT itself, added and removed by a PUT of its
+// state at organizations/:id/invitations/:membership-id, so
 // the identities document plane carries NO lifecycle of its
 // own. A 'stateless' family's ONLY tombstone signal is a DELETE-method
 // head, already 404-absent via deriveDocumentsAt with no further
@@ -512,8 +519,8 @@ export function identityDocumentEntityOf(
 // before it accepted. notFoundTable is 'identities' — its
 // storage table name matches its family name, like ideas/
 // projects/flows/records/objectives/memberships/members (work-
-// orders/record-attributes/ai-members/human-members are the
-// families whose names diverge).
+// orders and record-attributes are the families whose names
+// diverge).
 const IDENTITIES_WIRING: DocumentFamilyWiring = {
     family: 'identities',
     httpNest: 'global',
@@ -688,7 +695,7 @@ export type PatchHandler = (
     received?: ReceivedRequest,
 ) => Promise<unknown>;
 
-type DeleteHandler = (
+export type DeleteHandler = (
     adapter: DbAdapter,
     params: string[],
     actor: Id,
@@ -1658,36 +1665,14 @@ export async function postObjectiveDocumentOp(
 }
 
 // The wire body a synthesized PUT identities/:id carries:
-// `kind` alone. A live PUT may also fold a person profile;
-// this builder is the create/seed path, where a person
-// without a profile is valid. The identity kind is a
-// server-supplied fact the caller pins, never read off a
-// request body — the ONE builder the identity-create route
-// and the seed share.
+// `kind` alone, as every identity body is. The identity
+// kind is a server-supplied fact the caller pins, never
+// read off a request body — the ONE builder the
+// identity-create route and the seed share.
 export function identityDocumentBodyOf(
     kind: IdentityKind,
-    profile?: {
-        readonly title: string;
-        readonly department: string;
-        readonly strengths: string[];
-        readonly team_dimensions: Record<string, number>;
-    },
 ): Record<string, unknown> {
-    if (kind === 'service' || profile === undefined) {
-        return { kind };
-    }
-    return { kind, ...profile };
-}
-
-// A wired route forms its pair before dispatch; only a
-// below-facade caller could arrive without one.
-function requirePair(
-    messagePair: MessagePair | undefined,
-): MessagePair {
-    if (messagePair === undefined) {
-        throw new Error('a wired route formed no pair');
-    }
-    return messagePair;
+    return { kind };
 }
 
 // The create's gate: a flow that names a record type
@@ -2610,9 +2595,10 @@ export async function postActualScoreDocumentOp(
 
 // Member document write — Phase Final Task 2: the members
 // ROW half is stripped — pure message-plane write. No states
-// interaction (genesis/archive ride the membership SEAT via
-// PUT/DELETE organizations/:id/members/:id,
-// postMembershipDocumentOp). `messagePair` is optional so a
+// interaction (genesis/archive ride the membership SEAT, a
+// PUT of its state at
+// organizations/:id/invitations/:membership-id).
+// `messagePair` is optional so a
 // below-facade caller keeps compiling; the live route always
 // supplies one.
 export async function postMemberDocumentOp(
@@ -2650,32 +2636,6 @@ export async function postAiMemberDocumentOp(
     const entity = withoutId(body) as unknown as
         Omit<AIMemberEntity, 'id'>;
     // Phase Final Task 2: ai_members ROW half stripped.
-    if (messagePair !== undefined) {
-        await runWrite(
-            db,
-            attemptFor([messagePair]),
-            [messagePair],
-        );
-    }
-    return entity;
-}
-
-// Human-member document write — Phase Final Task 2: the
-// human_members ROW half is stripped — pure message-plane
-// write. NO live PUT exists on human-members/:id (get/post
-// only); this op serves synthesis/seed callers. No states
-// interaction. `messagePair` is optional so a below-facade caller
-// keeps compiling.
-export async function postHumanMemberDocumentOp(
-    db: DbAdapter,
-    _id: Id,
-    body: Record<string, unknown>,
-    _actor: Id,
-    messagePair?: MessagePair,
-): Promise<Omit<HumanMemberEntity, 'id'>> {
-    const entity = withoutId(body) as unknown as
-        Omit<HumanMemberEntity, 'id'>;
-    // Phase Final Task 2: human_members ROW half stripped.
     if (messagePair !== undefined) {
         await runWrite(
             db,
@@ -2925,8 +2885,11 @@ export type WriteMethod = 'PUT' | 'POST' | 'PATCH' | 'DELETE';
 // response body. Keyed by route pattern, not verb: a DELETE
 // never consults its successBody (the gate forms no body for
 // any DELETE — see api/api.ts), so a pattern that carries both
-// a PUT and a DELETE needs exactly one entry here, and its
-// conditional governs both.
+// a PUT and a DELETE needs one entry here, whose conditional
+// governs both. A pattern whose verbs take different
+// conditionals carries one per verb instead
+// (PerVerbWriteResponseSpec, below): the membership profile
+// requires one to PUT and takes one or none to DELETE.
 export interface WriteResponseSpec {
     readonly conditional: Conditional;
     readonly successBody?: (
@@ -2939,13 +2902,13 @@ export interface WriteResponseSpec {
 
 // Almost every wired pattern exposes exactly one non-DELETE
 // verb, so a single WriteResponseSpec fully describes its
-// success shape. 'ai-members/:id' is the first pattern to wire
-// BOTH a PUT (the bare ai_members facet put, 200 + written row)
-// and a POST (the composed members + ai_members edit, 204, no
-// body) — their response shapes genuinely diverge, so that one
-// entry supplies a spec per verb instead. Distinguished from a
-// plain WriteResponseSpec by the absence of `conditional` at
-// the top level (see writeResponseSpecFor in api.ts).
+// success shape. A pattern whose verbs diverge supplies a spec
+// per verb instead: the membership profile (a PUT that requires
+// a conditional, a DELETE that takes one or none) and the
+// patterns that wire a PUT beside a POST with another shape.
+// Distinguished from a plain WriteResponseSpec by the absence
+// of `conditional` at the top level (see writeResponseSpecFor
+// in api.ts).
 export interface PerVerbWriteResponseSpec {
     readonly put?: WriteResponseSpec;
     readonly patch?: WriteResponseSpec;
@@ -3196,6 +3159,22 @@ export const WRITE_RESPONSE_SPECS:
                 body: withoutId(body ?? {}),
             },
         ),
+    },
+    // The membership's profile. Class B: a PUT declares its
+    // genesis or names the head it replaces. Its id is the
+    // membership name (param 1), as PII's is its identity's.
+    // DELETE is a tombstone, its precondition optional.
+    [PROFILE_ROUTE_PATTERN]: {
+        put: {
+            conditional: 'required',
+            successBody: (params, body) => ({
+                id: param(params, 1),
+                ...validateMembershipProfileEntity(
+                    withoutId(body ?? {}),
+                ),
+            }),
+        },
+        delete: { conditional: 'optional' },
     },
     // The state holds no secret (spec decision 6).
     [CREDENTIAL_DETAIL_PATTERN]: {
@@ -5403,6 +5382,17 @@ export const routes: Route[] = [
             put: putInvitationOnOrganizationNest,
         },
     ),
+    // The membership's profile: what this organization
+    // says about the person in the seat. Every verb is the
+    // organization admin's (isPermitted names this path).
+    // The pattern's last segment ('profile') is a document
+    // name, as PII's is: storedPathAndNameOf keeps the
+    // document beside its membership.
+    route(PROFILE_ROUTE_PATTERN, {
+        select: selectMembershipProfile,
+        put: putMembershipProfile,
+        delete: deleteMembershipProfile,
+    }),
     route(
         'organizations/:id/invitations/:membership-id'
             + '/versions/',

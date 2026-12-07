@@ -282,8 +282,8 @@ Deno.test('a policy for an unknown role throws', () => {
 const MISSING: [string, string, string][] = [
     ['GRANT INSERT ON fa_message_pairs TO fa_api;', '',
         'missing: GRANT INSERT'],
-    ['REVOKE ALL ON fa_message_pairs, fa_pii_deletes',
-        'REVOKE ALL ON fa_pii_deletes',
+    ['REVOKE ALL ON fa_message_pairs, fa_erasure_deletes',
+        'REVOKE ALL ON fa_erasure_deletes',
         'missing: REVOKE ALL ON fa_message_pairs'],
     ['ALTER TABLE fa_message_pairs ENABLE ROW LEVEL SECURITY;', '',
         'missing: ALTER TABLE fa_message_pairs ENABLE'],

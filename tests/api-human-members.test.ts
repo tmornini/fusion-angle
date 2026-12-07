@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStrictEquals } from '@std/assert';
+import { assert, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { GET, GETCollection } from './in-page-facade.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
@@ -10,6 +10,8 @@ import {
 } from './http-fixtures.ts';
 import { operationIdHeader } from
     './operation-id-header.ts';
+import { membershipNameOf } from
+    '../shared/membership-name.ts';
 
 
 const AT = '2026-01-01T00:00:00.000000Z';
@@ -51,7 +53,7 @@ Deno.test(
                     type: 'member',
                     at: AT,
                 },
-                identity: {
+                profile: {
                     title: 'Engineer',
                     department: 'Product',
                     strengths: [],
@@ -67,12 +69,16 @@ Deno.test(
         ));
         assertStrictEquals(created.status, 201);
         await created.body?.cancel();
-        const row = (await GET<{
-            kind: string; title: string;
-        }>(db, 'identities/' + identity, token,
+        const row = (await GET<{ kind: string }>(
+            db, 'identities/' + identity, token,
             operationIdHeader())).body().toValue();
         assertStrictEquals(row.kind, 'person');
-        assertStrictEquals(row.title, 'Engineer');
+        const profile = (await GET<{ title: string }>(
+            db, 'organizations/' + organization + '/invitations/'
+                + membershipNameOf(organization, identity)
+                + '/profile',
+            token, operationIdHeader())).body().toValue();
+        assertStrictEquals(profile.title, 'Engineer');
         const seats = (await GETCollection<{
             identity_id: string;
         }>(
@@ -97,41 +103,3 @@ Deno.test('POST /human-members is retired 404', async () => {
     ));
     assertStrictEquals(res.status, 404);
 });
-
-function outside(method: string, path: string): string {
-    return 'forbidden: ' + method + ' ' + path
-        + ' names an identity outside this'
-        + ' organization';
-}
-
-Deno.test(
-    'an admin cannot replace strengths on a'
-    + ' membership-less identity',
-    async () => {
-        const db = await freshDb();
-        const token = await organizationToken();
-        const path = '/identities/xdaJyuuPyHfffCGLhqDrOQ';
-        const before = (await db.messagePairs.getAll()).length;
-        const first = await handleRequest(db, apiRequest({
-            method: 'PUT', path, token,
-            body: {
-                kind: 'person',
-                title: 'Admin',
-                department: 'Ops',
-                strengths: [
-                    'Strategic Planning',
-                    'Data Analysis',
-                    'Stakeholder Management',
-                ],
-                team_dimensions: {},
-            },
-        }));
-        assertStrictEquals(first.status, 403);
-        assertEquals(await first.json(), {
-            error: outside('PUT', path),
-        });
-        assertStrictEquals(
-            (await db.messagePairs.getAll()).length, before,
-        );
-    },
-);

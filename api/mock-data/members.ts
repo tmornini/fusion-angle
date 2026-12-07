@@ -1,14 +1,42 @@
 import type {
-    HumanMemberEntity,
+    Id,
+    MemberId,
+    MembershipProfileEntity,
 } from '../../shared/types.ts';
+import {
+    ORGANIZATION_TWO,
+    STARK_ORGANIZATION,
+} from './seed-constants.ts';
+
+// The organization admin's title at each organization it
+// holds a seat at: one person, two seats, two profiles
+// (spec decision 13). Its identity's own title is
+// neither.
+const ORGANIZATION_ADMIN_TITLE_AT_STARK = 'Chief Executive Officer';
+const ORGANIZATION_ADMIN_TITLE_AT_ORGANIZATION_TWO = 'Contractor';
+
+export function organizationAdminTitleAt(organization: Id): string {
+    switch (organization) {
+        case STARK_ORGANIZATION:
+            return ORGANIZATION_ADMIN_TITLE_AT_STARK;
+        case ORGANIZATION_TWO:
+            return ORGANIZATION_ADMIN_TITLE_AT_ORGANIZATION_TWO;
+    }
+    throw new Error(
+        'the organization admin holds no seat at ' + organization,
+    );
+}
 
 export type SeedHumanMember = Omit<
-    HumanMemberEntity,
-    'strengths' | 'team_dimensions'
+    MembershipProfileEntity,
+    'id' | 'strengths' | 'team_dimensions'
 > & {
-    // Contact PII lives in identity_pii, not the
-    // human_members detail row. The seed carries it
-    // here and the writer routes it into the PII row.
+    // The member's own id: its identity's, where the
+    // profile's is its membership's name.
+    id: MemberId;
+    // Contact PII lives in the identity's PII document,
+    // not the profile. The seed carries it here and the
+    // writer routes it into the PII row.
     name: string;
     email: string;
     phone: string;

@@ -11,7 +11,7 @@ import type {
     IdentityTokenEntity,
     ClientRegistrationEntity,
     IdentityProviderEntity,
-    HumanMemberEntity,
+    MembershipProfileEntity,
     AIMemberEntity,
     AIAgentEntity,
     ServiceEntity,
@@ -453,50 +453,14 @@ export function assertOnlyKeys(
 
 const IDENTITY_BODY_KEYS: readonly string[] = ['kind'];
 
-// Person-only. The same four fields HumanMemberEntity
-// validates — whole or none: `{ kind }` admits a person
-// without a profile; any one to three of the four is 400;
-// a service that names any of them is 400.
-const IDENTITY_PROFILE_KEYS: readonly string[] = [
-    'title', 'department',
-    'strengths', 'team_dimensions',
-];
-
 export function validateIdentityEntity(
     body: Record<string, unknown>,
 ): IdentityEntityFields {
-    assertOnlyKeys(
-        body, IDENTITY_BODY_KEYS, 'IdentityEntity',
-        IDENTITY_PROFILE_KEYS,
-    );
-    const kind = validateEnumField(
-        body, 'kind', ['person', 'service'],
-        'identity kind', 'IdentityEntity',
-    );
-    if (kind === 'service') {
-        assertOnlyKeys(
-            body, IDENTITY_BODY_KEYS, 'IdentityEntity',
-        );
-        return { kind };
-    }
-    const namesProfile = IDENTITY_PROFILE_KEYS.some(
-        (key) => key in body,
-    );
-    if (!namesProfile) {
-        return { kind };
-    }
-    assertOnlyKeys(
-        body,
-        [...IDENTITY_BODY_KEYS, ...IDENTITY_PROFILE_KEYS],
-        'IdentityEntity',
-    );
+    assertOnlyKeys(body, IDENTITY_BODY_KEYS, 'IdentityEntity');
     return {
-        kind,
-        title: pickString(body, 'title'),
-        department: pickString(body, 'department'),
-        strengths: pickStringArray(body, 'strengths'),
-        team_dimensions: pickStringNumberRecord(
-            body, 'team_dimensions',
+        kind: validateEnumField(
+            body, 'kind', ['person', 'service'],
+            'identity kind', 'IdentityEntity',
         ),
     };
 }
@@ -511,8 +475,9 @@ export interface IdentityDocumentBody {
 // in routes.ts for the full rationale-contrast) — the shared id
 // (member.id === identity.id, always) has its ACTIVE/ARCHIVED
 // lifecycle carried by the membership SEAT itself, added and
-// removed via PUT/DELETE organizations/:id/members/:id
-// (postMembershipDocumentOp), so a document trio here would
+// removed by a PUT of its state at
+// organizations/:id/invitations/:membership-id, so a
+// document trio here would
 // FREEZE that lifecycle at genesis forever. THE LABEL MANDATE
 // (the Phase 7 Objective precedent, a NAMED
 // byte-parity-over-convention choice): this gate delegates to
@@ -521,11 +486,11 @@ export interface IdentityDocumentBody {
 // 'IdentityDocumentBody' naming convention every other
 // *DocumentBody validator uses — the label appears in the wire
 // 400 body ("unexpected key ... for IdentityEntity"), and the
-// convention's label would change those bytes. A person carries
-// the four HumanMemberEntity profile fields whole or not at all;
-// a service that names any of them is 400. Existing `{ kind }`
-// PUTs still admit a person without a profile. Global plane
-// (family-registry.ts: organizationNested:false).
+// convention's label would change those bytes. The body is
+// `kind` alone, for a person and a service: the profile is
+// each membership's own document, and naming one of its keys
+// here is 400. Global plane (family-registry.ts:
+// organizationNested:false).
 export function validateIdentityDocumentBody(
     body: Record<string, unknown>,
 ): IdentityDocumentBody {
@@ -736,19 +701,19 @@ export function validateIdentityProviderEntity(
     };
 }
 
-const HUMAN_MEMBER_BODY_KEYS:
+const MEMBERSHIP_PROFILE_KEYS:
     readonly string[] = [
     'title', 'department',
     'strengths', 'team_dimensions',
 ];
 
-export function validateHumanMemberEntity(
+export function validateMembershipProfileEntity(
     body: Record<string, unknown>,
-): Omit<HumanMemberEntity, 'id'> {
+): Omit<MembershipProfileEntity, 'id'> {
     assertOnlyKeys(
         body,
-        HUMAN_MEMBER_BODY_KEYS,
-        'HumanMemberEntity',
+        MEMBERSHIP_PROFILE_KEYS,
+        'MembershipProfileEntity',
     );
     const strengths = pickStringArray(
         body, 'strengths',
@@ -766,64 +731,6 @@ export function validateHumanMemberEntity(
         ),
         strengths,
         team_dimensions: teamDimensions,
-    };
-}
-
-const HUMAN_MEMBER_DOCUMENT_BODY_KEYS:
-    readonly string[] = [
-    'title', 'department',
-    'strengths', 'team_dimensions',
-];
-
-export interface HumanMemberDocumentBody {
-    readonly entity: Omit<HumanMemberEntity, 'id'>;
-}
-
-// The HTTP-body gate for PUT /human-members/:id: the eleventh
-// family, and the THIRD (last) member of MEMBERS_WIRING's
-// shared-log-with-genesis 'stateless' bucket (see MEMBERS_WIRING
-// in routes.ts for the full rationale-contrast) — but UNLIKE
-// members/ai-members, no live PUT route exists to serve this
-// validator today (human-members/:id carries only {get, post});
-// it exists for a future synthesis/seed caller only, mirroring
-// validateAiMemberDocumentBody's shape exactly. THE LABEL
-// MANDATE: the assertOnlyKeys label is 'HumanMemberEntity',
-// matching TODAY'S store validator (validateHumanMemberEntity)
-// byte-for-byte, NOT the 'HumanMemberDocumentBody' naming
-// convention every other *DocumentBody validator uses. The
-// strengths/team_dimensions structural gates (pickStringArray/
-// pickStringNumberRecord) are the SAME calls
-// validateHumanMemberEntity makes, so every 400 this validator
-// can raise stays byte-identical to its store counterpart. Global
-// plane (family-registry.ts: organizationNested:false) — no
-// organization_id exists on this entity, so nothing is tolerated
-// beyond the four fields above.
-export function validateHumanMemberDocumentBody(
-    body: Record<string, unknown>,
-): HumanMemberDocumentBody {
-    assertOnlyKeys(
-        body,
-        HUMAN_MEMBER_DOCUMENT_BODY_KEYS,
-        'HumanMemberEntity',
-    );
-    const strengths = pickStringArray(
-        body, 'strengths',
-    );
-    const teamDimensions =
-        pickStringNumberRecord(
-            body, 'team_dimensions',
-        );
-    return {
-        entity: {
-            title: pickString(
-                body, 'title',
-            ),
-            department: pickString(
-                body, 'department',
-            ),
-            strengths,
-            team_dimensions: teamDimensions,
-        },
     };
 }
 
@@ -1872,7 +1779,7 @@ export function validateInvitationEntity(
 }
 
 const MEMBERSHIP_CREATE_HUMAN_KEYS: readonly string[] = [
-    'id', 'kind', 'membership', 'identity', 'pii',
+    'id', 'kind', 'membership', 'profile', 'pii',
 ];
 const MEMBERSHIP_CREATE_AI_KEYS: readonly string[] = [
     'id', 'kind', 'membership', 'ai',
@@ -1893,12 +1800,7 @@ export type MembershipCreate =
         readonly kind: 'human';
         readonly id: string;
         readonly membership: MembershipCreateSeat;
-        readonly identity: {
-            readonly title: string;
-            readonly department: string;
-            readonly strengths: string[];
-            readonly team_dimensions: Record<string, number>;
-        };
+        readonly profile: Omit<MembershipProfileEntity, 'id'>;
         readonly pii: Omit<IdentityPiiEntity, 'id'>;
     }
     | {
@@ -2027,30 +1929,14 @@ export function validateMembershipCreateBody(
     );
     const id = pickIdentifier(body, 'id');
     const membership = membershipCreateSeat(body);
-    const identityRaw = body['identity'];
+    const profileRaw = body['profile'];
     if (
-        identityRaw === null
-        || typeof identityRaw !== 'object'
-        || Array.isArray(identityRaw)
+        profileRaw === null
+        || typeof profileRaw !== 'object'
+        || Array.isArray(profileRaw)
     ) {
         throw new ValidationError(
-            'identity must be an object',
-        );
-    }
-    const identityBody = identityRaw as
-        Record<string, unknown>;
-    assertOnlyKeys(
-        identityBody, IDENTITY_PROFILE_KEYS,
-        'MembershipCreate.identity',
-    );
-    const identity = validateIdentityEntity({
-        kind: 'person',
-        ...identityBody,
-    });
-    if (identity.kind !== 'person'
-        || !('title' in identity)) {
-        throw new ValidationError(
-            'identity requires the four profile keys',
+            'profile must be an object',
         );
     }
     const piiRaw = body['pii'];
@@ -2067,12 +1953,9 @@ export function validateMembershipCreateBody(
         kind,
         id,
         membership,
-        identity: {
-            title: identity.title,
-            department: identity.department,
-            strengths: identity.strengths,
-            team_dimensions: identity.team_dimensions,
-        },
+        profile: validateMembershipProfileEntity(
+            profileRaw as Record<string, unknown>,
+        ),
         pii: validateIdentityPiiEntity(
             piiRaw as Record<string, unknown>,
         ),

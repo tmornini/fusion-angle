@@ -64,6 +64,20 @@ Deno.test('the seed yields a login-capable identity whose'
     assertStrictEquals(pii.email, 'riley.okafor@example.net');
 });
 
+Deno.test('the unaffiliated identity holds no profile: its'
++ ' one seat is pending', async () => {
+    const db = await sharedMockDb();
+    const unaffiliated = buildUnaffiliatedIdentity();
+    const profiles = (await db.messagePairs.getAll()).filter(
+        (row) => row.name === 'profile',
+    );
+    assert(profiles.length > 0, 'the seed lands no profile');
+    assertEquals(
+        profiles.filter((row) => row.path.includes(unaffiliated.id)),
+        [],
+    );
+});
+
 Deno.test('the unaffiliated identity holds exactly one'
 + ' pending Stark invitation', async () => {
     const db = await sharedMockDb();

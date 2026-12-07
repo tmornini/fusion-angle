@@ -19,13 +19,10 @@ import { ValidationError, nowUtc } from '../shared/types.ts';
 import {
     validateAiMemberDocumentBody,
     validateAIMemberEntity,
-    validateHumanMemberDocumentBody,
-    validateHumanMemberEntity,
 } from '../api/validators.ts';
 import {
     postMemberDocumentOp,
     postAiMemberDocumentOp,
-    postHumanMemberDocumentOp,
 } from '../api/routes.ts';
 import {
     formWriteMessagePair,
@@ -50,9 +47,6 @@ import { operationIdHeader } from
 // log) died with the document; documentLifecycleEvents' echo
 // dedup by state_event_id is what keeps a re-put from minting
 // a phantom transition.
-// human-members/:id has NO live PUT route (the first registered
-// family without one), so its op/validator/wiring are exercised
-// below-gate only, never through PUT().
 
 const AT = '2026-01-01T00:00:00.000000Z';
 
@@ -242,69 +236,6 @@ Deno.test('validateAiMemberDocumentBody rejects an unknown model'
     assertStrictEquals(documentMessage, entityMessage);
 });
 
-Deno.test('validateHumanMemberDocumentBody accepts the exact'
-+ ' four-key body', () => {
-    const doc =
-        validateHumanMemberDocumentBody(humanMemberFields());
-    assertEquals(doc.entity, humanMemberFields());
-});
-
-Deno.test('validateHumanMemberDocumentBody rejects a stray key with'
-+ ' the byte-identical message validateHumanMemberEntity'
-+ ' produces for the SAME violation (the label mandate)', () => {
-    const body = { ...humanMemberFields(), bogus: 'nope' };
-    let documentMessage: string | undefined;
-    let entityMessage: string | undefined;
-    try {
-        validateHumanMemberDocumentBody(body);
-    } catch (e) {
-        assert(e instanceof ValidationError);
-        documentMessage = (e as ValidationError).message;
-    }
-    try {
-        validateHumanMemberEntity(body);
-    } catch (e) {
-        assert(e instanceof ValidationError);
-        entityMessage = (e as ValidationError).message;
-    }
-    assertStrictEquals(
-        documentMessage,
-        'unexpected key "bogus" for HumanMemberEntity',
-    );
-    assertStrictEquals(documentMessage, entityMessage);
-});
-
-Deno.test('validateHumanMemberDocumentBody rejects each missing'
-+ ' key, byte-identical to validateHumanMemberEntity on both'
-+ ' paths', () => {
-    for (const key of [
-        'title', 'department', 'strengths', 'team_dimensions',
-    ]) {
-        const body = { ...humanMemberFields() };
-        delete (body as Record<string, unknown>)[key];
-        let documentMessage: string | undefined;
-        let entityMessage: string | undefined;
-        try {
-            validateHumanMemberDocumentBody(body);
-        } catch (e) {
-            assert(e instanceof ValidationError);
-            documentMessage = (e as ValidationError).message;
-        }
-        try {
-            validateHumanMemberEntity(body);
-        } catch (e) {
-            assert(e instanceof ValidationError);
-            entityMessage = (e as ValidationError).message;
-        }
-        assertStrictEquals(
-            documentMessage,
-            'missing required key "' + key
-                + '" for HumanMemberEntity',
-        );
-        assertStrictEquals(documentMessage, entityMessage);
-    }
-});
-
 // -- 2. the ops (below-gate, MemoryDbAdapter) ------------------
 
 Deno.test('postMemberDocumentOp writes exactly the pair and'
@@ -365,37 +296,6 @@ async () => {
     });
     const written = await postAiMemberDocumentOp(
         db, 'VLoTvOKjXoNVDjLLBotQXA', body,
-        'XXZruirZyAOoRpNxaDnpSA', messagePair,
-    );
-    assertEquals(written, body);
-    // Phase Final Stage B: roster tables retired.
-    assertStrictEquals((await db.messagePairs.getAll()).length, 2);
-    assertStrictEquals((await db.messagePairs.getAll()).length, 2);
-});
-
-Deno.test('postHumanMemberDocumentOp writes exactly the pair and'
-+ ' reconstructs the entity return (row half stripped;'
-+ ' below-gate only — no live PUT route)', async () => {
-    const db = memoryDbAdapter();
-    await db.postSchemaCreation();
-    const body = humanMemberFields();
-    const messagePair = await formWriteMessagePair({
-        method: 'PUT',
-        pathname: '/human-members/fVrMeaOxbnDcSKMPwtIEZg',
-        routePattern: 'human-members/:id',
-        routeSegments: ['human-members', ':id'],
-        pathSegments: ['human-members', 'fVrMeaOxbnDcSKMPwtIEZg'],
-        headerFields: [], body,
-        requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
-        requestAt: '2026-01-01T00:00:00.000000Z',
-        organization: undefined,
-        event: EVENT_FOR_NOBODY,
-        responseBody: undefined,
-        operationId: generateIdentifier(),
-        requestId: generateIdentifier(),
-    });
-    const written = await postHumanMemberDocumentOp(
-        db, 'fVrMeaOxbnDcSKMPwtIEZg', body,
         'XXZruirZyAOoRpNxaDnpSA', messagePair,
     );
     assertEquals(written, body);

@@ -18,7 +18,7 @@
     },
     {
       "name": ":etag",
-      "value": "Cg6A4Wr7ZugPvX_W4PEXGg",
+      "value": "qjB-wf8QBeqySkBLmVzTAA",
       "source": "get/organizations/organization-id/record-types/record-type-id/instances/instance-id/versions"
     }
   ],
@@ -27,7 +27,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/versions/Cg6A4Wr7ZugPvX_W4PEXGg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/versions/qjB-wf8QBeqySkBLmVzTAA",
         "headers": [
           [
             "authorization",
@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"Cg6A4Wr7ZugPvX_W4PEXGg\""
+            "\"qjB-wf8QBeqySkBLmVzTAA\""
           ],
           [
             "last-modified",
@@ -71,11 +71,11 @@
           ],
           [
             "operation-id",
-            "M1n1JpqEvDetdt1CibUcbQ"
+            "ExM2-Zm52VFs97-7Ze0Y7w"
           ],
           [
             "request-id",
-            "5PVSZ3NLIwR1p-7E1eEBEA"
+            "cD2STC4lu2wBxcILsFo7Pw"
           ],
           [
             "requester-identity-id",
@@ -83,7 +83,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
@@ -92,7 +92,7 @@
           "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[]}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/versions/Cg6A4Wr7ZugPvX_W4PEXGg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/versions/qjB-wf8QBeqySkBLmVzTAA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

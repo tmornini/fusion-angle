@@ -1,8 +1,7 @@
-import type { DbAdapter, VisiblePair } from './db.ts';
+import type { DbAdapter } from './db.ts';
 import type {
     AIAgentEntity,
     Id,
-    IdentityProfileFields,
     ServiceEntity,
 } from '../shared/types.ts';
 import type { Route } from './routes.ts';
@@ -14,30 +13,20 @@ import { canonicalPath } from './message-pair.ts';
 import {
     pickString,
     validateAiAgentDocumentBody,
-    validateIdentityEntity,
     validateServiceDocumentBody,
 } from './validators.ts';
 import {
-    isDeletedHead,
     matchingCollection,
     selectHeadsAtPath,
 } from './head-reads.ts';
-import { servedBodyOf } from './served-response.ts';
 import { servedBodiesOf } from './member-names.ts';
-import {
-    membershipOfHead,
-    organizationMembershipHeads,
-} from './memberships.ts';
+import { asObject } from '../shared/json-assert.ts';
 
 // What a served membership body joins to, each under the
 // rule of the GET that serves it to this caller.
 export interface MembershipSearchJoins {
     readonly agents: ReadonlyMap<Id, AIAgentEntity>;
     readonly services: ReadonlyMap<Id, ServiceEntity>;
-    // identities/:id bodies, read only when the caller
-    // holds admin: the identities/:id GET refuses
-    // every other caller (MEMBER_VERBS has no row).
-    readonly profiles: ReadonlyMap<Id, IdentityProfileFields>;
 }
 
 // The memberships QUERY: the collection's own GET select,
@@ -57,7 +46,7 @@ export function withMembershipSearch(route: Route): Route {
             const [selection, joins] = await Promise.all([
                 select(db, params, actor, organization, roles, query),
                 membershipSearchJoinsOf(
-                    db, requireOrganization(organization), roles,
+                    db, requireOrganization(organization),
                 ),
             ]);
             return matchingCollection(selection, text, (body) =>
@@ -67,14 +56,12 @@ export function withMembershipSearch(route: Route): Route {
 }
 
 // Any member may GET the organization's ai-agents/:id and
-// services/:id documents; only an organization admin may
-// GET identities/:id.
+// services/:id documents.
 export async function membershipSearchJoinsOf(
     db: DbAdapter,
     organization: Id,
-    roles: readonly string[],
 ): Promise<MembershipSearchJoins> {
-    const [agents, services, profiles] = await Promise.all([
+    const [agents, services] = await Promise.all([
         documentsAt(
             db, canonicalPath(organization, '/ai-agents/'),
             (body) => ({
@@ -91,22 +78,20 @@ export async function membershipSearchJoinsOf(
                     .entity,
             }),
         ),
-        roles.includes('admin')
-            ? seatedProfilesOf(db, organization)
-            : new Map<Id, IdentityProfileFields>(),
     ]);
-    return { agents, services, profiles };
+    return { agents, services };
 }
 
-// A membership's own fields, the join's name and email
-// when the join served them (a deleted PII is not joined),
-// and its member's AI, service, or profile document.
+// A membership's own fields, the join's name, email, and
+// profile when the join served them (a deleted PII or
+// profile is not joined, and the profile joins for an
+// organization admin alone), and its member's AI or
+// service document.
 export function membershipSearchFields(
     body: Record<string, unknown>,
     joins: MembershipSearchJoins,
 ): readonly string[] {
     const identityId = pickString(body, 'identity_id');
-    const profile = joins.profiles.get(identityId);
     const agent = joins.agents.get(identityId);
     const service = joins.services.get(identityId);
     return [
@@ -117,9 +102,7 @@ export function membershipSearchFields(
         pickString(body, 'type'),
         ...joinedOf(body, 'invitee_name'),
         ...joinedOf(body, 'invitee_email'),
-        ...(profile === undefined
-            ? []
-            : [profile.title, profile.department]),
+        ...profileFieldsOf(body),
         ...(agent === undefined
             ? []
             : [
@@ -139,6 +122,16 @@ function joinedOf(
     return key in body ? [pickString(body, key)] : [];
 }
 
+// The joined profile's title and department.
+function profileFieldsOf(body: Record<string, unknown>): string[] {
+    if (!('profile' in body)) return [];
+    const profile = asObject(body['profile'], 'profile');
+    return [
+        pickString(profile, 'title'),
+        pickString(profile, 'department'),
+    ];
+}
+
 // A member document's id is its member's identity id.
 async function documentsAt<T extends { readonly id: Id }>(
     db: DbAdapter,
@@ -151,53 +144,4 @@ async function documentsAt<T extends { readonly id: Id }>(
         const entity = entityOf(body);
         return [entity.id, entity];
     }));
-}
-
-// The identities/:id GET names an identity other than the
-// caller's own only while it holds an accepted seat in the
-// caller's organization, so only those seats' profiles
-// join; a deleted identity is Gone there, so it joins
-// none. Every seat's identity has a document (the seat
-// lands in its commit), so one without is the store's bug.
-// The transaction awaits only the row reads; the bodies
-// decode after it.
-async function seatedProfilesOf(
-    db: DbAdapter,
-    organization: Id,
-): Promise<ReadonlyMap<Id, IdentityProfileFields>> {
-    const identities = canonicalPath(undefined, '/identities/');
-    const heads = await db.readTransaction(async (view) => {
-        const seats = await organizationMembershipHeads(
-            view, organization, { kind: 'state', state: 'accepted' },
-        );
-        const read: [Id, VisiblePair | null][] = [];
-        for (const seat of seats) {
-            const identityId = membershipOfHead(seat).identity_id;
-            read.push([
-                identityId,
-                await view.messagePairs.getHeadPair(
-                    identities, identityId,
-                ),
-            ]);
-        }
-        return read;
-    });
-    const profiles = new Map<Id, IdentityProfileFields>();
-    for (const [identityId, head] of heads) {
-        if (head === null) {
-            throw new Error('no identity document for ' + identityId);
-        }
-        if (isDeletedHead(head, 'stateless')) continue;
-        const body = servedBodyOf(head, { sees: 'whole' });
-        const entity = validateIdentityEntity(withoutId(body));
-        if ('title' in entity) {
-            profiles.set(identityId, {
-                title: entity.title,
-                department: entity.department,
-                strengths: entity.strengths,
-                team_dimensions: entity.team_dimensions,
-            });
-        }
-    }
-    return profiles;
 }

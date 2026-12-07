@@ -351,7 +351,7 @@ keep the GET's order.
 | Route | Searched fields |
 |---|---|
 | `organizations/:id/work-orders/` | id; the flow graph's name; the creating flow's id and name; state; the current node's name and task instructions; the transition's member id and name; the live claim holder's id and name; the bound record type id and instance id; the bound instance's values the caller's roles may read; every uncleared event field value. The organization's own id is not a field |
-| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; the invitee's name and email while the GET serves them (removed PII is not searched); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, only for an organization admin and only on accepted seats |
+| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; the invitee's name and email while the GET serves them (removed PII is not searched); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, read from the profile document the organization admin's read joins, so only for an organization admin |
 | `organizations/:id` | ideas, projects, and members, below |
 
 The memberships QUERY takes `?state=accepted|removed`,
@@ -384,8 +384,8 @@ through E are the write shapes the spec audits
 
 | Conditional | Takes | Routes |
 |---|---|---|
-| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release |
-| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id` |
+| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release, the membership profile's included |
+| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile` |
 | `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, and the identity-nest membership PUTs (accept and decline) |
 | `none` | no conditional | class D POST creates; class E operations: the invitation POST, token rotation and revocation |
 
@@ -512,11 +512,14 @@ one document, `<organization-id>:<identity-id>`.
 `POST organizations/:id/memberships/` →
 `postOrganizationMembership`. The body carries a
 required `kind`: `human`, `ai`, or `service`. A missing
-or unknown kind is 400. One statement, three
-handler-declared geneses, and the kind picks the last
-two:
+or unknown kind is 400. One statement, one
+handler-declared genesis for each document it lands,
+and the kind picks the documents:
 - human: the accepted membership at `/invitations/`, the
-  `person` identity, and its PII
+  `person` identity `{ kind: 'person' }`, its PII, and
+  its profile, four documents; the body carries
+  `profile: { title, department, strengths,
+  team_dimensions }` in place of an `identity` key
 - ai: the accepted membership, a `service` identity, and
   the `organizations/<organization-id>/ai-agents/<id>`
   document
@@ -525,9 +528,46 @@ two:
   `organizations/<organization-id>/services/<id>`
   document
 
-201 the membership. Location the invitation item. A
-resend is 409. A member token is 403. An `ai` or
-`service` body with `type: 'admin'` is 400.
+201 the membership. Location the invitation item. An
+accepted invitation lands no profile: that seat has none
+until an organization admin writes one. A resend is 409.
+A member token is 403. An `ai` or `service` body with
+`type: 'admin'` is 400.
+
+**Membership profile.**
+`organizations/:id/invitations/:membership-id/profile`:
+what one organization says about the person in one seat,
+the organization's own document beside the membership.
+The body is `{ title, department, strengths,
+team_dimensions }`, all four required, and a GET serves
+it with `id`, the membership name. It is stored at
+`('/invitations/<organization-id>:<identity-id>/',
+'profile')`, as PII is stored at
+`('/identities/<id>/', 'pii')`. The identity document is
+`{ kind }` alone, and the gate refuses the four profile
+keys on it. GET is 200, 404 for a profile never written,
+and 410 after a removal. PUT is `required`:
+If-None-Match: * creates and answers 201, If-Match
+replaces and answers 200, neither is 428, and a stale or
+never-written If-Match is 412. DELETE lands a tombstone
+and answers 204; its conditional is `optional`, so a
+stale If-Match on a live profile is 412, a profile
+already removed is 204 and stores nothing, and a profile
+never written is 404. A removed profile is written again
+with If-None-Match: *. Every verb needs the `admin`
+role: an organization admin alone reads, writes, and
+removes, and a member, the person themselves included,
+is 403. A membership name whose organization half is not
+the path's is 403, and so is a foreign path. A PUT
+needs an accepted membership on a human seat: a name
+never written is 404, a pending, declined, revoked, or
+removed membership is 409, and a `service` identity's
+seat is 409. A GET and a DELETE need only the profile,
+so an organization admin reads and removes a former
+member's. The profile outlives the membership's removal
+and the removal of the identity's PII. Removing it hides
+its earlier pairs from the `fa_api` login (SCHEMA.md
+`## The fence`); `fa_owner` reads them all.
 
 **Organization member documents.**
 `organizations/:id/ai-agents/` and
@@ -616,7 +656,13 @@ omits them). A member is human if and only if its
 `organizations/:id/invitations/:membership-id` naming
 an identity with no identity document answers 404, and a
 read of a seat with no identity document answers 500,
-which signals a store bug. Every member kind, human, AI,
+which signals a store bug. A caller holding the `admin`
+role also reads `profile: { title, department,
+strengths, team_dimensions }` joined onto a seat that has
+one, only a human seat can, on those three reads and in
+the organization QUERY's people parts; no other caller's
+read carries the key, and a seat with no profile
+carries none. Every member kind, human, AI,
 and service, uses a seat on the organization's Seats
 bar. The organization page's Active People stat counts
 person seats only.
@@ -768,8 +814,8 @@ HTTP nest. Validators, crypto, hash, and
 
 ## Seed pair formation
 
-Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2553`, root
-included; bootstrap eight, root included. Pinned by
+Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2565`, root
+included; bootstrap nine, root included. Pinned by
 `tests/mock-data-pairs.test.ts`. A pair's request holds
 what was received, or nothing. A seeded row was never
 received, so every seeded row stores an empty request,

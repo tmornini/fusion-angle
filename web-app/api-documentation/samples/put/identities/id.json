@@ -24,7 +24,7 @@
           ],
           [
             "if-match",
-            "\"L7es0mvUZ81eXL_KRBSlBw\""
+            "\"Ihj3oLtCnD2ec6QMVawp2A\""
           ],
           [
             "operation-id",
@@ -32,13 +32,13 @@
           ],
           [
             "content-length",
-            "209"
+            "17"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"kind\":\"person\",\"title\":\"Admin\",\"department\":\"Product\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"team_dimensions\":{\"driver\":80,\"analytical\":80,\"expressive\":80,\"amiable\":80}}"
+          "text": "{\"kind\":\"person\"}"
         }
       },
       "response": {
@@ -50,7 +50,7 @@
           ],
           [
             "content-length",
-            "239"
+            "47"
           ],
           [
             "content-type",
@@ -62,7 +62,7 @@
           ],
           [
             "etag",
-            "\"L7es0mvUZ81eXL_KRBSlBw\""
+            "\"Ihj3oLtCnD2ec6QMVawp2A\""
           ],
           [
             "last-modified",
@@ -70,11 +70,11 @@
           ],
           [
             "operation-id",
-            "G8cjgZuk28HfWVscj89wmw"
+            "eeHNW4jjtBsqrXF_QMBNEA"
           ],
           [
             "request-id",
-            "kBSVfvMo6FwI5TpnZeDkSA"
+            "TWKCXaifsihr47MTBCQIlA"
           ],
           [
             "requester-identity-id",
@@ -82,16 +82,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"department\":\"Product\",\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"team_dimensions\":{\"amiable\":80,\"analytical\":80,\"driver\":80,\"expressive\":80},\"title\":\"Admin\"}"
+          "text": "{\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"kind\":\"person\",\"title\":\"Admin\",\"department\":\"Product\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"team_dimensions\":{\"driver\":80,\"analytical\":80,\"expressive\":80,\"amiable\":80}}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"kind\":\"person\"}'"
     }
   ]
 }

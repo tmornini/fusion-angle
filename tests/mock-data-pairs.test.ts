@@ -169,9 +169,11 @@ function messagePairJsonOf(message: string): {
 // no membership, no default-organization pair) + 2
 // invitation pairs (the seeded pending Stark
 // invitation's operation + document, granted by
-// postOrganizationInvitation). Measure after
-// seed — do not invent. Bootstrap absolute is 8.
-const EXPECTED_MESSAGE_PAIR_COUNT = 2553;
+// postOrganizationInvitation) + 12 membership profiles
+// (one per accepted human seat: ten members, and the
+// organization admin at both organizations). Measure after
+// seed — do not invent. Bootstrap absolute is 9.
+const EXPECTED_MESSAGE_PAIR_COUNT = 2565;
 
 Deno.test('a mock-data seed populates pairs',
 async () => {
@@ -299,7 +301,7 @@ Deno.test('a seeded human member\'s identities-document message pair'
         body: Record<string, unknown>;
     };
     assertStrictEquals(embedded.body['kind'], 'person');
-    assertStrictEquals(typeof embedded.body['title'], 'string');
+    assertStrictEquals('title' in embedded.body, false);
 });
 
 Deno.test('a seeded flow create pair sits at its org-nested'
@@ -410,6 +412,117 @@ Deno.test('a seeded membership sits at invitations'
     assertStrictEquals(
         membershipBody.body['state'], 'accepted',
     );
+});
+
+// The pairs named `profile` beside the memberships.
+function profilePairsOf<T extends {
+    readonly path: string;
+    readonly name: string;
+}>(pairs: readonly T[]): T[] {
+    return pairs.filter(
+        r => r.path.startsWith('/invitations/')
+            && r.name === 'profile',
+    );
+}
+
+Deno.test('every accepted human seat has one profile',
+async () => {
+    const db = await sharedMockDb();
+    const requests = await db.messagePairs.getAll();
+    const people = new Set(
+        requests
+            .filter(r => r.path === '/identities/'
+                && messagePairJsonOf(r.response).body['kind']
+                    === 'person')
+            .map(r => r.name),
+    );
+    const humanSeats = new Set(
+        requests
+            .filter(r => r.path === '/invitations/')
+            .map(r => messagePairJsonOf(r.response).body)
+            .filter(body => body['state'] === 'accepted'
+                && people.has(String(body['identity_id'])))
+            .map(body => String(body['id'])),
+    );
+    assertStrictEquals(humanSeats.size, 12);
+    const profiles = profilePairsOf(requests);
+    assertEquals(
+        profiles.map(r => r.path).sort(),
+        [...humanSeats].map(name => '/invitations/' + name + '/')
+            .sort(),
+    );
+    const members = new Map(buildMembers().map(m => [m.id, m]));
+    for (const row of profiles) {
+        const body = messagePairJsonOf(row.response).body;
+        const name = row.path.slice(
+            '/invitations/'.length, -'/'.length,
+        );
+        assertStrictEquals(body['id'], name);
+        const member = members.get(name.split(':')[1]!);
+        assert(member, 'no seeded member seated at ' + name);
+        assertEquals(
+            {
+                department: body['department'],
+                strengths: body['strengths'],
+                team_dimensions: body['team_dimensions'],
+            },
+            {
+                department: member.department,
+                strengths: member.strengths,
+                team_dimensions: member.team_dimensions,
+            },
+        );
+        if (member.id !== 'XXZruirZyAOoRpNxaDnpSA') {
+            assertStrictEquals(body['title'], member.title);
+        }
+    }
+});
+
+Deno.test("the organization admin's two profiles differ",
+async () => {
+    const db = await sharedMockDb();
+    const titles = new Map(
+        profilePairsOf(await db.messagePairs.getAll()).map(r => [
+            r.path,
+            messagePairJsonOf(r.response).body['title'],
+        ]),
+    );
+    assertStrictEquals(
+        titles.get('/invitations/' + membershipNameOf(
+            STARK_ORGANIZATION, 'XXZruirZyAOoRpNxaDnpSA',
+        ) + '/'),
+        'Chief Executive Officer',
+    );
+    assertStrictEquals(
+        titles.get('/invitations/' + membershipNameOf(
+            ORGANIZATION_TWO, 'XXZruirZyAOoRpNxaDnpSA',
+        ) + '/'),
+        'Contractor',
+    );
+});
+
+// The profile lives beside each membership; the identity is
+// its kind alone, in either seed.
+Deno.test('no seeded identity carries a profile key',
+async () => {
+    const bootstrap = memoryDbAdapter();
+    await postBootstrap(bootstrap, {
+        hashPassword: testHashPassword,
+    });
+    const identities = [
+        ...await (await sharedMockDb()).messagePairs.getAll(),
+        ...await bootstrap.messagePairs.getAll(),
+    ].filter(r => r.path === '/identities/');
+    assert(identities.length > 0, 'no seeded identity pair');
+    for (const row of identities) {
+        const body = messagePairJsonOf(row.response).body;
+        assertEquals(
+            ['title', 'department', 'strengths', 'team_dimensions']
+                .filter(key => key in body),
+            [],
+            row.name,
+        );
+    }
 });
 
 Deno.test('a seeded default-organization pair sits at its'
@@ -1045,7 +1158,7 @@ Deno.test('seed pairs verify against their hashes', async () => {
     }
 });
 
-Deno.test('a bootstrap seed populates exactly eight balanced,'
+Deno.test('a bootstrap seed populates exactly nine balanced,'
 + ' hash-verified pairs for the current identity and the'
 + ' system identity', async () => {
     const db = memoryDbAdapter();
@@ -1053,7 +1166,18 @@ Deno.test('a bootstrap seed populates exactly eight balanced,'
         hashPassword: testHashPassword,
     });
     const requests = await db.messagePairs.getAll();
-    assertStrictEquals(requests.length, 8);
+    assertStrictEquals(requests.length, 9);
+    const atProfile = requests.filter(
+        r => r.path
+            === '/invitations/AjdvjuECVZEgZoFajaIEkg'
+                + ':XXZruirZyAOoRpNxaDnpSA/'
+            && r.name === 'profile',
+    );
+    assertStrictEquals(atProfile.length, 1);
+    assertStrictEquals(
+        messagePairJsonOf(atProfile[0]!.response).body['title'],
+        'Admin',
+    );
     const atIdentity = requests.filter(
         r => r.path === '/identities/'
             && r.name === 'XXZruirZyAOoRpNxaDnpSA',

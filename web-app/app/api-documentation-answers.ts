@@ -24,6 +24,7 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
+import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
 import {
@@ -579,7 +580,8 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // states the others: a membership whose identity half is not
 // the path's (api/api.ts membershipNameGate), a direct seat
 // of an identity that does not exist, a write under a
-// parent that does not exist, a work order born bound to a
+// parent that does not exist, a profile beside a
+// membership never written, a work order born bound to a
 // record type deleted while its flow still joins it
 // (api/routes.ts postWorkOrderCreationOp), an identity's
 // facet or a DELETE's document never written, and a read of
@@ -613,6 +615,13 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
     ) {
         return stated(HTTP_NOT_FOUND, 'No identity has this id:'
             + ' a direct seat names an identity that exists.');
+    }
+    if (
+        facts.verb === 'put'
+        && facts.pattern === PROFILE_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_NOT_FOUND, 'No membership has this'
+            + ' name: a profile is written beside a seat.');
     }
     if (
         facts.verb === 'post'
@@ -697,7 +706,8 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // A transition outside the table, the last accepted
 // organization admin, a repeated accept, decline, or revoke,
 // a seat for the system identity, and the statement's
-// resend; a create sent again, whose body names an id that
+// resend; a profile for a seat that is not accepted or not
+// a person's; a create sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); and
 // a rotation of a jti that is not live.
 function conflictOf(facts: Facts): AnswerRule | undefined {
@@ -715,6 +725,14 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
             + ' the id the body names, as when a create is sent'
             + ' twice. Read it, or create under a fresh id.');
     }
+    if (
+        facts.verb === 'put'
+        && facts.pattern === PROFILE_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
+            + ' it is an AI\'s or a service\'s: a profile is written'
+            + ' for an accepted human seat.');
+    }
     if (facts.pattern === ROTATION_PATTERN) {
         return stated(HTTP_CONFLICT, 'The jti is not live: rotating'
             + ' an unknown or used token is reuse, which revokes its'
@@ -727,7 +745,10 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // DELETE, list 410. A select version route lists it too: the
 // ladder answers Gone for a DELETE head of every lifecycle.
 // A deleted record instance refuses its PATCH with 410, and
-// a work order's create refuses to be born bound to one.
+// a work order's create refuses to be born bound to one. A
+// read's line names the history only where versions/ serve
+// it, and the write that brings the document back where one
+// does.
 function goneOf(facts: Facts): AnswerRule | undefined {
     if (
         facts.verb === 'post'
@@ -756,8 +777,37 @@ function goneOf(facts: Facts): AnswerRule | undefined {
     ) {
         return undefined;
     }
-    return stated(HTTP_GONE, 'The document was deleted. Its'
-        + ' versions/ still list its history.');
+    if (listsVersions(facts.row)) {
+        return stated(HTTP_GONE, 'The document was deleted. Its'
+            + ' versions/ still list its history.');
+    }
+    if (writtenAgain(facts.row)) {
+        return stated(HTTP_GONE, 'The document was deleted.'
+            + ' A PUT with If-None-Match: * writes it again.');
+    }
+    return stated(HTTP_GONE, 'The document was deleted.');
+}
+
+// A version route, or a document with a versions/ route
+// beside it: only there is a deleted document's history
+// served.
+function listsVersions(row: Route): boolean {
+    if (versionFamily(row) !== undefined) return true;
+    const versions = routePatternOf(row) + VERSIONS_COLLECTION;
+    return routes.some(
+        (candidate) => routePatternOf(candidate) === versions,
+    );
+}
+
+// A document whose own PUT may create under If-None-Match:
+// *: a create there lands over its DELETE head as over no
+// head. A PUT that takes no precondition refuses the header.
+function writtenAgain(row: Route): boolean {
+    const pattern = routePatternOf(row);
+    return offeredVerbs(row).includes('put')
+        && conditionalOf(pattern, 'PUT') !== 'in-order'
+        && conditionalOf(pattern, 'PUT') !== 'none'
+        && !PUT_NEVER_CREATES.has(pattern);
 }
 
 // The sample creates a record type, where If-Match is refused;

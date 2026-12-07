@@ -15,6 +15,7 @@ import {
     type IdentityPiiEntity,
     type InvitationState,
     type MembershipEntity,
+    type MembershipProfileEntity,
 } from '../shared/types.ts';
 import {
     assertOnlyKeys,
@@ -22,6 +23,7 @@ import {
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
     validateMembershipCreateBody,
+    validateMembershipProfileEntity,
     validateMembershipRequest,
     validateTimestampField,
 } from './validators.ts';
@@ -30,8 +32,10 @@ import {
     canonicalPath,
     formWriteMessagePair,
     httpDateOf,
+    membershipProfilePathOf,
     parseEntityTags,
     PII_DOCUMENT_NAME,
+    PROFILE_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
     staleIfMatchRefusal,
@@ -61,8 +65,9 @@ import {
     identityPiiHistories,
     identityPrefixFor,
 } from './derive-identity-spine.ts';
-import { param } from './document-family.ts';
+import { param, withoutId } from './document-family.ts';
 import {
+    isDeletedHead,
     selectVersionAt,
     selectVersionsAt,
     wholeCollectionSelection,
@@ -484,16 +489,32 @@ export async function getInvitationOnIdentityNest(
     );
 }
 
+// Whether a membership read joins each seat's profile. The
+// gate has judged the caller's roles; the readers trust it.
+export type ProfileJoin = 'joined' | 'omitted';
+
+// The profile is the organization admin's to read
+// (spec decision 4), so only that role's read joins it.
+export function profileJoinFor(
+    roles: readonly string[],
+): ProfileJoin {
+    return roles.includes('admin') ? 'joined' : 'omitted';
+}
+
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
-// sorts members by, and the live PII name and email when
-// the slot exists. Every seat's identity has a document
-// (memberGeneses and postBootstrapIn write both), so a
-// seat without one is the store's bug, never served bare.
+// sorts members by, the live PII name and email when the
+// slot exists, and the seat's profile when it has one.
+// Every seat's identity has a document (memberGeneses and
+// postBootstrapIn write both), so a seat without one is
+// the store's bug, never served bare.
 function identityKindJoin(
     heads: readonly VisiblePair[],
     kinds: ReadonlyMap<Id, IdentityKind>,
     pii: ReadonlyMap<Id, IdentityPiiEntity>,
+    profiles: ReadonlyMap<
+        string, Omit<MembershipProfileEntity, 'id'>
+    >,
 ): Reader {
     return {
         sees: 'joined',
@@ -517,6 +538,10 @@ function identityKindJoin(
                 if (slot.email !== '') {
                     extra.invitee_email = slot.email;
                 }
+            }
+            const profile = profiles.get(membership.id);
+            if (profile !== undefined) {
+                extra.profile = profile;
             }
             return [membership.id, extra];
         })),
@@ -550,17 +575,62 @@ function seatedIdentityPiiHistories(
     ));
 }
 
+// The seats' profile heads, read in the caller's
+// transaction: one head read per seat at the profile's
+// name, never a collection read of its path, where the
+// seat's transition pairs would read as heads. 'omitted'
+// reads none.
+async function seatedProfileHeads(
+    view: DbAdapter,
+    heads: readonly VisiblePair[],
+    profileJoin: ProfileJoin,
+): Promise<[string, VisiblePair | null][]> {
+    if (profileJoin === 'omitted') return [];
+    const read: [string, VisiblePair | null][] = [];
+    for (const head of heads) {
+        read.push([
+            head.name,
+            await view.messagePairs.getHeadPair(
+                membershipProfilePathOf(head.name),
+                PROFILE_DOCUMENT_NAME,
+            ),
+        ]);
+    }
+    return read;
+}
+
+// Decoded and validated after the transaction returns. A
+// seat never written a profile, or one whose profile was
+// removed, has none.
+function profilesOf(
+    read: readonly (readonly [string, VisiblePair | null])[],
+): ReadonlyMap<string, Omit<MembershipProfileEntity, 'id'>> {
+    const profiles = new Map<
+        string, Omit<MembershipProfileEntity, 'id'>
+    >();
+    for (const [name, head] of read) {
+        if (head === null || isDeletedHead(head, 'stateless')) {
+            continue;
+        }
+        profiles.set(name, validateMembershipProfileEntity(
+            withoutId(bodyOf(head.response)),
+        ));
+    }
+    return profiles;
+}
+
 // GET /organizations/:id/invitations/
 export async function getOrganizationInvitations(
     db: DbAdapter,
     params: string[],
     _actor: Id,
     _organization: Id | undefined,
-    _roles: readonly string[],
+    roles: readonly string[],
     query?: ViewQuery,
 ): Promise<HeadSelection> {
     return await selectOrganizationMemberships(
         db, param(params, 0), askedQuery(query),
+        profileJoinFor(roles),
     );
 }
 
@@ -570,8 +640,9 @@ export async function selectOrganizationMemberships(
     db: DbAdapter,
     organization: Id,
     query: ViewQuery,
+    profileJoin: ProfileJoin,
 ): Promise<HeadSelection> {
-    const { heads, kinds, histories } =
+    const { heads, kinds, histories, profiles } =
         await db.readTransaction(async (view) => {
             const heads = await organizationMembershipHeads(
                 view, organization, query,
@@ -582,6 +653,9 @@ export async function selectOrganizationMemberships(
                 histories: await seatedIdentityPiiHistories(
                     view, heads,
                 ),
+                profiles: await seatedProfileHeads(
+                    view, heads, profileJoin,
+                ),
             };
         });
     return {
@@ -590,6 +664,7 @@ export async function selectOrganizationMemberships(
             heads,
             kinds,
             identityPiiFromHistories(histories),
+            profilesOf(profiles),
         ),
     };
 }
@@ -603,7 +678,7 @@ export async function getInvitationOnOrganizationNest(
     roles: readonly string[],
 ): Promise<HeadSelection> {
     const name = membershipName(params);
-    const { head, kinds, histories } =
+    const { head, kinds, histories, profiles } =
         await db.readTransaction(async (view) => {
             const head = await visibleHead(
                 view, name, roles, 'organization',
@@ -616,6 +691,9 @@ export async function getInvitationOnOrganizationNest(
                 histories: await seatedIdentityPiiHistories(
                     view, [head],
                 ),
+                profiles: await seatedProfileHeads(
+                    view, [head], profileJoinFor(roles),
+                ),
             };
         });
     return {
@@ -626,6 +704,7 @@ export async function getInvitationOnOrganizationNest(
             [head],
             kinds,
             identityPiiFromHistories(histories),
+            profilesOf(profiles),
         ),
     };
 }
@@ -805,8 +884,8 @@ export async function postOrganizationInvitation(
 }
 
 // POST /organizations/:id/memberships/ — one accepted
-// member of any kind; the handler declares the three
-// geneses.
+// member of any kind; the handler declares the membership
+// and its member's geneses in one statement.
 export async function postOrganizationMembership(
     db: DbAdapter,
     params: string[],
@@ -880,7 +959,7 @@ export async function postOrganizationMembership(
                     declarer: 'handler',
                 },
             },
-            ...memberGeneses(organizationId, created),
+            ...memberGeneses(organizationId, name, created),
         ],
         reader: { sees: 'whole' },
         answer: {
@@ -893,12 +972,13 @@ export async function postOrganizationMembership(
     return answer.response;
 }
 
-// The identity and the member document: the two geneses
-// beside the membership, one pair per kind. A human's
-// document is its PII; an AI's or a service's is the
+// The geneses beside the membership, one pair per document.
+// A human's are its identity, its PII, and its seat's
+// profile; an AI's or a service's are its identity and the
 // organization-scoped document its family's PUT edits.
 function memberGeneses(
     organizationId: Id,
+    name: string,
     created: MembershipCreate,
 ): StateSibling[] {
     const genesis: SiblingCondition = {
@@ -915,11 +995,7 @@ function memberGeneses(
                     method: 'PUT',
                     path: identities,
                     name: created.id,
-                    state: {
-                        id: created.id,
-                        kind: 'person',
-                        ...created.identity,
-                    },
+                    state: { id: created.id, kind: 'person' },
                     condition: genesis,
                 },
                 {
@@ -932,6 +1008,13 @@ function memberGeneses(
                         phone: created.pii.phone,
                         bio: created.pii.bio,
                     },
+                    condition: genesis,
+                },
+                {
+                    method: 'PUT',
+                    path: membershipProfilePathOf(name),
+                    name: PROFILE_DOCUMENT_NAME,
+                    state: { id: name, ...created.profile },
                     condition: genesis,
                 },
             ];

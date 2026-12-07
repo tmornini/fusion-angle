@@ -203,10 +203,7 @@ export async function seedHumanMember(
     name: string,
 ): Promise<void> {
     const requestAt = nowUtc();
-    const detail = humanDetail();
-    const identityBody = identityDocumentBodyOf(
-        'person', detail,
-    );
+    const identityBody = identityDocumentBodyOf('person');
     const pii = {
         name,
         email: `${id}@example.com`.toLowerCase(),
@@ -224,6 +221,23 @@ export async function seedHumanMember(
         await identityPiiDocumentMessagePair(id, pii, requestAt),
     );
     await seedSeat(db, MEMBER_ORGANIZATION, id, 'member');
+    const profile = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: '/organizations/' + MEMBER_ORGANIZATION
+            + '/invitations/'
+            + membershipNameOf(MEMBER_ORGANIZATION, id)
+            + '/profile',
+        token: await organizationToken(),
+        body: humanDetail(),
+        headers: { 'If-None-Match': '*' },
+    }));
+    if (profile.status !== 201) {
+        throw new Error(
+            'seedHumanMember: ' + profile.status + ' '
+            + await profile.text(),
+        );
+    }
+    await profile.body?.cancel();
 }
 
 // An AI lands through the statement, as Tony would seat

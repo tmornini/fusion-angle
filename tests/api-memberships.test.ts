@@ -1219,7 +1219,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, pendingParts,
-        await membershipJoinReader(db, pendingParts),
+        await membershipJoinReader(db, pendingParts, 'joined'),
     );
     assertEquals(
         pendingParts.map(
@@ -1236,7 +1236,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, acceptedParts,
-        await membershipJoinReader(db, acceptedParts),
+        await membershipJoinReader(db, acceptedParts, 'joined'),
     );
     assertEquals(
         acceptedParts.map(

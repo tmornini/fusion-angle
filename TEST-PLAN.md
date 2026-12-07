@@ -888,15 +888,19 @@ the second organization.
   Engineering, Product, Design, Sales, Operations,
   Analytics), and click Create.
   PASS: toast confirms creation; the person writes as
-  one POST `organizations/:id/memberships/`.
+  one POST `organizations/:id/memberships/`, whose body
+  carries `profile: { title, department, strengths,
+  team_dimensions }` and which lands the accepted
+  membership, the identity `{ kind: 'person' }`, the PII,
+  and the profile.
   It does not write a seat. The
   person appears in the accepted-membership roster
   alongside Sarah Chen.
   Pin: tests/adapters-members.test.ts
        'postHumanMemberCreation persists identity PII
        and an accepted membership' (decides the
-       identity + PII + membership write this Create
-       triggers);
+       identity + PII + membership + profile write this
+       Create triggers);
        tests/browser/member-create.test.ts
        'adding a human member toasts success and
        stays (AA5)' (the live toast, no-reload, and
@@ -988,12 +992,11 @@ the second organization.
   with no `data-strength`); `.strength-chip` is
   edit-only. Reload the page. PASS: edited Phone, Bio,
   and the three strengths persist.
-  Pin: tests/api-human-members.test.ts 'a strengths PUT
-       replaces the list — the toggled-on id persists'
-       (decides that toggling Data Analysis off and
-       Agile Methods on in one save leaves exactly
-       [Strategic Planning, Stakeholder Management,
-       Agile Methods] on the next GET);
+  Pin: tests/api-membership-profile.test.ts 'a PUT with
+       If-Match replaces the profile' (decides a save
+       latched on the held head replaces the profile's
+       whole body, so the toggled strengths are the
+       list the next GET reads);
        tests/browser/member-strengths.test.ts
        'chip toggles persist on save and reload (AA9)'
        (decides Edit → toggle Data Analysis off and
@@ -6048,7 +6051,10 @@ FSM, unlike `flows/detail`).
 > **Session role.** G11–G14 and V* Invite cases run as
 > an **org admin** (Tony Stark after mock seed). The
 > Members list fills names via `fillHumanMemberPii` —
-> nested `GET identities/:id/pii` (self or admin). A
+> nested `GET identities/:id/pii` (self or admin) — and
+> reads each seat's title and department from the
+> `profile` the roster joins for an organization admin
+> alone; a member's roster carries none. A
 > non-admin Ideas list must paint without
 > `GET /identities` or `GET /identity-pii`
 > (`getMemberMap` reads the accepted memberships, the
@@ -6091,11 +6097,12 @@ FSM, unlike `flows/detail`).
        together with the prior pin, the "third header,
        not a row inside HUMANS" claim);
        tests/adapters-members-union.test.ts
-       'fillHumanMemberProfile copies identity title
-       and department onto list rows' (decides the
-       list row's title badge and department come
-       from GET identities/:id); exploratory — the live
-       page header
+       'getMembers carries each human seat's profile as
+       the roster read it' (decides the list row's
+       title badge and department come from the
+       profile the roster joined, and a seat with none
+       reads `{ present: false }`); exploratory — the
+       live page header
        text, the Add Member button, the search input,
        and the filter chips
 - [ ] **G12** Click the sidebar member chip (lower-left:
@@ -6632,6 +6639,7 @@ FSM, unlike `flows/detail`).
   and `MEMBER_VERBS` grants a member no route this
   subsection through G26 needs (no row for `/identities`,
   `/identities/:id`, `/identities/:id/pii`,
+  `organizations/:id/invitations/:membership-id/profile`,
   `/identities/:id/tokens` GET, `/identities/:id/
   providers`, `/identities/:id/registration`, or `PUT
   organizations/:id/ai-agents/:id`); a 403 here is a
@@ -6681,15 +6689,39 @@ FSM, unlike `flows/detail`).
   and Bio, toggle one strength on and one off, click
   Save. PASS: toast "Member saved"
   appears. PASS: the page returns to read mode showing
-  the edits. Reload; all edits persist.
-  Pin: tests/api-human-members.test.ts 'a strengths PUT
-       replaces the list — the toggled-on id persists'
+  the edits. Reload; all edits persist. The save is a
+  `PUT organizations/:id/invitations/:membership-id/
+  profile`, latched on the `If-Match` of the read it was
+  formed from.
+  Pin: tests/api-membership-profile.test.ts 'a PUT with
+       If-Match replaces the profile' (decides a save
+       latched on the held head replaces the profile's
+       whole body, strengths included);
+       tests/browser/member-strengths.test.ts 'chip
+       toggles persist on save and reload (AA9)'
        (decides toggling one strength off and another on
-       in one save leaves exactly the new set on the
-       next GET); exploratory — the live toast,
-       read-mode return, the Phone/Bio edit (a separate
-       `PUT identities/:id/pii` this test never calls),
-       and reload persistence
+       in one save persists across a reload);
+       exploratory — the live toast, read-mode return,
+       the Phone/Bio edit (a separate
+       `PUT identities/:id/pii` these tests never
+       call), and reload persistence
+- [ ] **G21a** At Stark, as Tony Stark (the seeded
+  organization admin, who holds a seat at Stark and a
+  second at Wayne): open his own detail, click Edit,
+  change Title, click Save. PASS: toast "Member saved";
+  read mode shows the new title. Switch to the second
+  organization (Wayne) and open the same member's
+  detail. PASS: Wayne's title is unchanged ("Contractor"),
+  and Stark's reads the edited title: the title belongs
+  to each seat's profile, and an edit at one
+  organization never reaches the other.
+  Pin: tests/browser/membership-profile.test.ts 'an
+       edit at one organization leaves the other's
+       profile' (decides a Title edit at Stark changes
+       Stark's profile and leaves Wayne's);
+       tests/api-membership-profile.test.ts 'one identity
+       reads a different profile at each organization'
+       (decides the same at the API)
 - [ ] **G22** Click Edit, change a field, press `Escape`.
   PASS: edits discarded, view returns to read mode.
   Pin: exploratory — the live Escape-to-discard toggle
@@ -7143,17 +7175,21 @@ FSM, unlike `flows/detail`).
        login landing in Wayne
 - [ ] **G41** Person and agent writes land on the message
   plane. On a human detail page, click Edit, change
-  Title or Bio, and Save. PASS: `PUT /identities/:id`
-  (and PII when contact fields change) persists the
-  profile; reload shows the new values. On an AI
+  Title or Bio, and Save. PASS: `PUT
+  organizations/:id/invitations/:membership-id/profile`
+  (and `PUT identities/:id/pii` when contact fields
+  change) persists the profile; reload shows the new
+  values. On an AI
   detail page, change Description or Skill Focus and
   Save. PASS: `PUT organizations/:id/ai-agents/:id`
   persists, latched on the `If-Match` of the read it came
   from; reload shows the new values. No composing POST writes
   three pairs.
-  Pin: tests/adapters-members.test.ts 'putHumanMember
-       updates the identity profile' (decides a Title
-       edit persists via `PUT identities/:id`);
+  Pin: tests/adapters-members.test.ts
+       'putMembershipProfile updates the membership
+       profile' (decides a Title edit persists via the
+       profile's PUT, whose answer is the head a read
+       then finds);
        tests/members-detail-reduce.test.ts 'a changed
        field returns the full four-field patch' (decides
        a changed PII field — the fixture changes `name`,
@@ -7169,11 +7205,11 @@ FSM, unlike `flows/detail`).
        Focus edit persists via
        `PUT organizations/:id/ai-agents/:id`);
        tests/adapters-members.test.ts 'a member save
-       latches its identity read and its held PII' and
+       latches the profile read it was formed from' and
        tests/adapters-ai-members.test.ts 'an AI member
        save latches its read and answers the new head'
        (record every request a save sends and find
-       exactly `[['PUT', identity etag], ['PUT', PII
+       exactly `[['PUT', profile etag], ['PUT', PII
        etag]]` and `[['PUT', held etag]]` — together they
        decide no composing POST and the AI `If-Match`
        latch); exploratory — the live reload showing the

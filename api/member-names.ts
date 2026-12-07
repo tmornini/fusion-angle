@@ -31,10 +31,12 @@ export async function memberNamesOf(
             selectOrganizationMemberships(
                 db, organization,
                 { kind: 'state', state: 'accepted' },
+                'omitted',
             ),
             selectOrganizationMemberships(
                 db, organization,
                 { kind: 'state', state: 'removed' },
+                'omitted',
             ),
             selectHeadsAtPath(
                 db, canonicalPath(organization, '/ai-agents/'),

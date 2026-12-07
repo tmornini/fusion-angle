@@ -468,24 +468,10 @@ export const SYSTEM_MEMBER_NAME = 'System';
 // the universal key: member.id === identity.id, always.
 export type IdentityKind = 'person' | 'service';
 
-// Person-only org profile. Whole or absent — never a
-// partial. Title is not PII; name/email/phone/bio stay
-// on the pii facet.
-export interface IdentityProfileFields {
-    title: string;
-    department: string;
-    strengths: string[];
-    team_dimensions: Record<string, number>;
-}
-
-// The entity less its id: a service, a person without
-// a profile, or a person with all four profile fields.
-// `Omit<IdentityEntity, 'id'>` would collapse the union
-// to its common keys, so callers name this type instead.
-export type IdentityEntityFields =
-    | { kind: 'service' }
-    | { kind: 'person' }
-    | ({ kind: 'person' } & IdentityProfileFields);
+// The entity less its id: its kind alone. A person's
+// profile is each membership's own document
+// (MembershipProfileEntity).
+export type IdentityEntityFields = { kind: IdentityKind };
 
 export type IdentityEntity =
     IdentityEntityFields & { id: Id };
@@ -655,30 +641,34 @@ export class Identity {
 // Parent row: a member's shared identity. Only the kind
 // discriminant lives here; the display name lives with the
 // kind (ai_members.name, identity_pii.name) or as the
-// SYSTEM_MEMBER_NAME constant. Kind-specific detail lives in
-// human_members / ai_members keyed by the same id. A
-// 'system' member is a parent row with no detail row.
+// SYSTEM_MEMBER_NAME constant. A person's detail lives in its
+// PII and in the profile of each membership; an AI's in the
+// organization's ai-agents document. A 'system' member is a
+// parent row with no detail row.
 export interface MemberEntity {
     id: MemberId;
     type: MemberKind;
 }
 
-// human_members detail row, keyed by the shared member id.
-// Contact PII (name/email/phone/bio) lives in identity_pii;
-// this row carries only the org profile.
-export interface HumanMemberEntity {
-    id: MemberId;
+// A membership's profile: what its organization says about
+// the person in the seat. `id` is the membership name,
+// `<organization-id>:<identity-id>`, as PII's is its
+// identity's id. Contact PII (name/email/phone/bio) lives
+// in identity_pii.
+export interface MembershipProfileEntity {
+    id: string;
     title: string;
     department: string;
     strengths: string[];
     team_dimensions: Record<string, number>;
 }
 
-// A person's org profile as read from the identity
-// document: whole, or absent. No field is ever
-// defaulted — a reader that needs a label decides what
-// absence looks like at its own call site.
-export type HumanProfile =
+// A person's profile at one organization, as the roster's
+// join or the membership's profile document carried it:
+// whole, or absent. No field is ever defaulted — a reader
+// that needs a label decides what absence looks like at
+// its own call site.
+export type MembershipProfile =
     | {
         readonly present: true;
         readonly title: string;
@@ -696,11 +686,11 @@ export class HumanMember {
     readonly membership: HttpMessage<MembershipEntity>;
     readonly #id: MemberId;
     readonly #pii: MemberPii;
-    readonly #profile: HumanProfile;
+    readonly #profile: MembershipProfile;
 
     constructor(
         parent: MemberEntity,
-        profile: HumanProfile,
+        profile: MembershipProfile,
         pii: MemberPii,
         membership: HttpMessage<MembershipEntity>,
     ) {
@@ -718,7 +708,7 @@ export class HumanMember {
         return this.#pii;
     }
 
-    profile(): HumanProfile {
+    profile(): MembershipProfile {
         return this.#profile;
     }
 
@@ -1391,11 +1381,14 @@ export type MembershipEntity =
 // stored body and its identity's kind, derived when served
 // and never stored. A member is human if and only if that
 // kind is 'person'. Invitee name and email join from live
-// PII when the slot exists; erasure omits them.
+// PII when the slot exists; erasure omits them. The seat's
+// profile joins for an organization admin's read when the
+// seat has one; every other read omits it.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
     invitee_name?: string;
     invitee_email?: string;
+    profile?: Omit<MembershipProfileEntity, 'id'>;
 };
 
 // An invitation binding an identity to an organization, awaiting the holder's

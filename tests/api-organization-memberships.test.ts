@@ -15,6 +15,7 @@ import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { landMembership } from './membership-fixtures.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import {
     apiRequest,
     partBodiesOf,
@@ -28,6 +29,8 @@ import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const DAVE = generateIdentifier();
+// organizationToken's subject.
+const ORGANIZATION_ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const AT = '2026-01-01T00:00:00.000000Z';
 const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
 const INVITATION_ALPHABET =
@@ -283,7 +286,7 @@ Deno.test(
             id,
             kind: 'human',
             membership: { type: 'member', at: AT },
-            identity: {
+            profile: {
                 title: 'Engineer',
                 department: 'Product',
                 strengths: [],
@@ -371,7 +374,7 @@ Deno.test(
                 body: {
                     ...body,
                     id: generateIdentifier(),
-                    identity: {
+                    profile: {
                         department: 'Product',
                         strengths: [],
                         team_dimensions: {},
@@ -397,6 +400,129 @@ Deno.test(
         ));
     },
 );
+
+function humanBody(id: string) {
+    return {
+        id,
+        kind: 'human',
+        membership: { type: 'member', at: AT },
+        profile: {
+            title: 'QA Lead',
+            department: 'Operations',
+            strengths: [],
+            team_dimensions: {},
+        },
+        pii: {
+            name: 'Ada',
+            email: 'ada@x.com',
+            phone: '',
+            bio: '',
+        },
+    };
+}
+
+// One statement, four geneses: each lands one pair, all at
+// one stamp.
+Deno.test('a human statement lands the membership, the'
+    + ' identity, the PII, and the profile', async () => {
+    const { db, admin } = await seeded();
+    const id = generateIdentifier();
+    const name = membershipNameOf(STARK, id);
+    const created = await post(db, admin, humanBody(id));
+    assertStrictEquals(created.status, 201);
+    await created.body?.cancel();
+    const profile = await read(
+        db, admin, nest('invitations') + name + '/profile',
+    );
+    assertStrictEquals(profile.status, 200);
+    assertEquals(await profile.json(), {
+        id: name,
+        title: 'QA Lead',
+        department: 'Operations',
+        strengths: [],
+        team_dimensions: {},
+    });
+    const identity = await read(db, admin, '/identities/' + id);
+    assertStrictEquals(identity.status, 200);
+    assertEquals(await identity.json(), { id, kind: 'person' });
+    const pairs = await ownerPairsOf(db);
+    const landed = [
+        ['/invitations/', name],
+        ['/identities/', id],
+        ['/identities/' + id + '/', 'pii'],
+        ['/invitations/' + name + '/', 'profile'],
+    ].map(([path, document]) => pairs.filter(
+        (pair) => pair.path === path && pair.name === document,
+    ));
+    assertEquals(
+        landed.map((found) => found.length), [1, 1, 1, 1],
+    );
+    assertStrictEquals(
+        new Set(landed.map((found) => found[0]!.response_at))
+            .size,
+        1,
+    );
+    // The identity's pair is stamped with the token's
+    // identity, the organization admin who sent the statement.
+    assertStrictEquals(
+        landed[1]![0]!.requester_identity_id, ORGANIZATION_ADMIN,
+    );
+});
+
+Deno.test('the statement refuses an identity body',
+async () => {
+    const { db, admin } = await seeded();
+    const id = generateIdentifier();
+    const { profile: identity, ...rest } = humanBody(id);
+    const before = (await db.messagePairs.getAll()).length;
+    const refused = await post(db, admin, { ...rest, identity });
+    assertStrictEquals(refused.status, 400);
+    assertEquals(await refused.json(), {
+        error: 'unexpected key "identity" for MembershipCreate',
+    });
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
+});
+
+Deno.test('a human statement without a profile is 400',
+async () => {
+    const { db, admin } = await seeded();
+    const { profile: _profile, ...rest } = humanBody(
+        generateIdentifier(),
+    );
+    const before = (await db.messagePairs.getAll()).length;
+    const refused = await post(db, admin, rest);
+    assertStrictEquals(refused.status, 400);
+    assertEquals(await refused.json(), {
+        error: 'missing required key "profile" for MembershipCreate',
+    });
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
+});
+
+Deno.test('an AI or service statement carrying a profile is 400',
+async () => {
+    const { db, admin } = await seeded();
+    const { profile } = humanBody(generateIdentifier());
+    for (
+        const body of [
+            aiBody(generateIdentifier()),
+            serviceBody(generateIdentifier()),
+        ]
+    ) {
+        const before = (await db.messagePairs.getAll()).length;
+        const refused = await post(db, admin, { ...body, profile });
+        assertStrictEquals(refused.status, 400);
+        assertEquals(await refused.json(), {
+            error: 'unexpected key "profile" for MembershipCreate',
+        });
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    }
+});
 
 Deno.test('admin POST memberships creates one accepted AI',
 async () => {

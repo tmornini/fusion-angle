@@ -89,7 +89,7 @@ name: specs, plans, and code comments cite it.
   gate (`assertServingPrivileges`) does not measure:
   TRUNCATE, REFERENCES, TRIGGER, and MAINTAIN on
   `fa_message_pairs`; UPDATE and DELETE on
-  `fa_pii_deletes`, a simple view without
+  `fa_erasure_deletes`, a simple view without
   `security_invoker`, so a write through it runs as
   `fa_owner`, past every row policy; BYPASSRLS; CREATE
   on the schema or the database; and a SET-only
@@ -112,7 +112,7 @@ name: specs, plans, and code comments cite it.
   move stays the owner's `pg_dump`. The brainstorm
   settles whether the archiver's view also applies the
   ledger fence's hiding rule, so an archive never holds
-  removed PII.
+  removed PII or a removed profile.
   Cross-environment blocking, so
   `./bin/deploy --render TOKEN --commit SHA --postgres
   mock-data` can never wipe the tenant database from a
@@ -183,38 +183,27 @@ name: specs, plans, and code comments cite it.
   cannot claim a work order sitting on a node that
   lists only Sarah; the row stays in available.
   Rank: 2 · II · C1
-- **The membership profile** — an organization-side profile
-  per membership, so the identity "Tony Stark, CEO"
-  holding a contractor membership elsewhere appears
-  there as "contractor": the document shape (keys on
-  the membership body, or a nested facet under the
-  membership mirroring `identities/:id/pii` — the
-  brainstorm decides, under the ledger fence's rule
-  (`docs/superpowers/specs/ledger-fence-design.md`)
-  that a
-  profile removable on its own is its own document,
-  since keys on the membership body would hide that
-  membership's whole history), its validator, derive,
-  seed, the roster and detail reads, and the Members
-  page's edit. The membership read omits
-  `organization_name` and `invited_by_name`; restoring
-  them is a read scoped to the relationship, and that
-  read does not exist. Organization-nest invitation
-  reads already join `invitee_name` and
-  `invitee_email` from live PII
-  (`api/invitations-domain.ts:494-525`). One profile still rides the identity
-  (`HumanProfile`, `shared/types.ts:710`; `profileOf`,
-  `client/members.ts:88-101`), and the roster reports a
-  seat with none as `{ present: false }`
-  (`client/members.ts:124`). The seed
-  already carries the contradiction (the seeded
-  organization admin holds
-  two memberships with one title). It replaces the
-  roster's absent profile with the read. The designer
-  roster reads only each member's name today; whether
-  "Processes" or "Headless AI worker" shows the
-  membership profile is the operator's call.
-  Rank: 2 · IV · C2
+- **The invitee's read of who invites them** — a pending
+  invitation shows the absence marker (`—`) where the
+  inviting organization's name and the inviter's name
+  belong (`buildInviteeRow`,
+  `web-app/app/presenters/invitation-list.ts:59-79`;
+  TEST-PLAN B27), because the identity-nest read
+  `identities/:id/invitations/` serves the stored
+  membership alone (`client/invitations.ts:36-47`), and
+  the membership body names no inviter
+  (`MembershipFields`, `shared/types.ts`). The invitee is
+  no member of the organization, so neither its roster
+  nor its documents answer them. Restoring
+  `organization_name` and `invited_by_name` is a read
+  scoped to the relationship: the invitee reads those two
+  names for an organization whose pending invitation names
+  them, and nothing more. Split from the membership
+  profile (`docs/superpowers/specs/membership-profile-design.md`,
+  Defers). Oracle: Riley Okafor's pending Stark invitation
+  reads "Stark Industries" and its inviter's name; an
+  identity with no invitation reads neither.
+  Rank: 2 · V · C2
 - **Two processes** — high availability for the app and
   for Postgres on Render. The app's precondition is in
   the tree: a claim decides expiry against its
@@ -248,8 +237,9 @@ name: specs, plans, and code comments cite it.
   `api/mock-data/seed-message-pairs.ts:2465`), and a
   service signs in by `client_credentials` and holds
   none; `postHumanMemberCreation`
-  (`client/members.ts:278`) lands the identity, its
-  PII, and a membership, and no credential, for a
+  (`client/members.ts:308`) lands the identity, its
+  PII, its profile, and a membership, and no
+  credential, for a
   member who cannot sign in. One primitive, two flows:
   a single-use, expiring, emailed link whose holder
   sets a password — sent when an invitation is
@@ -549,14 +539,16 @@ Each entry carries its oracle.
   lands over a DELETE head), and a singleton's first
   write sends no declaration: `putClientRegistration`
   and `deleteClientRegistration`
-  (`client/identities.ts:237`, `:258`) and the PII hop
-  of `putHumanMember` (`client/members.ts:270`) send no
+  (`client/identities.ts:237`, `:258`) and `putMemberPii`
+  (`client/members.ts:299`) send no
   conditional when the page read absence, though the
   transport has `'creates'` (`If-None-Match: *`,
   `client/request-context.ts:110`), used by the
   instance create (`client/record-instances.ts:117`) and
-  the membership seat of `postHumanMemberCreation`
-  (`client/members.ts:304`), so
+  by `putMembershipProfile`
+  (`client/members.ts:280`), which sends the `'creates'`
+  latch `getMembershipProfile` returns where its read
+  found none (`client/members.ts:216`), so
   two tabs registering the same client at once overwrite
   each other silently. An id is
   an identity: reusing one lets a stale reference — a
@@ -999,9 +991,16 @@ Each entry carries its oracle.
   `web-app/projects/index.ts`,
   `web-app/records/record-panel.ts`,
   `web-app/records/index.ts`,
-  `web-app/organization/index.ts`, and the PII hop of
-  `putHumanMember` in `client/members.ts`), so every
+  `web-app/organization/index.ts`, and the profile and
+  PII saves of `web-app/members/detail.ts`, through
+  `putMembershipProfile` and `putMemberPii` in
+  `client/members.ts`),
+  so every
   retry refuses until a bell refetch or a reload; the
+  members page holds the profile head its own save
+  lands (`reduceProfileSave`) and not the PII head,
+  which a save whose reload fails leaves stale by its
+  own write; the
   drag reorders surface nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
@@ -2091,10 +2090,6 @@ measurement, and internal work.
   Rank: 3 · III · C3
 - Attribute drag-reorder (TEST-PLAN R8)
   Rank: 3 · V · C2
-- Profile as its own document,
-  `identities/:id/profile`, 404 = no profile — closes
-  whole-or-none — `tests/api-identity-document.test.ts`
-  Rank: 3 · VII · C2
 - A person identity's genesis also creates that
   person's personal organization, an organization like
   any other, with an accepted `admin` membership, in
@@ -2839,7 +2834,7 @@ measurement, and internal work.
   body is one the gate refuses today. Its cost is not
   measured: the memory seed loads in 1.7 s with a
   cheap hasher, and the gate adds validation and
-  authorization to each of 2,553 rows. Beyond the
+  authorization to each of 2,565 rows. Beyond the
   axiom it buys two things. The seed could no longer
   write a body the gate would refuse. And the API
   documentation generator could take a write sample's
@@ -2895,14 +2890,9 @@ measurement, and internal work.
   `FlowSummary`, `FlowListItem`, `BoundFlowSummary`,
   and the transition and claim projections — keep
   their shapes and drop the responses they were built
-  from. `putHumanMember` (`client/members.ts`) answers
-  void: its two heads, the identity's and the PII's,
-  have no holder — the members page re-reads after a
-  save (`web-app/members/detail.ts:563`) — and the one
-  head a write verb owes is a composite shape for this
-  bullet to name. `postObjectiveCreation` and
+  from. `postObjectiveCreation` and
   `postObjectiveRevision` (`client/objectives.ts:261`,
-  `:296`) answer void too. Oracle: every client read verb returns a
+  `:296`) answer void. Oracle: every client read verb returns a
   message, an array of messages, or a value whose
   `message` members name every response it was built
   from
@@ -2953,7 +2943,7 @@ measurement, and internal work.
   Rank: 4 · III · C3
 - Roster map mints `{ deleted: true }` before the PII
   fill. `buildHumanMemberMap` plants a tombstone on
-  every seat (`client/members.ts:128`);
+  every seat (`client/members.ts:127`);
   `getHumanMemberMap` then overwrites it: a sentinel
   standing in for absence. A fill that throws leaves seats looking
   erased. Oracle: `buildHumanMemberMap` carries no
@@ -3061,8 +3051,8 @@ measurement, and internal work.
   Rank: 4 · IV · C1
 - `postServiceDocumentOp` (`api/routes.ts:2660-2677`)
   and the AI op answer an entity and write nothing when
-  given no pair; `tests/mock-data-pairs.test.ts:84-170`'s
-  count addends do not sum to 2553. Oracle: the ops
+  given no pair; `tests/mock-data-pairs.test.ts:84-175`'s
+  count addends do not sum to 2565. Oracle: the ops
   refuse a missing pair, and the addends sum to
   `EXPECTED_MESSAGE_PAIR_COUNT`.
   Rank: 4 · IV · C1
@@ -3993,9 +3983,9 @@ measurement, and internal work.
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:225-229`,
-  `:261-271`, beside the save's own re-read at
-  `:563`); `#noteMutation` / `history()` beside
+  bell, `web-app/members/detail.ts:279-287`,
+  `:349-366`, beside the save's own re-read at
+  `:685`); `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header
@@ -4333,7 +4323,7 @@ measurement, and internal work.
   out. The quick reductions come first, before any
   memo: decode once before sorting rather than inside
   the comparator (`client/admin.ts:46`,
-  `client/members.ts:80-81`,
+  `client/members.ts:94-95`,
   `client/organizations.ts:22`, and
   `client/objectives.ts:52-55`, whose four callers are
   `client/objectives.ts:244`,

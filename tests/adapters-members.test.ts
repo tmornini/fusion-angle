@@ -9,7 +9,23 @@ import { handleRequest } from '../api/api.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { adminContext } from './context-fixtures.ts';
 import { seedServiceIdentity } from './identity-fixtures.ts';
-import { recordedContext } from './in-page-facade.ts';
+import {
+    IN_PROCESS_ORIGIN,
+    inPageContext,
+    inProcessFetch,
+    recordedContext,
+} from './in-page-facade.ts';
+import { createHttpFacade } from '../client/http-facade.ts';
+import type { RequestContext } from
+    '../client/request-context.ts';
+import { createAppClient } from '../web-app/app/client.ts';
+import {
+    recordingFetch,
+    type SentRequest,
+} from './fixtures/recording-fetch.ts';
+import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
+import { sharedMockDb } from './mock-seed.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import { deriveIdentityPii } from
@@ -19,11 +35,11 @@ import {
     featuredHumanMembers,
     getAdminSeatIds,
     getHumanMember,
-    getHumanMemberProfile,
     getHumanMembers,
     postHumanMemberCreation,
     postMembershipRemoval,
-    putHumanMember,
+    putMemberPii,
+    putMembershipProfile,
     type HumanMemberDraft,
 } from '../client/members.ts';
 import {
@@ -44,13 +60,16 @@ import {
     nowUtc,
     type HumanMember,
     type MembershipEntity,
+    type MembershipProfileEntity,
     type MembershipReadEntity,
 } from '../shared/types.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
     HTTP_CONFLICT,
+    HTTP_FORBIDDEN,
     HTTP_NOT_FOUND,
+    HTTP_PRECONDITION_FAILED,
     RequestError,
 } from '../shared/http-errors.ts';
 import { membershipNameOf } from
@@ -85,6 +104,10 @@ function membershipResource(identityId: string): string {
         + membershipNameOf(STARK, identityId);
 }
 
+function profileResource(identityId: string): string {
+    return membershipResource(identityId) + '/profile';
+}
+
 Deno.test(
     'postHumanMemberCreation persists identity'
     + ' PII and an accepted membership',
@@ -102,10 +125,13 @@ Deno.test(
         // Phase Final Task 2: members/human_members ROW
         // halves stripped — parent via message-plane GET.
         const row = (await ctx.GET<{
-            id: string; kind: string; title: string;
+            id: string; kind: string;
         }>('identities/' + ALICE)).body().toValue();
         assertStrictEquals(row.kind, 'person');
-        assertStrictEquals(row.title, 'Engineer');
+        const profile = (await ctx.GET<MembershipProfileEntity>(
+            profileResource(ALICE),
+        )).body().toValue();
+        assertStrictEquals(profile.title, 'Engineer');
         const pii = await deriveIdentityPii(db, ALICE);
         assertStrictEquals(pii.name, 'Alice');
         const membership = (await ctx.GET<MembershipEntity>(
@@ -134,7 +160,7 @@ Deno.test(
                 type: 'member',
                 at: membership.at,
             },
-            identity: {
+            profile: {
                 title: 'Engineer',
                 department: 'Product',
                 strengths: [],
@@ -194,7 +220,7 @@ Deno.test(
         await postHumanMemberCreation(ctx, id, draft);
         const member = await getHumanMember(ctx, id);
         assert(member !== null);
-        await postMembershipRemoval(ctx, member);
+        await postMembershipRemoval(ctx, member.member);
         const removed = await ctx.GET<MembershipEntity>(
             membershipResource(id),
         );
@@ -221,17 +247,16 @@ Deno.test(
 );
 
 Deno.test(
-    'putHumanMember updates the identity profile',
+    'putMembershipProfile updates the membership profile',
     async () => {
         const { db, ctx } = await adminContext();
         await seedCurrentMember(db);
-        await seedHumanMember(db, 'xdaJyuuPyHfffCGLhqDrOQ', 'Original Name');
-        const { read } = await getHumanMemberProfile(
-            ctx, 'xdaJyuuPyHfffCGLhqDrOQ',
-        );
-        await putHumanMember(
-            ctx, 'xdaJyuuPyHfffCGLhqDrOQ', {
-                held: read,
+        await seedHumanMember(db, ALICE, 'Original Name');
+        const detail = await getHumanMember(ctx, ALICE);
+        assert(detail !== null);
+        const saved = await putMembershipProfile(
+            ctx, ALICE, {
+                latch: detail.profileLatch,
                 body: {
                     title: 'Lead',
                     department: 'Product',
@@ -240,12 +265,103 @@ Deno.test(
                 },
             },
         );
-        const after = (await ctx.GET<{
-            id: string; title: string;
-        }>('identities/xdaJyuuPyHfffCGLhqDrOQ')).body().toValue();
-        assertStrictEquals(after.title, 'Lead');
+        const after = await ctx.GET<MembershipProfileEntity>(
+            profileResource(ALICE),
+        );
+        assertStrictEquals(after.body().toValue().title, 'Lead');
+        // The verb answers the head a read then finds.
+        assertEquals(
+            saved.body().toValue(), after.body().toValue(),
+        );
+        assertStrictEquals(
+            saved.query('header.etag').toText(),
+            after.query('header.etag').toText(),
+        );
     },
 );
+
+const SEEDED_PROFILE = {
+    present: true,
+    title: 'product_manager',
+    department: 'Product',
+    strengths: [],
+    team_dimensions: {},
+};
+
+Deno.test('getHumanMembers returns each seat\'s profile as read',
+async () => {
+    const { db, ctx } = await adminContext();
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Profiled Member');
+    assertEquals(
+        Object.fromEntries(
+            (await getHumanMembers(ctx)).map((member) => [
+                member.idForLink(), member.profile(),
+            ]),
+        ),
+        {
+            XXZruirZyAOoRpNxaDnpSA: { present: false },
+            [id]: SEEDED_PROFILE,
+        },
+    );
+});
+
+Deno.test('an organization admin\'s palette features six members',
+async () => {
+    const ctx = inPageContext(
+        await sharedMockDb(), await organizationToken(),
+    );
+    assertStrictEquals(
+        featuredHumanMembers(await getHumanMembers(ctx)).length,
+        6,
+    );
+});
+
+Deno.test('getHumanMember reads a seat with no profile as absent',
+async () => {
+    const { db, ctx } = await adminContext();
+    const never = generateIdentifier();
+    await seedSeat(db, STARK, never, 'member');
+    const removed = generateIdentifier();
+    await seedHumanMember(db, removed, 'Removed Profile');
+    const held = await getHumanMember(ctx, removed);
+    assert(held !== null && held.profileLatch !== 'creates');
+    await ctx.DELETE(profileResource(removed), held.profileLatch);
+    const reads = await Promise.all([never, removed].map(
+        (id) => getHumanMember(ctx, id),
+    ));
+    assertEquals(
+        reads.map((read) => [
+            read?.member.profile(), read?.profileLatch,
+        ]),
+        [
+            [{ present: false }, 'creates'],
+            [{ present: false }, 'creates'],
+        ],
+    );
+});
+
+Deno.test('getHumanMember lets a member\'s 403 through',
+async () => {
+    const { db } = await adminContext();
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Profiled Member');
+    const member = generateIdentifier();
+    await seedSeat(db, STARK, member, 'member');
+    const ctx = inPageContext(
+        db, await organizationToken(member, STARK),
+    );
+    const err = await assertRejects(
+        () => getHumanMember(ctx, id),
+        RequestError,
+    );
+    assertStrictEquals(err.status, HTTP_FORBIDDEN);
+    assertStrictEquals(
+        err.message,
+        'forbidden: GET /' + profileResource(id)
+            + ' requires a role this principal lacks ()',
+    );
+});
 
 Deno.test('featuredHumanMembers keeps only members with a dept',
 () => {
@@ -275,51 +391,6 @@ function outside(method: string, path: string): string {
         + ' organization';
 }
 
-Deno.test('an admin cannot store a membership-less'
-    + ' identity document',
-async () => {
-    const { db, ctx } = await adminContext();
-    const id = generateIdentifier();
-    const before = (await db.messagePairs.getAll()).length;
-    const err = await assertRejects(
-        () => ctx.PUT('identities/' + id, { kind: 'person' }),
-        RequestError,
-    );
-    assertStrictEquals(err.status, 403);
-    assertStrictEquals(
-        err.message,
-        outside('PUT', '/identities/' + id) + ' ()',
-    );
-    const read = await assertRejects(
-        () => getHumanMemberProfile(ctx, id),
-        RequestError,
-    );
-    assertStrictEquals(read.status, 403);
-    assertStrictEquals(
-        read.message,
-        outside('GET', '/identities/' + id) + ' ()',
-    );
-    assertStrictEquals(
-        (await db.messagePairs.getAll()).length, before,
-    );
-});
-
-Deno.test('a full identity document reads 1:1', async () => {
-    const { db, ctx } = await adminContext();
-    const id = generateIdentifier();
-    await seedHumanMember(db, id, 'Whole Profile');
-    assertEquals(
-        (await getHumanMemberProfile(ctx, id)).profile,
-        {
-            present: true,
-            title: 'product_manager',
-            department: 'Product',
-            strengths: [],
-            team_dimensions: {},
-        },
-    );
-});
-
 Deno.test(
     'postMembershipRemoval removes the membership',
     async () => {
@@ -328,7 +399,7 @@ Deno.test(
         await seedHumanMember(db, id, 'Leaving Member');
         const member = await getHumanMember(ctx, id);
         assert(member !== null);
-        await postMembershipRemoval(ctx, member);
+        await postMembershipRemoval(ctx, member.member);
         const read = await ctx.GET<MembershipEntity>(
             membershipResource(id),
         );
@@ -350,13 +421,13 @@ Deno.test(
         const member = await getHumanMember(ctx, id);
         assert(member !== null);
         sent.length = 0;
-        await postMembershipRemoval(ctx, member);
+        await postMembershipRemoval(ctx, member.member);
         assertEquals(
             sent.map((r) => [r.method, r.ifMatch]), [
                 [
                     'PUT',
-                    member.membership.query('header.etag')
-                        .toText(),
+                    member.member.membership
+                        .query('header.etag').toText(),
                 ],
             ],
         );
@@ -377,29 +448,220 @@ const MEMBER_PII = {
     bio: '',
 };
 
-Deno.test('a member save latches its identity read and its'
-    + ' held PII', async () => {
+Deno.test('a member save latches the profile read it was formed'
+    + ' from', async () => {
     const { db } = await adminContext();
     const { ctx, sent } = recordedContext(
         db, await organizationToken(),
     );
     const id = generateIdentifier();
     await seedHumanMember(db, id, 'Original Name');
-    const member = await getHumanMember(ctx, id);
-    assert(member !== null);
-    const pii = member.pii();
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    const pii = detail.member.pii();
     assert(!pii.deleted);
-    const { read } = await getHumanMemberProfile(ctx, id);
+    const latch = detail.profileLatch;
+    assert(latch !== 'creates');
     sent.length = 0;
-    await putHumanMember(
-        ctx, id,
-        { held: read, body: MEMBER_DETAIL },
-        { current: pii, body: MEMBER_PII },
+    await putMembershipProfile(
+        ctx, id, { latch, body: MEMBER_DETAIL },
     );
-    assertEquals(sent.map((r) => [r.method, r.ifMatch]), [
-        ['PUT', read.query('header.etag').toText()],
-        ['PUT', pii.message.query('header.etag').toText()],
+    await putMemberPii(
+        ctx, id, { current: pii, body: MEMBER_PII },
+    );
+    assertEquals(
+        sent.map((r) => [r.method, r.path, r.ifMatch]),
+        [
+            [
+                'PUT', '/api/' + profileResource(id),
+                latch[0].query('header.etag').toText(),
+            ],
+            [
+                'PUT', '/api/identities/' + id + '/pii',
+                pii.message.query('header.etag').toText(),
+            ],
+        ],
+    );
+});
+
+Deno.test('a save where the seat had none creates with'
+    + ' If-None-Match: *', async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedSeat(db, STARK, id, 'member');
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    sent.length = 0;
+    await putMembershipProfile(
+        ctx, id,
+        { latch: detail.profileLatch, body: MEMBER_DETAIL },
+    );
+    assertEquals(
+        sent.map((r) => [
+            r.method, r.path, r.ifMatch, r.ifNoneMatch,
+        ]),
+        [['PUT', '/api/' + profileResource(id), null, '*']],
+    );
+    assertEquals(
+        (await ctx.GET<MembershipProfileEntity>(
+            profileResource(id),
+        )).body().toValue(),
+        { id: membershipNameOf(STARK, id), ...MEMBER_DETAIL },
+    );
+});
+
+// A write's If-None-Match and If-Match, with the status it
+// was answered with.
+type Answered = readonly [string | null, string | null, number];
+
+// A context that records every request it sends and, for
+// each PUT, the status it was answered with.
+async function answeredContext(db: MemoryDbAdapter): Promise<{
+    readonly ctx: RequestContext;
+    readonly sent: SentRequest[];
+    readonly answered: Answered[];
+}> {
+    const answered: Answered[] = [];
+    const recorded = recordingFetch(inProcessFetch(db));
+    const ctx = createAppClient(createHttpFacade(
+        IN_PROCESS_ORIGIN,
+        async (input, init) => {
+            const response = await recorded.fetch(input, init);
+            const request = recorded.sent.at(-1)!;
+            if (request.method === 'PUT') {
+                answered.push([
+                    request.ifNoneMatch,
+                    request.ifMatch,
+                    response.status,
+                ]);
+            }
+            return response;
+        },
+        TEST_GIT_SHA,
+    )).requestContext(await organizationToken());
+    return { ctx, sent: recorded.sent, answered };
+}
+
+Deno.test('two saves in a row replace the created profile',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, answered } = await answeredContext(db);
+    const id = generateIdentifier();
+    await seedSeat(db, STARK, id, 'member');
+    const first = await getHumanMember(ctx, id);
+    assert(first !== null);
+    await putMembershipProfile(
+        ctx, id,
+        { latch: first.profileLatch, body: MEMBER_DETAIL },
+    );
+    const second = await getHumanMember(ctx, id);
+    assert(second !== null);
+    const latch = second.profileLatch;
+    assert(latch !== 'creates');
+    await putMembershipProfile(ctx, id, {
+        latch, body: { ...MEMBER_DETAIL, title: 'Principal' },
+    });
+    assertEquals(answered, [
+        ['*', null, 201],
+        [null, latch[0].query('header.etag').toText(), 200],
     ]);
+    assertStrictEquals(
+        (await ctx.GET<MembershipProfileEntity>(
+            profileResource(id),
+        )).body().toValue().title,
+        'Principal',
+    );
+});
+
+Deno.test('a second save latches the head the first one landed',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, sent, answered } = await answeredContext(db);
+    const id = generateIdentifier();
+    await seedSeat(db, STARK, id, 'member');
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    sent.length = 0;
+    const saved = await putMembershipProfile(
+        ctx, id,
+        { latch: detail.profileLatch, body: MEMBER_DETAIL },
+    );
+    await putMembershipProfile(ctx, id, {
+        latch: [saved],
+        body: { ...MEMBER_DETAIL, title: 'Principal' },
+    });
+    // No read between the two: the second save holds the
+    // first one's answer.
+    assertEquals(sent.map((r) => r.method), ['PUT', 'PUT']);
+    assertEquals(answered, [
+        ['*', null, 201],
+        [null, saved.query('header.etag').toText(), 200],
+    ]);
+    assertStrictEquals(
+        (await ctx.GET<MembershipProfileEntity>(
+            profileResource(id),
+        )).body().toValue().title,
+        'Principal',
+    );
+});
+
+// A contact-only edit sends the profile it read: the page
+// latches that answer too.
+Deno.test('a save that changes nothing answers the head it left',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, answered } = await answeredContext(db);
+    const id = generateIdentifier();
+    await seedSeat(db, STARK, id, 'member');
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    const first = await putMembershipProfile(
+        ctx, id,
+        { latch: detail.profileLatch, body: MEMBER_DETAIL },
+    );
+    const second = await putMembershipProfile(
+        ctx, id, { latch: [first], body: MEMBER_DETAIL },
+    );
+    await putMembershipProfile(ctx, id, {
+        latch: [second],
+        body: { ...MEMBER_DETAIL, title: 'Principal' },
+    });
+    const etag = first.query('header.etag').toText();
+    assertEquals(answered, [
+        ['*', null, 201],
+        [null, etag, 200],
+        [null, etag, 200],
+    ]);
+});
+
+Deno.test('a profile save over a newer head is refused',
+async () => {
+    const { db, ctx } = await adminContext();
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    await putMembershipProfile(
+        ctx, id,
+        { latch: detail.profileLatch, body: MEMBER_DETAIL },
+    );
+    const err = await assertRejects(
+        () => putMembershipProfile(ctx, id, {
+            latch: detail.profileLatch,
+            body: { ...MEMBER_DETAIL, title: 'Principal' },
+        }),
+        RequestError,
+    );
+    assertStrictEquals(err.status, HTTP_PRECONDITION_FAILED);
+    assertStrictEquals(
+        (await ctx.GET<MembershipProfileEntity>(
+            profileResource(id),
+        )).body().toValue().title,
+        'Lead',
+    );
 });
 
 Deno.test('a member save cannot open a membership-less'
@@ -442,13 +704,14 @@ Deno.test('buildHumanMemberMap takes the seats in grant order',
     const earlier = generateIdentifier();
     const organization = 'AjdvjuECVZEgZoFajaIEkg';
     const membership = (identity: string, at: string) =>
-        responseMessage<MembershipEntity>({
+        responseMessage<MembershipReadEntity>({
             id: membershipNameOf(organization, identity),
             organization_id: organization,
             identity_id: identity,
             type: 'member',
             state: 'accepted',
             at,
+            identity_kind: 'person',
         });
     const map = buildHumanMemberMap([
         membership(later, '2026-01-02T00:00:00.000000Z'),
@@ -465,7 +728,7 @@ Deno.test(
         await seedHumanMember(db, id, 'Leaving Member');
         const member = await getHumanMember(ctx, id);
         assert(member !== null);
-        await postMembershipRemoval(ctx, member);
+        await postMembershipRemoval(ctx, member.member);
         assertStrictEquals(
             await getHumanMember(ctx, id), null,
         );

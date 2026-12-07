@@ -1,4 +1,5 @@
 import {
+    assert,
     assertEquals,
     assertMatch,
     assertNotMatch,
@@ -8,9 +9,11 @@ import {
     makeHumanMember, makeAIMember,
 } from './member-fixtures.ts';
 import {
-    reduceRefresh, reduceSave, humanMemberPiiPatchIfDirty,
-    isAbsentMember,
+    reduceProfileSave, reduceRefresh, reduceSave,
+    humanMemberPiiPatchIfDirty, isAbsentMember,
 } from '../web-app/members/detail.ts';
+import type { HttpMessage } from
+    '../shared/http-message/http-message.ts';
 import {
     RequestError,
     HTTP_NOT_FOUND,
@@ -20,6 +23,7 @@ import {
     HumanMember,
     type IdentityPiiEntity,
     type MembershipEntity,
+    type MembershipProfileEntity,
 } from '../shared/types.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import {
@@ -59,9 +63,13 @@ Deno.test(
             kind: 'editing' as const,
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
             draft: HUMAN_DRAFT,
         };
-        const fresh = makeHumanMember('hw_1', 'Sarah Chen');
+        const fresh = {
+            member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
+        };
         const next = reduceRefresh(current, fresh);
         // Same reference: the draft is sacred.
         assertStrictEquals(next, current);
@@ -75,12 +83,131 @@ Deno.test(
             kind: 'reading' as const,
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
         };
-        const fresh = makeHumanMember('hw_1', 'Sarah Chen');
+        const fresh = {
+            member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
+        };
         const next = reduceRefresh(current, fresh);
         assertStrictEquals(next.kind, 'reading');
         assertStrictEquals(next.variant, 'human');
-        assertStrictEquals(next.member, fresh);
+        assertStrictEquals(next.member, fresh.member);
+    },
+);
+
+Deno.test(
+    'the human state keeps profileLatch through refresh and'
+    + ' save',
+    () => {
+        const latch = [
+            responseMessage<MembershipProfileEntity>({
+                id: 'AjdvjuECVZEgZoFajaIEkg:hw_1',
+                title: 'Engineer',
+                department: 'Engineering',
+                strengths: [],
+                team_dimensions: {},
+            }),
+        ] as const;
+        const fresh = {
+            member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: latch,
+        };
+        const saved = reduceSave(fresh);
+        const refreshed = reduceRefresh({
+            kind: 'reading',
+            variant: 'human',
+            member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates',
+        }, fresh);
+        assertStrictEquals(
+            saved.variant === 'human' && saved.profileLatch,
+            latch,
+        );
+        assertStrictEquals(
+            refreshed.variant === 'human'
+                && refreshed.profileLatch,
+            latch,
+        );
+    },
+);
+
+const SAVED_PROFILE = {
+    title: 'Lead',
+    department: 'Product',
+    strengths: ['Leadership'],
+    team_dimensions: { focus: 4 },
+};
+
+function savedProfileMessage(): HttpMessage<MembershipProfileEntity> {
+    return responseMessage<MembershipProfileEntity>({
+        id: 'AjdvjuECVZEgZoFajaIEkg:hw_1', ...SAVED_PROFILE,
+    });
+}
+
+Deno.test(
+    'a landed profile save advances the latch and the held'
+    + ' profile and keeps the draft',
+    () => {
+        const member = makeHumanMember('hw_1', 'Sarah Chen');
+        const current = {
+            kind: 'editing' as const,
+            variant: 'human' as const,
+            member,
+            profileLatch: 'creates' as const,
+            draft: HUMAN_DRAFT,
+        };
+        const saved = savedProfileMessage();
+        const next = reduceProfileSave(current, saved);
+        assert(next.kind === 'editing' && next.variant === 'human');
+        assertEquals(next.profileLatch.length, 1);
+        assertStrictEquals(next.profileLatch[0], saved);
+        assertEquals(
+            next.member.profile(),
+            { present: true, ...SAVED_PROFILE },
+        );
+        assertStrictEquals(next.draft, HUMAN_DRAFT);
+        assertStrictEquals(next.member.idForLink(), 'hw_1');
+        assertStrictEquals(next.member.pii(), member.pii());
+        assertStrictEquals(
+            next.member.membership, member.membership,
+        );
+    },
+);
+
+Deno.test(
+    'a landed profile save reaches a page that left edit mode',
+    () => {
+        const member = makeHumanMember('hw_1', 'Sarah Chen');
+        const saved = savedProfileMessage();
+        const next = reduceProfileSave({
+            kind: 'reading',
+            variant: 'human',
+            member,
+            profileLatch: 'creates',
+        }, saved);
+        assert(next.kind === 'reading' && next.variant === 'human');
+        assertStrictEquals(next.profileLatch[0], saved);
+        assertEquals(
+            next.member.profile(),
+            { present: true, ...SAVED_PROFILE },
+        );
+        assertStrictEquals(next.member.pii(), member.pii());
+    },
+);
+
+Deno.test(
+    'a landed profile save leaves a member of another kind',
+    () => {
+        const current = {
+            kind: 'reading' as const,
+            variant: 'ai' as const,
+            member: makeAIMember('ai_1', 'Claude Opus'),
+        };
+        assertStrictEquals(
+            reduceProfileSave(current, savedProfileMessage()),
+            current,
+        );
     },
 );
 
@@ -108,6 +235,7 @@ Deno.test(
             kind: 'reading' as const,
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
         };
         const next = reduceRefresh(current, null);
         assertStrictEquals(next, current);
@@ -121,6 +249,7 @@ Deno.test(
             kind: 'editing' as const,
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
             draft: HUMAN_DRAFT,
         };
         const next = reduceRefresh(current, null);
@@ -135,6 +264,7 @@ Deno.test(
             kind: 'reading' as const,
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
         };
         const fresh = makeAIMember('ai_1', 'Claude Opus');
         const next = reduceRefresh(current, fresh);
@@ -307,7 +437,9 @@ Deno.test(
                 at: '2026-01-01T00:00:00.000000Z',
             }),
         );
-        const next = reduceSave(fresh);
+        const next = reduceSave({
+            member: fresh, profileLatch: 'creates',
+        });
         assertStrictEquals(next.kind, 'reading');
         assertStrictEquals(next.variant, 'human');
         assertStrictEquals(next.member, fresh);

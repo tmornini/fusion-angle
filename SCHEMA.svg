@@ -397,7 +397,7 @@
     </g>
     <g class="fence-line" data-role="fa_api">
       <text class="fence-role" x="66" y="774">fa_api</text>
-      <text class="fence-text" x="138" y="774">rows: fa_api_select hides an /identities/:id/pii pair older than its DELETE; fa_api_insert admits every insert</text>
+      <text class="fence-text" x="138" y="774">rows: fa_api_select hides a pii or profile pair older than its DELETE; fa_api_insert admits every insert</text>
     </g>
     <g class="fence-line" data-role="PUBLIC">
       <text class="fence-role" x="66" y="794">PUBLIC</text>

@@ -808,7 +808,7 @@ export function defineStoreAcceptance(
                     id,
                     kind: 'human',
                     membership: { type: 'member', at: AT },
-                    identity: {
+                    profile: {
                         title: 'Engineer',
                         department: 'Product',
                         strengths: [],
@@ -844,17 +844,18 @@ export function defineStoreAcceptance(
         const { db, token } = await ready();
         const root = '/organizations/' + ORGANIZATION;
         const member = generateIdentifier();
+        const profile = {
+            title: 'Engineer',
+            department: 'Product',
+            strengths: [],
+            team_dimensions: {},
+        };
         const seated = await handleRequest(db, req(
             'POST', root + '/memberships/', token, {
                 id: member,
                 kind: 'human',
                 membership: { type: 'member', at: AT },
-                identity: {
-                    title: 'Engineer',
-                    department: 'Product',
-                    strengths: [],
-                    team_dimensions: {},
-                },
+                profile,
                 pii: {
                     name: 'Kestrel Moss',
                     email: 'moss@example.com',
@@ -892,11 +893,16 @@ export function defineStoreAcceptance(
             'QUERY', root, token, { q: 'kestrel' },
         ));
         assertStrictEquals(searched.status, 200);
+        const bodies = (await partsOf<{
+            id: string;
+            profile?: unknown;
+        }>(searched)).map((part) => part.body().toValue());
         assertEquals(
-            (await partsOf<{ id: string }>(searched))
-                .map((part) => part.body().toValue().id),
+            bodies.map((body) => body.id),
             [idea, project, membershipNameOf(ORGANIZATION, member)],
         );
+        // The organization admin's seat read joins the profile.
+        assertEquals(bodies[2]?.profile, profile);
     });
 
     Deno.test(name + ': an empty head batch answers no'

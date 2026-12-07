@@ -18,9 +18,15 @@ document is `path` plus `name`: `pathname = path +
 name`, the URL API's word. `path`
 is the collection's path, always slash-bounded; `name` is
 the document's name within it — an identifier for most
-documents, a word (`pii`, `default-organization`, `binding`)
-for the singleton sub-documents, and empty for an
-operation. The ledger stores writes only — no GET rows. The
+documents, a word (`pii`, `profile`, `default-organization`,
+`binding`) for the singleton sub-documents, and empty for an
+operation. A person's PII is stored at
+(`/identities/<id>/`, `pii`); a membership's profile, the
+organization's own document, at
+(`/invitations/<organization-id>:<identity-id>/`, `profile`),
+beside the membership at (`/invitations/`,
+`<organization-id>:<identity-id>`). The ledger stores
+writes only — no GET rows. The
 table is named once, here, and anchored to `TABLE_NAMES` in
 `api/db.ts` (length 1). The name is `fa_message_pairs`.
 
@@ -209,7 +215,7 @@ columns, `id`, `operation_id`, `path`, `name`,
 `supersedes`, `requester_identity_id`, `method`,
 `response_at`, `request_hash`, `response`,
 `response_salt`, and `response_hash`; SELECT on the
-view `fa_pii_deletes`; and EXECUTE on eight functions,
+view `fa_erasure_deletes`; and EXECUTE on eight functions,
 the DDL's five and the fence's three below
 (`FA_FUNCTIONS`, `api/schema-postgres.ts`). The seven fenced
 columns — `request`, `request_salt`, `request_secrets`,
@@ -224,14 +230,19 @@ The fence is fixed SQL beside the DDL
 whole by every seed:
 
 - Two policies on `fa_message_pairs`, both bound to
-  `fa_api`. `fa_api_select` hides every
-  `identities/:id/pii` pair that precedes a DELETE at
-  its document; the DELETE head stays visible.
+  `fa_api`. `fa_api_select` hides, in two named cases,
+  every pair that precedes a DELETE at its document: a
+  `pii` pair under `/identities/`, and a `profile`
+  pair under `/invitations/`. The DELETE head and every
+  PUT after it stay visible, and so does every other
+  name at those paths: a membership's transitions,
+  stored at its profile's path, are never hidden.
   `fa_api_insert` admits every insert.
-- The view `fa_pii_deletes` (`path`, `response_at` of
-  each PII DELETE). The select policy reads it, not its
-  own table, which Postgres refuses as recursion; the
-  view runs with its owner's rights.
+- The view `fa_erasure_deletes` (`path`, `name`,
+  `response_at` of each DELETE of those two cases). The
+  select policy reads it, not its own table, which
+  Postgres refuses as recursion; the view runs with its
+  owner's rights.
 - Three `SECURITY DEFINER` functions the owner runs for
   `fa_api`: `fa_organization_row_for_share` and
   `fa_organization_row_for_update` take the
@@ -245,9 +256,10 @@ whole by every seed:
   paragraph names.
 
 The memory backend projects every read to the same
-twelve fields and hides the same PII pairs in
-TypeScript, so a fenced read fails in the memory suite
-before it reaches Postgres.
+twelve fields and hides the same PII and profile pairs
+in TypeScript (`isErased`, `api/backend-buffer-tx.ts`),
+so a fenced read fails in the memory suite before it
+reaches Postgres. `fa_owner` still reads every pair.
 
 ## PII removal is a tombstone
 
