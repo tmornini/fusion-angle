@@ -2908,6 +2908,56 @@ a later task's text differ, this note is the tree.
   proves a pin on a commit (the scripts refuse a dirty
   tree) commits the mutant on top under a subject that
   says so, and drops it with `git reset --hard HEAD~1`.
+- **T2.3 is built** (`Pin invitations to an unknown
+  address`, `Extract the invitation's membership
+  parent`, `Invite any address under the creation
+  hold`). The design's "As built" under the invitation
+  POST holds the manager's calls: the password rule,
+  the mail that names no organization, the same reads
+  on every path.
+  - `postOrganizationInvitation` takes `mail` as its
+    eleventh parameter; `postSeedInvitation` keeps the
+    ten. `deliveryEventSibling(name, at, outcome)`
+    mints its own document id.
+  - Private in `api/invitations-domain.ts`, and shaped
+    for T2.5 to reuse: `deliverInvitation` (send, then
+    land the event, `notify` in a `finally`),
+    `holdsLivePassword`, `lacksName`,
+    `invitationParentOf`, `invitationWriteOf`,
+    `newPersonSiblings`, `holderOf`.
+  - Events rest at `deliveriesPathOf(name)`, body
+    `{ at, outcome }`, `at` the request's `requestAt`,
+    in a second statement under the POST's
+    `operation_id`.
+  - `tests/api-invitation-address.test.ts` compares
+    whole answers through a local `wholeAnswerOf`;
+    T2.4's normalizer may replace it.
+  - The seed's count stays 2553.
+    `tests/api-invitation-document.test.ts` counts 11
+    and 27 pairs where it counted 9 and 21.
+  - **T2.6:** `client/invitations.ts` still maps a 404
+    to `'no-identity'`, now unreachable.
+    **T2.7:** `web-app/members/index.ts` still holds
+    that answer's copy. **T2.8:** `TEST-PLAN.md` case V2
+    still describes the 404 and cites the old test
+    title; `API.md` and `TODO.md` name the handler by
+    old lines, and the seed's door is
+    `postSeedInvitation`.
+  - **For R2:**
+    - an address held by an identity that is not a
+      person attaches and gets a ticket that
+      `judgePasswordTicket` refuses (`no-address`);
+      untested, and the design is silent;
+    - each invitation scans every identity's PII twice,
+      the second time under the global hold;
+    - a membership head that moves between the read and
+      the statement answers the latch's 409 or 412 and
+      is not retried; a credential or a name that
+      changes there is not judged again under the hold;
+    - a ticket's lifetime is the invitation's, which
+      the request chooses (decision 9, and a TODO entry
+      T2.8 files). The smallest cap is a server-side
+      bound on the ticket alone; the operator's call.
 
 ### T2.1: Invitation tests hold a handler with mail
 
