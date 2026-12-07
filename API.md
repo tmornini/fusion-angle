@@ -81,6 +81,10 @@ every request (`incomingContext`), then `dispatched`:
    Absent, orphan, and foreign are that same 403,
    not 404. `POST identities/` is not this fence; it
    creates a person only, and `kind: 'service'` is 400.
+   `PUT identities/:id` never changes a kind: a body
+   naming a kind other than the live head's is 409
+   `the kind cannot be changed`, after the conditional
+   and before anything lands (`putIdentityDocument`).
    `GET identities/` is the accepted-membership
    roster: it lists co-members of the claim
    organization, AI and service members included.

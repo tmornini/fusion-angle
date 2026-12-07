@@ -610,7 +610,8 @@ exchange judges a code's `credential_id` the same way
 (`grantAuthorizationCode`). A token that names no
 credential is honored only for a service identity,
 which signs in with its key and holds no password; for
-a person it is refused. A token refused so is answered
+a person it is refused, and no person becomes a
+service, since a kind does not change. A token refused so is answered
 as a revoked chain is, byte for byte (401 `token chain
 revoked`), and its reason (`token credential is not
 current`, `token names no credential`) is logged and
@@ -889,6 +890,20 @@ person's address" ships. The Members detail page shows
 the address as read-only text and sends the one it
 read. The freeze also keeps the address an invitations
 view joins the one the organization admin typed.
+
+An identity's kind is frozen on `PUT identities/:id`
+(`putIdentityDocument`, `api/routes.ts`): a body naming
+a kind other than the live head's is one 409, `the kind
+cannot be changed`, for every caller, after the
+conditional and before anything lands. A person made a
+service could have keys registered in their name
+(`requireServiceIdentity`) and take a
+`client_credentials` token as them, with their roles in
+every organization. A PUT that restates the kind
+answers as before, and a person's profile stays
+editable. Every other write of an identity document is
+a genesis: the seed, the members statement, the
+invitation's new person, and `POST identities/`.
 
 Forgot password is `POST authentication/password-tickets/`
 (`api/forgot-password.ts`), bearer-exempt and throttled

@@ -7537,6 +7537,12 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + 'r your role is below organization admin.',
             },
             {
+                code: '409',
+                line:
+                    'The kind is not the one the identity holds, and a kind '
+                    + 'never changes. Send the kind you read.',
+            },
+            {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'

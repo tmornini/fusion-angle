@@ -242,6 +242,7 @@ const RECORD_TYPES_COLLECTION =
 const REGISTRATION_PATTERN = 'identities/:id/registration';
 const ROTATION_PATTERN = 'identities/:id/tokens/:jti/rotation';
 const PII_PATTERN = 'identities/:id/pii';
+const IDENTITY_PATTERN = 'identities/:id';
 // The organization document and its versions, which the gate
 // fences to the caller's memberships, not the token's
 // organization (api/api.ts isOrganizationDocumentPath).
@@ -735,7 +736,8 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); a
 // rotation of a jti that is not live; a PII PUT that would
-// change the address; and a set-password whose every try met
+// change the address; an identity PUT that would change the
+// kind; and a set-password whose every try met
 // another write to its person.
 function conflictOf(facts: Facts): AnswerRule | undefined {
     if (
@@ -773,6 +775,11 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
             + ' the identity holds, and an address cannot be changed'
             + ' here. Send the email you read, or "" where it holds'
             + ' none.');
+    }
+    if (facts.verb === 'put' && facts.pattern === IDENTITY_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The kind is not the one the'
+            + ' identity holds, and a kind never changes. Send the'
+            + ' kind you read.');
     }
     if (facts.pattern === ROTATION_PATTERN) {
         return stated(HTTP_CONFLICT, 'The jti is not live: rotating'

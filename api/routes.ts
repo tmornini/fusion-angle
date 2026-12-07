@@ -2789,6 +2789,52 @@ export async function postIdentityDocumentOp(
     return entity;
 }
 
+export const KIND_FROZEN = 'the kind cannot be changed';
+
+// The route's PUT. An identity's kind is frozen, since a
+// person made a service could have keys registered in their
+// name (requireServiceIdentity) and be signed in as by
+// client_credentials, with their roles in every
+// organization; and a session that names no credential is
+// honored only for a service. A body whose kind is not the
+// live head's is 409, for every caller; a PUT over no head
+// takes either. Preconditions precede the content (RFC 9110
+// §13.2.2), as at the PII PUT: a latch the head read refuses
+// is answered as the statement answers it, and never
+// written. Nothing else writes over an identity's head: the
+// seed, the members statement, the invitation, and POST
+// identities/ each land a genesis. So the kind this read
+// sees is the kind of every head the statement can land
+// over.
+export async function putIdentityDocument(
+    db: DbAdapter,
+    id: Id,
+    body: Record<string, unknown>,
+    actor: Id,
+    messagePair: MessagePair | undefined,
+): Promise<IdentityEntityFields> {
+    const entity = withoutId(body) as unknown as
+        IdentityEntityFields;
+    const head = await db.messagePairs.getHeadPair(
+        canonicalPath(undefined, '/identities/'), id,
+    );
+    if (
+        messagePair !== undefined
+        && isStalePairLatch(messagePair, head)
+    ) {
+        staleAnswerAhead(messagePair);
+        return entity;
+    }
+    if (
+        head !== null
+        && head.method === 'PUT'
+        && headDocumentOf(head).body['kind'] !== entity.kind
+    ) {
+        throw new ApiError(KIND_FROZEN, HTTP_CONFLICT);
+    }
+    return postIdentityDocumentOp(db, id, body, actor, messagePair);
+}
+
 // AI-agent document write — message-plane only. It writes
 // the AI member document alone; the statement writes its
 // identity and membership. `messagePair` is optional so a
@@ -3903,14 +3949,15 @@ export const routes: Route[] = [
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)
-    // — the SAME wiring row PUT already rides — and serves the
-    // stored head. PUT rides the generic
-    // documentPutHandler(IDENTITIES_WIRING) — wire-identical to
-    // postIdentityDocumentOp's own direct dispatch it replaces.
-    // Verbs stay {get, put}.
+    // and serves the stored head. PUT is putIdentityDocument,
+    // which refuses a change of kind before
+    // postIdentityDocumentOp writes. Verbs stay {get, put}.
     route('identities/:id', {
         select: documentSelect(IDENTITIES_WIRING),
-        put: documentPutHandler(IDENTITIES_WIRING),
+        put: (db, p, body, actor, messagePair) =>
+            putIdentityDocument(
+                db, param(p, 0), body, actor, messagePair,
+            ),
     }),
     // Singleton SET document. Self-only in the handler
     // (actor === :id); admin-everywhere is not a

@@ -505,37 +505,6 @@ Each entry carries its oracle.
   oracle. Oracle: no `endpoint` declaration answers
   `optional` for any request kind.
   Rank: 1 · I · C2
-- An identity's kind can be changed.
-  `PUT identities/:id` takes either kind, and
-  `postIdentityDocumentOp` (`api/routes.ts:2772`) writes
-  it without comparing the stored one, for an
-  organization admin on any co-member
-  (`tests/api-versions-etag.test.ts` 'two identity PUTs
-  list oldest first, each part the item its tag serves'
-  pins a `person` rewritten as `service`). Found by
-  reading, not run: that organization admin can then PUT
-  the co-member's registration with their own keys,
-  since the route asks only that the identity be a
-  `service` (`requireServiceIdentity`,
-  `api/routes.ts:2898-2915`), and take a
-  `client_credentials` token whose subject is that
-  person, with that person's roles in every
-  organization; it names no credential, which refresh
-  and exchange honor for a service. Smallest fix: refuse
-  a change of kind, which reverses that pin; the
-  operator's decision. It reaches invitations too: once
-  a person accepts into organization A, A's organization
-  admin can make them `service`; then organization B's
-  invitations view shows that address's row with
-  `identity_kind: 'service'`, which a new address never
-  shows, and an invitation from B attaches to the
-  identity and, where that person holds no live
-  password, mails a ticket that the redemption refuses
-  (`judgePasswordTicket`); otherwise it mails the
-  sign-in notice. Oracle: a PUT that
-  changes an identity's kind is refused, and no person's
-  registration can be written.
-  Rank: 1 · II · C1
 - A same-node double-click can move the node by the
   camera's pan. With Auto Fit off and the flow
   unlocked, the second press on the selected node's
@@ -752,11 +721,30 @@ Each entry carries its oracle.
   It lands beside the shipped identity fence and the
   memberships statement
   (`POST organizations/:id/memberships/`), which bounds
-  whom an organization admin may name at all. Oracle: a
-  seat the identity did not accept reads pending until
-  it does,
-  or the owner rules the direct seat a deliberate power
-  and TEST-PLAN.md says so
+  whom an organization admin may name at all. A service
+  S seated only in organization A can so be seated in
+  organization B by B's organization admin:
+  `PUT /organizations/B/invitations/<B:S>` with
+  `{ state: 'accepted', … }` and `If-None-Match: *`
+  answers 201 (the organization admin's `none` to
+  `accepted` row in `api/memberships.ts`;
+  `putInvitationOnOrganizationNest` refuses only a
+  service seated as admin). S is then a co-member, so
+  `PUT /identities/S/registration` with B's
+  organization admin's own keys answers 201
+  (`requireServiceIdentity` passes), and
+  `client_credentials` then mints a token whose subject
+  is S, with S's roles in A (`grantClientCredentials`,
+  `subjectClaims`). The first two steps were reproduced
+  against the memory adapter; the token step was read.
+  B's organization admin must know S's id, which the
+  product shows no one outside S's organizations.
+  Oracle: a seat the identity did not accept reads
+  pending until it does, or the owner rules the direct
+  seat a deliberate power and TEST-PLAN.md says so; and
+  no organization admin can write the registration of a
+  service seated in another organization, or a direct
+  seat cannot name a service seated elsewhere
   Rank: 1L · II · C1
 - An invitation's ticket outlives a revoke, a decline,
   or a password set beside it. The ticket an invitation

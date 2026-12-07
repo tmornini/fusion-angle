@@ -611,9 +611,15 @@ Deno.test(
         const token = await organizationToken();
         const id = await seatCoMember(db);
         const path = '/identities/' + id;
-        // The seat's own person document is the first PUT.
+        // The seat's own person document is the first PUT;
+        // the second gives the person a profile, since a kind
+        // does not change.
+        const profile = {
+            title: 'Engineer', department: 'R&D',
+            strengths: ['focus'], team_dimensions: { drive: 3 },
+        };
         const second = await handleRequest(db, req(
-            'PUT', path, token, { kind: 'service' },
+            'PUT', path, token, { kind: 'person', ...profile },
         ));
         assertStrictEquals(second.status, 200);
         await second.body?.cancel();
@@ -630,7 +636,7 @@ Deno.test(
             id, kind: 'person',
         });
         assertEquals(versions[1]!.body().toValue(), {
-            id, kind: 'service',
+            id, kind: 'person', ...profile,
         });
         for (const part of versions) {
             const tag = part.query('header.etag').toText()
