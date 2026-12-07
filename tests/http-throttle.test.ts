@@ -1,5 +1,7 @@
 import { assertStrictEquals } from '@std/assert';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import { mailOf } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { HTTP_TOO_MANY_REQUESTS } from
     '../shared/http-errors.ts';
 import {
@@ -10,6 +12,7 @@ import {
 import { createAuthThrottle } from '../server/throttle.ts';
 import { fetchDiscardingBody } from
     './fixtures/fetch-discarding-body.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 
 async function withServer(
@@ -30,6 +33,11 @@ async function withServer(
             handle,
             log: () => {},
             commit: TEST_COMMIT,
+            mail: mailOf(
+                new MemoryMailSender(alwaysSent),
+                MAIL_TEST_ORIGIN,
+                Date.now,
+            ),
             ...(trustedProxyHops !== undefined
                 ? { trustedProxyHops }
                 : {}),
@@ -75,6 +83,100 @@ Deno.test('sixth authorize in a minute is 429', async () => {
             assertStrictEquals(res.status, 200);
         }
         const sixth = await fetchDiscardingBody(url, { method: 'POST' });
+        assertStrictEquals(sixth.status, HTTP_TOO_MANY_REQUESTS);
+        assertStrictEquals(handled, 5);
+    });
+});
+
+// One limit per client address across every sign-in door:
+// forgot password spends what authorize left.
+Deno.test('forgot password shares the authorize limit',
+async () => {
+    let handled = 0;
+    const handle: RequestHandler = async () => {
+        handled += 1;
+        return new Response('ok', { status: 200 });
+    };
+    await withServer(handle, async (base) => {
+        const authorize = base + '/api/authentication/authorize';
+        const forgot = base
+            + '/api/authentication/password-tickets/';
+        for (let i = 0; i < 4; i++) {
+            const res = await fetchDiscardingBody(authorize, {
+                method: 'POST',
+            });
+            assertStrictEquals(res.status, 200);
+        }
+        const fifth = await fetchDiscardingBody(forgot, {
+            method: 'POST',
+        });
+        assertStrictEquals(fifth.status, 200);
+        const sixth = await fetchDiscardingBody(forgot, {
+            method: 'POST',
+        });
+        assertStrictEquals(sixth.status, HTTP_TOO_MANY_REQUESTS);
+        assertStrictEquals(handled, 5);
+    });
+});
+
+// The limit keys on the path and the client address, never
+// on the body's method: a link's token is tried no oftener
+// than a password, and the two spend one budget.
+Deno.test('set-password shares the authorize limit',
+async () => {
+    let handled = 0;
+    const handle: RequestHandler = async () => {
+        handled += 1;
+        return new Response('ok', { status: 200 });
+    };
+    await withServer(handle, async (base) => {
+        const url = base + '/api/authentication/authorize';
+        const post = (method: string): Promise<Response> =>
+            fetchDiscardingBody(url, {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify({ method }),
+            });
+        for (let i = 0; i < 2; i++) {
+            const res = await post('password');
+            assertStrictEquals(res.status, 200);
+        }
+        for (let i = 0; i < 3; i++) {
+            const res = await post('set-password');
+            assertStrictEquals(res.status, 200);
+        }
+        for (const method of ['set-password', 'password']) {
+            const res = await post(method);
+            assertStrictEquals(res.status, HTTP_TOO_MANY_REQUESTS);
+        }
+        assertStrictEquals(handled, 5);
+    });
+});
+
+Deno.test('six set-password posts: the sixth is 429',
+async () => {
+    let handled = 0;
+    const handle: RequestHandler = async () => {
+        handled += 1;
+        return new Response('ok', { status: 200 });
+    };
+    await withServer(handle, async (base) => {
+        const url = base + '/api/authentication/authorize';
+        const post = (): Promise<Response> =>
+            fetchDiscardingBody(url, {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify({ method: 'set-password' }),
+            });
+        for (let i = 0; i < 5; i++) {
+            const res = await post();
+            assertStrictEquals(res.status, 200);
+        }
+        const sixth = await post();
         assertStrictEquals(sixth.status, HTTP_TOO_MANY_REQUESTS);
         assertStrictEquals(handled, 5);
     });

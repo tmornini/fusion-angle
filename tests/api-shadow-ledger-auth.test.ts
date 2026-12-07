@@ -92,6 +92,10 @@ function jsonPost(
 // derivation-invisible even though it is the same row either
 // way — dual-write keeps db.identityPii/identityCredentials
 // readable exactly as before, only the write MECHANISM changes.
+// The password user's credential, which a token of theirs
+// names.
+const PASSWORD_CREDENTIAL = 'WeXjAaAxGSpLpamfEuvcww';
+
 async function seedPasswordUser(
     db: DbAdapter,
 ): Promise<void> {
@@ -101,7 +105,7 @@ async function seedPasswordUser(
     });
     const phc = await testHashPassword(PASSWORD);
     await seedIdentityCredential(db, 'XXZruirZyAOoRpNxaDnpSA'
-        , 'WeXjAaAxGSpLpamfEuvcww', {
+        , PASSWORD_CREDENTIAL, {
         identity_id: 'XXZruirZyAOoRpNxaDnpSA', kind: 'password',
         status: 'set',
         at: '2026-06-03T00:00:00.000000Z',
@@ -479,7 +483,9 @@ Deno.test('a token-exchange grant stores its own pair with live'
 + ' secrets', async () => {
     const db = await dbWithPasswordUser();
     await seedRootAdmin(db);
-    const subjectToken = await devToken('XXZruirZyAOoRpNxaDnpSA');
+    const subjectToken = await devToken(
+        'XXZruirZyAOoRpNxaDnpSA', PASSWORD_CREDENTIAL,
+    );
     const res = await handleRequest(db, jsonPost(
         'authentication/token', {
             grant_type: 'token-exchange',

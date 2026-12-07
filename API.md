@@ -114,15 +114,33 @@ every request (`incomingContext`), then `dispatched`:
     then answers a deleted head 410 and serves a live
     one (`servedSelection`). Auth grants intercept into
     `postToken` / `postAuthorize`. Missing verb → 405.
+    `authentication/password-tickets/` is the POST
+    arm that answers forgot password (`api/api.ts`,
+    `api/forgot-password.ts`): any other verb is 405
+    with `Allow: POST`, judged right after the route
+    match. Framing, a carried `Request-ID`, and
+    `Operation-ID` (steps 1, 2, and 4) are judged before
+    it; the route is bearer-exempt, so nothing else is. A
+    well-formed body is answered 202 `{}` before any
+    read, and its work runs after the answer. A body that
+    is not exactly `{ "email": <address> }`, the address
+    a mailbox (`shared/mailbox.ts`), is 400. An address
+    asked for more than three times in the hour is 429
+    (the forgot counter, `api/mail.ts`), and so is a
+    client address past the edge's five a minute, a limit
+    this door shares with authorize and with the token
+    door's `authorization_code` and `client_credentials`
+    grants (`server/throttle.ts`).
     The `status` row offers GET for the catalog alone:
     Status answered it, and its `select` never runs.
 
 ## Bearer-exempt set
 
 Pointer: `AUTHENTICATION_ROUTES` in `api/request-auth.ts`.
-The set is `authentication/token` and
-`authentication/authorize`. Nothing else. An unmatched
-path is never exempt.
+The set is `authentication/token`,
+`authentication/authorize`, and
+`authentication/password-tickets/` (forgot password).
+Nothing else. An unmatched path is never exempt.
 
 `STATUS_ROUTE` (`status`, in the same file) is not a
 member. The gate answers it at Status, before the bearer
@@ -640,8 +658,8 @@ PUT pair is 404.
 authentication/authorize` → `postAuthorize`.
 grant_type: authorization_code, refresh,
 token-exchange, client_credentials. Authorize
-method: password. passkey, provider, and oidc
-answer 501. A grant keeps OAuth's response on its
+methods: password and set-password. passkey,
+provider, and oidc answer 501. A grant keeps OAuth's response on its
 received pair; its token events land beside it as
 siblings (class E, no client latch). An issued jti is
 the handler's genesis; a later event of a jti lands in
@@ -661,7 +679,16 @@ that from `invalid or used authorization code`, maps
 a client_credentials replay of `invalid_grant` to
 the same body, maps `missing refresh token` to the
 same body, and maps a failure that starts with
-`invalid client_assertion` to `invalid_client`. An
+`invalid client_assertion` to `invalid_client`. A
+code whose `credential_id` no longer names the
+identity's current password credential is that same
+`invalid or used authorization code`. A person's
+tokens carry the claim `credential` (ARCHITECTURE.md
+`## Tenancy`), and `wireGrantError` maps a refresh or
+exchange refused by it, `token credential is not
+current` or `token names no credential`, to
+`token chain revoked`: the answer is a revoked
+chain's, whole, and the reason is the log's. An
 absent refresh cookie is that missing-token grant,
 and the token door does not log it. The token
 door's other 401 strings pass through:
@@ -675,11 +702,44 @@ and `invalid refresh token: ` plus one of
 `wrong audience`, `not yet valid`, or `expired`.
 `invalid_token` is the protected-route bearer
 failure (`unauthorizedBearerResponse`).
-`authentication/token` and
-`authentication/authorize` are bearer-exempt and do
-not emit it. Authorize's 401 is `invalid_grant`
-(`invalid credentials`). PKCE: authorize without
+The three bearer-exempt doors (`AUTHENTICATION_ROUTES`)
+never emit it. `authentication/token` answers 401 with
+the bodies above. Authorize's 401 is `invalid_grant`,
+for `invalid credentials` and for every refusal of a
+set-password ticket. `authentication/password-tickets/`
+answers no 401: a well-formed ask is 202 whoever the
+address names. PKCE: authorize without
 S256 is 400; redeem verifies S256.
+
+`set-password` redeems a mailed ticket: the credential is
+`Authorization: Basic <token>:<new password>`, the first
+colon ending the token, and the answer is a code as the
+password method's is. It is judged in this order. A
+credential key in the body is 400, and so is no S256
+challenge, and then a `client_id` that is absent or not a
+string. A header that is absent, not Basic, or holds no
+colon or a password under 15 characters is 400 `a new
+password is at least 15 characters`. Then the ticket:
+every refusal of it (unknown, spent, expired, superseded,
+or no address) is sign-in's 401
+`{"error":"invalid_grant"}`, byte for byte, with its kind in
+the log alone. A live ticket whose person has no name needs
+one: 400 `a name is required`; and a named person who sends
+a `name` key is 400 `the name is already set`; each leaves
+the ticket live. A statement that goes stale starts again
+from the verdict, and the third stale attempt is 409
+`set-password contended`, with the link alive. Only the PII
+of a person with no name, written under three attempts in a
+row, goes stale that often: a ticket spent meanwhile is the
+401 at the next verdict. On success one statement lands
+four rows, or five: the received pair, the credential, the
+code, which names that credential, the ticket's DELETE,
+and the PII successor where the name was blank. It writes
+no token document and reads none, so no session of the
+person can refuse it or grow it. The person's other
+sessions end by the credential they name (ARCHITECTURE.md
+`## Tenancy`), each at its next refresh or exchange; the
+session this code mints names the new one.
 
 ## Why composition is store-level
 

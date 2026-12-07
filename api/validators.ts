@@ -73,6 +73,7 @@ import { isSecretsText } from
     '../shared/http-message/credentials.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
+import { isMailbox } from '../shared/mailbox.ts';
 import {
     asArray,
     asObject,
@@ -539,6 +540,19 @@ export function validateIdentityDocumentBody(
 // transport).
 export function normalizedEmail(raw: string): string {
     return raw.trim().toLowerCase();
+}
+
+// A write gate's refusal of an address. It repeats nothing
+// of the address.
+export const ADDRESS_MALFORMED = 'email is not a mailbox address';
+
+// The address a write gate stores: '', the no-address
+// value, or a mailbox (shared/mailbox.ts). `email` is
+// already normalized. A stored row is never judged again.
+export function assertStorableAddress(email: string): void {
+    if (email !== '' && !isMailbox(email)) {
+        throw new ValidationError(ADDRESS_MALFORMED);
+    }
 }
 
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
@@ -2088,6 +2102,10 @@ export function validateMembershipCreateBody(
             'pii must be an object',
         );
     }
+    const pii = validateIdentityPiiEntity(
+        piiRaw as Record<string, unknown>,
+    );
+    assertStorableAddress(pii.email);
     return {
         kind,
         id,
@@ -2098,9 +2116,7 @@ export function validateMembershipCreateBody(
             strengths: identity.strengths,
             team_dimensions: identity.team_dimensions,
         },
-        pii: validateIdentityPiiEntity(
-            piiRaw as Record<string, unknown>,
-        ),
+        pii,
     };
 }
 

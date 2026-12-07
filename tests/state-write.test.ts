@@ -17,6 +17,10 @@ import {
     type SiblingCondition,
     type ParentSibling,
 } from '../api/message-pair.ts';
+import {
+    verifierLine,
+    verifierOf,
+} from '../shared/http-message/credentials.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
@@ -621,6 +625,76 @@ Deno.test(
             await answer.response.json(),
             { granted: true },
         );
+    },
+);
+
+// A PUT sibling names the lines its response carries before
+// the split. A verifier is hoisted into that sibling's own
+// response secrets: its stored response holds none, and the
+// answer, formed from the received pair, serves none.
+Deno.test(
+    "a sibling's response lines split into its own secrets",
+    async () => {
+        const { db } = openLedger();
+        await db.ensureTable();
+        const verifier = '$scrypt$ln=17,r=8,p=1$c2FsdA$aGFzaA';
+        const answer = await runStateWrite(db, {
+            kind: 'siblings',
+            received: await received({ granted: true }),
+            siblings: [{
+                ...idea(
+                    { id: IDEA, title: 'Born' },
+                    HANDLER_GENESIS,
+                ),
+                responseFields: [verifierLine(verifier)],
+            }],
+            reader: { sees: 'whole' },
+            answer: { kind: 'received' },
+        });
+        assertStrictEquals(answer.outcome, 'land');
+        assertStrictEquals(
+            answer.response.headers.get('authentication-info'),
+            null,
+        );
+        assertEquals(
+            await answer.response.json(),
+            { granted: true },
+        );
+        const rows = await ownerPairsOf(db);
+        const parent = rows.find(
+            (row) => row.path === IDEA_PATH && row.name === IDEA,
+        );
+        assert(parent !== undefined);
+        assertStrictEquals(parent.request, '');
+        assertStrictEquals(
+            verifierOf(
+                new TextEncoder().encode(parent.response_secrets),
+            ),
+            verifier,
+        );
+        // That slot alone holds it, of every column of every
+        // row the statement landed.
+        assertEquals(
+            rows.flatMap((row) => Object.entries(row)
+                .filter(([, value]) =>
+                    String(value).includes(verifier))
+                .map(([column]) => row.id + '.' + column)),
+            [parent.id + '.response_secrets'],
+        );
+    },
+);
+
+Deno.test(
+    'a sibling that names no response line stores no secret',
+    async () => {
+        const { db } = openLedger();
+        await db.ensureTable();
+        await born(db, { id: IDEA, title: 'Born' });
+        const parent = (await ownerPairsOf(db)).find(
+            (row) => row.path === IDEA_PATH && row.name === IDEA,
+        );
+        assert(parent !== undefined);
+        assertStrictEquals(parent.response_secrets, '');
     },
 );
 

@@ -74,6 +74,7 @@ import {
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
+    PASSWORD_TICKETS_ROUTE,
     authenticateRequest,
     unauthorizedBearerResponse,
     fenceRequest,
@@ -116,6 +117,8 @@ import {
 } from './system-status.ts';
 import type { RunningCommit } from
     '../shared/system-status.ts';
+import { NO_MAIL, type Mail } from './mail.ts';
+import { receivePasswordTicketRequest } from './forgot-password.ts';
 
 export {
     ApiError,
@@ -488,33 +491,39 @@ export type ApiRequestHandler = (
     request: Request,
 ) => Promise<Response>;
 
-// The API, handed the commit its status route reports. The
-// listener builds this handler as boot hands it the adapter:
-// api/ reads no commit of its own, and no module holds one.
+// The API, handed the commit its status route reports and
+// the mail its mail doors send through. The listener builds
+// this handler as boot hands it the adapter: api/ reads no
+// commit and no mail of its own, and no module holds one.
 export function requestHandlerFor(
     commit: RunningCommit | undefined,
+    mail: Mail | undefined,
 ): ApiRequestHandler {
     return async (adapter, request) => {
         const ctx = await incomingContext(adapter, request);
         const response = await dispatched(
-            ctx, request, commit,
+            ctx, request, commit, mail,
         );
         return finish(ctx, response);
     };
 }
 
-// The API handed no commit: its status route answers 500.
+// The API handed no commit and no mail: its status route
+// answers 500, and so does a door that needs mail.
 export async function handleRequest(
     adapter: DbAdapter,
     request: Request,
 ): Promise<Response> {
-    return requestHandlerFor(undefined)(adapter, request);
+    return requestHandlerFor(undefined, undefined)(
+        adapter, request,
+    );
 }
 
 async function dispatched(
     arrived: IncomingContext,
     request: Request,
     commit: RunningCommit | undefined,
+    mail: Mail | undefined,
 ): Promise<Response> {
     const framing = framingRefusal(
         request.headers, arrived.bodyBytes,
@@ -799,6 +808,24 @@ async function dispatched(
     }
     const { route: matched, params } = match;
     const routePattern = matched.segments.join('/');
+
+    // Forgot password takes POST alone, and names it (RFC
+    // 9110 §15.5.6), right after the route match: framing,
+    // a carried Request-ID, and Operation-ID are judged
+    // before it, and nothing else is. The other doors'
+    // 405s carry no Allow.
+    if (routePattern === PASSWORD_TICKETS_ROUTE && method !== 'POST') {
+        return Response.json(
+            {
+                error: 'Method ' + method + ' not allowed on '
+                    + pathname,
+            },
+            {
+                status: HTTP_METHOD_NOT_ALLOWED,
+                headers: { Allow: 'POST' },
+            },
+        );
+    }
 
     const named = membershipNameGate(
         matched, params, pathname,
@@ -1320,6 +1347,29 @@ async function dispatched(
                 });
             }
             case 'POST': {
+                // Forgot password's arm: bearerExempt, so no
+                // pair formed above. The door answers before
+                // any read and leaves its work supervised.
+                if (routePattern === PASSWORD_TICKETS_ROUTE) {
+                    if (mail === undefined) throw new Error(NO_MAIL);
+                    return receivePasswordTicketRequest(
+                        effective,
+                        mail,
+                        body ?? {},
+                        {
+                            requestAt: ctx.requestAt,
+                            headerFields: received.headerFields,
+                            bodyBytes: received.bodyBytes,
+                            method,
+                            pathname: received.target,
+                            routePattern,
+                            routeSegments: matched.segments,
+                            pathSegments,
+                            operationId: ctx.operationId,
+                            requestId: received.requestId,
+                        },
+                    );
+                }
                 // The dedicated authentication arm (Task 3, C1
                 // discharge): both grant routes are bearerExempt,
                 // so the generic pair block above never fires
@@ -1475,6 +1525,7 @@ async function dispatched(
                         REQUEST_HEADERS.operationId,
                     ) ?? '',
                     received,
+                    mail,
                 );
                 if (messagePair !== undefined) {
                     const written = requireWrite(

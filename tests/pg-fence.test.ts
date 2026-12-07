@@ -1843,6 +1843,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         return response.status;
     }
 
+    // The slot starts empty, and an empty slot takes only an
+    // empty address (the address freeze): each PUT keeps the
+    // '' it read.
     async function putPii(
         db: BackedDbAdapter,
         name: string,
@@ -1852,12 +1855,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             method: 'PUT',
             path: PII_PATH + 'pii',
             token: DEV_TOKEN,
-            body: {
-                name,
-                email: name.toLowerCase() + '@example.com',
-                phone: '',
-                bio: '',
-            },
+            body: { name, email: '', phone: '', bio: '' },
             ...(headers !== undefined ? { headers } : {}),
         }));
     }

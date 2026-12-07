@@ -84,6 +84,7 @@ import {
     pickStringArray,
     pickBoolean,
     pickNumber,
+    assertStorableAddress,
 } from './validators.ts';
 import {
     asWorkOrderFlowGraph,
@@ -93,6 +94,7 @@ import { asObject } from '../shared/json-assert.ts';
 import {
     attemptFor,
     isStalePairLatch,
+    staleAnswerAhead,
     runWrite,
     runStateWrite,
     formStateWrite,
@@ -112,6 +114,7 @@ import type {
     ReceivedRequest,
     StateSibling,
 } from './message-pair.ts';
+import type { Mail } from './mail.ts';
 import type { Reader } from './served-response.ts';
 import {
     selectHeadAtPath,
@@ -688,7 +691,10 @@ type DeleteHandler = (
 // project's OWN document pair beside the operation
 // message pair above); every other POST handler ignores the extra
 // trailing args, the same fewer-parameter-closure precedent
-// `messagePair` already established.
+// `messagePair` already established. The handler's mail
+// trails the same way, undefined in a handler built without
+// one: a door that needs it throws NO_MAIL. `received` is
+// required so that `mail` can follow it.
 type PostHandler = (
     adapter: DbAdapter,
     params: string[],
@@ -699,7 +705,8 @@ type PostHandler = (
     roles: readonly string[],
     requestAt: string,
     operationId: string,
-    received?: ReceivedRequest,
+    received: ReceivedRequest | undefined,
+    mail: Mail | undefined,
 ) => Promise<unknown>;
 
 export interface Route {
@@ -2666,11 +2673,71 @@ export async function postHumanMemberDocumentOp(
     return entity;
 }
 
+export const ADDRESS_FROZEN =
+    'the address cannot be changed here';
+
+// The address a PII slot holds: '' when its head is absent
+// or a DELETE, else the head PUT's, normalized.
+function liveAddressOf(
+    id: Id,
+    head: VisiblePair | null,
+): string {
+    if (head === null || head.method === 'DELETE') return '';
+    return piiEntityOf(id, headDocumentOf(head)).email;
+}
+
+// The route's PUT. The address is frozen, since a changed
+// address plus forgot password is a takeover: a body whose
+// normalized address is not the slot's live one is 409, for
+// every caller, and an empty slot admits only ''. It reads
+// no other identity, so the answer never says whether an
+// address is in use. Preconditions precede the content (RFC
+// 9110 §13.2.2): a latch the head read refuses is answered
+// as the statement answers it, and never written, so only
+// an address the freeze admitted reaches the statement.
+// Whatever lands in between, a PUT can land only the
+// address that read saw, or '' where it saw none. An
+// address that is no mailbox is 400 before any read, so
+// that answer says nothing of what is stored.
+export async function putIdentityPii(
+    db: DbAdapter,
+    id: Id,
+    body: Record<string, unknown>,
+    actor: Id,
+    messagePair: MessagePair | undefined,
+): Promise<IdentityPiiEntity> {
+    const entity = piiEntityOf(id, {
+        name: PII_DOCUMENT_NAME,
+        messagePairId: id,
+        method: 'PUT',
+        body: withoutId(body),
+    });
+    assertStorableAddress(entity.email);
+    const head = await db.messagePairs.getHeadPair(
+        identityPrefixFor(id), PII_DOCUMENT_NAME,
+    );
+    if (
+        messagePair !== undefined
+        && isStalePairLatch(messagePair, head)
+    ) {
+        staleAnswerAhead(messagePair);
+        return entity;
+    }
+    if (entity.email !== liveAddressOf(id, head)) {
+        throw new ApiError(ADDRESS_FROZEN, HTTP_CONFLICT);
+    }
+    return postIdentityPiiDocumentOp(
+        db, id, body, actor, messagePair,
+    );
+}
+
 // Identity PII document write — Phase Final Task 2: the
 // identity_pii ROW half is stripped — pure message-plane write.
 // No states interaction. `messagePair` is optional so a below-
 // facade caller keeps compiling; the live route always
-// supplies one.
+// supplies one. The seed lands each address through here,
+// so the address gate is here too: the seed is no way
+// around it.
 export async function postIdentityPiiDocumentOp(
     db: DbAdapter,
     id: Id,
@@ -2684,6 +2751,7 @@ export async function postIdentityPiiDocumentOp(
         method: 'PUT',
         body: withoutId(body),
     });
+    assertStorableAddress(entity.email);
     // Phase Final Task 2: identity_pii ROW half stripped.
     if (messagePair !== undefined) {
         await runWrite(
@@ -3285,6 +3353,7 @@ export const WRITE_RESPONSE_SPECS:
     // pairs; their conditional is still the gate's.
     'authentication/token': { conditional: 'none' },
     'authentication/authorize': { conditional: 'none' },
+    'authentication/password-tickets/': { conditional: 'none' },
     'organizations/:id/invitations/': {
         conditional: 'none',
     },
@@ -3704,6 +3773,15 @@ async function authGrantOffered(): Promise<never> {
     );
 }
 
+// Offer only: forgot password's arm in api.ts answers this
+// pattern before matched.post. Reaching this function is a
+// wiring bug.
+async function passwordTicketRequestOffered(): Promise<never> {
+    throw new Error(
+        'forgot password is dispatched by its own arm',
+    );
+}
+
 // Offer only: the gate answers this pattern before it
 // matches a route. Reaching this function is a wiring
 // bug.
@@ -3897,7 +3975,7 @@ export const routes: Route[] = [
             );
         },
         put: (db, p, body, actor, messagePair) =>
-            postIdentityPiiDocumentOp(
+            putIdentityPii(
                 db, param(p, 0), body, actor, messagePair,
             ),
         delete: async (db, _p, _actor, messagePair) => {
@@ -4190,6 +4268,12 @@ export const routes: Route[] = [
     }),
     route('authentication/authorize', {
         post: authGrantOffered,
+    }),
+    // Forgot password, answered by its own arm in api.ts
+    // before matched.post, which it offers only so the
+    // generator advertises the verb.
+    route('authentication/password-tickets/', {
+        post: passwordTicketRequestOffered,
     }),
     // The gate answers the status route itself, ahead
     // of the Operation-ID and bearer checks (api.ts

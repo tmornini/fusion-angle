@@ -245,7 +245,9 @@ export async function getHumanMemberProfile(
 // The identity save latches the identity read it was formed
 // from; the PII save, when there is one, latches the held
 // PII, and goes unlatched when the member had none (a
-// singleton's first write).
+// singleton's first write). The address is frozen at the PII
+// PUT, so the PII save sends back the address it holds, or
+// '' where it holds none; no caller can name another.
 export async function putHumanMember(
     ctx: RequestContext,
     id: string,
@@ -255,7 +257,7 @@ export async function putHumanMember(
     },
     pii?: {
         current: MemberPii;
-        body: Omit<IdentityPiiEntity, 'id'>;
+        body: Omit<IdentityPiiEntity, 'id' | 'email'>;
     },
 ): Promise<void> {
     await ctx.PUT(`identities/${id}`, {
@@ -268,7 +270,10 @@ export async function putHumanMember(
     if (pii !== undefined) {
         await ctx.PUT(
             `identities/${id}/pii`,
-            { ...pii.body },
+            {
+                ...pii.body,
+                email: pii.current.deleted ? '' : pii.current.email,
+            },
             pii.current.deleted ? undefined : [pii.current.message],
         );
     }

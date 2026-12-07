@@ -200,6 +200,9 @@ async () => {
 
 Deno.test('a local compose stack carries the host commit log',
 async () => {
+    // The mint makes the stack's outbox under TMPDIR, so
+    // the shell is handed a directory this test removes.
+    const tmp = await Deno.makeTempDir({ prefix: 'fa-build-commit-' });
     const minted = await new Deno.Command('sh', {
         args: [
             '-c',
@@ -207,12 +210,13 @@ async () => {
             + ' && printf %s "$FA_COMMIT_LOG_BASE64"',
         ],
         env: {
+            TMPDIR: tmp,
             FA_SHA_RESULT_CACHE_ROOT: '/dev/null',
             FA_TOOL_DURATIONS_PATH: '/dev/null',
         },
         stdout: 'piped',
         stderr: 'null',
-    }).output();
+    }).output().finally(() => Deno.remove(tmp, { recursive: true }));
     assertEquals(minted.code, 0);
     const encoded = new TextDecoder().decode(minted.stdout);
     const decoded = await shLibrary(DECODED_LOG, encoded);

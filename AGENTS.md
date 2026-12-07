@@ -129,8 +129,10 @@ failed generation prints its error and does not
 block the redeploy. Return then recomposes the site
 and restarts the server. The request log is a
 file beside the site; its path prints at
-startup. The process creates a fresh Postgres
-(`fa-develop`), seeds it, and prints the
+startup. So does the outbox's, as `Outbox:`, below
+the sign-ins; `./bin/deploy --local` prints it too,
+once the server is up. The process creates a fresh
+Postgres (`fa-develop`), seeds it, and prints the
 seeded sign-ins once the site is up. On exit —
 including Ctrl-C and SIGTERM — it runs
 `docker compose -p fa-develop down`.
@@ -620,10 +622,14 @@ when asked.
   stand-ins for `render`, `curl`, `docker`, `deno`, and
   `chrome` that answer non-zero, in an env with no
   `HOME` and no Render token, which its own test pins
-  and `tests/fail-closed-spawn.test.ts` names), and
+  and `tests/fail-closed-spawn.test.ts` names),
   `head-sha.ts` (the sha this checkout's
   HEAD names, for a pin on what a launcher reads from
-  git);
+  git), and `mail-handler.ts` (the API over a memory
+  sender and the `Mail` built on it, with its test
+  origin, for a test that reaches a mail door; await
+  `mail.supervisor.settled()` before reading the sender
+  or the ledger);
   `client-init.ts` (the test composition
   root) and `in-page-facade.ts` (the in-process
   transport)
@@ -639,6 +645,8 @@ Run `ls`.
 Org rides the VERIFIED token claim, never the path.
 De-membership, demotion, and revocation bite at next
 mint, refresh, or exchange, or access TTL (≤ 15 min).
+So does a password credential replaced or revoked: a
+session names the one it was born from.
 See [ARCHITECTURE.md](ARCHITECTURE.md) `## Tenancy`.
 
 ### Foreign ids 404; foreign paths 403
@@ -691,7 +699,7 @@ the import, not the algorithm: credentials written since the
 scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
 verification must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
-(`api/authentication.ts:1798`). `shared/password-hash.ts`
+(`api/authentication.ts:1913`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
 new passwords without touching the old ones.
 
@@ -710,7 +718,7 @@ chaining (`runtime.process?.env?.[…]`) — a real reader that
 the narrower `process\.` pattern silently clears, leaving a
 one-line false all-clear. The remaining twelve are the English
 word: eleven in comments, one in the page keyword string
-`'flow, process,'` at `web-app/app/page-registry.ts:194`.
+`'flow, process,'` at `web-app/app/page-registry.ts:149`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`
@@ -742,12 +750,17 @@ so a run on its own needs, in its environment, the
 three compose passwords — `FA_POSTGRES_ROOT_PASSWORD`,
 `FA_POSTGRES_OWNER_PASSWORD`, and
 `FA_POSTGRES_API_PASSWORD` — `FA_GIT_SHA` naming HEAD,
-and `FA_PORT` and `FA_JWT_HMAC_SIGNING_KEY`. Seed and
-wipe read neither of those two, but compose
+and `FA_PORT` and `FA_JWT_HMAC_SIGNING_KEY`, and
+`FA_MAIL_FROM`, `FA_PUBLIC_ORIGIN`, and
+`FA_MAIL_OUTBOX_DIRECTORY`. Seed and
+wipe read none of those five, but compose
 interpolates every service, `server` too, so any value
 satisfies them and their absence fails the run before
-anything builds. From a worktree it needs
-`FA_COMMIT_LOG_BASE64` too, the host's commit log as
+anything builds. That holds for
+`FA_MAIL_OUTBOX_DIRECTORY` too: only `server` binds it,
+and a seed or wipe run never creates `server`, so the
+directory need not exist. From a worktree it
+needs `FA_COMMIT_LOG_BASE64` too, the host's commit log as
 `bin/compose-lib` mints it: the image copies the
 worktree's `.git`, a pointer to a directory the image
 lacks, so without it `./bin/build` refuses with `no
@@ -838,9 +851,13 @@ as a `--preload`, not an import.
 ### Required env is never logged
 
 `FA_POSTGRES_API_URL` (serve), `FA_POSTGRES_OWNER_URL`
-(seed and wipe), `FA_JWT_HMAC_SIGNING_KEY`, and
-`FA_PORT` are required. Never log them, nor the
-compose passwords and URLs `bin/compose-lib` mints.
+(seed and wipe), `FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`,
+and the mail names `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
+`FA_PUBLIC_ORIGIN` are required; `FA_MAIL_API_KEY` is
+required with the `provider` transport and is the one
+secret among them. Never log them, nor the
+compose passwords and URLs `bin/compose-lib` mints. The
+`listening` line names the transport's kind alone.
 `FA_GIT_SHA` is required too — 40 lowercase hex, never
 defaulted — and logged on purpose as `gitSha`: it names
 a commit and is no secret.

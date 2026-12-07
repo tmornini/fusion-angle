@@ -41,7 +41,9 @@ import {
     lastJsonLogMessage,
     measureApiLoginArgs,
     measureSeedArgs,
+    measureOrigin,
     measureServerArgs,
+    measureServerEnv,
     needsLocalMeasureServer,
     parseMeasureArgv,
     passwordFromSeedReveal,
@@ -445,6 +447,7 @@ async function main(): Promise<void> {
             FA_JWT_HMAC_SIGNING_KEY: Deno.env.get(
                 'FA_JWT_HMAC_SIGNING_KEY',
             ),
+            FA_MAIL_FROM: Deno.env.get('FA_MAIL_FROM'),
         });
         if (serveEnv.kind === 'error') {
             throw new Error(serveEnv.message);
@@ -650,7 +653,7 @@ async function main(): Promise<void> {
             }
 
             const port = await freePort();
-            baseUrl = `http://127.0.0.1:${port}`;
+            baseUrl = measureOrigin(port);
             Deno.stderr.writeSync(enc.encode(
                 `Starting ${MEASURE_SERVER_ENTRY} serve on ${baseUrl}`
                 + ' …\n',
@@ -662,15 +665,11 @@ async function main(): Promise<void> {
                     // Non-null on this branch: buildDir
                     // is made whenever --base-url is not.
                     cwd: buildDir!,
-                    // Named overlay, not a spread; see
-                    // the seed above.
-                    env: {
-                        FA_POSTGRES_API_URL:
-                            localServe.postgresUrl,
-                        FA_JWT_HMAC_SIGNING_KEY:
-                            localServe.jwtHmacSigningKey,
-                        FA_PORT: String(port),
-                    },
+                    env: measureServerEnv(
+                        localServe,
+                        Deno.realPathSync(buildDir!),
+                        port,
+                    ),
                     stdin: 'null',
                     stdout: 'null',
                     stderr: 'piped',

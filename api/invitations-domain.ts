@@ -18,6 +18,7 @@ import {
 } from '../shared/types.ts';
 import {
     assertOnlyKeys,
+    assertStorableAddress,
     type MembershipCreate,
     normalizedEmail,
     SERVICE_ADMIN_REFUSAL,
@@ -728,6 +729,7 @@ function invitationFields(
             'an "email" is required',
         );
     }
+    assertStorableAddress(email);
     assertOnlyKeys(
         body, ['email', 'at', 'expiresAt'], 'Invitation',
     );

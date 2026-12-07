@@ -37,8 +37,9 @@ export interface PageEntry {
     searchable?: boolean;
     // Auth-gated by default: a page is exempt only when this is
     // explicitly false. The boot gate reads
-    // `requiresAuth !== false`, so the 23 app pages that
-    // omit it inherit true; only the public surface opts out.
+    // `requiresAuth !== false`, so every app page that
+    // omits it inherits true; only the public surface opts
+    // out.
     requiresAuth?: boolean;
     // True when the server fences the page's reads on the token's
     // organization, or the page belongs to an organization though
@@ -357,6 +358,17 @@ export const PAGE_REGISTRY: Record<
         requiresAuth: false,
         cssBundles: ['pages-auth'],
         loader: () => import('../auth/index.ts'),
+    },
+    'set-password': {
+        organizationScoped: false,
+        title: 'Set Password',
+        layout: 'standalone',
+        sourceDir: 'auth',
+        sourceFile: 'set-password',
+        searchable: false,
+        requiresAuth: false,
+        cssBundles: ['pages-auth'],
+        loader: () => import('../auth/set-password.ts'),
     },
     landing: {
         organizationScoped: false,

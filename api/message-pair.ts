@@ -764,6 +764,32 @@ export function isStalePairLatch(
     return isStaleLatch(ifMatchOf(attemptFor([pair]), pair), head);
 }
 
+// The statement's stale answer, given ahead of it: for a
+// pair isStalePairLatch judged stale against the head its
+// handler read, the response the statement would give, kept
+// as the statement keeps it, and nothing runs. A
+// never-written latch's answer turns on the head the
+// statement states, so only the statement gives it.
+export function staleAnswerAhead(pair: MessagePair): WriteAnswer {
+    if (pair.neverWritten !== undefined) {
+        throw new Error(
+            'a never-written latch is the statement\'s to answer',
+        );
+    }
+    const answer: WriteAnswer = {
+        response: refusalOfRow(
+            pair, bindOf(attemptFor([pair]), pair), null,
+        ),
+        outcome: 'stale',
+        answeredId: null,
+        bells: [],
+        rows: [],
+    };
+    answers.set(pair, answer);
+    ownWires.set(pair, answer.response);
+    return answer;
+}
+
 export async function runWrite(
     adapter: DbAdapter,
     attempt: Attempt,
@@ -936,6 +962,12 @@ export type ParentSibling = {
     readonly path: string,
     readonly name: string,
     readonly state: Record<string, unknown>,
+    // Lines formed onto the sibling's response before the
+    // split, as WriteMessagePairInput.responseFields reads:
+    // a credential's verifier rides here, into the
+    // sibling's own response secrets. Absent: the response
+    // carries no extra line.
+    readonly responseFields?: readonly FieldLine[],
     readonly condition: SiblingCondition,
 };
 
@@ -1261,7 +1293,7 @@ function parentHeadAnswer(
 
 // A sibling is synthesized: nothing was received for it,
 // so it stores an empty request (§8). Its state rides the
-// response.
+// response, beside any lines a PUT names.
 async function formSiblingPair(
     context: SiblingContext,
     sibling: StateSibling,
@@ -1279,7 +1311,10 @@ async function formSiblingPair(
         etag: id,
         operationId: context.operationId,
         requestId: context.requestId,
-        fields: [],
+        fields: sibling.method === 'PUT'
+            && sibling.responseFields !== undefined
+            ? sibling.responseFields
+            : [],
         body,
     });
     return {

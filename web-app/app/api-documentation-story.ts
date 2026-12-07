@@ -44,6 +44,7 @@ import {
     buildFlowWorkOrderJoins,
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
+import { PASSWORD_TICKETS_ROUTE } from '../../api/request-auth.ts';
 import { conditionalOf, routes } from '../../api/routes.ts';
 import type {
     Conditional,
@@ -1796,7 +1797,10 @@ async function refreshTokenOperation(
 }
 
 // The member's password sign-in's first call, as the web
-// app sends it.
+// app sends it. A room holds one sample, so the door's other
+// method, set-password, is told in its status lines: its
+// credential is the token of a mailed link, which no sample
+// can show.
 async function authorizeRecipe(
     scene: WriteScene,
 ): Promise<PlannedWrite> {
@@ -1833,6 +1837,30 @@ function refreshRecipe(scene: WriteScene): Promise<PlannedWrite> {
                 [COOKIE, refreshCookieOf(scene.caller)],
             ],
             body: JSON.stringify({ grant_type: 'refresh' }),
+        },
+        pathIds: [],
+    });
+}
+
+// Forgot password for the story member's address, as the
+// sign-in page asks for a link. The answer is the same for
+// any address; the mail it starts is no part of the sample.
+function forgotRecipe(scene: WriteScene): Promise<PlannedWrite> {
+    const seeded = found(
+        scene.stage.credentials.identities.find(
+            (identity) => identity.identityId === STORY_MEMBER_ID,
+        ),
+        'sign-in for ' + STORY_MEMBER_ID,
+    );
+    return Promise.resolve({
+        kind: 'planned',
+        latch: UNLATCHED,
+        setup: [],
+        request: {
+            method: 'POST',
+            target: API_MOUNT + '/' + PASSWORD_TICKETS_ROUTE,
+            headers: [[CONTENT_TYPE, JSON_MEDIA_TYPE]],
+            body: JSON.stringify({ email: seeded.username }),
         },
         pathIds: [],
     });
@@ -2147,6 +2175,7 @@ async function setupAttributeDelete(
 const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/authorize', authorizeRecipe],
     ['POST authentication/token', refreshRecipe],
+    ['POST ' + PASSWORD_TICKETS_ROUTE, forgotRecipe],
     ['POST identities/', posting(() => ({
         id: generateIdentifier(),
         kind: identityPersonSeedBody(

@@ -87,6 +87,10 @@ function makeRecordingContainer(): {
 }
 
 function makeHumanMember() {
+    return makeHumanMemberAt('sarah@example.com');
+}
+
+function makeHumanMemberAt(email: string) {
     return new HumanMember(
         {
             id: 'hw_1',
@@ -105,13 +109,13 @@ function makeHumanMember() {
         {
             deleted: false,
             name: 'Sarah Chen',
-            email: 'sarah@example.com',
+            email,
             phone: '555-0100',
             bio: 'Builds things.',
             message: responseMessage<IdentityPiiEntity>({
                 id: 'hw_1',
                 name: 'Sarah Chen',
-                email: 'sarah@example.com',
+                email,
                 phone: '555-0100',
                 bio: 'Builds things.',
             }),
@@ -281,6 +285,38 @@ Deno.test(
         );
     },
 );
+
+// The address is frozen at the PII PUT: both modes show it
+// as escaped text, and no control carries it.
+const MARKUP_ADDRESS = '<b>"sarah"</b>&\'@example.com';
+const ESCAPED_ADDRESS =
+    '&lt;b&gt;&quot;sarah&quot;&lt;/b&gt;&amp;&#39;@example.com';
+
+for (const [mode, render] of [
+    ['reading', (member: HumanMember, container: HTMLElement) =>
+        new HumanMemberDetailPresenter(member, REMOVABLE)
+            .renderShell(container)],
+    ['editing', (member: HumanMember, container: HTMLElement) =>
+        new HumanMemberDetailEditPresenter(
+            member, humanMemberDraftFromMember(member),
+        ).renderShell(container)],
+] as const) {
+    Deno.test(
+        'the member address renders as escaped text when '
+        + mode,
+        () => {
+            const rec = makeRecordingContainer();
+            render(makeHumanMemberAt(MARKUP_ADDRESS), rec.container);
+            const out = rec.allHtml();
+            assertStrictEquals(out.includes(ESCAPED_ADDRESS), true);
+            assertStrictEquals(out.includes(MARKUP_ADDRESS), false);
+            assertStrictEquals(
+                out.includes('data-member-field="email"'), false,
+            );
+            assertStrictEquals(out.includes('type="email"'), false);
+        },
+    );
+}
 
 // No page collects an assessment, so a fresh member records
 // none: an empty map renders as zero rows, never as four

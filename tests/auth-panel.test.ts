@@ -154,7 +154,7 @@ Deno.test('auth subhead and legal line are honest', () => {
     assertStrictEquals(br > our, true);
     assertStrictEquals(br < terms, true);
     const legal = between(
-        src, 'mt-6 text-center', 'let isLogin',
+        src, 'mt-6 text-center', 'let mode',
     );
     assertStrictEquals(
         legal.includes('By continuing, you'),

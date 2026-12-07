@@ -781,16 +781,16 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
 - [ ] **A1** Run `./bin/build` from a clean working directory. PASS: exits 0, prints no errors, creates `~/Desktop/fusion-angle-${SHA}.zip`.
   Pin: exploratory — the exit code and the ZIP
        file appearing on disk
-- [ ] **A2** Unzip the A1 ZIP (or run `./bin/build --no-zip /tmp/fusion-test/`). PASS: the temp dir contains the `fusion-angle` executable and `site/` with content-hashed assets — `assets/app.<hash>.js` (plus its code-split chunks), `assets/styles.<hash>.css`, the `pages-*.<hash>.css` bundles, and the `*.<hash>.woff2` fonts, where each `<hash>` is sixteen lowercase hex digits that change with the file's content, so read a build's names from its `site/asset-manifest.json` rather than expecting fixed ones — 18 page directories (`api-documentation`, `auth`, `billing`, `dashboard`, `design-system`, `flows`, `ideas`, `identities`, `identity-providers`, `identity-tokens`, `invitations`, `landing`, `members`, `not-found`, `organization`, `projects`, `records`, `workbox`) with 25 HTML page files (including `api-documentation/index.html`, `flows/stats.html`, `identities/index.html`, `identities/detail.html`, `identity-providers/index.html`, `identity-tokens/index.html`, and `invitations/index.html`), plus root `index.html`. The samples under `api-documentation/samples/` are generated JSON, not PAGE_REGISTRY pages — do not count them as the 25.
-  The 25 are the `PAGE_REGISTRY` HTML files; do
-  **not** count root `index.html` inside the 25
+- [ ] **A2** Unzip the A1 ZIP (or run `./bin/build --no-zip /tmp/fusion-test/`). PASS: the temp dir contains the `fusion-angle` executable and `site/` with content-hashed assets — `assets/app.<hash>.js` (plus its code-split chunks), `assets/styles.<hash>.css`, the `pages-*.<hash>.css` bundles, and the `*.<hash>.woff2` fonts, where each `<hash>` is sixteen lowercase hex digits that change with the file's content, so read a build's names from its `site/asset-manifest.json` rather than expecting fixed ones — 18 page directories (`api-documentation`, `auth`, `billing`, `dashboard`, `design-system`, `flows`, `ideas`, `identities`, `identity-providers`, `identity-tokens`, `invitations`, `landing`, `members`, `not-found`, `organization`, `projects`, `records`, `workbox`) with 26 HTML page files (including `api-documentation/index.html`, `auth/set-password.html`, `flows/stats.html`, `identities/index.html`, `identities/detail.html`, `identity-providers/index.html`, `identity-tokens/index.html`, and `invitations/index.html`), plus root `index.html`. The samples under `api-documentation/samples/` are generated JSON, not PAGE_REGISTRY pages — do not count them as the 26.
+  The 26 are the `PAGE_REGISTRY` HTML files; do
+  **not** count root `index.html` inside the 26
   (it stays the separate "plus root `index.html`");
   do **not** count the samples under
   `api-documentation/samples/`.
-  Pin: tests/page-registry.test.ts 'PAGE_REGISTRY is 25
+  Pin: tests/page-registry.test.ts 'PAGE_REGISTRY is 26
        HTML page files including the api-documentation
        index'; exploratory — that a real `./bin/build` run
-       actually emits those 25 files (the seven named
+       actually emits those 26 files (the eight named
        above included) into `site/`, the 18
        directories, the `fusion-angle` executable,
        the hashed `site/assets/app.<hash>.js` and
@@ -1954,12 +1954,66 @@ the second organization.
        `resolveOrganizationGate` with a non-empty
        organization list against a page other than
        `invitations`
-- [ ] **B29** As the zero-membership identity, open `design-system/`. PASS: renders normally with NO redirect to invitations — the org gate guards auth-gated pages; public pages degrade to the unscoped sidebar (B19). After PASS, sign back in as the demo admin before section C.
+- [ ] **B29** As the zero-membership identity, open `design-system/`. PASS: renders normally with NO redirect to invitations — the org gate guards auth-gated pages; public pages degrade to the unscoped sidebar (B19).
   Pin: tests/page-registry.test.ts 'public pages are
        auth-exempt only' (`design-system` carries
        `requiresAuth: false`, so `bootApp` never runs
        the org gate on it); exploratory — the live
        render with no redirect
+
+### Forgot password and set-password (`auth/index.html?mode=forgot`, `auth/set-password.html`)
+
+> Note: the origin's mail lands in the outbox directory the origin prints as `Outbox:` — one `<id>.txt` file per message, holding `From`, `To`, `Subject`, a blank line, and the text, whose link names `FA_PUBLIC_ORIGIN`. Start B30 signed out, in one browser; B33 ends signed in as `demo@example.com`, B34 runs on in that browser, and B36 and B37 sign in and out as they say. The edge refuses a client address's sixth request within a minute to `authentication/authorize`, `authentication/password-tickets/`, and the token door's code exchange (a refresh and an exchange are not counted), and every browser on one machine is one client address: a case that says to wait a minute waits for that.
+
+- [ ] **B30** Open `auth/index.html`, type `demo@example.com` in Email, and click "Forgot password?". PASS: the page switches to forgot mode with the address still typed — title "Forgot your password?", the subtitle "Enter your email to get a link that sets a new one.", and a submit button reading "Send link". Submit. PASS: the one notice "If an account uses that address, a link to set a password is on its way." appears, and one new file lands in the outbox whose `To` is that address and whose text holds a link of the form `<origin>/auth/set-password.html#token=<43 characters>`.
+  Pin: tests/browser/set-password.test.ts 'forgot,
+       the link, a new password, the dashboard';
+       tests/browser/set-password.test.ts 'an address typed
+       before forgot password is kept'; exploratory — the
+       live mode title, subtitle, and button text
+- [ ] **B31** In forgot mode, submit an address no account uses (`nobody@example.com`). PASS: the same notice as B30, word for word, and no new file in the outbox. The page cannot tell the two apart.
+  Pin: tests/browser/set-password.test.ts 'forgot shows
+       the same page for a known address and an unknown
+       one'; tests/api-forgot-password.test.ts 'the answer
+       is the same whether or not the address names
+       anyone'
+- [ ] **B32** Wait a minute after B31 (this case sends four counted requests, B30 and B31 one each). Then, in forgot mode, submit an address not yet asked for this hour (`nobody.else@example.com`) four times. PASS: the first three answers are the B30 notice; the fourth is "Too many requests. Wait a while, then try again." as the form's alert above Email, the notice is gone, and Email is not marked invalid. An address an account uses is counted the same way, three to the hour, and its fourth ask mails nothing.
+  Pin: tests/browser/set-password.test.ts 'forgot says so
+       when an address is asked for too often';
+       tests/api-forgot-password.test.ts 'the forgot counter
+       refuses past its limit, for an address that names no
+       one as for one that does'
+- [ ] **B33** Wait a minute after B32 (this case sends two counted requests, authorize and the code exchange). Open the link from a B30 outbox file. PASS: `auth/set-password.html` shows "Set your password", the hint "Choose a password of at least 15 characters.", and New password and Confirm password fields; the address bar shows no `#token=` fragment once the page has loaded. A password under 15 characters, or two that differ, is refused on the page with no request sent. Submit a matching password of 15 or more characters. PASS: the page signs in and lands on `dashboard/index.html`.
+  Pin: tests/browser/set-password.test.ts 'forgot, the link,
+       a new password, the dashboard'; tests/browser/set-password.test.ts
+       'a short or mismatched password is refused before
+       sending'; exploratory — the live
+       fragment removal from the address bar. Layer 2
+       alone pins the answer where the password is set and
+       the sign-in after it fails, "Your password was set,
+       but sign-in did not finish. Sign in to continue.":
+       tests/browser/set-password.test.ts 'a
+       refusal at the token door after the set sends the
+       person to sign in' and 'a fault at the token door
+       after the set sends the person to sign in'
+- [ ] **B34** Open the B33 link again after it set the password, and submit a matching password of 15 or more characters. PASS: the form gives way to "This link is no longer valid." with an "Ask for a new one." link to `auth/index.html?mode=forgot`, and that link holds the focus. Then open `auth/set-password.html#token=abc`, and `auth/set-password.html` with no fragment. PASS: each shows the same refusal at once, with no form, and sends no request to `authentication/authorize` or `authentication/password-tickets/`. Boot's session probe, a POST to `authentication/token`, is expected: here a refresh of the session B33 left.
+  Pin: tests/browser/set-password.test.ts 'a spent link
+       shows the refusal and the way to ask again';
+       tests/browser/set-password.test.ts 'a page with no
+       token sends no ticket request'
+- [ ] **B35** Layer 2 only on a mock-data origin: the seed holds no person without a stored name, which is who is mailed a link whose fragment ends `&name`, so the walk scores this case from its pin. Where an origin holds such a person, open that link. PASS: the page also shows a "Your name" field; submitting it blank is refused with "Name is required"; a name and a matching password of 15 or more characters set the password and land on `invitations/index.html` where the person holds no seat, else on `dashboard/index.html`.
+  Pin: tests/browser/set-password.test.ts 'the server asks
+       for a name; a blank one is no name' (a person with
+       no seat, landing on `invitations/index.html`)
+- [ ] **B36** Wait a minute after B34. This case sends at most five counted requests, the most a minute allows: a sign-in and its code exchange where one is needed, then the ask, the set, and its code exchange. In the first browser, where B33 left `demo@example.com` signed in (sign in with the password B33 set if it is not), stay signed in. In a second browser, or a private window, ask for a link for that address, open it, and set another password; from here on that password stands. Back in the first browser, load `dashboard/index.html`. PASS: it lands on `auth/index.html`, signed out, with no error toast, and stays there; `ideas/index.html` lands there too.
+  Pin: tests/browser/set-password.test.ts 'a reset in one
+       browser signs the other out at its next page'; 'an
+       exchange refused at boot lands signed out on sign-in'
+       (Layer 2 alone: the session ends between boot's
+       refresh and its exchange)
+- [ ] **B37** Wait a minute after B36. This case also sends five counted requests before its PASS, and two more after a wait. In the first browser, signed out by B36, sign in as `demo@example.com` with the password B36 set. Still signed in, ask for a link for David Kim's address, `david.kim@company.com` (a seeded Wayne-only member no later case signs in as, so his seeded password may stop working), open it in that same browser, and set a password. PASS: it lands on `dashboard/index.html` signed in as David Kim, whom the sidebar names, not as demo. Then wait a minute and sign in as the demo admin, `demo@example.com`, with the password B36 set, before section C.
+  Pin: tests/browser/set-password.test.ts 'a link opened
+       while signed in as another replaces that session'
 
 ---
 
@@ -2034,8 +2088,10 @@ the second organization.
   each with a Copy button, and each curl names this
   origin, never `$ORIGIN`. In the shell, set `USERNAME`
   and `PASSWORD` to one of the seeded sign-ins the
-  deploy printed; never paste either, or any code,
-  token, or cookie, into the scorecard. Copy step 1's
+  deploy printed whose password no case has changed
+  (not demo's or David Kim's, which B36 and B37 set);
+  never paste either, or any code, token, or cookie,
+  into the scorecard. Copy step 1's
   `OPERATION_ID` line and run it before each call.
   Copy and run its `VERIFIER` and `CHALLENGE` lines.
   Copy the first curl, run it with
@@ -6642,7 +6698,8 @@ FSM, unlike `flows/detail`).
   mode shows avatar (initials), name,
   title • department subtitle, Personal Information card
   (Name, Email, Phone, Title, Department,
-  Bio), Working Styles card (4-axis dimensions surfaced
+  Bio; the address is read-only text, `—` where there is
+  none), Working Styles card (4-axis dimensions surfaced
   under presentation labels Mover / Shaker / Prover /
   Maker, backed by data keys `driver` / `analytical` /
   `expressive` / `amiable`), and Strengths card.
@@ -6658,8 +6715,9 @@ FSM, unlike `flows/detail`).
        the title field, and the Working Styles card
 - [ ] **G20** Click Edit. PASS: header swaps Edit for
   Cancel/Save; Personal Information card switches to
-  inputs (Name text, Email email-input, Phone
-  text, Title text, Department select, Bio textarea);
+  inputs (Name text, Phone text, Title text, Department
+  select, Bio textarea); Email stays read-only text
+  and shows `—` where the person holds no address;
   Strengths card switches to a tag picker. Working
   Styles card stays read-only.
   Pin: tests/presenter-member-detail.test.ts
@@ -6667,12 +6725,19 @@ FSM, unlike `flows/detail`).
        select' (decides the edit-mode Save action
        renders and no State field/select or "Active"
        option appears);
+       tests/browser/member-address.test.ts 'an
+       organization admin sees a co-member address as
+       text and a name save keeps it' and 'a member whose
+       PII holds no address shows none and saves with an
+       empty address' (decide the address is text in
+       edit mode, `—` where there is none, and that a
+       save never changes it);
        tests/browser/member-strengths.test.ts 'chip
        toggles persist on save and reload (AA9)'
        (decides Edit swaps the Strengths card for the
        `[data-strength]` tag picker and Save returns it
        to read mode); exploratory — the live header
-       Edit→Cancel/Save swap and the six Personal
+       Edit→Cancel/Save swap and the five Personal
        Information input types
 - [ ] **G21** On any **seeded** human member's row (not
   Jordan Rivera — AA5's Add-Member form writes
@@ -8687,7 +8752,7 @@ Do not file **SV10** as a regression.
 - [ ] **SV2** Open `http://localhost:8080/auth/index.html`
   (or follow the unsigned root hop to landing,
   then Sign In). Sign in as `demo@example.com`
-  with the stdout password. PASS: the dashboard
+  with the password B36 set. PASS: the dashboard
   loads from this Deno origin — pages and API are
   one process.
   Pin: tests/browser/sign-in.test.ts 'sign-in

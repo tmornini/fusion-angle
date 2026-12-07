@@ -23,6 +23,7 @@ import {
 import { landMembership } from
     './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { generateIdentifier } from
@@ -135,6 +136,7 @@ Deno.test('mint bakes claim roles from a seat, not a'
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedSeat(db, STARK, TONY, 'admin', AT);
+    await seedFixtureCredential(db, TONY);
 
     const bearer = await devToken(TONY);
     const tokenRequest = framedRequest(

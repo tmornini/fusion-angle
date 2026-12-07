@@ -23,9 +23,13 @@ import {
     verifierLine,
     verifierOf,
 } from '../shared/http-message/credentials.ts';
-import { credentialsPrefixFor } from
-    '../api/derive-identity-spine.ts';
+import {
+    credentialsPrefixFor,
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
+} from '../api/derive-identity-spine.ts';
 import type { FieldLine } from '../shared/http-message/types.ts';
+import { FIXTURE_CREDENTIAL } from './token-fixtures.ts';
 
 // Below-facade pair formation for the seeded writes below
 // (Phase 10 Task 8's fixture budget, finding 18) — the SAME
@@ -236,6 +240,39 @@ export async function seedIdentityCredential(
             requestAt,
         ),
     );
+}
+
+// The credential every fixture token names
+// (FIXTURE_CREDENTIAL), landed as `id`'s password
+// credential, a set: what a test lands before it takes a
+// fixture token to the refresh or exchange door. It holds
+// no verifier, so no password signs in with it.
+export async function seedFixtureCredential(
+    db: DbAdapter,
+    id: string,
+): Promise<void> {
+    await seedIdentityCredential(db, id, FIXTURE_CREDENTIAL, {
+        identity_id: id,
+        kind: 'password',
+        status: 'set',
+        at: nowUtc(),
+    });
+}
+
+// The id of `id`'s current password credential, for a
+// token that names a seeded person's own: the mock seed
+// gives each person one under an id of its making.
+export async function currentCredentialIdOf(
+    db: DbAdapter,
+    id: string,
+): Promise<string> {
+    const current = currentPasswordCredential(
+        await deriveCredentialHeadsFor(db, id),
+    );
+    if (current === null) {
+        throw new Error('no current password credential: ' + id);
+    }
+    return current.entity.id;
 }
 
 // A credential's verifier, read through its secrets line as

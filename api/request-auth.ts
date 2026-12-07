@@ -29,6 +29,11 @@ import {
     identityDefaultOrganization,
 } from './authentication.ts';
 
+// Forgot password: anyone asks for a set-password link for
+// an address (api/forgot-password.ts).
+export const PASSWORD_TICKETS_ROUTE =
+    'authentication/password-tickets/';
+
 // Authenticate at the one chokepoint. Match is pure and
 // first, but authentication runs BEFORE the no-match 404 —
 // an unauthenticated caller to ANY non-exempt path
@@ -37,13 +42,17 @@ import {
 // Resource existence (404) is shown only to an authenticated
 // caller (or on a bearer-exempt route). The authentication
 // grant surface is permanently exempt — a caller cannot hold
-// a token before minting one. Exempt-from-the-gate is NOT
-// the same as unauthenticated — it is a single audited
-// surface; any addition here is security-sensitive.
+// a token before minting one, and neither can one who has
+// lost the password that mints it, so forgot password is
+// exempt too. Exempt-from-the-gate is NOT the same as
+// unauthenticated — it is a single audited surface; any
+// addition here is security-sensitive. Each member is
+// throttled per client address (server/throttle.ts).
 export const AUTHENTICATION_ROUTES: ReadonlySet<string> =
     new Set([
         'authentication/token',
         'authentication/authorize',
+        PASSWORD_TICKETS_ROUTE,
     ]);
 
 // The gate answers this route before authentication. It is

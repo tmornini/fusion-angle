@@ -10,6 +10,7 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { TOKEN_AUDIENCE } from '../api/access-token.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { requestHashOfStored } from './ledger-row.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
@@ -48,6 +49,7 @@ import { deriveTokenRevocation } from
     '../api/derive-identity-spine.ts';
 import {
     seedClientRegistration,
+    seedFixtureCredential,
 } from './identity-fixtures.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
@@ -533,16 +535,17 @@ async () => {
     assert(operationMessagePair);
     assertStrictEquals(operationMessagePair!.name, '');
     // nil root, organization, the membership, and the
-    // root admin's identity + seeded authorize + code
-    // document + its DELETE + the issued event + the
-    // grant pair.
-    assertStrictEquals(requests.length, 9);
+    // organization admin's identity + the credential the
+    // code names + seeded authorize + code document + its
+    // DELETE + the issued event + the grant pair.
+    assertStrictEquals(requests.length, 10);
 });
 
 Deno.test('a token-exchange grant (a real /authentication/token'
 + ' request, not the internal org-exchange hop) appends its'
 + ' root\'s own event pair', async () => {
     const db = await freshDb();
+    await seedFixtureCredential(db, CURRENT_ID);
     const subject = await devToken('XXZruirZyAOoRpNxaDnpSA');
     const res = await postToken(db, {
         grant_type: 'token-exchange',
@@ -757,6 +760,7 @@ Deno.test('the org-exchange hop mints its OWN chain root and'
 async () => {
     const db = await freshDb();
     await seedRootAdmin(db);
+    await seedFixtureCredential(db, CURRENT_ID);
     const flatToken = await devToken('XXZruirZyAOoRpNxaDnpSA');
     const before = await deriveIdentityTokensFor(db, CURRENT_ID);
     const beforeIds = new Set(before.map(r => r.id));
@@ -842,7 +846,10 @@ Deno.test('revokeTokenChain racing a concurrent rotateRefreshJti on'
     // ledger-reduction it wraps.
     for (const jti of everyJti) {
         assertStrictEquals(
-            await tokenRevocationReason(db, 'XXZruirZyAOoRpNxaDnpSA', 0, jti),
+            await tokenRevocationReason(db, {
+                sub: 'XXZruirZyAOoRpNxaDnpSA', roles: [], name: 'Demo',
+                aud: TOKEN_AUDIENCE, iat: 0, nbf: 0, exp: 1, jti,
+            }),
             'token chain revoked',
         );
     }

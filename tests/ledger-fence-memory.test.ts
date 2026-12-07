@@ -219,13 +219,11 @@ const SELF = 'XXZruirZyAOoRpNxaDnpSA';
 const PII_PATH = '/identities/' + SELF + '/';
 const PII_URL = PII_PATH + 'pii';
 
+// The slot starts empty, and an empty slot takes only an
+// empty address (the address freeze): each PUT keeps the ''
+// it read.
 function piiOf(name: string) {
-    return {
-        name,
-        email: name.toLowerCase() + '@example.com',
-        phone: '',
-        bio: '',
-    };
+    return { name, email: '', phone: '', bio: '' };
 }
 
 async function seeded(): Promise<MemoryDbAdapter> {

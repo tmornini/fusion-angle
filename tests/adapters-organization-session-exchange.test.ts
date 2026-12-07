@@ -13,6 +13,7 @@ import {
 } from '../client/organization-session.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
 import { RequestError } from '../shared/http-errors.ts';
 
 const AT = '2026-06-04T00:00:00.000000Z';
@@ -59,6 +60,9 @@ async function seedMembershipPair(
 async function memberOf(organizations: string[]) {
     const db = memoryDbAdapter();
     await db.postSchemaCreation();
+    // The exchange door honors the token for the credential
+    // it names.
+    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
     for (const [i, organization] of organizations.entries()) {
         await seedMembershipPair(
             db, 'm-' + i, organization, 'XXZruirZyAOoRpNxaDnpSA',

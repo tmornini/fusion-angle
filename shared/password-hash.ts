@@ -22,6 +22,20 @@ import {
 
 const ALGO_ID = 'pbkdf2-sha256';
 
+// The least a new password holds, counted in code points
+// (NIST SP 800-63B-4, a password as the only factor). The
+// gate that sets a password judges it, and the page that
+// asks for one; a stored verifier is never judged again.
+export const NEW_PASSWORD_MIN_LENGTH = 15;
+
+// The set-password door's words for the rules a page
+// answers: the minimum above, and the name a person with
+// none gives once (api/authentication.ts, nameRuling).
+export const NEW_PASSWORD_TOO_SHORT = 'a new password is at least '
+    + NEW_PASSWORD_MIN_LENGTH + ' characters';
+export const NAME_REQUIRED = 'a name is required';
+export const NAME_ALREADY_SET = 'the name is already set';
+
 export const SCRYPT_LOG_N = 17;
 export const SCRYPT_R = 8;
 export const SCRYPT_P = 1;

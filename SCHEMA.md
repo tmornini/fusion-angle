@@ -197,6 +197,34 @@ revoked has no current credential
 (`currentPasswordCredential`,
 `api/derive-identity-spine.ts`).
 
+A session and an authorization code each name a
+credential by its id: a person's access and refresh
+tokens in the signed claim `credential`, the code
+document in its body's `credential_id`, beside
+`client_id` and `code_challenge`. Each is honored only
+while that id is the identity's current password
+credential, so a later `set` head or a `revoked` one
+ends them (ARCHITECTURE.md `## Tenancy`). A token
+document holds no credential.
+
+A password ticket authorizes one server-formed credential. It
+is a document at
+`/authentication/password-tickets/<sha256 of the token,
+hex>`, whose body is `{ identity_id, expires_at }` and holds
+no address. The token is 256 random bits, mailed, and while
+the ticket is live it rests in no column, secrets line, or
+log, so its digest is all the ledger keeps. A live link
+exists only in its mail, as the outbox's file
+(`server/mail-outbox.ts`) or the provider's copy, and in
+the browser of the person who opens it.
+`fa_api` reads the whole ticket. Single use is the
+statement's: the name lands once, even over a tombstone, and
+the redemption DELETEs it in order on the head it read.
+Spent, expired, and superseded are derived from the ledger,
+never stored (`api/password-tickets.ts`). Once
+redeemed, the redemption's own request secrets hold the
+spent token (ARCHITECTURE.md, KNOWN seams).
+
 `password` is the only credential kind. A service holds
 no stored secret: it signs in by `client_credentials`
 with `private_key_jwt`, verified against the `jwks` of

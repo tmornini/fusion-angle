@@ -10,6 +10,11 @@ import {
     memoryDbAdapterOver,
     type MemoryDbAdapter,
 } from '../../api/db-memory.ts';
+import { mailOf, type Mail } from '../../api/mail.ts';
+import {
+    alwaysSent,
+    MemoryMailSender,
+} from '../../api/mail-memory.ts';
 import {
     postMockDataLoad,
     type SeededCredentials,
@@ -26,6 +31,7 @@ import type { StorageBackend } from '../../api/db.ts';
 import type { MessagePairEntity } from
     '../../shared/types.ts';
 import { testHashPassword } from '../mock-seed.ts';
+import { MAIL_TEST_ORIGIN } from '../fixtures/mail-handler.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { organizationToken } from
     '../token-fixtures.ts';
@@ -61,10 +67,17 @@ const PROFILE_REMOVAL_ATTEMPTS = 3;
 const PROFILE_REMOVAL_BACKOFF_MS = 100;
 const DIRECTORY_NOT_EMPTY = 'ENOTEMPTY';
 
+// `sender` records every message the origin's doors send.
+// Await mail.supervisor.settled() before reading it: a
+// door may send after its response. A recorded link names
+// MAIL_TEST_ORIGIN, so a test follows it on the origin's
+// own baseUrl, by the link's path and fragment.
 export type Origin = {
     readonly baseUrl: string;
     readonly db: MemoryDbAdapter;
     readonly credentials: SeededCredentials;
+    readonly sender: MemoryMailSender;
+    readonly mail: Mail;
     close(): Promise<void>;
 };
 
@@ -257,7 +270,8 @@ function seededOnce(): Promise<FileSeed> {
     return fileSeed;
 }
 
-// Every origin names its build. A status test also widens
+// Every origin names its build, and holds a mail of its
+// own over a recording sender. A status test also widens
 // the API's wait past a loaded machine's.
 export async function startOrigin(
     listen: Pick<HttpListenOptions, 'commit' | 'apiStatusWaitMs'>,
@@ -272,17 +286,22 @@ export async function startOrigin(
     }
     const seed = await seededOnce();
     const db = memoryDbAdapterOver(seed.backend.copy());
+    const sender = new MemoryMailSender(alwaysSent);
+    const mail = mailOf(sender, MAIL_TEST_ORIGIN, Date.now);
     const listener = await listenHttp({
         adapter: db,
         staticRoot,
         port: 0,
         host: '127.0.0.1',
+        mail,
         ...listen,
     });
     return {
         baseUrl: `http://127.0.0.1:${listener.port}`,
         db,
         credentials: seed.credentials,
+        sender,
+        mail,
         close: () => listener.close(),
     };
 }
@@ -909,6 +928,8 @@ export async function stays(
 export type PausedRequest = {
     readonly method: string;
     readonly url: string;
+    // The body, where the request carries one.
+    readonly postData?: string;
 };
 
 // The requests a hold keeps at the browser's network layer

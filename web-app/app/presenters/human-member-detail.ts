@@ -52,9 +52,11 @@ const DEPARTMENTS: readonly string[] = [
     'Analytics',
 ];
 
+// The address is frozen at the PII PUT, so no draft holds
+// one: the page shows the held address as text, and the save
+// sends that address back.
 export interface HumanMemberDraftFields {
     name: string;
-    email: string;
     phone: string;
     title: string;
     department: string;
@@ -64,7 +66,6 @@ export interface HumanMemberDraftFields {
 
 export type HumanMemberFieldKey =
     | 'name'
-    | 'email'
     | 'phone'
     | 'title'
     | 'department'
@@ -73,7 +74,7 @@ export type HumanMemberFieldKey =
 const FIELD_KEYS:
     ReadonlySet<HumanMemberFieldKey> =
     new Set([
-        'name', 'email',
+        'name',
         'phone', 'title', 'department',
         'bio',
     ]);
@@ -88,7 +89,6 @@ export function humanMemberDraftFromMember(
     const profile = member.profile();
     return {
         name: pii.deleted ? '' : pii.name,
-        email: pii.deleted ? '' : pii.email,
         phone: pii.deleted ? '' : pii.phone,
         title: profile.present ? profile.title : '',
         department: profile.present
@@ -103,10 +103,9 @@ export function humanMemberDraftFromMember(
 
 export function humanMemberPatchFromDraft(
     draft: HumanMemberDraftFields,
-): Omit<HumanMemberDraft, 'team_dimensions'> {
+): Omit<HumanMemberDraft, 'team_dimensions' | 'email'> {
     return {
         name: draft.name,
-        email: draft.email,
         phone: draft.phone,
         title: draft.title,
         department: draft.department,
@@ -429,6 +428,7 @@ function buildEditablePersonalInfoBody(
     const name = pii.deleted
         ? MEMBER_WITHOUT_PII_NAME
         : pii.name;
+    const email = pii.deleted ? '' : pii.email;
     return html`
         <div class="${
             'flex items-start gap-6 mb-6'
@@ -449,12 +449,9 @@ function buildEditablePersonalInfoBody(
         <div class="${
             'grid grid-cols-2 gap-4 mb-4'
         }">
-            ${buildEditableField(
-                'member-email',
-                'email',
+            ${buildReadonlyField(
                 'Email',
-                draft.email,
-                'email',
+                email,
                 iconMail(ICON_SIZE.base, ''),
             )}
             ${buildEditableField(

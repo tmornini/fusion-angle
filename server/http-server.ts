@@ -1,6 +1,6 @@
-// HTTP adapter. Deno.serve (Request, info) →
-// handleRequest → Response. Static files from the
-// composed site root.
+// HTTP adapter. Deno.serve (Request, info) → the API's
+// handler → Response. Static files from the composed
+// site root.
 
 import {
     extname,
@@ -8,14 +8,10 @@ import {
     resolve,
     SEPARATOR,
 } from '@std/path';
-import {
-    handleRequest,
-    requestHandlerFor,
-} from '../api/api.ts';
+import { requestHandlerFor } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
+import type { Mail } from '../api/mail.ts';
 import { withBuildMeta } from './build-meta.ts';
-import { isSystemStatusPath } from
-    '../api/system-status.ts';
 import {
     HTTP_INTERNAL_ERROR,
     HTTP_METHOD_NOT_ALLOWED,
@@ -58,6 +54,10 @@ import {
 
 export const REQUEST_BODY_MAX_BYTES = 1_048_576;
 export const DRAIN_TIMEOUT_MS = 10_000;
+// How long close() then waits for supervised work, a mail
+// sent after its response. The two together stay inside
+// compose's 15 s stop_grace_period.
+export const MAIL_DRAIN_MS = 4_000;
 export const HASHED_CACHE_CONTROL =
     'public, max-age=31536000, immutable';
 export const NO_STORE = 'no-store';
@@ -117,6 +117,9 @@ export interface HttpListenOptions {
     readonly apiStatusWaitMs?: number;
     readonly trustedProxyHops?: string;
     readonly commit: RunningCommit;
+    // What the API's mail doors send through; close()
+    // waits on its supervisor.
+    readonly mail: Mail;
 }
 
 export interface HttpListener {
@@ -812,13 +815,7 @@ async function dispatch(
             const bytes = body.kind === 'bytes'
                 ? body.bytes
                 : undefined;
-            // handleRequest holds no build: the status route
-            // alone is answered with the running commit.
-            const handleApi = options.handle === undefined
-                && isSystemStatusPath(requestPathname)
-                ? requestHandlerFor(options.commit)
-                : handle;
-            response = withApiResponseDefaults(await handleApi(
+            response = withApiResponseDefaults(await handle(
                 options.adapter,
                 apiRequest(
                     request,
@@ -892,10 +889,50 @@ async function closeServer(
     }
 }
 
+// What close() does once the server has shut down: it
+// waits for the mail's supervised work, MAIL_DRAIN_MS at
+// most, and says when it gave up. Work cut short is left
+// as a crash would leave it, with nothing half-written: a
+// ticket that landed and whose mail was never sent, so
+// the person asks again; or an invitation with no
+// delivery event, which reads as not delivered.
+async function drainSupervisedWork(
+    options: HttpListenOptions,
+    log: RequestLog,
+): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cutShort = new Promise<'cut short'>((resolve) => {
+        timer = setTimeout(
+            () => { resolve('cut short'); },
+            MAIL_DRAIN_MS,
+        );
+    });
+    try {
+        const drained = await Promise.race([
+            options.mail.supervisor.settled()
+                .then(() => 'settled' as const),
+            cutShort,
+        ]);
+        if (drained === 'cut short') {
+            log({
+                at: logStampUtc(),
+                level: 'warn',
+                message: 'supervised work cut short',
+                gitSha: options.commit.sha,
+            });
+        }
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// Every API request goes through one handler, which holds
+// the running commit and the listener's mail.
 export function listenHttp(
     options: HttpListenOptions,
 ): Promise<HttpListener> {
-    const handle = options.handle ?? handleRequest;
+    const handle = options.handle
+        ?? requestHandlerFor(options.commit, options.mail);
     const log = options.log ?? defaultLog;
     const drainMs = options.drainMs ?? DRAIN_TIMEOUT_MS;
     const apiStatusWaitMs = options.apiStatusWaitMs
@@ -922,9 +959,14 @@ export function listenHttp(
                     loopbackStatusUrl = apiStatusUrl(addr.port);
                     resolveListen({
                         port: addr.port,
-                        close: () => closeServer(
-                            server, controller, drainMs,
-                        ),
+                        close: async () => {
+                            await closeServer(
+                                server, controller, drainMs,
+                            );
+                            await drainSupervisedWork(
+                                options, log,
+                            );
+                        },
                     });
                 },
                 onError: internalError,

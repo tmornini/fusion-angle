@@ -1,4 +1,4 @@
-/* Auth page: sign-in form layout, approval action footer. */
+/* Auth pages: sign-in, forgot password, set-password. */
 
 .auth-branding {
     display: none;
@@ -126,7 +126,8 @@
     cursor: pointer;
 }
 
-.auth-signup-notice {
+.auth-signup-notice,
+.auth-notice {
     background-color: hsl(var(--info-soft));
     border: 1px solid hsl(var(--info-border));
     color: hsl(var(--info-text));
@@ -134,4 +135,26 @@
     padding: var(--space-2) var(--space-3);
     font-size: var(--text-sm);
     margin-bottom: var(--space-5);
+}
+
+/* Empty, a live region keeps its place in the
+   accessibility tree, so its words are announced when they
+   arrive, and takes no room: no padding, border, or margin
+   collapses it to nothing. display: none would take it out
+   of that tree. */
+.auth-notice:empty,
+.auth-form-alert:empty {
+    padding: 0;
+    border-width: 0;
+    margin: 0;
+}
+
+.auth-form-alert,
+.auth-refusal {
+    background-color: hsl(var(--error-soft));
+    border: 1px solid hsl(var(--error-border));
+    color: hsl(var(--error-text));
+    border-radius: var(--radius);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
 }

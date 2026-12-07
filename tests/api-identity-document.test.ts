@@ -401,9 +401,11 @@ async () => {
 // document. Title is not PII. Service must not name any of
 // title / department / strengths / team_dimensions.
 
+// The slot starts empty, and an empty slot takes only an
+// empty address (the address freeze).
 const PII_FACET = {
     name: 'Ada',
-    email: 'ada@example.com',
+    email: '',
     phone: '',
     bio: '',
 };

@@ -19,6 +19,15 @@ import {
     MALFORMED_GIT_SHA,
     MISSING_GIT_SHA,
 } from './git-sha.ts';
+import {
+    MAIL_API_KEY_REFUSED,
+    MAIL_FROM_MALFORMED,
+    MAIL_TRANSPORT_MALFORMED,
+    NO_PROVIDER_ADAPTER,
+    OUTBOX_NOT_PRIVATE,
+    OUTBOX_NOT_WRITABLE,
+    PUBLIC_ORIGIN_MALFORMED,
+} from './mail-refusals.ts';
 
 export const STATEMENT_TIMEOUT_MS = 30_000;
 export const POOL_ACQUIRE_TIMEOUT_MS = 5_000;
@@ -184,6 +193,15 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     MISSING_GIT_SHA,
     MALFORMED_GIT_SHA,
     BUILD_MISMATCH,
+    // The mail refusals: each a constant that names a
+    // variable and its rule and holds no value.
+    MAIL_TRANSPORT_MALFORMED,
+    MAIL_API_KEY_REFUSED,
+    MAIL_FROM_MALFORMED,
+    PUBLIC_ORIGIN_MALFORMED,
+    OUTBOX_NOT_WRITABLE,
+    OUTBOX_NOT_PRIVATE,
+    NO_PROVIDER_ADAPTER,
 ]);
 
 export function safeErrorMessage(

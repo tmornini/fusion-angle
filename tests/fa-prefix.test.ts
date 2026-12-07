@@ -656,6 +656,24 @@ const PINS: readonly Hit[] = [
         file: 'server/postgres-seed.ts',
         name: 'FA_POSTGRES_OWNER_URL',
     },
+    // The three mail names boot requires under every
+    // transport. FA_MAIL_API_KEY is read beside them and
+    // judged against the transport, never required alone.
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/mail-env.ts',
+        name: 'FA_MAIL_TRANSPORT',
+    },
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/mail-env.ts',
+        name: 'FA_MAIL_FROM',
+    },
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/mail-env.ts',
+        name: 'FA_PUBLIC_ORIGIN',
+    },
     {
         shape: 'processEnv',
         file: 'api/access-token.ts',
@@ -729,6 +747,14 @@ const PINS: readonly Hit[] = [
         file: 'bin/develop',
         name: 'FA_GIT_SHA',
     },
+    // Boot reads the four mail names under every transport,
+    // FA_MAIL_API_KEY among them, so each server is granted
+    // all four: an ungranted read is NotCapable.
+    ...['FA_MAIL_TRANSPORT', 'FA_MAIL_API_KEY', 'FA_MAIL_FROM',
+        'FA_PUBLIC_ORIGIN'].flatMap((name): Hit[] => [
+        { shape: 'grant', file: 'bin/build', name },
+        { shape: 'grantVariable', file: 'bin/develop', name },
+    ]),
     {
         shape: 'grant',
         file: 'bin/test-postgres',

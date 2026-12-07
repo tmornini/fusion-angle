@@ -32,6 +32,7 @@ import {
 } from './request-header-names.ts';
 import {
     AUTHENTICATION_ROUTES,
+    PASSWORD_TICKETS_ROUTE,
     STATUS_ROUTE,
 } from './request-auth.ts';
 import { conditionalOf } from './routes.ts';
@@ -106,6 +107,11 @@ function authorizationStateOf(kind: RequestKind): RequestHeaderState {
     // request-auth.ts authenticateRequest
     if (!AUTHENTICATION_ROUTES.has(kind.routePattern)) {
         return 'required';
+    }
+    // forgot-password.ts receivePasswordTicketRequest reads
+    // the body alone
+    if (kind.routePattern === PASSWORD_TICKETS_ROUTE) {
+        return 'unused';
     }
     // authentication.ts authorizePassword
     if (kind.routePattern === 'authentication/authorize') {

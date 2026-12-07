@@ -35,6 +35,7 @@ import {
     getServiceMemberEntity,
 } from '../client/service-members.ts';
 import { getMembers } from '../client/members-union.ts';
+import { deleteIdentityPii } from '../client/identities.ts';
 import {
     getOrganizationSeats,
     getOrganizationStats,
@@ -370,9 +371,9 @@ const MEMBER_DETAIL = {
     team_dimensions: {},
 };
 
+// The address is frozen, so a save keeps the one it read.
 const MEMBER_PII = {
     name: 'Saved Member',
-    email: 'saved@example.com',
     phone: '',
     bio: '',
 };
@@ -400,6 +401,74 @@ Deno.test('a member save latches its identity read and its'
         ['PUT', read.query('header.etag').toText()],
         ['PUT', pii.message.query('header.etag').toText()],
     ]);
+});
+
+function sentPiiOf(
+    sent: readonly { path: string; body: string | null }[],
+    id: string,
+): unknown {
+    const put = sent.find(
+        (r) => r.path.endsWith('/identities/' + id + '/pii'),
+    );
+    assert(put !== undefined && put.body !== null);
+    return JSON.parse(put.body);
+}
+
+Deno.test('a member save sends back the address it read',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const pii = member.pii();
+    assert(!pii.deleted);
+    const { read } = await getHumanMemberProfile(ctx, id);
+    sent.length = 0;
+    await putHumanMember(
+        ctx, id,
+        { held: read, body: MEMBER_DETAIL },
+        { current: pii, body: MEMBER_PII },
+    );
+    assertEquals(
+        sentPiiOf(sent, id), { ...MEMBER_PII, email: pii.email },
+    );
+    const stored = await deriveIdentityPii(db, id);
+    assertStrictEquals(stored.email, pii.email);
+    assertStrictEquals(stored.name, MEMBER_PII.name);
+});
+
+Deno.test('a member save over removed PII sends no address',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const held = await getHumanMember(ctx, id);
+    assert(held !== null);
+    await deleteIdentityPii(ctx, id, held.pii());
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const pii = member.pii();
+    assert(pii.deleted);
+    const { read } = await getHumanMemberProfile(ctx, id);
+    sent.length = 0;
+    await putHumanMember(
+        ctx, id,
+        { held: read, body: MEMBER_DETAIL },
+        { current: pii, body: MEMBER_PII },
+    );
+    assertEquals(
+        sentPiiOf(sent, id), { ...MEMBER_PII, email: '' },
+    );
+    const stored = await deriveIdentityPii(db, id);
+    assertStrictEquals(stored.email, '');
+    assertStrictEquals(stored.name, MEMBER_PII.name);
 });
 
 Deno.test('a member save cannot open a membership-less'

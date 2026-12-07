@@ -39,7 +39,9 @@ sign-in credentials once on stdout from
 **Demo-grade security.** `./bin/build` emits one artifact:
 `fusion-angle-${SHA}.zip` (the `fusion-angle` executable,
 Deno + Postgres, pages and API on one origin,
-`FA_JWT_HMAC_SIGNING_KEY` from the environment). See
+`FA_JWT_HMAC_SIGNING_KEY` and the mail names
+`FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
+`FA_PUBLIC_ORIGIN` from the environment). See
 [ARCHITECTURE.md](ARCHITECTURE.md)
 `## One origin, one ZIP`.
 

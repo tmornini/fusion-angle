@@ -1,8 +1,11 @@
 import { assertStrictEquals } from '@std/assert';
 import { join } from '@std/path';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import { mailOf } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { HTTP_OK } from '../shared/http-errors.ts';
 import { listenHttp } from '../server/http-server.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 
 // The page fetches an endpoint's sample when it opens,
@@ -24,6 +27,11 @@ async () => {
             host: '127.0.0.1',
             log: () => {},
             commit: TEST_COMMIT,
+            mail: mailOf(
+                new MemoryMailSender(alwaysSent),
+                MAIL_TEST_ORIGIN,
+                Date.now,
+            ),
         });
         try {
             const res = await fetch(

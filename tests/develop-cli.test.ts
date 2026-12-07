@@ -25,6 +25,8 @@ type DevelopRun = {
     readonly calls: readonly (readonly string[])[];
     readonly sessionEnv: string | undefined;
     readonly settledMain: number | undefined;
+    // The session directory's canonical path.
+    readonly sessionRoot: string;
 };
 
 function writeStub(
@@ -178,6 +180,7 @@ async function runDevelop(
     const log = join(dir, 'calls.log');
     const sessionDir = join(dir, 'session');
     Deno.mkdirSync(sessionDir);
+    const sessionRoot = Deno.realPathSync(sessionDir);
     const failOn = options.failOn ?? '';
     const failBundleAt = options.failBundleAt ?? 0;
     try {
@@ -194,12 +197,20 @@ async function runDevelop(
             dir,
             'deno',
             '#!/bin/bash\n'
-                + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\' \\\n'
+                // The outbox's listing mode, as ls prints it,
+                // where the transport names one.
+                + 'outbox="${FA_MAIL_TRANSPORT#outbox:}"\n'
+                + 'mode=$(ls -ld "$outbox" 2>/dev/null'
+                + ' | cut -c1-10)\n'
+                + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s'
+                + '\\t%s\\t%s\\t%s\\t%s\\n\' \\\n'
                 + '    "${FA_POSTGRES_OWNER_URL-}" \\\n'
                 + '    "${FA_POSTGRES_OWNER_PASSWORD-}" \\\n'
                 + '    "${FA_JWT_HMAC_SIGNING_KEY-}" \\\n'
                 + '    "${FA_PORT-}" "$*" "${FA_GIT_SHA-}" \\\n'
                 + '    "${FA_POSTGRES_API_URL-}" \\\n'
+                + '    "${FA_MAIL_TRANSPORT-}" "${FA_MAIL_FROM-}" \\\n'
+                + '    "${FA_PUBLIC_ORIGIN-}" "$mode" \\\n'
                 + `    >> "${log}"\n`
                 + 'prev=""\n'
                 + 'for arg in "$@"; do\n'
@@ -253,6 +264,9 @@ async function runDevelop(
             FA_JWT_HMAC_SIGNING_KEY: AMBIENT,
             FA_PORT: AMBIENT,
             FA_GIT_SHA: AMBIENT,
+            FA_MAIL_TRANSPORT: AMBIENT,
+            FA_MAIL_FROM: AMBIENT,
+            FA_PUBLIC_ORIGIN: AMBIENT,
             COMPOSE_PROJECT_NAME: AMBIENT,
             FA_DEVELOP_DIR: sessionDir,
             TMPDIR: dir,
@@ -416,6 +430,7 @@ async function runDevelop(
             calls,
             sessionEnv,
             settledMain,
+            sessionRoot,
         };
     } finally {
         Deno.removeSync(dir, { recursive: true });
@@ -466,6 +481,7 @@ async () => {
     assertMatch(run.stdout, /Usage: \.\/bin\/develop/);
     assertMatch(run.stdout, /Press Return/);
     assertMatch(run.stdout, /Request log/);
+    assertMatch(run.stdout, /Outbox/);
     assertMatch(run.stdout, /fa-develop down/);
     assertMatch(run.stdout, /browser-use/);
     assertMatch(
@@ -578,6 +594,37 @@ Deno.test(
             /Request log: \/\S+\/requests\.log/,
         );
         assertNotMatch(run.stdout, /request-log-line/);
+        // The server mails to an outbox of the session's own,
+        // named canonically, private to its owner, and the
+        // one directory it may write; every mail name is
+        // minted over the ambient decoys.
+        const outbox = `${run.sessionRoot}/outbox`;
+        assertEquals(served.slice(8), [
+            `outbox:${outbox}`,
+            'develop@localhost',
+            'http://localhost:8080',
+            'drwx------',
+        ]);
+        for (const name of [
+            'FA_MAIL_TRANSPORT', 'FA_MAIL_API_KEY', 'FA_MAIL_FROM',
+            'FA_PUBLIC_ORIGIN',
+        ]) {
+            assert(grantedEnv(served).includes(name), name);
+            assert(!grantedEnv(seed).includes(name), name);
+        }
+        assertEquals(
+            (served[5] ?? '').match(/--allow-write=\S+/g),
+            [`--allow-write=${outbox}`],
+        );
+        assertMatch(
+            served[5] ?? '',
+            new RegExp(`--allow-read=\\S+/site,${outbox} `),
+        );
+        assertMatch(
+            run.stdout,
+            new RegExp(`\nOutbox: ${outbox}\n`),
+        );
+        assert(run.stdout.indexOf('Outbox: ') > signInAt);
     },
 );
 

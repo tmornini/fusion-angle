@@ -8,6 +8,18 @@ Usage: ./bin/serve dir/ port
   port   FA_PORT (required; no default)
   Requires FA_POSTGRES_API_URL and FA_JWT_HMAC_SIGNING_KEY.
   Requires dir/FA_GIT_SHA, the record ./bin/build writes.
+  Requires the mail env, exported by the operator; serve
+  sets none of it:
+    FA_MAIL_TRANSPORT  provider, or an outbox, which for
+                       this binary is exactly
+                       outbox:$(cd dir/ && pwd -P)/fa-outbox,
+                       the one directory it may write
+    FA_MAIL_API_KEY    the provider's key; with an outbox,
+                       unset or empty
+    FA_MAIL_FROM       the sending address
+    FA_PUBLIC_ORIGIN   the origin mailed links name:
+                       https://<host>, or http:// on a
+                       loopback host
 USAGE
 }
 

@@ -20,6 +20,7 @@ import { generateIdentifier } from '../shared/identifier.ts';
 async function token(over: Partial<{
     sub: string; iat: number; ttlSeconds: number;
     organization: string; organizations: readonly string[];
+    credential: string;
 }> = {}): Promise<string> {
     return mintAccessToken({
         aud: TOKEN_AUDIENCE,
@@ -31,6 +32,7 @@ async function token(over: Partial<{
         jti: 'jti-test',
         ...(over.organization ? { organization: over.organization } : {}),
         ...(over.organizations ? { organizations: over.organizations } : {}),
+        ...(over.credential ? { credential: over.credential } : {}),
     });
 }
 
@@ -247,6 +249,43 @@ Deno.test('decodeAccessToken rejects non-string roles elements',
         () => decodeAccessToken('h.' + body + '.s'),
         Error, 'bad claim shape',
     );
+});
+
+// The credential a session was born from rides as a signed
+// claim; a service's token carries none.
+Deno.test('mints and verifies a token that names its credential',
+async () => {
+    const credential = generateIdentifier();
+    const r = await verifyAccessToken(
+        await token({ credential }), 1_700_000_100,
+    );
+    assertStrictEquals(r.valid && r.claims.credential, credential);
+});
+
+Deno.test('a token minted with no credential carries no claim',
+async () => {
+    const r = await verifyAccessToken(await token(), 1_700_000_100);
+    assertStrictEquals(r.valid, true);
+    assertStrictEquals(
+        r.valid && 'credential' in r.claims, false,
+    );
+});
+
+Deno.test('decodeAccessToken rejects a credential claim that is'
+    + ' no non-empty string', () => {
+    for (const credential of [7, '', null, ['x'], { id: 'x' }]) {
+        const body = base64UrlEncode(JSON.stringify({
+            sub: 'XXZruirZyAOoRpNxaDnpSA', roles: [], name: 'Demo',
+            aud: 'fusion-angle', credential,
+            iat: 1_700_000_000, nbf: 1_700_000_000,
+            exp: 9_999_999_999, jti: 'x',
+        }));
+        assertThrows(
+            () => decodeAccessToken('h.' + body + '.s'),
+            Error, 'bad claim shape',
+            JSON.stringify(credential),
+        );
+    }
 });
 
 Deno.test('latestRevocationAt returns the most recent stamp', () => {

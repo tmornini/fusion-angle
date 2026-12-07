@@ -12,6 +12,7 @@ import { basicAuthorization } from
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
     seedIdentityCredential,
+    seedIdentityPii,
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
@@ -69,14 +70,17 @@ async function signIn(
     ));
 }
 
+// The first address is the seed's to land (the address
+// freeze); a PUT may send it again in any spelling.
 Deno.test('a PII PUT stores the normalized address', async () => {
     const db = await freshDb();
+    await seedIdentityPii(db, SELF, piiOf('ann@example.com'));
     const path = '/identities/' + SELF + '/pii';
     const put = await handleRequest(db, apiRequest({
         method: 'PUT', path, token: DEV_TOKEN,
         body: piiOf('Ann@Example.COM '),
     }));
-    assertStrictEquals(put.status, 201);
+    assertStrictEquals(put.status, 200);
     assertStrictEquals(
         (await put.json()).email, 'ann@example.com',
     );
@@ -91,14 +95,7 @@ Deno.test('a PII PUT stores the normalized address', async () => {
 
 Deno.test('sign-in matches in any case', async () => {
     const db = await freshDb();
-    const put = await handleRequest(db, apiRequest({
-        method: 'PUT',
-        path: '/identities/' + SELF + '/pii',
-        token: DEV_TOKEN,
-        body: piiOf('ann@example.com'),
-    }));
-    assertStrictEquals(put.status, 201);
-    await put.body?.cancel();
+    await seedIdentityPii(db, SELF, piiOf('Ann@Example.COM '));
     await seedIdentityCredential(
         db, SELF, generateIdentifier(), {
             identity_id: SELF, kind: 'password',

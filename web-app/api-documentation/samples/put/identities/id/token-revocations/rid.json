@@ -8,7 +8,7 @@
     },
     {
       "name": ":rid",
-      "value": "zx4Ungn1c6RgtIWA5EM89w",
+      "value": "ewON08oLqQ_iyNv0IQ4-NQ",
       "source": "put/identities/id/token-revocations/rid"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/zx4Ungn1c6RgtIWA5EM89w",
+        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/ewON08oLqQ_iyNv0IQ4-NQ",
         "headers": [
           [
             "authorization",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.207000Z\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.209000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"IQ7NAAWqJoB2NqL5wJH5Ug\""
+            "\"2TnSCw3KztEKp2IZq_j7_Q\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "DWoJ8okQXDZPP-A9K4sxew"
+            "qqwvlpdz4RQeVeJo_gNxag"
           ],
           [
             "requester-identity-id",
@@ -87,7 +87,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.210000Z"
+            "2020-01-01T00:00:02.212000Z"
           ],
           [
             "set-cookie",
@@ -97,10 +97,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.207000Z\",\"id\":\"zx4Ungn1c6RgtIWA5EM89w\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.209000Z\",\"id\":\"ewON08oLqQ_iyNv0IQ4-NQ\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/zx4Ungn1c6RgtIWA5EM89w\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.207000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/token-revocations/ewON08oLqQ_iyNv0IQ4-NQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.209000Z\"}'"
     }
   ]
 }
