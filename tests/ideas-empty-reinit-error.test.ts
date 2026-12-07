@@ -7,8 +7,9 @@ import { withLocalStorageAsync } from
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedHumanMember } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
+import { generateIdentifier } from
+    '../shared/identifier.ts';
 
-const CHANNEL_NAME = 'fusion-angle:data';
 const MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
 
 // A re-init that fails OUTSIDE loadInto's fetch — here
@@ -143,8 +144,28 @@ Deno.test(
                 'precondition: empty state rendered',
             );
             listGone = true;
-            const poster = new BroadcastChannel(CHANNEL_NAME);
-            poster.postMessage({ kind: 'full' });
+            // A write in this tab creates an idea; its bell
+            // re-runs the empty page's init.
+            const { inPageContext } = await import(
+                './in-page-facade.ts'
+            );
+            const { postIdeaCreation } = await import(
+                '../client/ideas.ts'
+            );
+            await postIdeaCreation(
+                inPageContext(db, await organizationToken()),
+                generateIdentifier(),
+                {
+                    title: 'Written idea',
+                    problem_statement: 'p',
+                    target_users: '',
+                    proposed_solution: 's',
+                    expected_outcome: 'o',
+                    success_metrics: '',
+                    position: 1,
+                },
+                'active',
+            );
             const deadline = Date.now() + 5000;
             while (
                 !listStub.innerHTML.includes('Try Again')
@@ -152,7 +173,6 @@ Deno.test(
             ) {
                 await new Promise(r => setImmediate(r));
             }
-            poster.close();
             assertEquals(
                 unhandled, [],
                 'the re-init failure must not leak to the'
@@ -167,11 +187,6 @@ Deno.test(
             globalThis.removeEventListener(
                 'unhandledrejection', onRejection,
             );
-            const { deleteNotificationChannel } =
-                await import(
-                    '../client/broadcast-channel.ts'
-                );
-            deleteNotificationChannel();
             delete g['window'];
             delete g['MutationObserver'];
             delete g['document'];

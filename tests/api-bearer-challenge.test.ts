@@ -120,6 +120,15 @@ async () => {
     );
 });
 
+Deno.test('a bearer that is no token is 401 with invalid_token',
+async () => {
+    await assertChallenged(
+        'Bearer reminted-access',
+        'Bearer realm="api", error="invalid_token"',
+        'malformed token',
+    );
+});
+
 Deno.test('a non-Bearer scheme is 401 with a Bearer challenge',
 async () => {
     await assertChallenged(

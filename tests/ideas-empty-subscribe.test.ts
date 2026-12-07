@@ -1,8 +1,4 @@
-import {
-    assert,
-    assertEquals,
-    assertStrictEquals,
-} from '@std/assert';
+import { assert, assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import { withLocalStorageAsync } from
@@ -13,41 +9,23 @@ import { organizationToken } from './token-fixtures.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 
-// Private bus: the suite shares one process, and another
-// file's post on fusion-angle:data would wake this page.
-const CHANNEL_NAME = 'fusion-angle:ideas-empty';
 const MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
-const SUBMITTED_AT = '2026-08-25T00:00:00.000000Z';
 
 // SV8b: a list page whose initial fetch is EMPTY must
-// still hear the cross-tab fusion-angle:data bell and
-// come alive. Stubs land before any web-app import —
-// the module graph reads session state at load.
+// still hear the idea bell and come alive. Stubs land
+// before any web-app import — the module graph reads
+// session state at load.
 
 function makeListStub(): {
     innerHTML: string;
-    readonly renders: number;
     id: string;
     addEventListener: () => void;
     querySelector: () => null;
     querySelectorAll: () => never[];
     insertAdjacentElement: () => void;
 } {
-    // Every init writes the list first, before its fetch, so
-    // a wake shows here the moment it is delivered.
-    let markup = '';
-    let renders = 0;
     return {
-        get innerHTML(): string {
-            return markup;
-        },
-        set innerHTML(value: string) {
-            markup = value;
-            renders += 1;
-        },
-        get renders(): number {
-            return renders;
-        },
+        innerHTML: '',
         id: 'ideas-list',
         addEventListener: () => {},
         querySelector: () => null,
@@ -80,7 +58,7 @@ function makeHideableStub(): {
 
 Deno.test(
     'an empty initial ideas load still subscribes'
-    + ' to cross-tab changes',
+    + ' to idea changes',
     () => withLocalStorageAsync(
         (() => {
             const storage = new Map<
@@ -108,7 +86,6 @@ Deno.test(
         // The open idea's panel: the empty list hides it.
         const panel = makeHideableStub();
         const win = {
-            fusionAngleDataChannel: CHANNEL_NAME,
             addEventListener: () => {},
         };
         const doc = {
@@ -133,16 +110,6 @@ Deno.test(
             observe(): void {}
         };
         g['document'] = doc;
-        // A bus delivers to its listeners in the order they
-        // opened. Opened before the empty list opens its
-        // bus, arrival hears each message before the page
-        // does, and reads what the page had rendered.
-        const arrival = new BroadcastChannel(CHANNEL_NAME);
-        const rendersAtArrival: number[] = [];
-        arrival.onmessage = () => {
-            rendersAtArrival.push(listStub.renders);
-        };
-        let witness: BroadcastChannel | undefined;
         try {
             const { initAdapter } =
                 await import(
@@ -183,30 +150,30 @@ Deno.test(
                 panel.classList.contains('hidden'),
                 'the empty render hides the idea panel',
             );
-            // Another tab writes an idea. The raw
-            // ctx.PUT pair is the wire idea creation
-            // drives — document then submission,
-            // which getIdeas requires — minus the
-            // same-tab notify, so only the
-            // BroadcastChannel below can wake this
-            // page.
+            // An idea lands with its submission. The
+            // document's raw PUT wakes nothing; the
+            // submission's write, finishing the create, is
+            // this tab's own, and its bell is all that can
+            // wake this page.
             const { inPageContext } = await import(
                 './in-page-facade.ts'
             );
             const { organizationItem } = await import(
                 '../client/request-context.ts'
             );
+            const { putIdeaGenesisSubmission } = await import(
+                '../client/ideas.ts'
+            );
             const ctx = inPageContext(
                 db, await organizationToken(),
             );
             const ideaId = generateIdentifier();
-            const rendersBeforePuts = listStub.renders;
             await ctx.PUT(
                 organizationItem(
                     ctx, 'ideas', ideaId,
                 ),
                 {
-                    title: 'Cross-tab idea',
+                    title: 'Written idea',
                     problem_statement: 'p',
                     target_users: '',
                     proposed_solution: 's',
@@ -216,47 +183,25 @@ Deno.test(
                     state: 'active',
                 },
             );
-            await ctx.PUT(
-                organizationItem(
-                    ctx, 'ideas', ideaId,
-                ) + '/submissions/'
-                    + generateIdentifier(),
-                {
-                    idea_id: ideaId,
-                    member_id: MEMBER_ID,
-                    at: SUBMITTED_AT,
-                },
+            // Give a wake every chance to land, then check
+            // the raw PUT woke nothing.
+            for (let tick = 0; tick < 50; tick++) {
+                await new Promise(r => setImmediate(r));
+            }
+            assert(
+                !listStub.innerHTML.includes('Written idea'),
+                'the raw PUT must wake no empty list',
             );
-            // Opened after the page's bus: once it hears the
-            // bell, the page has handled every message up to
-            // and including it.
-            witness = new BroadcastChannel(CHANNEL_NAME);
-            const bellHandled = new Promise<void>((resolve) => {
-                witness!.onmessage = () => resolve();
-            });
-            const poster = new BroadcastChannel(
-                CHANNEL_NAME,
-            );
-            poster.postMessage({ kind: 'full' });
-            await bellHandled;
-            // The two PUTs alone must not wake the page:
-            // the bell is the first message since them,
-            // and nothing rendered before it arrived.
-            assertEquals(
-                rendersAtArrival, [rendersBeforePuts],
-                'the raw PUTs alone must not wake'
-                + ' the empty page',
-            );
-            // BroadcastChannel delivery and the
-            // re-run init's fetch/render pipeline
-            // are asynchronous and not fixed in
-            // length, so a tick count is a guess;
+            await putIdeaGenesisSubmission(ctx, ideaId);
+            // The re-run init's fetch/render
+            // pipeline is asynchronous and not fixed
+            // in length, so a tick count is a guess;
             // wait for the condition instead,
             // bounded by a deadline.
             const deadline = Date.now() + 5000;
             while (
                 !listStub.innerHTML.includes(
-                    'Cross-tab idea',
+                    'Written idea',
                 )
                 && Date.now() < deadline
             ) {
@@ -264,13 +209,12 @@ Deno.test(
                     r => setImmediate(r),
                 );
             }
-            poster.close();
             assert(
                 listStub.innerHTML.includes(
-                    'Cross-tab idea',
+                    'Written idea',
                 ),
                 'the empty page must re-init on'
-                + ' the first cross-tab bell',
+                + ' the first idea bell',
             );
             assert(
                 !createButton.classList.contains('hidden'),
@@ -283,20 +227,6 @@ Deno.test(
                 + ' panel again',
             );
         } finally {
-            arrival.close();
-            witness?.close();
-            // The divorce point opened ONE channel per
-            // process when init subscribed; a test process
-            // has no unload to reclaim it, so release it
-            // here — after the assertion above.
-            const {
-                deleteNamedNotificationChannel,
-                deleteNotificationChannel,
-            } = await import(
-                '../client/broadcast-channel.ts'
-            );
-            deleteNamedNotificationChannel(CHANNEL_NAME);
-            deleteNotificationChannel();
             delete g['window'];
             delete g['MutationObserver'];
             delete g['document'];

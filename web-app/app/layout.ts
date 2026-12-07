@@ -30,6 +30,7 @@ import type { HttpMessage } from
 import {
     postSessionLogout,
 } from '../../client/session-logout.ts';
+import { endLiveUpdates } from './live-updates.ts';
 
 function initSidebar(): void {
     function toggleSidebar(): void {
@@ -69,9 +70,11 @@ function initSidebar(): void {
 // postSessionLogout always scrubs the local session
 // in its finally, so we navigate to the login page
 // regardless — a failed revoke is logged, never a
-// reason to strand the user.
+// reason to strand the user. The notification stream
+// ends first, and stays ended.
 function initSignOut(): void {
     const signOut = async (): Promise<void> => {
+        endLiveUpdates();
         try {
             await postSessionLogout(sessionContext());
         } catch (err) {

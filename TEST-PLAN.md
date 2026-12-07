@@ -197,8 +197,8 @@ of a fullscreen or flush window is the Apple
 menu; the next click opens About This Mac.
 Open a second tab of the same context only where a
 same-jar case needs one (SV8, SV8b, SV9). For a
-second identity (SV6, SV7, SV10) or a second jar of
-one identity (F37a) mint a second cookie jar with
+second identity (SV6, SV7, SV10) mint a second cookie
+jar with
 `Target.createBrowserContext` then
 `Target.createTarget` (`browserContextId` set,
 `url` `about:blank`) and `Target.attachToTarget`
@@ -209,6 +209,13 @@ BLOCKED only if `createBrowserContext` itself
 fails. Activate whichever tab you are driving;
 confirm `document.visibilityState === 'visible'`
 before every gesture and every timing assertion.
+Another tab of the same window is hidden while you
+drive this one; a second jar's own window may still
+report `visible`. Either way the page catches up with
+no reload: a shown tab holds a notification stream
+and repaints within about a second of a write in any
+tab or jar, and a hidden tab holds none and reads once
+when it is shown again.
 
 Drive with compositor mouse and CDP key events. Never
 `js()` fetch the API — the bearer is memory-only; read
@@ -367,10 +374,9 @@ not repeat the note in every case.
 - AA33/AA34: DEFERRED on AA32 when AA32's stray
   "New State" nodes re-flow the graph and a
   double-click misses Data Capture.
-- F37b: after F37a opens its second jar (born hidden),
-  re-activate tab A and confirm
+- F37b: confirm tab A is the active tab and
   `document.visibilityState === 'visible'` before
-  the port-drag. Driving the hidden tab is BLOCKED,
+  the port-drag. Driving a hidden tab is BLOCKED,
   not FAIL.
 - WB11/WB16: one explorer's turn. The transition no
   longer navigates: the page stays on the workbox
@@ -500,8 +506,9 @@ not repeat the note in every case.
   is required, not a BLOCKED reason. BLOCKED only
   if `createBrowserContext` itself fails. SV7
   DEFERRED on SV6; two tabs of one jar is SV8b,
-  not SV7. SV10's stale-until-navigation residual
-  is PASS, not FAIL.
+  not SV7. SV10 is a real case: context B repaints
+  with context A's write once B is shown, with no
+  navigation.
 - Native `<select>` (AA7a, G14a, G24b — the AI Model
   pulldown, `#ai-model`): on macOS its open menu is
   an OS menu the compositor neither paints nor
@@ -4105,21 +4112,14 @@ that the canvas re-renders after each step.)
        non-empty' (decides the empty stack is what disables
        the button); exploratory — the 800 ms save and the
        live button state
-- [ ] **F37a** Open the flow in tab A. Mint a second
-  cookie jar (`Target.createBrowserContext`, as SV6),
-  sign in there as the same member, and open the same
-  flow as tab B. In tab A, rename a node and let the
-  `PUT …/flows/:id` land (`SAVE_DELAY_MS` = 800 ms).
-  Tab B still shows the pre-edit name —
-  BroadcastChannel does not cross cookie jars. In tab
-  B, click Undo. PASS: tab B's network log shows
-  `POST …/flows/:id/undo` 412, a `GET …/flows/:id`,
-  then the undo POST 200; tab B repaints with tab A's
-  rename reverted (one step back from the new head);
-  no error toast, stuck spinner, console error, or
-  "Something went wrong". Two tabs of one jar cannot
-  show the 412: `fusion-angle:data` repaints tab B and
-  latches the new head within one GET of tab A's save.
+- [ ] **F37a** An Undo sent from a stale head. RETIRED /
+  N/A for the walk: no tab holds a stale head long
+  enough to send one. A tab B in any jar is hidden while
+  tab A saves, and reads once as it is shown; a shown
+  tab B hears tab A's save on its notification stream
+  and reads the new head within about a second. Its pins
+  decide the 412 that a stale Undo meets and the second
+  attempt that absorbs it. PASS vacuously.
   Pin: tests/flow-undo-cursor.test.ts 'undo cursor: a
        412 on attempt 1 is absorbed — attempt 2
        succeeds with no client-side baseline refetch'
@@ -4127,9 +4127,7 @@ that the canvas re-renders after each step.)
        second attempt lands);
        tests/flow-undo-cursor.test.ts 'a stale undo
        tag is 412 from the statement' (decides the
-       stale latch refuses and stores nothing);
-       exploratory — the second jar's live staleness
-       and the absence of any user-visible error
+       stale latch refuses and stores nothing)
 - [ ] **F37b** Toggle Auto Layout back on if F34 turned it
   off, then add a node via F15's plain port-drag (no
   Shift). Wait until the node count rises by one, then
@@ -5512,7 +5510,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   Reviewer Notes), so do not pre-empt it here. Open the
   instance Edit form on the Records page BEFORE the
   transition and keep it open: a record panel in reading
-  state reloads on the data broadcast, and an Edit opened
+  state reloads on a ring, and an Edit opened
   after the transition reads the fresh head, so that Save
   is 200 — not a FAIL. A **pure move** (no set/clear,
   no If-Match) does not advance the instance etag; a
@@ -8062,11 +8060,12 @@ NPS", and "Improve employee morale" are not.
   Market Sentiment Analyzer instead (approved by AA24a
   earlier in this walk, baseline-scored, no actual yet).
   From another tab (same cookie jar), drag one of its
-  actual sliders and Save. PASS if the Objectives box
-  updates within ~1 second (BroadcastChannel
-  `fusion-angle:data` + `subscribeProjectScoreChanges`);
-  the three arc-gauge cards refresh only on full page
-  load.
+  actual sliders and Save, then activate the dashboard
+  tab. PASS if the Objectives box updates within ~1
+  second of the tab being shown (the read it makes when
+  shown, or the ring its stream hears while shown,
+  through `subscribeProjectScoreChanges`); the three
+  arc-gauge cards refresh only on full page load.
   The box paints each objective's MEAN over approved
   projects' latest actuals and adds one sparkline dot
   per save; read the dot count or the mean, never the
@@ -8494,8 +8493,8 @@ K30 only describes.
   first tab and save, then change a different field
   in the second and save. PASS: the first save
   answers 200 and the list shows its edit over the
-  stored values; the second tab, still in edit (the
-  cross-tab bell reloads only a reading page), saves
+  stored values; the second tab, still in edit (a ring
+  reloads only a reading page), saves
   to 412, stays in edit, and refreshes every field to
   the stored values with the "This instance changed
   underneath you — values refreshed; re-apply your
@@ -8667,15 +8666,16 @@ Operator prerequisites:
   re-seed.
 - Credentials print once on **stdout**, never HTTP.
 
-Named residual: the backend emits
+The bell: the backend emits
 `pg_notify('fa_events', …)` inside the write
-transaction. The server LISTENs and serves each
-identity's notification stream, but no page reads it
-yet. A second browser context looking stale until it
-navigates is **PASS**, not FAIL. BroadcastChannel is
-origin-scoped and reaches other tabs of the same
-cookie jar (see SV8b) but not other browser contexts.
-Do not file **SV10** as a regression.
+transaction, the server holds one LISTEN connection,
+and every shown, signed-in tab holds a notification
+stream rung for its identity and its organization. A
+write therefore repaints a shown page in any tab or
+browser context with no navigation, and a hidden tab
+reads once when it is shown (SV8b, SV10). A page that
+stays stale once shown, until it navigates, is
+**FAIL**.
 
 ### Browser against the real server
 
@@ -8768,9 +8768,9 @@ DEFERRED on SV6.
   includes A's new idea — two identities, one
   database. If SV6 did not produce a second jar,
   DEFERRED on SV6, not FAIL. Two tabs of one jar
-  is the wrong setup: BroadcastChannel would
-  refresh B live (that is SV8b) and would not
-  prove the shared database.
+  is the wrong setup: one identity in both proves
+  nothing about two identities sharing the
+  database (that jar's repaint is SV8b).
   Pin: tests/browser/two-jars.test.ts 'two contexts
        hold two identities on one origin';
        exploratory — the live UI-driven create, as
@@ -8794,22 +8794,27 @@ applies here.
        the other'; exploratory — the live open and
        the painted chip in tab B
 - [ ] **SV8b** Two tabs of the one browser context,
-  both on `ideas/`. Create an idea in tab A. PASS:
-  tab B's list gains the card without a reload
-  (BroadcastChannel `fusion-angle:data`).
-  Pin: tests/browser/ideas.test.ts 'another tab's
+  both on `ideas/`. Create an idea in tab A, then
+  activate tab B. PASS: tab B's list gains the card
+  without a reload as it is shown: hidden, it held no
+  stream, and shown, it reads once.
+  Pin: tests/browser/live-updates.test.ts 'a hidden
+       tab holds no stream; shown, it repaints'
+       (decides a hidden tab hears nothing and
+       repaints once shown);
+       tests/browser/ideas.test.ts 'another tab's
        write leaves an open edit form as typed'
        (decides a populated list gains the new card
-       on that bell — `onIdeasLoaded`'s populated-list
-       subscription, `web-app/ideas/index.ts`'s direct
-       `subscribeIdeaChanges` call; the test posts
-       the bell itself);
+       when a write behind the page rings it —
+       `onIdeasLoaded`'s populated-list subscription,
+       `web-app/ideas/index.ts`'s direct
+       `subscribeIdeaChanges` call);
        tests/ideas-empty-subscribe.test.ts 'an empty
-       initial ideas load still subscribes to
-       cross-tab changes' (decides the empty-list
-       re-init branch; neither branch's test covers
-       the other); exploratory — a second tab's own
-       create ringing the bell
+       initial ideas load still subscribes to idea
+       changes' (decides the empty-list re-init
+       branch; neither branch's test covers the
+       other); exploratory — a second tab's own
+       create, read as the tab is shown
 - [ ] **SV9** In tab A, click Sign out. In tab B,
   navigate (sidebar click or reload). PASS: tab B
   lands on `auth` — logout cleared the shared
@@ -8839,19 +8844,17 @@ applies here.
        in-memory-access-token nuance before
        navigation
 
-### Named residual — stale-until-navigation
+### Another identity's write
 
-This residual is a **cross-jar** fact, not a
-cross-tab one: SV8b just proved two tabs of one jar
-DO refresh live via BroadcastChannel. Demonstrating
-staleness needs two separate identities (two browser
-contexts, as SV6/SV7 set up) — one jar's tabs cannot
-show it. Mint the second jar the same way as SV6
-(`Target.createBrowserContext`). BLOCKED only if
-that call fails, not because the daemon is "one
-Chrome". A case driven as two tabs of one jar
-cannot show staleness (BroadcastChannel would
-refresh B) — that is BLOCKED targeting, not FAIL.
+SV8b showed one identity's write reaching another tab
+of its own jar. This case shows another identity's
+write reaching a page in a separate browser context,
+as SV6/SV7 set it up. Mint the second jar the same
+way as SV6 (`Target.createBrowserContext`). BLOCKED
+only if that call fails, not because the daemon is
+"one Chrome". A case driven as two tabs of one jar is
+one identity, not two — that is BLOCKED targeting,
+not FAIL.
 
 - [ ] **SV10** Context B (Sarah Chen, from SV6/SV7)
   is still signed in and already sitting on
@@ -8859,22 +8862,22 @@ refresh B) — that is BLOCKED targeting, not FAIL.
   out in SV9; re-sign it as `demo@example.com`
   first (or open two fresh contexts if neither
   survived). In context A, create a distinctly
-  titled idea. PASS / named
-  residual: B's open list does not gain the new
-  card until B navigates or reloads. No page reads
-  the server's notification stream yet; BroadcastChannel
-  crosses tabs of one cookie jar (SV8b) but not
-  separate browser contexts. A second context
-  looking stale until navigation is **not FAIL**.
-  After B navigates or reloads, the card from this
-  write is present (same pin as SV7). If SV6 did
-  not produce a second jar, DEFERRED on SV6.
-  Pin: exploratory — the pre-navigation staleness
-       and the post-navigation appearance; no CLI
-       or browser test decides the staleness
-       itself, and this case's two-context setup is
-       reused from SV6, not independently pinned
-       here
+  titled idea, then activate context B's tab and
+  confirm `document.visibilityState === 'visible'`.
+  PASS: B's open list gains the new card without a
+  navigation or reload, within about a second of B
+  being shown. A list that gains it only after B
+  navigates or reloads is **FAIL**. If SV6 did not
+  produce a second jar, DEFERRED on SV6.
+  Pin: tests/browser/live-updates.test.ts 'a write
+       behind a page repaints it with no navigation'
+       (decides another identity's write repaints a
+       shown page with no navigation);
+       tests/browser/live-updates.test.ts 'a hidden
+       tab holds no stream; shown, it repaints'
+       (decides the read once shown); exploratory —
+       the live two-context create, as opposed to the
+       pins' direct write
 
 ---
 

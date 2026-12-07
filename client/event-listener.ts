@@ -1,6 +1,6 @@
 // Subscribe a listener to a platform EventTarget and get back
 // the matching unsubscribe — the add/remove pairing the
-// platform-event adapters (broadcast-channel, storage-event)
+// platform-event adapters (storage-event)
 // otherwise hand-roll. The lone cast bridges the caller's
 // typed event handler to the stringly addEventListener API;
 // pairing add with remove here means a caller can never

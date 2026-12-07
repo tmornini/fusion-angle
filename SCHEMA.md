@@ -96,8 +96,10 @@ same rows in an in-process array.
     (`PostgresBell`, `api/postgres-client.ts`), made
     when a notification stream opens and finds none,
     and rings the streams of
-    `GET identities/:id/notifications` from it. No page
-    reads a stream yet.
+    `GET identities/:id/notifications` from it. Every
+    shown, signed-in tab holds one stream and reads
+    again when it rings (ARCHITECTURE.md, How a change
+    reaches a page).
 11. **`fa_message_pairs_collection`** — `(path,
     response_at, id)` serves the collection read
     (`selectCollectionPairs`,

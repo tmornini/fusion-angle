@@ -77,7 +77,6 @@ import {
     putHumanMember,
     subscribeHumanMemberChanges,
 } from '../client/members.ts';
-import { deleteBellSession } from '../client/channels.ts';
 import { deriveInvitations } from
     '../api/derive-invitations.ts';
 import { deriveOrganizations } from
@@ -1558,7 +1557,6 @@ Deno.test('a membership write notifies both channels',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    deleteBellSession();
     let invitations = 0;
     let humans = 0;
     const stopInvitations = subscribeInvitationChanges(
@@ -1604,6 +1602,5 @@ Deno.test('a membership write notifies both channels',
     } finally {
         stopInvitations();
         stopHumans();
-        deleteBellSession();
     }
 }));

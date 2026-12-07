@@ -16,6 +16,7 @@ import {
     type Page,
     type RequestHold,
     withHeldRequests,
+    writeBehindPages,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
@@ -28,8 +29,8 @@ const TYPO = 'Rodrigez';
 // A service member the seed does not carry, written after
 // the page painted its roster.
 const NEWCOMER = 'Quillfeather';
-// One cross-tab event rings the human, AI, and service
-// bells, and each re-reads the roster.
+// One ring wakes the human, AI, and service channels,
+// and each re-reads the roster.
 const BELLS = 3;
 
 function seededId(name: string): string {
@@ -172,15 +173,6 @@ function holdRosterReads(
     );
 }
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 function hasRow(id: string): string {
     return `JSON.parse(${ROW_IDS}).includes(${
         JSON.stringify(id)
@@ -199,17 +191,20 @@ Deno.test(
                     origin.db, await adminToken(),
                 );
                 const newcomer = generateIdentifier();
-                await postServiceMemberCreation(ctx, newcomer, {
-                    name: NEWCOMER + ' relay',
-                    description: 'Relays the nightly build.',
-                });
+                // The painted roster stays stale until the
+                // write below: this one rings no page.
+                await origin.withBellMuted(() =>
+                    postServiceMemberCreation(ctx, newcomer, {
+                        name: NEWCOMER + ' relay',
+                        description: 'Relays the nightly build.',
+                    }));
                 assert(
                     (await answerIds(origin, NEWCOMER))
                         .has(newcomer),
                     'the QUERY names the newcomer',
                 );
                 await holdRosterReads(page, async (hold) => {
-                    await ringBells(page);
+                    await writeBehindPages(origin);
                     await hold.heldAtLeast(BELLS);
                     hold.stopHolding();
                     await typeInBox(page, NEWCOMER);

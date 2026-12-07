@@ -532,7 +532,7 @@ operator did not.
     | Hidden | closes |
     | Shown | opens, then rings |
     | The stream ends, for any reason | one reopen; an open rings |
-    | 401 | one refresh through the existing mutex, then one reopen; a refused refresh ends the session as it does for any request (Ruled by the operator, 6), except on a `requiresAuth: false` page, which never navigates: there the keeper stops and shows the toast, as for a 403 |
+    | 401 | one refresh through the existing mutex, then one reopen; a refused refresh ends the session as it does for any request (Ruled by the operator, 6): the transport answers it to the keeper and navigates nowhere, and the page navigates to sign-in carrying its return target, as a recovering request does (R24); except on a `requiresAuth: false` page, which never navigates: there the keeper stops and shows the toast, as for a 403 |
     | Logout | closes and stays closed |
 
     The client counts consecutive failed opens: a
@@ -550,6 +550,18 @@ operator did not.
     and says so, in one toast that says live updates
     have stopped and names reload; being shown again
     starts afresh.
+
+    A stream that reached a heartbeat and then ends
+    reopens after one backoff with jitter (1 s, plus
+    up to 1 s), not at once. A `Retry-After` longer
+    than 5 minutes waits 5 minutes. The keeper rings
+    at once, then at most once a second while rings
+    keep arriving: a ring inside that second is owed,
+    and paid when it ends. A hand-over that finds no
+    stream open at its second head rings, as the
+    reopen it replaces would have. A stop for a 403,
+    another 4xx, or a session's end is final for the
+    page (R25).
 11. **The echo.** The writer's tab hears its own write
     twice, once locally and once from the stream. It is
     accepted, and added to TODO.md's mid-gesture entry.
@@ -648,7 +660,9 @@ origin:
 - A signed-in `design-system` load opens one stream and
   an anonymous one opens none; `auth`, `landing`, and
   `not-found` signed in open none; a refused refresh on
-  a public page does not navigate.
+  a public page does not navigate, and on a gated page
+  lands on sign-in carrying the page as its return
+  target (R24).
 - A multi-row write rings a memory stream once.
 - A test that stales a page on purpose mutes the bell
   for that body.
@@ -815,6 +829,41 @@ entries that cite it ("Two processes", "Chats",
   drain. Oracle: with a handler that never returns and a
   small `drainMs`, `close()` resolves, the process
   lives, and the pool is ended.
+- The page never notices a stream that goes silent
+  without ending. The heartbeat tells the client only
+  that its stream is established (ruling 8), so a
+  half-open connection, or an edge that buffers the
+  body, leaves a shown tab stale with no toast until
+  it is hidden and shown or navigated. The client does
+  not know the heartbeat's interval. Oracle: a stream
+  whose head arrived and that then delivers no frame
+  for a named multiple of the interval is ended by the
+  keeper and reopened.
+- A subscriber guards no read in flight. A ring starts
+  a read in every subscriber whatever is already in
+  flight, so two rings a fold apart can overlap and
+  the last answer to land paints last. Oracle: a ring
+  that arrives while a subscriber's read is in flight
+  starts no second read beside it; one read follows
+  the first.
+- A page that subscribes after its first read loses a
+  ring that lands in between. `web-app/members/index.ts`
+  (after `getMembers` and the profile round trip),
+  `web-app/records/index.ts` (after `getRecords`), and
+  `web-app/ideas/index.ts` (in `onIdeasLoaded`) subscribe
+  inside `loadInto`'s `onData`; a write that commits
+  after the read was answered and rings before the
+  subscription reaches no subscriber, and the page stays
+  stale until the next ring. The bus had the same gap
+  for another same-origin tab; every writer in the
+  organization now opens it. The workbox subscribes
+  before its read (`web-app/workbox/index.ts:207-214`).
+  The fix wants the in-flight guard above with it, or
+  the load and the ring's read race. Oracle: hold the
+  members roster GET at the response stage, make an
+  unmuted write by another member that rings, release
+  the response that predates it: the newcomer paints
+  within a named time (R26).
 - A shown tab reads once every 15 minutes, at `exp`.
   Oracle: an idle shown tab issues no read across an
   `exp`.
@@ -1046,7 +1095,8 @@ plan, the master session ruled and this spec moved:
   then received 2000, and 2000 in one turn arrived as
   2. Memory is bounded a stream by the transport's
   buffer. The page's reader reads once for a run of
-  rings.
+  rings: once a chunk, and at most once a second
+  across chunks (R25).
 - R23 (`## Tests`, `## Close-out`; from unit 2a's
   review): the two refusals unit 2a adds answer a
   registered code and keep their reason in the log. A
@@ -1060,6 +1110,84 @@ plan, the master session ruled and this spec moved:
   is Layer 1, where `## Tests` listed it under Layer 2
   by a slip: the refusal is the token endpoint's and
   paints nothing.
+- R24 (Decision 10, `## Tests`; from T3.1's review): the
+  transport never navigates for a stream. A refused
+  refresh is answered to the keeper as `session-ended`,
+  the keeper stops and says so, and the page ends the
+  session through `redirectToLogin()`
+  (`web-app/app/auth-redirect.ts:60`), which carries
+  the page as `?return=` and does nothing on a public
+  page, so R14 holds by that guard. The facade's own
+  `navigateToAuth()` carries no return target, and an
+  ordinary request keeps one only because
+  `withAuthRecovery` runs after it; a stream's 401
+  never throws, so it passes that recovery by. A
+  session ends 12 hours after sign-in (R2), and an
+  idle tab's reopen is usually the first request to
+  meet that end: without this the person loses the
+  page they were on. `GETStream` takes no choice.
+- R25 (Decision 10; from T3.2's review): six rules the
+  keeper needed before every tab runs it.
+  - A stream that reached a heartbeat and ends reopens
+    after `REOPEN_BACKOFF_MS` plus jitter, not at
+    once. The count does not bound that cycle, since a
+    heartbeat resets it, so the wait does: without it
+    a peer that beats and ends drew 201 opens in 200
+    turns, and a lost bell reopens every shown tab in
+    one instant.
+  - `Retry-After` is capped at `RETRY_AFTER_MAX_MS`, 5
+    minutes. The number comes from outside: 86 400
+    held a shown tab a day with no stream and no
+    toast. The product's own is the heartbeat's
+    seconds, which boot keeps under the access
+    lifetime.
+  - The keeper rings at once, then at most once per
+    `RING_FOLD_MS`, 1 s, while rings keep arriving; a
+    ring inside the fold is owed and paid as it ends.
+    A chunk's fold (R22) holds only what the transport
+    joined: ten chunks in one turn rang ten times, and
+    each ring starts a read in every subscriber, at
+    the organization's write rate.
+  - A hand-over whose first stream is not open at the
+    second head rings: it is the reopen that gap was
+    owed. "No ring" in Decision 10's table is the
+    hand-over that finds its first stream open.
+  - `open` rejects only with a failure its hand has
+    reported; the keeper counts it and keeps no
+    reason. Without that a defect in the transport
+    reads as an outage: three quiet tries and a toast.
+  - A stop for a 403, another 4xx, or a session's end
+    is final for the page: the page ends its keeper,
+    where being shown again would open and toast
+    again.
+
+  The keeper also bounds a frame that never ends at
+  `UNENDED_FRAME_MAX_LENGTH`, 1 024 characters, past
+  which the stream is a failed open. A `Retry-After`
+  that is an HTTP date backs off as if there were
+  none: the keeper has no clock to read it by. A
+  silent stream and an unguarded read are filed under
+  `## Close-out`.
+- R26 (Decision 10, `## Close-out`; from T3.5's
+  review): a ring repaints in place. A subscriber that
+  answers a ring by painting its loading state first
+  undoes what the page set on arrival from its URL: the
+  records panel scrolls a deep-linked row into view
+  once (`web-app/records/record-panel.ts:141-158`), and
+  every ring re-ran `load`, whose skeleton collapsed
+  the panel. The bus did the same for the person's own
+  tabs; any writer in the organization now does it
+  within seconds. The records panel, the open flow's
+  panel (`web-app/flows/index.ts:147`), and the flow
+  stats panel (`web-app/flows/stats.ts:134`) re-read in
+  place on a ring, as `reloadIdea` and the workbox's
+  `#refresh` do, and the stats panel keeps its selected
+  path and pinned node while they still name something,
+  and its camera when Auto Fit is off.
+  A first load, and a page whose empty state re-inits,
+  keep their loading state. A page that subscribes after its first
+  read is filed under `## Close-out`, with the
+  in-flight guard it needs.
 - Citations corrected: fact 3 (`api/api.ts:1430-1449`,
   `api/db-memory.ts:23-27`, `api/ledger-seed.ts:306-310`,
   `server/postgres-seed.ts:111-115`,

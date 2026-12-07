@@ -2,7 +2,7 @@
 // a worker in ONE process, and BroadcastChannel and
 // navigator.locks name process-global buses and locks: a
 // refresh in one file waits on a peer file's lock and
-// adopts its broadcast, and a page wakes on a peer's bell.
+// adopts its broadcast.
 // A browser scopes both to an origin; this prefix makes
 // each worker an origin of its own, so the tabs one file
 // opens still share a name and a peer file's never do.

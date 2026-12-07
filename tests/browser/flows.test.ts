@@ -1,9 +1,18 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
+    getRecord,
+    getRecordEntities,
+    putRecord,
+} from '../../client/index.ts';
+import { documentFieldsOf } from '../../shared/types.ts';
+import { inPageContext } from '../in-page-facade.ts';
+import {
+    adminToken,
     stays,
     useBrowser,
     withAdminPage,
     withHeldRequests,
+    writeBehindPages,
     type Origin,
     type Page,
 } from './fixtures.ts';
@@ -16,6 +25,7 @@ import {
     NODE,
     ONBOARDING,
     edgeCount,
+    flowIdNamed,
     nodeCount,
     nodeIdNamed,
     nodeSelector,
@@ -757,15 +767,6 @@ Deno.test(
     },
 );
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 // The flow's panel holds no form: another tab's write is the
 // repaint that takes a focused control.
 Deno.test(
@@ -780,7 +781,7 @@ Deno.test(
                 `(() => { const a = ${link}; a.focus();`
                 + ` a.dataset.painted = 'before'; })()`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             await page.until(
                 `(() => { const a = ${link}; return a !== null`
                 + ` && a.dataset.painted === undefined; })()`,
@@ -804,7 +805,7 @@ Deno.test('a list repaint keeps focus on its card', async () => {
             + `document.querySelector('[data-flow-card]')`
             + `.dataset.painted = 'before'`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         await page.until(
             `document.querySelector(`
             + `'[data-flow-card][data-painted]') === null`,
@@ -813,3 +814,85 @@ Deno.test('a list repaint keeps focus on its card', async () => {
         assert(await page.evaluate<boolean>(cardFocused(second)));
     });
 });
+
+// Whether anything painted into an element since it was
+// watched was a loading state: a MutationObserver keeps the
+// answer on the element, so no moment of the repaint is
+// missed between two samples.
+function watchForSkeleton(selector: string): string {
+    return `(() => {
+        const watched = document.querySelector(${
+            JSON.stringify(selector)
+        });
+        watched.dataset.skeletonSeen = 'no';
+        new MutationObserver(() => {
+            if (watched.querySelector('.skeleton-shimmer')) {
+                watched.dataset.skeletonSeen = 'yes';
+            }
+        }).observe(watched, { childList: true, subtree: true });
+        return true;
+    })()`;
+}
+
+const RENAMED_RECORD = 'Renamed behind the page';
+
+// The open flow's bound record, renamed behind the page as
+// another tab would: the page hears it only by its ring.
+async function renameBoundRecord(origin: Origin): Promise<void> {
+    const ctx = inPageContext(origin.db, await adminToken());
+    const bound = (await getRecordEntities(ctx)).find(
+        (m) => m.body().toValue().name === BOUND_RECORD,
+    );
+    assert(bound !== undefined, BOUND_RECORD);
+    const held = await getRecord(ctx, bound.body().toValue().id);
+    await putRecord(ctx, held, {
+        ...documentFieldsOf(held), name: RENAMED_RECORD,
+    });
+}
+
+// The panel holds no form and nothing typed: what the person
+// set in it is where they scrolled it to, which a short
+// viewport makes a real scroll. A ring must keep that, and
+// paint no loading state over the flow on its way: every
+// write in the organization rings.
+Deno.test(
+    'a ring repaints the open flow in place, where it was'
+    + ' scrolled',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await page.setViewport(1280, 400, false);
+            const id = await flowIdNamed(origin, LEAD_TO_CLOSE);
+            await openFlows(page, origin, 'id=' + id);
+            await untilPanelNames(page, LEAD_TO_CLOSE);
+            await untilDrawn(page);
+            await page.evaluate(
+                `document.getElementById('flow-preview')`
+                + `.scrollIntoView({ block: 'end' })`,
+            );
+            const scrolled = await page.evaluate<number>('scrollY');
+            assert(scrolled > 0, 'the drawing was below the fold');
+            await page.evaluate(watchForSkeleton('#flow-panel'));
+            await renameBoundRecord(origin);
+            await page.until(
+                `document.getElementById('flow-panel')`
+                + `.textContent.includes(${
+                    JSON.stringify('Record: ' + RENAMED_RECORD)
+                })`,
+                'the panel repainted with the renamed record',
+            );
+            assertStrictEquals(
+                await page.evaluate<string>(
+                    `document.getElementById('flow-panel')`
+                    + `.dataset.skeletonSeen`,
+                ),
+                'no',
+                'a loading state painted over the open flow',
+            );
+            await untilDrawn(page);
+            assertStrictEquals(
+                await page.evaluate<number>('scrollY'), scrolled,
+                'where the person had scrolled the panel',
+            );
+        });
+    },
+);

@@ -2,9 +2,44 @@ import {
     assert, assertAlmostEquals, assertEquals, assertNotEquals,
     assertStrictEquals,
 } from '@std/assert';
+import { buildMembers } from '../../api/mock-data/members.ts';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
+import { SEED_RECORD_TYPE_ID } from
+    '../../api/mock-data/seed-message-pairs.ts';
 import {
-    VIEWPORT, stays, useBrowser, withAdminPage, withHeldRequests,
-    type Origin, type Page, type Point,
+    getRecord,
+    getRecordInstance,
+    getWorkOrders,
+    isClaimedAndUnlapsed,
+    postWorkOrderTransition,
+    putRecord,
+    putWorkOrderClaim,
+    type RequestContext,
+} from '../../client/index.ts';
+import { createWorkOrderFromFlow } from
+    '../../web-app/app/work-order-creation.ts';
+import { getFlowGraph } from '../../client/flow-queries.ts';
+import {
+    buildFlowBody,
+    buildSaveEvents,
+    putFlow,
+} from '../../client/flow-mutations.ts';
+import { organizationItem } from '../../client/request-context.ts';
+import { RING_FOLD_MS } from '../../client/notification-keeper.ts';
+import { getFlowStats } from '../../web-app/app/flow-stats.ts';
+import { generateIdentifier } from '../../shared/identifier.ts';
+import {
+    documentFieldsOf,
+    nowUtc,
+    storedGraph,
+} from '../../shared/types.ts';
+import { inPageContext } from '../in-page-facade.ts';
+import { organizationToken } from '../token-fixtures.ts';
+import {
+    SECOND_EMAIL, VIEWPORT, adminToken, stays, useBrowser,
+    withAdminPage, withHeldRequests, type Origin, type Page,
+    type Point,
 } from './fixtures.ts';
 import {
     CANVAS, ONBOARDING, STATS_CANVAS, STATS_WRAP, WRAP, WRAPPING,
@@ -401,8 +436,13 @@ Deno.test('a resize keeps every node where it was', async () => {
             await page.evaluate<string>(anchors),
         ) as Anchors;
         assertEquals(pinned.card, pinned.node);
+        // Every request but the stream the page holds, which
+        // a reopen during the resize would ask for again.
         await withHeldRequests(
-            page, '*/api/*', () => true, async (hold) => {
+            page, '*/api/*',
+            (request) => !new URL(request.url).pathname
+                .endsWith('/notifications'),
+            async (hold) => {
                 await page.setViewport(
                     RESIZED.width, RESIZED.height, false,
                 );
@@ -674,6 +714,471 @@ Deno.test('the bar\'s caption is seen at xl and only heard'
         assert(
             narrow.width <= 1 && narrow.height <= 1,
             `caption ${narrow.width}x${narrow.height} below xl`,
+        );
+    });
+});
+
+// Whether anything painted into the stats since they were
+// watched was a loading state, kept on the element by a
+// MutationObserver so no moment of a repaint is missed; and
+// a mark on the canvas that a repaint takes with it.
+const WATCH_STATS = `(() => {
+    const watched = document.getElementById('flow-stats');
+    watched.dataset.skeletonSeen = 'no';
+    new MutationObserver(() => {
+        if (watched.querySelector('.skeleton-shimmer')) {
+            watched.dataset.skeletonSeen = 'yes';
+        }
+    }).observe(watched, { childList: true, subtree: true });
+    document.querySelector('${STATS_CANVAS}')
+        .dataset.painted = 'before';
+    return true;
+})()`;
+const SKELETON_SEEN = `document.getElementById('flow-stats')`
+    + `.dataset.skeletonSeen`;
+const CANVAS_REPAINTED = `(() => {
+    const svg = document.querySelector('${STATS_CANVAS}');
+    return svg !== null && svg.dataset.painted === undefined;
+})()`;
+
+// A write behind the page that leaves the flow as it was:
+// every write in the organization rings.
+async function renameARecord(origin: Origin): Promise<void> {
+    const ctx = inPageContext(origin.db, await adminToken());
+    const held = await getRecord(ctx, SEED_RECORD_TYPE_ID);
+    await putRecord(ctx, held, {
+        ...documentFieldsOf(held), name: 'Renamed behind the page',
+    });
+}
+
+Deno.test('a ring keeps the selected path and the pinned node',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        const review = await nodeNamed(origin, flowId, 'Review');
+        await openStats(page, origin, flowId);
+        await page.click(NEXT_PATH);
+        await page.until(ON_PATH_2, 'path 2 selected');
+        const node = statsNode(review.id);
+        await page.hover(await page.center(node));
+        await page.click(node);
+        await page.hover(AWAY);
+        await page.until(CARD_SHOWN, 'card pinned');
+        await page.evaluate(WATCH_STATS);
+        await renameARecord(origin);
+        await page.until(CANVAS_REPAINTED, 'the stats repainted');
+        assertStrictEquals(
+            await page.evaluate<string>(SKELETON_SEEN), 'no',
+            'a loading state painted over the stats',
+        );
+        assert(
+            await page.evaluate<boolean>(ON_PATH_2),
+            'path 2 still selected',
+        );
+        assert(
+            await page.evaluate<boolean>(CARD_SHOWN),
+            'the card still pinned',
+        );
+        assert(
+            await page.evaluate<boolean>(
+                `document.getElementById('flow-stats-card')`
+                + `.textContent.includes('Review')`,
+            ),
+            'the card names the pinned state',
+        );
+    });
+});
+
+// A seeded Customer Onboarding work order at Data Capture,
+// available to every member.
+const DATA_CAPTURE = 'gButmqAicxcpsNuiTYQNKA';
+// The camera's arithmetic runs in float64 from one viewBox to
+// the next; a step differs in the last places.
+const UNIT_TOLERANCE = 1e-6;
+
+// Another member claims a work order of the flow behind the
+// page, which rings it.
+async function claimBehindThePage(origin: Origin): Promise<void> {
+    const sarah = buildMembers().find(
+        (m) => m.email === SECOND_EMAIL,
+    );
+    assert(sarah !== undefined, SECOND_EMAIL);
+    const ctx = inPageContext(
+        origin.db,
+        await organizationToken(sarah.id, STARK_ORGANIZATION),
+    );
+    const held = (await getWorkOrders(ctx)).find(
+        (wo) => wo.id === DATA_CAPTURE,
+    );
+    assert(held !== undefined, DATA_CAPTURE);
+    await putWorkOrderClaim(ctx, held);
+}
+
+async function viewBoxNumbers(page: Page): Promise<number[]> {
+    return (await page.evaluate<string>(STATS_VIEWBOX))
+        .split(' ').map(Number);
+}
+
+Deno.test('with Auto Fit off a ring keeps the camera',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const flowId = await openFlow(page, origin, ONBOARDING);
+        await page.click('#flow-auto-fit-switch');
+        await stored(
+            origin, flowId, (flow) => !flow.is_auto_fit,
+            'Auto Fit off saved',
+        );
+        await openStats(page, origin, flowId);
+        const opening = await page.evaluate<string>(STATS_VIEWBOX);
+        await page.click('[data-action="zoom-in"]');
+        await page.evaluate(`document.activeElement?.blur()`);
+        await page.key('ArrowRight');
+        await page.until(
+            `${STATS_VIEWBOX} !== ${JSON.stringify(opening)}`,
+            'the camera moved',
+        );
+        await stays(page, STATS_VIEWBOX, QUIET_MS);
+        const moved = await viewBoxNumbers(page);
+        await page.evaluate(WATCH_STATS);
+        await claimBehindThePage(origin);
+        await page.until(CANVAS_REPAINTED, 'the stats repainted');
+        assertStrictEquals(
+            await page.evaluate<string>(SKELETON_SEEN), 'no',
+            'a loading state painted over the stats',
+        );
+        const kept = await viewBoxNumbers(page);
+        assertStrictEquals(kept.length, 4, 'a viewBox of four');
+        for (const [i, value] of kept.entries()) {
+            assertAlmostEquals(
+                value, moved[i]!, UNIT_TOLERANCE,
+                `the camera the person moved: ${kept} vs ${moved}`,
+            );
+        }
+    });
+});
+
+// Customer Onboarding's edges, and what each asks for: a
+// submit, the company and its contact; a move out of Review,
+// the reviewer's notes.
+const SUBMIT_EDGE = 'JZJrLAteZStrqAvzZiamtA';
+const REVISION_EDGE = 'DYcnMktqUpTdZuEBnLBppw';
+const APPROVE_EDGE = 'BQCWYtMcBEfKIkKBTFuVDA';
+const SUBMIT_VALUES = {
+    CPJmMPXRaBIiNdGBofUPVg: 'Acme Corp',
+    oeqelDVElwxHYWkWRVTCYw: 'ops@acme.example',
+};
+const REVIEW_VALUES = {
+    ElVKgkCreTEHQXJZPBJDKw: 'Needs a purchase order',
+};
+// The seed's third path: two revisions before approval.
+const TWO_REVISIONS = [
+    SUBMIT_EDGE, REVISION_EDGE, SUBMIT_EDGE, REVISION_EDGE,
+    SUBMIT_EDGE, APPROVE_EDGE,
+];
+
+// A new work order taken to Archive by `edges`, through the
+// product's own claim and transition, as a person would:
+// each step claims, then moves.
+async function completeAlong(
+    ctx: RequestContext, flowId: string,
+    edges: readonly string[],
+): Promise<void> {
+    const id = generateIdentifier();
+    await createWorkOrderFromFlow(ctx, {
+        workOrderId: id, flowLinkId: generateIdentifier(), flowId,
+    });
+    const current = async () => {
+        const found = (await getWorkOrders(ctx)).find(
+            (wo) => wo.id === id,
+        );
+        assert(found !== undefined, id);
+        return found;
+    };
+    for (const edge of edges) {
+        let workOrder = await current();
+        if (!(isClaimedAndUnlapsed(workOrder.claim)
+            && workOrder.claim.memberId === ctx.identity.id)) {
+            await putWorkOrderClaim(ctx, workOrder);
+            workOrder = await current();
+        }
+        assert(
+            workOrder.instanceId !== undefined
+            && workOrder.recordTypeId !== undefined,
+        );
+        const instance = await getRecordInstance(
+            ctx, workOrder.recordTypeId, workOrder.instanceId,
+        );
+        await postWorkOrderTransition(ctx, {
+            workOrder,
+            edgeId: edge,
+            values: edge === SUBMIT_EDGE
+                ? SUBMIT_VALUES
+                : REVIEW_VALUES,
+            instance: instance.message,
+        });
+    }
+}
+
+// The bar's label for the path through `nodeIds`, as the
+// stats read now places it.
+async function labelOf(
+    ctx: RequestContext, flowId: string,
+    nodeIds: readonly string[],
+): Promise<string> {
+    const { model } = await getFlowStats(ctx, flowId, Date.now());
+    const at = model.pathEntries.findIndex(
+        (entry) => entry.kind === 'path'
+            && JSON.stringify(entry.path.nodeIds)
+                === JSON.stringify(nodeIds),
+    );
+    const entry = model.pathEntries[at];
+    assert(entry !== undefined && entry.kind === 'path');
+    return `Path ${at + 1} of ${model.pathEntries.length}`
+        + ` · ${entry.path.sharePct}%`;
+}
+
+Deno.test('a ring keeps the selected path when the paths reorder',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const ctx = inPageContext(origin.db, await adminToken());
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        const { model } = await getFlowStats(ctx, flowId, Date.now());
+        const [, second, third] = model.pathEntries;
+        assert(
+            second?.kind === 'path' && third?.kind === 'path',
+            'the seed has three paths',
+        );
+        await openStats(page, origin, flowId);
+        await page.click(NEXT_PATH);
+        await page.until(ON_PATH_2, 'path 2 selected');
+        // The third path, taken until it is travelled more
+        // than the second: the second moves to third place.
+        const overtaking = second.path.workOrderCount
+            - third.path.workOrderCount + 1;
+        for (let i = 0; i < overtaking; i += 1) {
+            await completeAlong(ctx, flowId, TWO_REVISIONS);
+        }
+        const expected = await labelOf(
+            ctx, flowId, second.path.nodeIds,
+        );
+        assert(
+            !expected.startsWith('Path 2 of'),
+            `the second path moved: ${expected}`,
+        );
+        await page.until(
+            `${PATH_LABEL} === ${JSON.stringify(expected)}`,
+            'the selected path where it now ranks: ' + expected,
+        );
+    });
+});
+
+// The flow saved behind the page with one state and its
+// transitions gone, as another organization admin's edit in
+// the designer would save it.
+async function removeState(
+    ctx: RequestContext, flowId: string, nodeId: string,
+): Promise<void> {
+    const graph = await getFlowGraph(ctx, flowId);
+    await putFlow(ctx, flowId, {
+        name: graph.name,
+        isLocked: graph.isLocked,
+        isAutoLayout: graph.isAutoLayout,
+        isAutoFit: graph.isAutoFit,
+        lockTimeout: graph.lockTimeout,
+        nodes: graph.nodes.filter((n) => n.id !== nodeId),
+        edges: graph.edges.filter(
+            (e) => e.fromNodeId !== nodeId && e.toNodeId !== nodeId,
+        ),
+    });
+}
+
+// Review gone, the pinned state is gone, and so is the
+// selected path, whose runs now skip it: the stats reset to
+// the first path and no card, and nothing throws.
+Deno.test('a ring resets a selection the new read no longer has',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const ctx = inPageContext(origin.db, await adminToken());
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        const review = await nodeNamed(origin, flowId, 'Review');
+        const errors: string[] = [];
+        const off = page.session.client.on(
+            'Runtime.exceptionThrown',
+            (params, sessionId) => {
+                if (sessionId !== page.session.sessionId) return;
+                const { exceptionDetails } = params as {
+                    readonly exceptionDetails: {
+                        readonly text: string;
+                        readonly exception?: {
+                            readonly description?: string;
+                        };
+                    };
+                };
+                errors.push(
+                    exceptionDetails.exception?.description
+                        ?? exceptionDetails.text,
+                );
+            },
+        );
+        try {
+            await openStats(page, origin, flowId);
+            await page.click(NEXT_PATH);
+            await page.until(ON_PATH_2, 'path 2 selected');
+            const node = statsNode(review.id);
+            await page.hover(await page.center(node));
+            await page.click(node);
+            await page.hover(AWAY);
+            await page.until(CARD_SHOWN, 'card pinned');
+            await page.evaluate(WATCH_STATS);
+            await removeState(ctx, flowId, review.id);
+            await page.until(
+                `${CANVAS_REPAINTED} && document.querySelector(`
+                + `${JSON.stringify(statsNode(review.id))})`
+                + ` === null`,
+                'the stats repainted without Review',
+            );
+            assertStrictEquals(
+                await page.evaluate<string>(SKELETON_SEEN), 'no',
+                'a loading state painted over the stats',
+            );
+            assert(
+                await page.evaluate<boolean>(
+                    `${PATH_LABEL}.startsWith('Path 1 of')`,
+                ),
+                'the first path selected',
+            );
+            assertStrictEquals(
+                await page.evaluate<boolean>(CARD_SHOWN), false,
+                'no card pinned',
+            );
+            assertEquals(errors, [], 'errors the page threw');
+        } finally {
+            off();
+        }
+    });
+});
+
+// The flow deleted behind the page: its document PUT as a
+// save makes it, with its state 'deleted' and its graph as
+// it stands. No page deletes a flow; the API does.
+async function deleteFlow(
+    ctx: RequestContext, flowId: string,
+): Promise<void> {
+    const graph = await getFlowGraph(ctx, flowId);
+    const at = nowUtc();
+    const unchanged = { nodes: graph.nodes, edges: graph.edges };
+    await ctx.PUT(organizationItem(ctx, 'flows', flowId), {
+        ...buildFlowBody(graph),
+        state: 'deleted',
+        state_at: at,
+        state_event_id: generateIdentifier(),
+        graph: storedGraph(unchanged),
+        graphDelta: buildSaveEvents(
+            unchanged, unchanged, flowId, generateIdentifier, at,
+        ),
+        revivals: [],
+    }, [graph.message]);
+}
+
+const STATS_RETRY = '#flow-stats [data-retry-btn]';
+const ERROR_TOASTS = `document.querySelectorAll('.toast-error')`
+    + `.length`;
+
+// A flow gone behind the page reads as gone, as a first load
+// of it would, and the rings after it say nothing more.
+Deno.test('a ring after the flow is deleted shows it gone',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const ctx = inPageContext(origin.db, await adminToken());
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        await openStats(page, origin, flowId);
+        await page.evaluate(WATCH_STATS);
+        await deleteFlow(ctx, flowId);
+        await page.waitFor(STATS_RETRY);
+        assertStrictEquals(
+            await page.evaluate<string>(SKELETON_SEEN), 'no',
+            'a loading state painted over the stats',
+        );
+        assertStrictEquals(
+            await page.evaluate<number>(ERROR_TOASTS), 0,
+            'error toasts',
+        );
+        await renameARecord(origin);
+        await stays(page, ERROR_TOASTS, RING_FOLD_MS + QUIET_MS);
+        assertStrictEquals(
+            await page.evaluate<boolean>(
+                `document.querySelector(${
+                    JSON.stringify(STATS_RETRY)
+                }) !== null`,
+            ),
+            true,
+            'the stats still read as gone',
+        );
+    });
+});
+
+// A first read that fails paints the error state, and its
+// Try Again reads the flow again and paints the stats.
+Deno.test('try again on the stats error state reads again',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        let reads = 0;
+        await withHeldRequests(
+            page, '*/api/*',
+            (request) => {
+                const read = request.method === 'GET'
+                    && new URL(request.url).pathname
+                        .endsWith(`/flows/${flowId}`);
+                if (read) reads += 1;
+                return read && reads === 1;
+            },
+            async (hold) => {
+                await page.navigate(registryUrl(
+                    origin.baseUrl, 'flow-stats',
+                    `flowId=${flowId}`,
+                ));
+                await hold.fail(await hold.next());
+                await page.until(
+                    `document.querySelector(${
+                        JSON.stringify(STATS_RETRY)
+                    }) !== null`,
+                    'the error state with Try Again',
+                );
+                await page.click(STATS_RETRY);
+                await page.waitFor(STATS_CANVAS);
+                assertStrictEquals(
+                    reads, 2, 'reads of the flow after Try Again',
+                );
+            },
+        );
+    });
+});
+
+const NEXT_FOCUSED = `document.activeElement === document`
+    + `.querySelector(${JSON.stringify(NEXT_PATH)})`;
+
+// A keyboard user on the path stepper stays on it while a
+// ring repaints the stats under them.
+Deno.test('a ring keeps focus on the path stepper', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        await openStats(page, origin, flowId);
+        await page.evaluate(
+            `document.querySelector(${
+                JSON.stringify(NEXT_PATH)
+            }).focus()`,
+        );
+        assert(
+            await page.evaluate<boolean>(NEXT_FOCUSED),
+            'the stepper focused',
+        );
+        await page.evaluate(WATCH_STATS);
+        await renameARecord(origin);
+        await page.until(CANVAS_REPAINTED, 'the stats repainted');
+        assert(
+            await page.evaluate<boolean>(NEXT_FOCUSED),
+            'focus on the stepper after the repaint',
         );
     });
 });

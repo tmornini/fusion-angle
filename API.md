@@ -66,7 +66,15 @@ every request (`incomingContext`), then `dispatched`:
    is in `AUTHENTICATION_ROUTES`.
    `authenticateRequest` answers 401
    `{ error: 'invalid_token' }` even on an unknown
-   path (never a route-topology oracle). Then
+   path (never a route-topology oracle), with
+   `WWW-Authenticate: Bearer realm="api"` where no
+   bearer was sent and `Bearer realm="api",
+   error="invalid_token"` where one was refused, and
+   no more (RFC 6750 §3, §3.1;
+   `unauthorizedBearerResponse`,
+   `api/bearer-challenge.ts`). The scheme matches
+   `Bearer` by case (TODO.md files the match RFC
+   9110 §11.1 asks for). Then
    unmatched 404, identifier params, `fenceRequest`,
    nested org must equal fenced org (mismatch 403,
    fixed body, no auto-exchange), `authorizeRequest`.
@@ -657,10 +665,9 @@ place. No product event reaches that bound: an event
 names one organization and a few identities, and a
 body's `identity_id` names none of them, which `a
 9000-byte body identity_id names no bell`
-(`tests/operation-bell.test.ts`) pins. The bearer
-gate's 401 carries `WWW-Authenticate: Bearer
-realm="api"`, with `error="invalid_token"` where a
-bearer was sent, and so does an open whose token
+(`tests/operation-bell.test.ts`) pins. No bearer, or
+one refused, is the bearer gate's 401 with its
+challenge (step 5), and so is an open whose token
 expired while it waited.
 
 The hub, one per served adapter, subscribes to the bell
@@ -679,7 +686,7 @@ The frames are `shared/notification-frames.ts`'s: open
 event the stream hears, and a heartbeat
 (`: heartbeat\n\n`) every
 `FA_NOTIFICATION_HEARTBEAT_SECONDS` between them, unless
-a frame waits unread. No frame carries `id:` or
+a frame waits untaken. No frame carries `id:` or
 `retry:`. A ring names nothing: the reader reads again.
 The hub holds one ring, and no queue, for a stream whose
 writer has not taken the last; the server's writer takes

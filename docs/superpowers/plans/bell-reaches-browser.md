@@ -41,7 +41,7 @@ Layer 2, Docker Compose for the Postgres suite.
 approved 2026-12-06 and amended the same day after two
 review rounds, then again from unit 1's review
 (`## Amended after plan review`: R1-R8, R11-R16, R18,
-R20, R21). "D*n*" is its Decision *n*; "fact *n*" its
+R20-R26). "D*n*" is its Decision *n*; "fact *n*" its
 `## Facts` item *n*; "R*n*" a ruling recorded there. R9,
 R10, R17, and R19 are the master session's plan rules,
 held in this plan, not the spec: R9 and R10 in
@@ -172,7 +172,7 @@ touches.
 
 Within the spec's `## Left to the builder`, its
 strictures, and the spec's rulings R1-R8, R11-R16, R18,
-R20, and R21. A
+and R20-R26. A
 reviewer may overturn any one.
 
 1. **The event rides the row as a domain value.**
@@ -288,7 +288,12 @@ reviewer may overturn any one.
 16. **The client's numbers** (R7): `REOPEN_BACKOFF_MS =
     1_000` doubled per consecutive failure, plus
     `random() * REOPEN_JITTER_MS` (`1_000`); with a
-    `Retry-After`, its seconds plus the same jitter;
+    `Retry-After`, its seconds, at most
+    `RETRY_AFTER_MAX_MS = 300_000`, plus the same
+    jitter; a stream that reached a heartbeat reopens
+    after `REOPEN_BACKOFF_MS` plus the same jitter;
+    `RING_FOLD_MS = 1_000`;
+    `UNENDED_FRAME_MAX_LENGTH = 1_024` (R25);
     `FAILED_OPENS_BEFORE_STOP = 3`;
     `NOTIFICATION_HEAD_TIMEOUT_MS = 5_000`, a bound the
     keeper owns. Toasts, variant `warning`: three
@@ -303,7 +308,11 @@ reviewer may overturn any one.
     the first stream (its token is gone) and counts one
     failed open, whose reopen rings. A hand-over while
     hidden opens nothing and answers `hidden`; the next
-    show opens under the current token and rings.
+    show opens under the current token and rings. A
+    hand-over that finds no stream open at its second
+    head rings. A stop that says `refused` or
+    `session-ended` is final for the page: T3.5 ends
+    the keeper (R25).
 18. **Rings reach the channels** through one tab-wide
     `rings` channel in `client/channels.ts`
     (`ringSubscriptionChannels()`), which each
@@ -320,12 +329,15 @@ reviewer may overturn any one.
     `requiresAuth !== false` or its `layout === 'sidebar'`.
     `handOverLiveUpdates()` with no keeper returns at once
     and opens nothing.
-20. **A public page never navigates** (R14). Its stream's
-    refused refresh is answered to the keeper, which
-    stops with the refused toast; a `requiresAuth: true`
-    page's ends the session as any request's does
-    (`client/http-facade.ts:376-383`). `GETStream` takes
-    the choice.
+20. **A stream's refused refresh is answered, never
+    navigated by the transport** (R14, R24). The keeper
+    stops and says the session ended. A `requiresAuth:
+    true` page then ends the session through
+    `redirectToLogin()`
+    (`web-app/app/auth-redirect.ts:60`), which carries
+    the page as `?return=`; a public page shows the
+    refused toast and stays. `GETStream` takes no
+    choice.
 21. **The API documentation** lists the route with no
     sample: a `NO_SAMPLE` entry
     (`web-app/app/api-documentation-story.ts:133`)
@@ -1771,31 +1783,27 @@ export type HttpStream =
         readonly message: HttpMessage<unknown>;
     }
     | {
-        // a 401 whose refresh was refused, on a caller
-        // that asked not to navigate (Decision 20)
+        // a 401 whose refresh was refused: a stream's
+        // is answered, never navigated (Decision 20)
         readonly kind: 'session-ended';
         readonly message: HttpMessage<unknown>;
     };
-// What a refused refresh does: 'navigate' is today's
-// exchangeOnce (client/http-facade.ts:376-383); 'answer'
-// returns 'session-ended' and navigates nowhere.
-export type RefusedRefresh = 'navigate' | 'answer';
 // HttpFacade gains, through exchangeOnce (one refresh,
-// one reopen on 401); the signal aborts the fetch:
+// one reopen on 401; a refused refresh answers
+// 'session-ended' and navigates nowhere, R24); the
+// signal aborts the fetch, and the body after the
+// head:
 GETStream(
     resource: string, token: string,
-    signal: AbortSignal, refusedRefresh: RefusedRefresh,
-    headerFields?: HeaderFields,
+    signal: AbortSignal, headerFields?: HeaderFields,
 ): Promise<HttpStream>;
 // RequestContext gains:
 GETStream(
     resource: string, signal: AbortSignal,
-    refusedRefresh: RefusedRefresh,
 ): Promise<HttpStream>;
 // client/notifications.ts
 export function getNotifications(
     ctx: RequestContext, signal: AbortSignal,
-    refusedRefresh: RefusedRefresh,
 ): Promise<HttpStream>;  // identities/<ctx.identity.id>/notifications
 ```
 
@@ -1817,10 +1825,10 @@ export function getNotifications(
   `'an aborted stream open rejects'` (the scripted fetch
   honours the signal);
   `'a refused refresh answers session-ended and navigates nowhere'`
-  (scripted: 401, refresh 401, with `'answer'` →
-  `session-ended`, `navigateToAuth` never called; with
-  `'navigate'` → called once, as today). `$ONE` each —
-  FAILS.
+  (scripted: 401, refresh 401 → `session-ended`,
+  `navigateToAuth` never called; an ordinary GET's
+  refused refresh still calls it once, as today).
+  `$ONE` each — FAILS.
 - [ ] **Step 2: Implement.** Green — PASS.
 - [ ] **Step 3: Commit** `Open the notification stream
   from the client`.
@@ -1846,13 +1854,18 @@ export interface Bound {
     release(): void;                // clears its timer
 }
 export interface KeeperHands {
+    // Rejects only with a failure the hand has already
+    // reported: the keeper counts it and keeps no
+    // reason (R25).
     open(signal: AbortSignal): Promise<HttpStream>;
     hidden(): boolean;              // document.hidden
     ring(): void;                   // ringSubscriptionChannels
     wait(ms: number, signal: AbortSignal): Promise<void>;
     bound(ms: number): Bound;
     random(): number;               // [0, 1)
-    stopped(why: 'failed' | 'refused'): void;
+    stopped(
+        why: 'failed' | 'refused' | 'session-ended',
+    ): void;
 }
 // open: a head arrived; refused: a non-2xx, or a
 // session-ended; bounded: the bound fired first; failed:
@@ -1868,7 +1881,8 @@ export interface NotificationKeeper {
     open(cause: 'boot' | 'shown'): Promise<HeadOutcome>;
     // Opens a second stream under the hands' current
     // token, to the same bound, then closes the first;
-    // no ring.
+    // no ring, unless no first stream was open at the
+    // second head (R25).
     handOver(): Promise<HeadOutcome>;
     hide(): void;    // closes; abandons a wait; no count
     end(): void;     // closes and stays closed
@@ -1879,19 +1893,34 @@ export function createNotificationKeeper(
 export const FAILED_OPENS_BEFORE_STOP = 3;
 export const REOPEN_BACKOFF_MS = 1_000;
 export const REOPEN_JITTER_MS = 1_000;
+export const RETRY_AFTER_MAX_MS = 300_000;
+export const RING_FOLD_MS = 1_000;
+export const UNENDED_FRAME_MAX_LENGTH = 1_024;
 ```
 
 The drain reads frames (split on the blank line) and
-returns nothing: `ring` on each `RING_FRAME`; a
-`HEARTBEAT_FRAME` resets the count. A failed open is a
+returns nothing: a chunk that completes one
+`RING_FRAME` or more calls `ring` once, however many
+(R22: past the transport a reader may find a run of
+rings, and reads once for them); a `HEARTBEAT_FRAME`
+resets the count. Every ring, a frame's or an open's,
+goes through one fold: the first rings at once, and
+one inside `RING_FOLD_MS` of it is owed and paid when
+that time ends; a hide or an end drops an owed ring
+(R25). A frame that passes `UNENDED_FRAME_MAX_LENGTH`
+with no blank line is a failed open. A failed open is a
 rejected `open()`, an open the bound aborts, a 5xx, a
 429, a 401, or a stream that ends before its first
-heartbeat: it counts, waits (`Retry-After` × 1000 +
+heartbeat: it counts, waits (`Retry-After` × 1000, at
+most `RETRY_AFTER_MAX_MS`, +
 `random() × REOPEN_JITTER_MS`, else `REOPEN_BACKOFF_MS ×
 2^(count-1)` + the same jitter), and reopens; the third
-calls `stopped('failed')`. A 403 or other 4xx, or a
-`session-ended`, calls `stopped('refused')` at once. Any other end reopens once,
-ringing on open. Decision 17 covers a hide during a wait
+calls `stopped('failed')`. A 403 or other 4xx calls
+`stopped('refused')` at once, and a `session-ended`
+`stopped('session-ended')` (R24). Any other end waits
+`REOPEN_BACKOFF_MS` + the same jitter, in the wait a
+hide abandons, and reopens once, ringing on open
+(R25). Decision 17 covers a hide during a wait
 and a refused hand-over. `open('shown')` after a stop
 starts the count afresh.
 
@@ -1913,6 +1942,9 @@ starts the count afresh.
   'another 4xx stops at once'
   'a reopen rings once and the boot open does not'
   'a ring frame rings the channels'
+  'a run of ring frames in one chunk rings once'
+  // one chunk of three RING_FRAMEs → ring ×1; a frame
+  // split across two chunks rings when it completes
   'hide closes without counting; shown opens and rings'
   'a hide during a wait reopens nothing'
   'shown again after a stop starts the count afresh'
@@ -1923,8 +1955,18 @@ starts the count afresh.
   'a hand-over while hidden opens nothing'
   // hidden() true → 'hidden', opens 0; the next
   // open('shown') opens once and rings
-  'a session-ended open stops at once and says it is refused'
+  'a session-ended open stops at once and says the session ended'
+  'a session-ended hand-over stops and says the session ended'
   'a rejected open answers failed'
+  // R25, from the task's review:
+  'an established stream that ends waits before it reopens'
+  'a Retry-After past the cap waits the cap'
+  'a burst of rings rings at once and once when the fold ends'
+  'a hide drops an owed ring; shown rings once'
+  'a hand-over that finds no stream open rings'
+  'a stale head after a hide and a new open is dropped'
+  'a failed hand-over carries the count'
+  'a first stream that breaks during a hand-over counts nothing'
   ```
 
   In `tests/channels.test.ts`: `'a ring reaches every
@@ -1958,9 +2000,12 @@ A count of reads is per `/api/` path, excluding the
 notifications path.
 
 ```ts
-'a write in one context repaints the other with no navigation'
-// B on ideas/; window.__marker = 1; a write creates an
-// idea → B shows its title; window.__marker === 1
+'a write behind a page repaints it with no navigation'
+// a page on ideas/; window.__marker = 1; a write by
+// handleRequest creates an idea → the page shows its
+// title; window.__marker === 1 (one page: a second
+// context that signs in and is never observed proves
+// nothing, T3.3's review)
 'a hidden tab holds no stream; shown, it repaints'
 // cover B → an end record, reason 'client'; a write;
 // stays(B, title count, 2_000); uncover → B repaints
@@ -2012,21 +2057,27 @@ notifications path.
 // refresh POST it starts; the URL stays design-system
 // and the toast reads 'Live updates are not available
 // to this session.'
-'a refused refresh on an auth page navigates to auth'
+'a refused refresh on a gated page navigates to auth with its return'
 // the same on ideas/ (requiresAuth: true): the page
-// navigates to auth, as any request's refused refresh
-// does (client/http-facade.ts:376-383)
+// navigates to auth carrying ?return= that names
+// ideas, as a recovering request's refused refresh
+// does (R24; web-app/app/auth-redirect.ts:60)
+'a refused stream stays stopped when shown again'
+// answer(…, 403) the notifications GET on ideas/:
+// the refused toast shows once; cover and uncover:
+// no further notifications GET and no second toast
+// (R25)
 ```
 
 - [ ] **Step 1: Commit** `Pin the page that hears the
-  bell`; then `./bin/test browser` — the twelve pins
+  bell`; then `./bin/test browser` — the thirteen pins
   FAIL, except those that hold with no stream and so
   may pass at red: 'a load reads no more with the
-  stream than without', 'a signed-in auth, landing, or
-  not-found load opens no stream', and 'a refused
-  refresh on an auth page navigates to auth' (T3.5
-  Step 2 shows the first two able to fail; the third is
-  today's behaviour, kept); every other file PASS. On
+  stream than without' and 'a signed-in auth, landing,
+  or not-found load opens no stream' (T3.5 Step 2
+  shows both able to fail; with no stream nothing
+  meets the refused refresh, so the gated page's pin
+  fails too); every other file PASS. On
   another red, a new fix commit.
 
 ### T3.4 — Mute the bell where a test stales a page
@@ -2100,15 +2151,49 @@ export function handOverLiveUpdates(): Promise<void>;
 export function endLiveUpdates(): void;
 // stopped('failed') → showToast(three-failure copy,
 // 'warning'); stopped('refused') → log.error(...) and
-// showToast(refused copy, 'warning')
+// showToast(refused copy, 'warning');
+// stopped('session-ended') → redirectToLogin() on a
+// requiresAuth: true page (it carries ?return=), and
+// on a public page showToast(refused copy, 'warning')
+// with no navigation (Decision 20)
 ```
 
 `app-boot.ts:196-199`'s comment keeps "Never bounces"
 and gains that a stream's refused refresh there stops
-live updates instead (R14); `live-updates.ts` passes
-`'answer'` as `RefusedRefresh` on a `requiresAuth: false`
-page and `'navigate'` elsewhere, and opens per Decision
-19.
+live updates instead (R14); `live-updates.ts` ends the
+session on a gated page as Decision 20 says (R24), and
+opens per Decision 19.
+
+The hands (R25): `open` logs a rejection that is not
+its own abort before it rethrows; `wait` clears its
+timer when its signal aborts, and a `Bound`'s
+`release()` clears its timer; boot opens only when the
+document is visible; `pagehide` hides as
+`visibilitychange` does; `stopped('refused')` and
+`stopped('session-ended')` end the keeper, so being
+shown again opens nothing and toasts nothing, and
+`stopped('session-ended')` ends it before
+`redirectToLogin()`, so no owed ring starts a read
+under an ended session. `wait` is called while
+another wait is pending (the ring fold beside the
+backoff), so each call owns its timer. A ring can
+come up to `RING_FOLD_MS` late.
+
+Tests that change once the bell is on (T3.4's review):
+`tests/browser/ideas.test.ts`'s count of a save's reads
+is re-pinned at 3 (the PUT, the save's own read, and
+the echo's, Decision 11) and the test renamed to name
+both reads; it is not muted.
+`tests/browser/workbox-transition.test.ts:638-676` fails
+every held read until Try Again shows, as
+`tests/browser/flows.test.ts:330-345` does, and is not
+muted: the echo's read supersedes the box's own, which
+is the product's latest read winning. In
+`tests/client-transport.test.ts`, `'a stream whose
+exchange back is refused answers refused'`: a refresh
+taken, the exchange back to the token's organization
+refused (de-membership) → `refused`, 401, no token put
+(T3.1's review).
 
 - [ ] **Step 1: Implement; commit** `Hold the stream
   while the page is shown`; then `./bin/test browser` —
@@ -2118,13 +2203,20 @@ page and `'navigate'` elsewhere, and opens per Decision
   is a product defect, fixed in a new commit.
 - [ ] **Step 2: Witness the wraps and the pins that
   passed at red.** One throwaway commit that removes one
-  wrap of each kind the survey listed, makes the boot
-  open ring, and opens a stream on every signed-in page;
+  wrap of each kind the survey listed, rings once after
+  `initPageModule` resolves where the boot open
+  answered `open` (a ring at the head reads nothing: no
+  channel has a subscriber yet), and opens a stream on
+  every signed-in page;
   `./bin/test browser` — each of those wrapped tests,
   'a load reads no more with the stream than without',
   and 'a signed-in auth, landing, or not-found load
   opens no stream' FAIL; `git revert` the throwaway
   commit.
+- [ ] **Step 3: Show the pins steady.** Run
+  `tests/browser/live-updates.test.ts` alone twenty
+  times; every run PASS, and any `Uncaught error`
+  output is kept and reported (T3.3's review).
 
 ### T3.6 — Retire the bus
 

@@ -1,8 +1,9 @@
-// The /notifications contract: org- and identity-scoped
-// change events replacing the table-name broadcast. The
-// transport is an adapter (BroadcastChannel at the browser
-// tier, LISTEN/NOTIFY at the server tier); this module owns
-// only the event shape and target derivation — Decision 5.
+// The bell's event: the organizations and identities a
+// write names, or every stream. The server's bell carries
+// it (LISTEN/NOTIFY under Postgres), and the hub matches it
+// to each stream's identity and organization; a browser
+// hears only "read again". This module owns only the event
+// shape and target derivation — Decision 5.
 
 export type NotificationEvent =
     | {

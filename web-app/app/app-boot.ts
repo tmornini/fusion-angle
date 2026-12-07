@@ -87,6 +87,10 @@ import {
     pageAuthMode,
 } from './page-registry.ts';
 import {
+    startLiveUpdates,
+    handOverLiveUpdates,
+} from './live-updates.ts';
+import {
     markStart,
     markEnd,
     recordPageReady,
@@ -149,6 +153,7 @@ async function scopeBootToActiveOrganization(
                 ctx, getClient().getSessionToken(), branch.id,
             ),
         );
+        await handOverLiveUpdates();
         putPreference(
             ACTIVE_ORGANIZATION_ID, branch.id,
         );
@@ -177,6 +182,7 @@ async function scopeBootToActiveOrganization(
     getClient().putSessionToken(
         await postOrganizationSessionExchange(
             ctx, getClient().getSessionToken(), active));
+    await handOverLiveUpdates();
     putPreference(ACTIVE_ORGANIZATION_ID, active);
     // Pre/post-exchange rows equal: getOrganizations is
     // identity-scoped (membership filter), not
@@ -196,7 +202,8 @@ async function scopeBootToActiveOrganization(
 // reads gate on sessionIsOrganizationScoped(). Never
 // bounces and never scrubs (the page is reachable without
 // auth); a dead or failed refresh degrades to the unscoped
-// state rather than aborting boot.
+// state rather than aborting boot. A stream's refused
+// refresh, later, stops live updates instead.
 async function scopeBootIfCredentialed(
 ): Promise<
     readonly HttpMessage<OrganizationEntity>[] | null
@@ -213,6 +220,7 @@ async function scopeBootIfCredentialed(
         if (!(await cookieRefreshAndInstall())) {
             return [];
         }
+        await startLiveUpdates();
         try {
             return await scopeBootToActiveOrganization();
         } catch (err) {
@@ -237,6 +245,12 @@ async function scopeBootIfCredentialed(
         ) {
             return [];   // dead refresh — stay anonymous, no scrub
         }
+    } catch (err) {
+        log.warn('opportunistic org scope failed', 'core', err);
+        return [];
+    }
+    await startLiveUpdates();
+    try {
         return await scopeBootToActiveOrganization();
     } catch (err) {
         log.warn('opportunistic org scope failed', 'core', err);
@@ -511,6 +525,7 @@ export async function bootApp(): Promise<void> {
         if (!authOk) {
             return;   // bounced to login
         }
+        await startLiveUpdates();
         markStart(MEASURE_BOOT_ORGANIZATION_SCOPE);
         const scoped = await bootOrganizationGate();
         markEnd(MEASURE_BOOT_ORGANIZATION_SCOPE);

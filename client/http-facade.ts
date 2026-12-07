@@ -1,6 +1,7 @@
 import {
     UnauthorizedError,
     RequestError,
+    HTTP_FORBIDDEN,
     HTTP_NO_CONTENT,
     HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
@@ -24,10 +25,36 @@ import { authParam } from './authentication.ts';
 // The caller supplies operation-id. This facade does not
 // mint one and does not send request-id. A 401
 // single-flights a cookie refresh POST carrying that id,
-// retries once, and bounces to /auth if the refresh fails.
+// retries once, and bounces to /auth if the refresh is
+// refused. A stream's refused refresh is answered instead,
+// and navigates nowhere. A refresh that fails without a
+// refusal throws, for a stream as for any request.
 // Every request names the page's build as its user-agent.
 
 export type HeaderFields = readonly (readonly [string, string])[];
+
+// A GET answered at its response head. Every variant keeps
+// its message. An open stream's message is the head alone:
+// the body is the caller's, to read and to cancel, and
+// nothing here reads it. Every other answer's body is read
+// whole into its message, so nothing is left open behind
+// it.
+export type HttpStream =
+    | {
+        readonly kind: 'open';       // 2xx: head only
+        readonly message: HttpMessage<void>;
+        readonly body: ReadableStream<Uint8Array>;
+    }
+    | {
+        readonly kind: 'refused';    // any other status
+        readonly message: HttpMessage<unknown>;
+    }
+    | {
+        // a 401 whose refresh was refused: a stream's
+        // is answered, never navigated
+        readonly kind: 'session-ended';
+        readonly message: HttpMessage<unknown>;
+    };
 
 export interface HttpFacade {
     GET<T>(
@@ -77,17 +104,32 @@ export interface HttpFacade {
         payload: Record<string, unknown>,
         headerFields?: HeaderFields,
     ): Promise<HttpMessage<T>>;
+    // A GET whose body stays open, answered at its head.
+    // A 401 gets the one refresh and the one more request
+    // every other verb's does. A refused refresh answers
+    // 'session-ended' and navigates nowhere: the transport's
+    // own navigation carries no return target, so the page
+    // ends the session. No refusal throws; a refresh that
+    // fails without one rejects. `signal` aborts the
+    // request and, once it is open, the body.
+    GETStream(
+        resource: string,
+        token: string,
+        signal: AbortSignal,
+        headerFields?: HeaderFields,
+    ): Promise<HttpStream>;
 }
 
-// The response whole: status, header lines, and octets.
-// Fetch has removed any content coding already, so a
-// coded response's content-encoding and content-length
-// lines, which describe octets this message does not hold,
-// are not kept. set-cookie stays one line per cookie.
-async function messageOf<T>(
+// The response's status and header lines, around the octets
+// the caller read from it, or none. Fetch has removed any
+// content coding already, so a coded response's
+// content-encoding and content-length lines, which describe
+// octets this message does not hold, are not kept.
+// set-cookie stays one line per cookie.
+function messageAround<T>(
     response: Response,
-): Promise<HttpMessage<T>> {
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    bytes: Uint8Array | undefined,
+): HttpMessage<T> {
     const coded = response.headers.has('content-encoding');
     const fields: FieldLine[] = [];
     response.headers.forEach((value, name) => {
@@ -111,11 +153,59 @@ async function messageOf<T>(
             reason: '',
         },
         fields,
-        body: bytes.byteLength > 0
+        body: bytes !== undefined && bytes.byteLength > 0
             ? Octets.fromBytes(bytes)
             : undefined,
         trailer: undefined,
     });
+}
+
+// The response whole: status, header lines, and octets.
+async function messageOf<T>(
+    response: Response,
+): Promise<HttpMessage<T>> {
+    return messageAround<T>(
+        response, new Uint8Array(await response.arrayBuffer()),
+    );
+}
+
+// What exchangeOnce came to: the answer that stands, or the
+// 401 a refused refresh left standing, which is the
+// session's end.
+type Exchanged = {
+    readonly kind: 'answered' | 'session-ended';
+    readonly response: Response;
+};
+
+// A 2xx is open: its message is the head, and its body is
+// handed on as fetch gave it, unread. Anything else is read
+// whole. A 2xx with no body is no stream at all.
+async function streamOf(
+    exchanged: Exchanged,
+): Promise<HttpStream> {
+    const { response } = exchanged;
+    if (exchanged.kind === 'session-ended') {
+        return {
+            kind: 'session-ended',
+            message: await messageOf(response),
+        };
+    }
+    if (!response.ok) {
+        return {
+            kind: 'refused',
+            message: await messageOf(response),
+        };
+    }
+    if (response.body === null) {
+        throw new HttpMessageError(
+            'a stream answer has no body',
+        );
+    }
+    return {
+        kind: 'open',
+        message: messageAround<void>(response, undefined),
+        body: response.body,
+    };
 }
 
 // A 2xx is the message; anything else throws, its text
@@ -160,6 +250,29 @@ async function answeredParts<T>(
         type,
         Octets.fromBytes(message.body().toBytes()).toLatin1(),
     ).map((part) => HttpMessage.fromWire<T>(part));
+}
+
+// The refresh grant answers 401 for every refresh token it
+// will not rotate: none, one that fails verification, one
+// signed for longer than a session, one revoked, and one
+// already rotated (`grantRefresh`, api/authentication.ts).
+const REFRESH_REFUSED = HTTP_UNAUTHORIZED;
+// The exchange answers 403 where the identity holds no seat
+// in the organization asked for (`grantTokenExchange`).
+const EXCHANGE_REFUSED = HTTP_FORBIDDEN;
+
+// The access token a token-endpoint answer grants, or null
+// where its status is `refused`, the grant's refusal; any
+// other failure throws, as `answered` throws it.
+async function grantedAccess(
+    response: Response,
+    refused: number,
+): Promise<string | null> {
+    if (response.status === refused) {
+        await response.body?.cancel();
+        return null;
+    }
+    return authParam(await answered(response), 'access_token');
 }
 
 function isCredentialDoor(
@@ -253,6 +366,7 @@ export function createHttpFacade(
             payload: Record<string, unknown> | undefined,
             extra: readonly (readonly [string, string])[]
                 | undefined,
+            signal: AbortSignal | undefined,
         ): Promise<Response> {
             return send(origin + '/api/' + resource, {
                 method,
@@ -266,25 +380,29 @@ export function createHttpFacade(
                 ...(payload !== undefined
                     ? { body: JSON.stringify(payload) }
                     : {}),
+                ...(signal !== undefined ? { signal } : {}),
             });
         }
 
+        // The refresh and the exchange behind it take no
+        // caller's signal: the flight is every waiting
+        // request's, so no one of them aborts it. Each
+        // answers null for the one status that is its
+        // grant's refusal, and throws any other failure, as
+        // every verb throws one: a 5xx or a timeout says
+        // nothing of the session, and a null would end it,
+        // in every tab that joined the flight.
         async function postCookieRefresh(
             operationId: string | undefined,
         ): Promise<string | null> {
-            const response = await exchange(
+            return grantedAccess(await exchange(
                 'POST', 'authentication/token', '',
                 { grant_type: 'refresh' },
                 operationId === undefined
                     ? undefined
                     : [[OPERATION_ID_HEADER, operationId]],
-            );
-            await response.text();
-            if (!response.ok) return null;
-            return authParam(
-                response.headers.get('authentication-info'),
-                'access_token',
-            );
+                undefined,
+            ), REFRESH_REFUSED);
         }
 
         async function postOrganizationExchange(
@@ -292,19 +410,14 @@ export function createHttpFacade(
             organization: string,
             operationId: string | undefined,
         ): Promise<string | null> {
-            const response = await exchange(
+            return grantedAccess(await exchange(
                 'POST', 'authentication/token', flat,
                 { grant_type: 'token-exchange', organization },
                 operationId === undefined
                     ? undefined
                     : [[OPERATION_ID_HEADER, operationId]],
-            );
-            await response.text();
-            if (!response.ok) return null;
-            return authParam(
-                response.headers.get('authentication-info'),
-                'access_token',
-            );
+                undefined,
+            ), EXCHANGE_REFUSED);
         }
 
         async function refreshAndScope(
@@ -318,6 +431,8 @@ export function createHttpFacade(
             if (organization === undefined) {
                 return flat;
             }
+            // A refused exchange leaves the refresh taken:
+            // its flat token stands.
             return await postOrganizationExchange(
                 flat, organization, operationId,
             ) ?? flat;
@@ -346,6 +461,11 @@ export function createHttpFacade(
             );
         }
 
+        // The one place a 401 is answered with a refresh:
+        // one refresh, then one more request, whose answer
+        // stands whatever it is. It navigates nowhere: what
+        // a refused refresh does is its caller's. `signal`
+        // aborts this exchange's own two requests.
         async function exchangeOnce(
             method: string,
             resource: string,
@@ -353,15 +473,16 @@ export function createHttpFacade(
             payload: Record<string, unknown> | undefined,
             extra: readonly (readonly [string, string])[]
                 | undefined,
-        ): Promise<Response> {
+            signal: AbortSignal | undefined,
+        ): Promise<Exchanged> {
             const first = await exchange(
-                method, resource, token, payload, extra,
+                method, resource, token, payload, extra, signal,
             );
             if (first.status !== HTTP_UNAUTHORIZED) {
-                return first;
+                return { kind: 'answered', response: first };
             }
             if (isCredentialDoor(resource)) {
-                return first;
+                return { kind: 'answered', response: first };
             }
             let operationId: string | undefined;
             if (extra !== undefined) {
@@ -378,24 +499,53 @@ export function createHttpFacade(
                     () => refreshAndScope(token, operationId),
                 );
             if (refreshed === null) {
-                client.navigateToAuth();
-                return first;
+                return { kind: 'session-ended', response: first };
             }
             const access = await scopedLike(
                 refreshed, token, operationId,
             );
             if (access === null) {
-                return first;
+                return { kind: 'answered', response: first };
             }
             client.putSessionToken(access);
-            return exchange(
-                method, resource, access, payload, extra,
+            // The 401 is replaced here and answered to
+            // nobody, so nobody reads it: its body is let
+            // go. On every path above it stands, and its
+            // caller reads it.
+            await first.body?.cancel();
+            return {
+                kind: 'answered',
+                response: await exchange(
+                    method, resource, access, payload, extra,
+                    signal,
+                ),
+            };
+        }
+
+        // An ordinary request: nothing aborts it, and its
+        // refused refresh navigates to sign-in before its
+        // 401 is thrown.
+        async function exchangeNavigating(
+            method: string,
+            resource: string,
+            token: string,
+            payload: Record<string, unknown> | undefined,
+            extra: readonly (readonly [string, string])[]
+                | undefined,
+        ): Promise<Response> {
+            const exchanged = await exchangeOnce(
+                method, resource, token, payload, extra,
+                undefined,
             );
+            if (exchanged.kind === 'session-ended') {
+                client.navigateToAuth();
+            }
+            return exchanged.response;
         }
 
         const facade: HttpFacade = {
             GET: async (resource, token, headerFields) =>
-                answered(await exchangeOnce(
+                answered(await exchangeNavigating(
                     'GET', resource, token,
                     undefined, headerFields,
                 )),
@@ -404,7 +554,7 @@ export function createHttpFacade(
                 token: string,
                 headerFields?: HeaderFields,
             ): Promise<HttpMessage<T>[]> =>
-                answeredParts<T>(await exchangeOnce(
+                answeredParts<T>(await exchangeNavigating(
                     'GET', resource, token,
                     undefined, headerFields,
                 )),
@@ -414,27 +564,27 @@ export function createHttpFacade(
                 token: string,
                 headerFields?: HeaderFields,
             ): Promise<HttpMessage<T>[]> =>
-                answeredParts<T>(await exchangeOnce(
+                answeredParts<T>(await exchangeNavigating(
                     'QUERY', resource, token,
                     body, headerFields,
                 )),
             PUT: async (resource, payload, token, headerFields) =>
-                answered(await exchangeOnce(
+                answered(await exchangeNavigating(
                     'PUT', resource, token,
                     payload, headerFields,
                 )),
             PATCH: async (resource, payload, token, headerFields) =>
-                answered(await exchangeOnce(
+                answered(await exchangeNavigating(
                     'PATCH', resource, token,
                     payload, headerFields,
                 )),
             POST: async (resource, payload, token, headerFields) =>
-                answered(await exchangeOnce(
+                answered(await exchangeNavigating(
                     'POST', resource, token,
                     payload, headerFields,
                 )),
             DELETE: async (resource, token, headerFields) =>
-                answered(await exchangeOnce(
+                answered(await exchangeNavigating(
                     'DELETE', resource, token,
                     undefined, headerFields,
                 )),
@@ -442,6 +592,13 @@ export function createHttpFacade(
                 resource, payload, headerFields,
             ) => messageOf(await exchange(
                 'POST', resource, '', payload, headerFields,
+                undefined,
+            )),
+            GETStream: async (
+                resource, token, signal, headerFields,
+            ) => streamOf(await exchangeOnce(
+                'GET', resource, token, undefined, headerFields,
+                signal,
             )),
         };
         return facade;

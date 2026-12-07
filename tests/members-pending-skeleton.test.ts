@@ -130,11 +130,6 @@ Deno.test(
             );
         } finally {
             release();
-            const { deleteNotificationChannel } =
-                await import(
-                    '../client/broadcast-channel.ts'
-                );
-            deleteNotificationChannel();
             delete g['window'];
             delete g['MutationObserver'];
             delete g['document'];

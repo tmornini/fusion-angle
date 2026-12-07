@@ -511,7 +511,7 @@ export function awaitFlowSave(
 // channel, the flow-change notification fires, and the head
 // is answered — each EXACTLY ONCE, on this loop's OWN success
 // return — never per attempt, never in a finally — so a
-// mid-retry 412 never triggers a wasted cross-tab re-render.
+// mid-retry 412 never triggers a wasted re-render.
 // `revivalTarget` names the CALLER's intent — the graph a
 // revival-bearing op (redo; undo's own retry, a later task)
 // wants restored — never a precomputed revivals list: a
