@@ -126,6 +126,9 @@ async () => {
             FA_JWT_HMAC_SIGNING_KEY: 'k',
             FA_PORT: '8099',
             FA_GIT_SHA: TEST_GIT_SHA,
+            FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
+            FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',
+            FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
         },
     }).output();
     const stderr = new TextDecoder().decode(result.stderr);
@@ -189,6 +192,9 @@ const LISTEN_ENV = {
     FA_POSTGRES_API_URL: LEAKY_URL,
     FA_JWT_HMAC_SIGNING_KEY: 'k',
     FA_PORT: '8099',
+    FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
+    FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',
+    FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
 };
 
 // The refusal is the verb's one error line, before any

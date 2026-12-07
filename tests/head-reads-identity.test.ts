@@ -23,6 +23,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { CREDENTIAL_DETAIL_PATTERN } from
     '../api/family-registry.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
@@ -199,6 +200,7 @@ Deno.test('a provider at the retired flat prefix is not served'
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: eid, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -249,6 +251,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: cid, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

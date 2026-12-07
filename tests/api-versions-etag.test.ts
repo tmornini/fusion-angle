@@ -46,6 +46,7 @@ import { generateIdentifier } from
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { httpDateOf } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import type {
@@ -549,6 +550,7 @@ async function deleteIdentityDocument(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-08-01T00:00:00.000000Z',
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -679,6 +681,7 @@ async function deleteAiAgentDocument(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-08-01T00:00:00.000000Z',
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

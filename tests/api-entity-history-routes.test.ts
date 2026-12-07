@@ -26,6 +26,7 @@ import {
     parseIfMatch,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { sharedMockDb } from './mock-seed.ts';
 import {
     apiRequest,
@@ -1489,6 +1490,7 @@ Deno.test(
             requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
             requestAt: nowUtc(),
             organization: 'AjdvjuECVZEgZoFajaIEkg',
+            event: EVENT_FOR_NOBODY,
             responseBody: { id, ...deletedBody },
             operationId: generateIdentifier(),
             requestId: generateIdentifier(),

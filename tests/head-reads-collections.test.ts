@@ -51,6 +51,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
@@ -915,6 +916,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: STARK,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: ideaId, ...stateless },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -935,6 +937,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: cid, ...orphan },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

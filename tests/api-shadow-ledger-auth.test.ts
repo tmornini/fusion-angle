@@ -1,6 +1,5 @@
 import {
     assert,
-    assertEquals,
     assertNotStrictEquals,
     assertStrictEquals,
 } from '@std/assert';
@@ -8,8 +7,6 @@ import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import { BackedDbAdapter } from '../api/db-backed.ts';
-import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { basicAuthorization } from
@@ -29,7 +26,6 @@ import { bytesToBase64Url } from '../shared/base64url.ts';
 import {
     makeAssertionSigner,
 } from './client-assertion-fixtures.ts';
-import type { NotificationEvent } from '../shared/notifications.ts';
 import {
     seedClientRegistration,
     seedIdentityCredential,
@@ -110,23 +106,6 @@ async function seedPasswordUser(
 
 async function dbWithPasswordUser(): Promise<MemoryDbAdapter> {
     const db = memoryDbAdapter();
-    await db.postSchemaCreation();
-    await seedPasswordUser(db);
-    return db;
-}
-
-// The same world, over a BackedDbAdapter constructed directly so
-// the notify hook (its 3rd ctor arg) can be a counting/collecting
-// spy — MemoryDbAdapter's preset always wires a no-op there (the
-// adapters-invitations.test.ts precedent).
-async function dbWithPasswordUserAndNotify(
-    notify: (event: NotificationEvent) => void,
-): Promise<BackedDbAdapter> {
-    const db = new BackedDbAdapter(
-        new MemoryStorageBackend(),
-        async () => {},
-        notify,
-    );
     await db.postSchemaCreation();
     await seedPasswordUser(db);
     return db;
@@ -622,26 +601,6 @@ Deno.test('a client_credentials grant stores its own pair with live'
         credResponse!.response.includes(body.refresh_token),
         false,
     );
-});
-
-// The dedicated arm's SUCCESS path falls through to the
-// pre-existing authentication/token notification block (it does
-// NOT return early — only a failed grant does) — see api.ts's
-// POST arm. Pins that a real grant fires a real notification.
-Deno.test('a successful authentication/token POST posts a scoped'
-+ ' notification carrying the minted sub', async () => {
-    const posted: NotificationEvent[] = [];
-    const db = await dbWithPasswordUserAndNotify(
-        e => posted.push(e));
-    await seedRootAdmin(db);
-    await fullLoginFlow(db);
-    // authorize posts nothing (no UI subscribes to a bare
-    // code); the token grant posts the one scoped notification.
-    assertEquals(posted, [{
-        kind: 'scoped',
-        identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-        organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-    }]);
 });
 
 Deno.test('the code grant Basic line is stored in request_secrets',

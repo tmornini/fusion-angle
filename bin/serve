@@ -7,6 +7,9 @@ Usage: ./bin/serve dir/ port
   dir/   Bundle directory (trailing / required)
   port   FA_PORT (required; no default)
   Requires FA_POSTGRES_API_URL and FA_JWT_HMAC_SIGNING_KEY.
+  Requires FA_NOTIFICATION_STREAMS_PER_IDENTITY,
+  FA_NOTIFICATION_STREAMS_PER_PROCESS, and
+  FA_NOTIFICATION_HEARTBEAT_SECONDS; none has a default.
   Requires dir/FA_GIT_SHA, the record ./bin/build writes.
 USAGE
 }

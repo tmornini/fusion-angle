@@ -19,6 +19,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { verifierLine } from '../shared/http-message/credentials.ts';
 import type { FieldLine } from '../shared/http-message/types.ts';
 import {
@@ -383,6 +384,7 @@ async function dbWithCredentialLines(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: '2026-06-03T00:00:00.000000Z',
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: LINED_CREDENTIAL, ...state },
         responseFields: lines,
         operationId: generateIdentifier(),

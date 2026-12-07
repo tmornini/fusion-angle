@@ -33,6 +33,23 @@ export const LEGACY_MESSAGE_TABLES =
     'legacy message tables present; wipe with '
     + './bin/postgres-wipe';
 export const SERVING_LOGIN_HOLDS = 'serving login holds ';
+// The notification limits' refusals name the variable and
+// never the value it held.
+export const STREAMS_PER_IDENTITY_MALFORMED =
+    'FA_NOTIFICATION_STREAMS_PER_IDENTITY must be an integer'
+    + ' of at least 1';
+export const STREAMS_PER_PROCESS_MALFORMED =
+    'FA_NOTIFICATION_STREAMS_PER_PROCESS must be an integer'
+    + ' of at least 1';
+export const HEARTBEAT_SECONDS_MALFORMED =
+    'FA_NOTIFICATION_HEARTBEAT_SECONDS must be an integer'
+    + ' of at least 1';
+export const STREAMS_PER_IDENTITY_ABOVE_PROCESS =
+    'FA_NOTIFICATION_STREAMS_PER_IDENTITY must not exceed'
+    + ' FA_NOTIFICATION_STREAMS_PER_PROCESS';
+export const HEARTBEAT_NOT_BELOW_ACCESS_TTL =
+    'FA_NOTIFICATION_HEARTBEAT_SECONDS must be less than the'
+    + " access token's lifetime";
 
 export function requiredEnvBy(
     name: string,
@@ -184,6 +201,11 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     MISSING_GIT_SHA,
     MALFORMED_GIT_SHA,
     BUILD_MISMATCH,
+    STREAMS_PER_IDENTITY_MALFORMED,
+    STREAMS_PER_PROCESS_MALFORMED,
+    HEARTBEAT_SECONDS_MALFORMED,
+    STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+    HEARTBEAT_NOT_BELOW_ACCESS_TTL,
 ]);
 
 export function safeErrorMessage(

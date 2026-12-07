@@ -14,12 +14,14 @@ import {
     VIEWPORT,
     withAdminPage,
     withHeldRequests,
+    writeBehindPages,
     type Origin,
     type Page,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { RING_FOLD_MS } from '../../client/notification-keeper.ts';
 
 const browser = useBrowser();
 const PANEL_TITLE = `document.querySelector(`
@@ -327,7 +329,7 @@ Deno.test(
 
 Deno.test(
     'a save returns the panel to reading and reads its'
-    + ' idea once',
+    + ' idea for the save and for its echo',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await openIdeas(page, origin);
@@ -349,12 +351,19 @@ Deno.test(
             await page.click('#idea-save-btn');
             await page.waitFor('#idea-edit-btn');
             await untilPanelNames(page, 'Saved title');
-            // The save's PUT, then the one read its change
-            // notice starts.
+            // The save's PUT, the read its change notice
+            // starts, and the read its echo from the stream
+            // starts.
             await page.until(
-                `${ideaRequests(id)} === 2`, 'the save and a read',
+                `${ideaRequests(id)} === 3`,
+                'the save, its read, and its echo\'s read',
             );
-            await stays(page, ideaRequests(id), SAVE_SETTLED_MS);
+            // An echo the ring fold owes is paid up to a fold
+            // later.
+            await stays(
+                page, ideaRequests(id),
+                RING_FOLD_MS + SAVE_SETTLED_MS,
+            );
         });
     },
 );
@@ -459,14 +468,8 @@ Deno.test(
                     new Event('input', { bubbles: true }));
                 return true;
             })()`);
-            const arrived = await putIdeaInReview(origin, 'Arrived');
             // Another tab's write, as this tab hears it.
-            await page.evaluate(`(() => {
-                const bus = new BroadcastChannel('fusion-angle:data');
-                bus.postMessage({ kind: 'full' });
-                bus.close();
-                return true;
-            })()`);
+            const arrived = await putIdeaInReview(origin, 'Arrived');
             await page.waitFor(`[data-idea-card="${arrived}"]`);
             await stays(page, typed, FORM_KEPT_MS);
             assertStrictEquals(
@@ -768,15 +771,6 @@ Deno.test(
     },
 );
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 const FOCUS_ON_PANEL = `document.activeElement`
     + ` === document.getElementById('idea-panel')`;
 
@@ -813,7 +807,7 @@ Deno.test(
                 + `'idea-edit-btn'); b.focus();`
                 + ` b.dataset.painted = 'before'; })()`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             await page.until(
                 `(() => { const b = document.getElementById(`
                 + `'idea-edit-btn'); return b !== null`
@@ -838,7 +832,7 @@ Deno.test('a list repaint keeps focus on its card', async () => {
             + `document.querySelector('[data-idea-card]')`
             + `.dataset.painted = 'before'`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         await page.until(
             `document.querySelector(`
             + `'[data-idea-card][data-painted]') === null`,

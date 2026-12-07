@@ -1,42 +1,10 @@
-// The scoped-notification matching logic lives inside the
-// callback createSubscriptionChannel registers with
-// subscribeNotificationEvents, so exercising it needs a REAL
-// BroadcastChannel — shim `window` (the adapter's browser
-// guard) so the divorce point's getChannel() creates one via
-// Node's global BroadcastChannel (worker_threads).
-// @ts-expect-error — Node global stub
-globalThis.window = {};
-
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
     createChannel,
     createSubscriptionChannel,
-    deleteBellSession,
-    putBellSession,
+    ringSubscriptionChannels,
     subscribeOnce,
 } from '../client/channels.ts';
-import { memoryDbAdapter } from '../api/db-memory.ts';
-import { inPageClient } from './in-page-facade.ts';
-import {
-    organizationToken,
-    reachableToken,
-} from './token-fixtures.ts';
-import { deleteNotificationChannel } from
-    '../client/broadcast-channel.ts';
-
-// The divorce point opens ONE channel per process, lazily,
-// and a test process has no unload to reclaim it. Release
-// after each test, so the handle never outlives the test
-// that opened it; the next subscription reopens it and
-// getChannel re-registers dispatch on the new handle.
-Deno.test.afterEach(() => {
-    deleteNotificationChannel();
-    deleteBellSession();
-});
-
-// The bell reads this tab's session from the client the app
-// puts; each test below puts this one, holding its token.
-const client = inPageClient(memoryDbAdapter());
 
 Deno.test('subscribe receives subsequent send', () => {
     const ch = createChannel<number>();
@@ -151,275 +119,75 @@ Deno.test(
     },
 );
 
-// The notification matching-behavior suite below posts from a
-// SEPARATE BroadcastChannel object sharing the same name — the
-// same-object exclusion (BroadcastChannel never echoes to its
-// own poster) means the module's own postNotificationEvent
-// cannot reach a subscriber created in the same process, so a
-// second handle mirrors another tab posting the event.
-const CHANNEL_NAME = 'fusion-angle:data';
+// A notify is this tab's own write: its channel paints at
+// once, and no other channel hears of it.
+Deno.test('a notify reaches its own channel alone', () => {
+    const written = createSubscriptionChannel();
+    const other = createSubscriptionChannel();
+    let writtenFired = 0;
+    let otherFired = 0;
+    written.subscribe(() => { writtenFired += 1; });
+    other.subscribe(() => { otherFired += 1; });
+    written.notify();
+    assertEquals([writtenFired, otherFired], [1, 0]);
+});
 
-async function deliver(): Promise<void> {
-    // BroadcastChannel delivery is asynchronous; a handful of
-    // macrotask turns flushes it reliably (mirrors the drain
-    // loop in tests/command-palette-init.test.ts).
-    for (let i = 0; i < 5; i++) {
-        await new Promise(resolve => setImmediate(resolve));
+// A ring is the stream's "read again": it reaches every
+// subscription channel's subscribers at once.
+Deno.test('a ring reaches every subscription channel', () => {
+    const first = createSubscriptionChannel();
+    const second = createSubscriptionChannel();
+    let firstFired = 0;
+    let secondFired = 0;
+    first.subscribe(() => { firstFired += 1; });
+    second.subscribe(() => { secondFired += 1; });
+    second.subscribe(() => { secondFired += 1; });
+    ringSubscriptionChannels();
+    assertEquals([firstFired, secondFired], [1, 2]);
+    ringSubscriptionChannels();
+    assertEquals([firstFired, secondFired], [2, 4]);
+});
+
+// What reached the platform's uncaught-error floor while a
+// body ran, each taken off it, where an error nobody took
+// fails the file.
+function reportedDuring(body: () => void): unknown[] {
+    const errors: unknown[] = [];
+    const take = (event: Event): void => {
+        event.preventDefault();
+        errors.push((event as ErrorEvent).error);
+    };
+    globalThis.addEventListener('error', take);
+    try {
+        body();
+    } finally {
+        globalThis.removeEventListener('error', take);
     }
+    return errors;
 }
 
-Deno.test('a full event fires regardless of session', async () => {
-    const ch = createSubscriptionChannel();
-    let fired = 0;
-    ch.subscribe(() => { fired += 1; });
-    const poster = new BroadcastChannel(CHANNEL_NAME);
-    poster.postMessage({ kind: 'full' });
-    await deliver();
-    poster.close();
-    assertStrictEquals(fired, 1);
-});
-
-Deno.test(
-    'before this tab has a client, a scoped event is silent',
-    async () => {
-        deleteBellSession();
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({
-            kind: 'scoped',
-            organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-            identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-        });
-        await deliver();
-        assertStrictEquals(fired, 0);
-        poster.postMessage({ kind: 'full' });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 1);
-    },
-);
-
-Deno.test(
-    'a full event fires during an unseeded session',
-    async () => {
-        // Mirrors the boot-time race: another tab posts before
-        // this tab's postSessionSeed() has run.
-        client.deleteSessionToken();
-        putBellSession(client);
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({ kind: 'full' });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 1);
-    },
-);
-
-Deno.test(
-    'a scoped event during an unseeded session does not throw'
-    + ' and does not fire',
-    async () => {
-        client.deleteSessionToken();
-        putBellSession(client);
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({
-            kind: 'scoped',
-            organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-            identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-        });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 0);
-    },
-);
-
-Deno.test(
-    'a scoped event naming the active organization fires',
-    async () => {
-        client.putSessionToken(
-            await organizationToken('XXZruirZyAOoRpNxaDnpSA'
-                , 'AjdvjuECVZEgZoFajaIEkg'),
-        );
-        putBellSession(client);
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({
-            kind: 'scoped',
-            organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-            identityIds: [],
-        });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 1);
-    },
-);
-
-Deno.test('a scoped event naming this identity fires', async () => {
-    client.putSessionToken(
-        await reachableToken('XXZruirZyAOoRpNxaDnpSA', []),
-    );
-    putBellSession(client);
-    const ch = createSubscriptionChannel();
-    let fired = 0;
-    ch.subscribe(() => { fired += 1; });
-    const poster = new BroadcastChannel(CHANNEL_NAME);
-    poster.postMessage({
-        kind: 'scoped',
-        organizationIds: [],
-        identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
+// A subscriber that throws is its page's fault and no
+// other's: it is reported where an uncaught error goes, and
+// every other subscriber, of its channel and of the rest,
+// still hears the ring, as the ring's sender never hears
+// the throw.
+Deno.test('a subscriber that throws silences no other', () => {
+    const first = createSubscriptionChannel();
+    const second = createSubscriptionChannel();
+    const failure = new Error('a page failed to read again');
+    const heard: string[] = [];
+    first.subscribe(() => {
+        throw failure;
     });
-    await deliver();
-    poster.close();
-    assertStrictEquals(fired, 1);
-});
-
-// K29: a flat (un-exchanged) login token has reachable orgs
-// but no active org claim. Score writes post org ids with
-// empty identityIds; the tab must still refresh.
-Deno.test(
-    'a scoped event naming a reachable org fires'
-    + ' on a flat session',
-    async () => {
-        client.putSessionToken(
-            await reachableToken('XXZruirZyAOoRpNxaDnpSA'
-                , ['AjdvjuECVZEgZoFajaIEkg', 'BBjWJsjYIDkTRKIIPrzWRw']),
-        );
-        putBellSession(client);
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({
-            kind: 'scoped',
-            organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-            identityIds: [],
-        });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 1);
-    },
-);
-
-Deno.test(
-    'a scoped event naming neither is a miss',
-    async () => {
-        client.putSessionToken(
-            await organizationToken('XXZruirZyAOoRpNxaDnpSA'
-                , 'AjdvjuECVZEgZoFajaIEkg'),
-        );
-        putBellSession(client);
-        const ch = createSubscriptionChannel();
-        let fired = 0;
-        ch.subscribe(() => { fired += 1; });
-        const poster = new BroadcastChannel(CHANNEL_NAME);
-        poster.postMessage({
-            kind: 'scoped',
-            organizationIds: ['BBjWJsjYIDkTRKIIPrzWRw'],
-            identityIds: ['uTGrEpVpODbNhDhDVdWeqQ'],
-        });
-        await deliver();
-        poster.close();
-        assertStrictEquals(fired, 0);
-    },
-);
-
-Deno.test('notify posts a scoped event other tabs hear',
-async () => {
-    client.putSessionToken(
-        await organizationToken('XXZruirZyAOoRpNxaDnpSA'
-            , 'AjdvjuECVZEgZoFajaIEkg'),
-    );
-    putBellSession(client);
-    const seen: unknown[] = [];
-    const listener = new BroadcastChannel(
-        CHANNEL_NAME,
-    );
-    listener.addEventListener('message', (event) => {
-        seen.push(event.data);
+    first.subscribe(() => {
+        heard.push('first');
     });
-    const ch = createSubscriptionChannel();
-    let local = 0;
-    ch.subscribe(() => {
-        local += 1;
+    second.subscribe(() => {
+        heard.push('second');
     });
-    ch.notify();
-    await deliver();
-    listener.close();
-    assertStrictEquals(local, 1);
-    assertEquals(seen, [{
-        kind: 'scoped',
-        organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-        identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-    }]);
-});
-
-Deno.test('notify on a flat session names reachable orgs',
-async () => {
-    client.putSessionToken(
-        await reachableToken('XXZruirZyAOoRpNxaDnpSA'
-            , ['AjdvjuECVZEgZoFajaIEkg', 'BBjWJsjYIDkTRKIIPrzWRw']),
-    );
-    putBellSession(client);
-    const seen: unknown[] = [];
-    const listener = new BroadcastChannel(
-        CHANNEL_NAME,
-    );
-    listener.addEventListener('message', (event) => {
-        seen.push(event.data);
+    const reported = reportedDuring(() => {
+        ringSubscriptionChannels();
     });
-    createSubscriptionChannel().notify();
-    await deliver();
-    listener.close();
-    assertEquals(seen, [{
-        kind: 'scoped',
-        organizationIds: ['AjdvjuECVZEgZoFajaIEkg', 'BBjWJsjYIDkTRKIIPrzWRw'],
-        identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-    }]);
-});
-
-Deno.test('notify with a non-jwt seed posts full',
-async () => {
-    client.putSessionToken('reminted-access');
-    putBellSession(client);
-    const seen: unknown[] = [];
-    const listener = new BroadcastChannel(
-        CHANNEL_NAME,
-    );
-    listener.addEventListener('message', (event) => {
-        seen.push(event.data);
-    });
-    createSubscriptionChannel().notify();
-    await deliver();
-    listener.close();
-    assertEquals(seen, [{ kind: 'full' }]);
-});
-
-Deno.test('a scoped event with a non-jwt seed does not throw'
-    + ' and does not fire',
-async () => {
-    client.putSessionToken('reminted-access');
-    putBellSession(client);
-    const ch = createSubscriptionChannel();
-    let fired = 0;
-    ch.subscribe(() => { fired += 1; });
-    const poster = new BroadcastChannel(
-        CHANNEL_NAME,
-    );
-    poster.postMessage({
-        kind: 'scoped',
-        organizationIds: ['AjdvjuECVZEgZoFajaIEkg'],
-        identityIds: ['XXZruirZyAOoRpNxaDnpSA'],
-    });
-    await deliver();
-    poster.close();
-    assertStrictEquals(fired, 0);
+    assertEquals(heard, ['first', 'second']);
+    assertEquals(reported, [failure]);
 });

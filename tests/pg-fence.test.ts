@@ -192,7 +192,6 @@ async function seedBootstrap(sql: SqlClient): Promise<void> {
     const adapter = new BackedDbAdapter(
         new PostgresBackend(sql),
         async () => {},
-        () => {},
     );
     await seedPostgres(sql, adapter, 'bootstrap', {
         hashPassword: testHashPassword,
@@ -869,7 +868,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 new BackedDbAdapter(
                     new PostgresBackend(owner),
                     async () => {},
-                    () => {},
                 ),
                 'mock-data',
                 { hashPassword: testHashPassword, write: () => {} },
@@ -1808,14 +1806,12 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             await seedAdminSchema(new BackedDbAdapter(
                 ownerBackend,
                 async () => {},
-                () => {},
             ));
             await body({
                 schema,
                 db: new BackedDbAdapter(
                     new PostgresBackend(api),
                     async () => {},
-                    () => {},
                 ),
                 api,
                 owner,

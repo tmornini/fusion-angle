@@ -56,21 +56,24 @@ Deno.test('an accept over a revoke paints the row'
                 await page.ready('invitations');
                 await page.waitFor(ACCEPT);
                 // The admin revokes while the invitee's
-                // page still holds the pending head.
-                const revoked = await handleRequest(
-                    origin.db, apiRequest({
-                        method: 'PUT',
-                        path: INVITATIONS
-                            + membershipNameOf(
-                                STARK_ORGANIZATION, DAVID,
-                            ),
-                        token: await adminToken(),
-                        body: {
-                            state: 'revoked',
-                            at: nowUtc(),
-                        },
-                        headers: { 'If-Match': etag },
-                    }),
+                // page still holds the pending head; the
+                // revoke rings no page, or it would re-read.
+                const revoked = await origin.withBellMuted(
+                    async () => handleRequest(
+                        origin.db, apiRequest({
+                            method: 'PUT',
+                            path: INVITATIONS
+                                + membershipNameOf(
+                                    STARK_ORGANIZATION, DAVID,
+                                ),
+                            token: await adminToken(),
+                            body: {
+                                state: 'revoked',
+                                at: nowUtc(),
+                            },
+                            headers: { 'If-Match': etag },
+                        }),
+                    ),
                 );
                 assertStrictEquals(revoked.status, 200);
                 await revoked.body?.cancel();

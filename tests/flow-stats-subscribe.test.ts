@@ -1,4 +1,4 @@
-import { assertEquals, assertStrictEquals } from '@std/assert';
+import { assertStrictEquals } from '@std/assert';
 import './hmac-test-key.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import { withLocalStorageAsync } from
@@ -8,30 +8,24 @@ import { seedHumanMember } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import {
-    DEFAULT_LOCK_TIMEOUT,
-    nowUtc,
-    type FlowWithGraph,
-} from '../shared/types.ts';
+import { DEFAULT_LOCK_TIMEOUT } from '../shared/types.ts';
 
-const CHANNEL_NAME = 'fusion-angle:data';
 const BELL_DEADLINE_MS = 5000;
 const MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
 const FLOW_NAME = 'Stats flow';
-const RENAMED = 'Stats flow, renamed in another tab';
+const RENAMED = 'Stats flow, renamed';
 
 // The stats page has no edit mode, so the only flow change it
-// can ever see is another tab's: it must hear the cross-tab
-// fusion-angle:data bell and re-read the server. Stubs land
-// before any web-app import — the module graph reads
-// session state at load.
+// can ever see is a write elsewhere: it must hear the flow
+// bell and re-read the server. Stubs land before any web-app
+// import — the module graph reads session state at load.
 
 function makeHostStub(): {
     id: string;
     innerHTML: string;
-    readonly renders: number;
     nameEl: { textContent: string };
     addEventListener: () => void;
+    contains: () => boolean;
     querySelector: (selector: string) => unknown;
 } {
     const nameEl = { textContent: '' };
@@ -51,24 +45,14 @@ function makeHostStub(): {
         addEventListener: () => {},
     };
     const gutterEl = { addEventListener: () => {} };
-    // Every load writes the host first, before its fetch, so
-    // a wake shows here the moment it is delivered.
-    let markup = '';
-    let renders = 0;
     return {
         id: 'flow-stats',
-        get innerHTML(): string {
-            return markup;
-        },
-        set innerHTML(value: string) {
-            markup = value;
-            renders += 1;
-        },
-        get renders(): number {
-            return renders;
-        },
+        innerHTML: '',
         nameEl,
         addEventListener: () => {},
+        // Focus is nowhere in this document, so the page's
+        // repaint has none to keep.
+        contains: () => false,
         querySelector: (selector: string) => {
             if (selector === '.flow-stats-flow-name') {
                 return nameEl;
@@ -89,7 +73,7 @@ function makeHostStub(): {
 
 Deno.test(
     'the flow stats page re-reads the flow on the'
-    + ' cross-tab bell',
+    + ' flow bell',
     () => withLocalStorageAsync(
         (() => {
             const storage = new Map<string, string>();
@@ -121,7 +105,9 @@ Deno.test(
             observe(): void {}
             disconnect(): void {}
         };
+        g['HTMLElement'] = class {};
         g['document'] = {
+            activeElement: null,
             addEventListener: () => {},
             createElement: () => ({
                 className: '',
@@ -130,19 +116,6 @@ Deno.test(
             querySelector: (sel: string) =>
                 sel === '#flow-stats' ? host : null,
         };
-        // A bus delivers to its listeners in the order they
-        // opened. Opened before any page module opens the
-        // page's bus, arrival hears each message before the
-        // page does, and reads what the page had rendered.
-        const arrival = new BroadcastChannel(CHANNEL_NAME);
-        const rendersAtArrival: number[] = [];
-        const firstArrival = new Promise<void>((resolve) => {
-            arrival.onmessage = () => {
-                rendersAtArrival.push(host.renders);
-                resolve();
-            };
-        });
-        let witness: BroadcastChannel | undefined;
         try {
             const { initAdapter } =
                 await import(
@@ -166,10 +139,10 @@ Deno.test(
             const { inPageContext } = await import(
                 './in-page-facade.ts'
             );
-            const { organizationItem } = await import(
-                '../client/request-context.ts'
+            const { getFlowGraph } = await import(
+                '../client/flow-queries.ts'
             );
-            const { postFlowCreation } = await import(
+            const { postFlowCreation, putFlow } = await import(
                 '../client/flow-mutations.ts'
             );
             const ctx = inPageContext(
@@ -182,10 +155,6 @@ Deno.test(
                 projectId: generateIdentifier(),
                 name: FLOW_NAME,
             });
-            // The creation rang this tab's own bell; the bus
-            // never echoes it to the page, but arrival hears
-            // it, and it must land before the PUT below.
-            await firstArrival;
             const { init } = await import(
                 '../web-app/flows/stats.ts'
             );
@@ -195,60 +164,21 @@ Deno.test(
                 'precondition: the first load names'
                 + ' the flow',
             );
-            const rendersBeforePut = host.renders;
-            const arrivalsBeforePut = rendersAtArrival.length;
-            // Another tab renames the flow. The raw
-            // document PUT is the wire putFlow drives —
-            // the same graph back, a new name and trio —
-            // minus the same-tab notify, so only the
-            // BroadcastChannel below can wake this page.
-            const read = await ctx.GET<FlowWithGraph>(
-                organizationItem(ctx, 'flows', flowId),
-            );
-            const current = read.body().toValue();
-            await ctx.PUT(
-                organizationItem(ctx, 'flows', flowId),
-                {
-                    name: RENAMED,
-                    is_locked: false,
-                    is_auto_layout: false,
-                    is_auto_fit: false,
-                    lock_timeout: DEFAULT_LOCK_TIMEOUT,
-                    state: 'updated',
-                    state_at: nowUtc(),
-                    state_event_id: generateIdentifier(),
-                    graph: current.graph,
-                    graphDelta: {
-                        nodes: [],
-                        edges: [],
-                        deletions: [],
-                        memberEvents: [],
-                        attributeEvents: [],
-                    },
-                    revivals: [],
-                },
-                [read],
-            );
-            // Opened after the page's bus: once it hears the
-            // bell, the page has handled every message up to
-            // and including it.
-            witness = new BroadcastChannel(CHANNEL_NAME);
-            const bellHandled = new Promise<void>((resolve) => {
-                witness!.onmessage = () => resolve();
+            // A write in this tab renames the flow: the
+            // same graph back under a new name. Its bell is
+            // all that can wake this page.
+            const { nodes, edges } =
+                await getFlowGraph(ctx, flowId);
+            await putFlow(ctx, flowId, {
+                name: RENAMED,
+                isLocked: false,
+                isAutoLayout: false,
+                isAutoFit: false,
+                lockTimeout: DEFAULT_LOCK_TIMEOUT,
+                nodes,
+                edges,
             });
-            const poster = new BroadcastChannel(
-                CHANNEL_NAME,
-            );
-            poster.postMessage({ kind: 'full' });
-            await bellHandled;
-            assertEquals(
-                rendersAtArrival.slice(arrivalsBeforePut),
-                [rendersBeforePut],
-                'the raw PUT alone must not wake'
-                + ' the page',
-            );
-            // BroadcastChannel delivery and the re-run
-            // load's fetch/render pipeline are
+            // The re-run load's fetch/render pipeline is
             // asynchronous and not fixed in length, so
             // a tick count is a guess; wait for the
             // condition instead, bounded by a deadline.
@@ -265,27 +195,16 @@ Deno.test(
                     r => setImmediate(r),
                 );
             }
-            poster.close();
             assertStrictEquals(
                 host.nameEl.textContent, RENAMED,
                 'the stats page must re-read the flow'
-                + ' on the cross-tab bell',
+                + ' on the flow bell',
             );
         } finally {
-            arrival.close();
-            witness?.close();
-            // The divorce point opened ONE channel per
-            // process when init subscribed; a test process
-            // has no unload to reclaim it, so release it
-            // here — after the assertion above.
-            const { deleteNotificationChannel } =
-                await import(
-                    '../client/broadcast-channel.ts'
-                );
-            deleteNotificationChannel();
             delete g['window'];
             delete g['MutationObserver'];
             delete g['ResizeObserver'];
+            delete g['HTMLElement'];
             delete g['document'];
         }
     }),

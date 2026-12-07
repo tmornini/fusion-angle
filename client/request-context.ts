@@ -27,7 +27,11 @@ import {
     resolveActiveOrganization,
     postOrganizationSessionExchange,
 } from './organization-session.ts';
-import type { HeaderFields, HttpFacade } from './http-facade.ts';
+import type {
+    HeaderFields,
+    HttpFacade,
+    HttpStream,
+} from './http-facade.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 
@@ -176,6 +180,14 @@ export interface RequestContext {
         body: Record<string, unknown>,
         headerFields?: HeaderFields,
     ): Promise<HttpMessage<T>>;
+    // A GET whose body stays open, answered at its head.
+    // It never navigates: a refused refresh is answered as
+    // 'session-ended'. `signal` aborts the request and,
+    // once it is open, the body.
+    GETStream(
+        resource: string,
+        signal: AbortSignal,
+    ): Promise<HttpStream>;
 }
 
 // The recovery-free context: each verb runs directly on its
@@ -335,6 +347,15 @@ function openRequestContext(
             const headers = writeHeaders(headerFields);
             return verbs.POSTUnauthenticated<T>(
                 resource, body, headers,
+            );
+        },
+        // No recovery wraps a stream: its 401 never throws.
+        // The transport answers it with its one refresh and
+        // one more request, and what is left is a value.
+        GETStream: (resource: string, signal: AbortSignal) => {
+            core.recordRequest('GET', resource);
+            return verbs.GETStream(
+                resource, token, signal, writeHeaders(),
             );
         },
     };

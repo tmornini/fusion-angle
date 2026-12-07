@@ -519,7 +519,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     const db = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
 
     // A client of this schema whose backends carry
@@ -549,7 +548,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         const paused = new BackedDbAdapter(
             seam.backend,
             async () => {},
-            () => {},
         );
         try {
             const flowAnswer = flow(paused);
@@ -616,7 +614,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             await seedAdminSchema(new BackedDbAdapter(
                 ownerBackend,
                 async () => {},
-                () => {},
             ));
         } finally {
             await owner.end();
@@ -908,7 +905,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         const rosterDb = new BackedDbAdapter(
             new PostgresBackend(rosterSeam.client),
             async () => {},
-            () => {},
         );
         const flowSql = clientNamed(PAUSED_FLOW);
         const flowSeam = pausedAfterRosterRead(
@@ -917,7 +913,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         const flowDb = new BackedDbAdapter(
             flowSeam.backend,
             async () => {},
-            () => {},
         );
         const probe = connectPostgres(
             urlWithSearchPath(rootUrl, schema),

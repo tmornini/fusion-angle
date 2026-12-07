@@ -734,6 +734,98 @@ const PINS: readonly Hit[] = [
         file: 'bin/test-postgres',
         name: 'FA_GIT_SHA',
     },
+    // The server requires these three with no default, so
+    // every supplier names them and every grant lists them.
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/boot.ts',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/boot.ts',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/boot.ts',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
+    {
+        shape: 'grant',
+        file: 'bin/build',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'grant',
+        file: 'bin/build',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'grant',
+        file: 'bin/build',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
+    {
+        shape: 'grantVariable',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'grantVariable',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'grantVariable',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
+    {
+        shape: 'export',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'export',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'export',
+        file: 'bin/develop',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
+    {
+        shape: 'composeEnvironment',
+        file: 'compose.yaml',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'composeEnvironment',
+        file: 'compose.yaml',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'composeEnvironment',
+        file: 'compose.yaml',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
+    {
+        shape: 'envBag',
+        file: 'web-app/app/measure.ts',
+        name: 'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+    },
+    {
+        shape: 'envBag',
+        file: 'web-app/app/measure.ts',
+        name: 'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+    },
+    {
+        shape: 'envBag',
+        file: 'web-app/app/measure.ts',
+        name: 'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+    },
 ];
 
 function sameHit(left: Hit, right: Hit): boolean {

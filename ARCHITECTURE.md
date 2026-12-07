@@ -48,7 +48,25 @@ Postgres is the store. The page talks
 
 Required env, never logged and never
 defaulted: `FA_POSTGRES_API_URL`,
-`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`. Optional
+`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`. `serve`
+also requires the three notification limits,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is
+never defaulted and is logged on purpose in the
+`listening` record, where the operator sees what
+an environment supplied; on Render the operator
+sets them in the web service, which no script
+does, to the ruled 16, 1024, and 20. Boot refuses
+an absent one with `missing required env`, and a
+value that is not an integer of at least one, a
+per-identity cap above the per-process one, or a
+heartbeat not below the 15-minute access lifetime
+with a message naming the variable. A 429 or 503
+from the stream carries the heartbeat's seconds as
+`Retry-After`, and the page waits at most 300 s
+for one, so a heartbeat above 300 makes the page
+ask again sooner than the server said. Optional
 `FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
 (`server/http-server.ts`
 `REQUEST_BODY_MAX_BYTES`). `serve` neither
@@ -249,6 +267,26 @@ rerun the `--postgres` command. If the rerun prints
 the same line, leave auto-deploy off and raise it: the
 owner service's jobs do not run the build its deploy
 names, and a rerun cannot fix that.
+
+Rotate `FA_JWT_HMAC_SIGNING_KEY` in WEB's environment
+before every `--postgres` deploy. `./bin/deploy` sets no
+environment variable, so the operator saves the new key
+in the dashboard before running it; a process reads its
+environment as it starts, so WEB's deploy at step 8
+starts under the new key. A save that redeploys WEB at
+once only signs everyone out of the old build early, and
+one saved after the run takes effect only at WEB's next
+deploy, leaving the old key live until then. The wipe
+erases every
+token head and keeps the key, and the seeded identity
+ids are constants (`api/mock-data/members.ts`), so a
+refresh token minted before the wipe is headless again:
+it exchanges into an organization until its own `exp`,
+and as a plain Bearer it reaches the fence-exempt
+identity routes (TODO.md, "The exchange bounds no
+subject's span" and "A refresh token is accepted as a
+bearer"). A new key refuses every token signed under the
+old one, so everyone signs in again.
 
 `--commit SHA` without `--postgres` is the code-only
 deploy: the SHA guard, discovery, OWNER then WEB at
@@ -600,8 +638,20 @@ them for the fenced org
 via `projectClaimRolesForOrganization`. NAMED COVENANT:
 de-membership, demotion, and logout-everywhere bite at the
 next mint/refresh/exchange or access-token expiry
-(`ACCESS_TTL_SECONDS`, 15 min in `api/authentication.ts`),
+(`ACCESS_TTL_SECONDS`, 15 min in `api/token-lifetimes.ts`),
 not on the very next request.
+A session ends 12 hours after sign-in
+(`SESSION_TTL_SECONDS`): a rotation inherits that end
+and an exchange its presented token's `exp`, so neither
+slides it; an access token lives to the earlier of 15
+minutes and the end it inherits; and a refresh token
+that outlives its session is refused. A 30-day refresh
+token minted before the 12-hour session shipped is
+therefore refused at its next refresh, and its holder
+signs in again; presented as a plain Bearer it still
+reaches the fence-exempt identity routes until its own
+`exp` (TODO.md, "A refresh token is accepted as a
+bearer").
 Sign out sends logout-everywhere: one stamp for the
 identity, which ends its sessions in every cookie jar,
 each at its own next refresh.
@@ -956,10 +1006,113 @@ through notification channels. Named non-void exceptions:
 `postPasswordLogin` → `SessionCredentials`;
 `postOrganizationSessionExchange` → `string`.
 
+A write repaints its own tab through those channels at
+once, and every shown tab its write names, in any
+browser, through that tab's notification stream (`## How
+a change reaches a page`).
+
+## How a change reaches a page
+
+The statement rings. Every write names one
+`NotificationEvent` where its pair is formed
+(`writeEventFor`, `api/write-events.ts`), and every row
+the operation lands carries it in `notify`. The ledger
+statement calls `pg_notify('fa_events', …)` for each row
+that inserted (SCHEMA.md, 10), in the transaction that
+lands it, so a write and its bell commit together or not
+at all. Postgres folds identical payloads within one
+transaction, and the memory backend folds them within
+one commit and rings after it, so an operation rings
+once. A route's write names its fenced organization, the
+identity its route names, and its actor; an invitation
+or a membership names its organization, its identity,
+and its actor; what the two authentication doors land
+(a minted token, an authorization code, a refresh
+rotation, a rehash) and the ledger root name nobody, so
+a sign-in wakes no co-member's page.
+
+One LISTEN per process. A serving process holds one
+`LISTEN fa_events` connection beside its pool
+(`PostgresBell`, `api/postgres-client.ts`), made by the
+first stream that opens and finds none; boot, the seed,
+and the wipe make none. There is no retry loop: a lost
+connection ends every open stream, and the next open
+makes one attempt, bounded by the connection timeout,
+which opens or is refused with 503. `/status` does not
+report the bell, since a bell nobody has asked for is no
+fault. Each close and each failed attempt is logged at
+error.
+
+The hub. One `NotificationHub` per served adapter
+(`api/notification-hub.ts`), so one per process, holds
+the open streams, each with the identity and the
+organization the request fence resolved at its open. It
+rings each stream whose identity or organization an
+event names, and every stream for a `full` event. A
+stream whose last ring the server's writer has not taken
+takes no second. `FA_NOTIFICATION_STREAMS_PER_IDENTITY`
+and `FA_NOTIFICATION_STREAMS_PER_PROCESS` cap the open
+streams and `FA_NOTIFICATION_HEARTBEAT_SECONDS` paces the
+heartbeat, each for one process: two replicas would each
+hold their own caps.
+
+The stream while shown. `GET
+identities/:id/notifications` (API.md, The notification
+stream) says only "read again". Every shown, signed-in
+tab holds one, through one keeper
+(`client/notification-keeper.ts`, driven by
+`web-app/app/live-updates.ts`), on every page that
+requires a sign-in (its registry entry does not set
+`requiresAuth: false`) and on the two public pages that
+draw the sidebar, `api-documentation` and
+`design-system` (`pageOpensStream`); `auth`, `landing`,
+and `not-found` open none. Boot opens it once the session's token is settled,
+and the page's first reads wait for its head, to the
+bound `NOTIFICATION_HEAD_TIMEOUT_MS` (5 s). An
+organization exchange opens a second stream under the
+new token before any read under it, then closes the
+first. Logout ends it. A hidden tab holds none: hiding
+closes the stream, and showing opens one and rings once
+for whatever the gap missed; a page the back-forward
+cache restores is shown, by its `pageshow`. A stream
+ends at its token's `exp`, at most 15 minutes after it
+opened; the reopen's 401 refreshes through the session's
+mutex, so a watched tab keeps its session to the 12-hour
+end (`## Tenancy`). Any other end reopens after a backoff
+with jitter; a failed open waits the server's
+`Retry-After`, capped at 5 minutes, or a backoff that
+doubles. Three failed opens in a row stop the keeper
+with a toast that names reload, and showing the tab
+again starts afresh. A 403 or another 4xx stops it for
+the page, with a toast that live updates are not
+available to this session. A refused refresh ends the
+session through sign-in on a gated page, and stops the
+keeper with that toast on a public one. A refresh that
+fails without a refusal, a 5xx or a timeout, ends no
+session: the stream's open is a failed open, and an
+ordinary request throws it.
+
+The subscription channels. A ring reaches every
+subscription channel at once (`ringSubscriptionChannels`,
+`client/channels.ts`), then at most once a second while
+rings keep arriving, and each page reads again through
+the subscriptions it already holds. A subscriber that
+throws is reported (`reportError`), and every other
+still hears the ring. A painted panel
+reads again in place and keeps what the person chose
+while the new read still has it; a first load keeps its
+loading state. A channel has two inputs: this tab's own
+write, through `notify()`, which paints whether or not a
+stream is up, and the ring, which carries every write the
+server rings, this tab's own too, so the writer's tab
+paints its own write twice. Nothing else carries a
+write between tabs: the `BroadcastChannel` bus that once
+did is gone, the refresh lock's peer channel carries
+tokens alone, and another tab of the same cookie jar
+hears a write only through its own stream.
+
 ## KNOWN seams
 
-- Stale-until-navigation (no LISTEN) —
-  `tests/advisory-lock.test.ts`
 - XSS can use the refresh cookie from the page —
   `tests/api-authentication-token.test.ts`
 - A raw dump still has verbatim auth messages; their

@@ -24,6 +24,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { withoutId } from '../api/document-family.ts';
 import { parseWire } from
     '../shared/http-message/wire-codec.ts';
@@ -389,6 +390,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: STARK,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: objective.id, ...deletedBody },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -429,6 +431,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: STARK,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...stateless },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

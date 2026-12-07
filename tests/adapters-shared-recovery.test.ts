@@ -74,8 +74,6 @@ import {
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import { deleteNotificationChannel } from
-    '../client/broadcast-channel.ts';
 
 // Every client a test builds, so afterEach can release it.
 const clients: Client[] = [];
@@ -90,7 +88,6 @@ Deno.test.afterEach(() => {
     for (const client of clients.splice(0)) {
         client.deleteRefreshChannel();
     }
-    deleteNotificationChannel();
 });
 
 const ORGANIZATION_A = generateIdentifier();
@@ -656,6 +653,7 @@ Deno.test(
                 PATCH: unused,
                 DELETE: unused,
                 POST: unused,
+                GETStream: unused,
                 POSTUnauthenticated: <T>(
                     _resource: string,
                     payload: Record<string, unknown>,

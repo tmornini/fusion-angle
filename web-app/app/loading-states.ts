@@ -247,6 +247,37 @@ export interface LoadIntoConfig<T> {
     onData: (data: T) => void | Promise<void>;
 }
 
+// What a load paints when its read fails: the failure, and
+// Try Again bound to `retry` where there is one. Answers the
+// button, which a first load focuses and a repaint leaves.
+export function paintLoadFailure(
+    container: HTMLElement,
+    err: unknown,
+    retry: (() => void) | undefined,
+): HTMLElement | null {
+    setHtml(
+        container,
+        buildErrorState(
+            extractErrorMessage(
+                err,
+                'An unexpected'
+                + ' error'
+                + ' occurred.'
+                + ' Please try'
+                + ' again.',
+            ),
+            'Try Again',
+        ),
+    );
+    const retryBtn = $(
+        '[data-retry-btn]', container,
+    );
+    if (retryBtn && retry) {
+        retryBtn.addEventListener('click', retry);
+    }
+    return retryBtn;
+}
+
 export async function loadInto<T>(
     cfg: LoadIntoConfig<T>,
 ): Promise<void> {
@@ -260,28 +291,10 @@ export async function loadInto<T>(
         data = await cfg.fetch();
         markEnd(fetchName);
     } catch (e) {
-        setHtml(
-            cfg.container,
-            buildErrorState(
-                extractErrorMessage(
-                    e,
-                    'An unexpected'
-                    + ' error'
-                    + ' occurred.'
-                    + ' Please try'
-                    + ' again.',
-                ),
-                'Try Again',
-            ),
-        );
-        const retryBtn = $(
-            '[data-retry-btn]', cfg.container,
+        const retryBtn = paintLoadFailure(
+            cfg.container, e, cfg.retry,
         );
         if (retryBtn && cfg.retry) {
-            retryBtn.addEventListener(
-                'click',
-                cfg.retry,
-            );
             retryBtn.focus();
         }
         return;

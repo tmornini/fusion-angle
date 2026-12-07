@@ -1,7 +1,6 @@
 import {
     assertEquals,
     assertRejects,
-    assertStrictEquals,
 } from '@std/assert';
 import { MemoryStorageBackend }
     from '../api/backend-memory.ts';
@@ -88,16 +87,5 @@ Deno.test(
             after.map(r => r.id).sort(),
             [NIL_IDENTIFIER, 'c', 'u'],
         );
-    },
-);
-
-Deno.test(
-    'read handle does not notify',
-    async () => {
-        const backend = new MemoryStorageBackend();
-        await backend.ensureTable();
-        await backend.read(async (tx) => {
-            assertStrictEquals(tx.notify, undefined);
-        });
     },
 );

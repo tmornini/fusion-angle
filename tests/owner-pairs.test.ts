@@ -5,6 +5,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { nowUtc } from '../shared/types.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
@@ -38,6 +39,7 @@ Deno.test(
             requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
             requestAt: nowUtc(),
             organization: 'AjdvjuECVZEgZoFajaIEkg',
+            event: EVENT_FOR_NOBODY,
             responseBody: undefined,
             operationId: generateIdentifier(),
             requestId: generateIdentifier(),

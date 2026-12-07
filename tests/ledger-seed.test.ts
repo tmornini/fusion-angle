@@ -48,6 +48,7 @@ import {
     runWrite,
     type MessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     sharedMockDb,
     testHashPassword,
@@ -315,6 +316,7 @@ function ideaPairAt(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-09-23T00:00:00.000000Z',
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId,
         requestId: operationId,
@@ -573,7 +575,7 @@ function adapterOver(
     backend: MemoryStorageBackend,
 ): BackedDbAdapter {
     return new BackedDbAdapter(
-        backend, async () => {}, () => {},
+        backend, async () => {},
     );
 }
 

@@ -21,12 +21,14 @@ import { subscribeResize } from '../app/adapters/index.ts';
 import { CardPicker, repaintPanel } from
     '../app/card-picker.ts';
 import { createPageAbort } from '../app/page-lifecycle.ts';
+import { reportFault } from '../app/error-helpers.ts';
 import {
     subscribeFlowChanges,
     getFlowsWithProjectNames,
     getRecordEntities,
     getRecordForFlow,
     type FlowWithProjectName,
+    type RequestContext,
 } from '../../client/index.ts';
 import type { FlowGraph } from '../../client/flow-queries.ts';
 import type {
@@ -52,6 +54,8 @@ const { signal } = createPageAbort();
 // Room around the states for the curves and labels that
 // reach past them.
 const PREVIEW_MARGIN = 48;
+
+const REFRESH_FAILED = 'Flow refresh failed';
 
 // What the page holds: the flows as listed, and the flow the
 // panel shows, with the graph its drawing is painted from.
@@ -189,34 +193,72 @@ async function openFlow(id: string): Promise<void> {
     await repaintPanel(panel, () => loadInto({
         container: panel,
         skeleton: buildSkeleton('detail', 1),
-        fetch: () => Promise.all([
-            getRenderableFlowGraph(ctx, id),
-            getRecordForFlow(ctx, id),
-            getRecordEntities(ctx),
-        ]),
+        fetch: () => readFlow(ctx, id),
         retry: () => void openFlow(id),
-        onData: ([graph, recordId, records]) => {
+        onData: (read) => {
             if (openId !== id) return;
-            openGraph = graph;
-            setHtml(panel, buildFlowPanel({
-                id,
-                name: graph.name,
-                projectName: listed.projectName,
-                nodeCount: graph.nodes.length,
-                edgeCount: graph.edges.length,
-                recordName: recordId === null
-                    ? null
-                    : recordNameOf(records, recordId),
-                problems: problemsOf(graph),
-            }));
-            paintPreview();
-            stopPreviewResize?.();
-            const preview = panel.querySelector('#flow-preview');
-            stopPreviewResize = preview === null
-                ? null
-                : subscribeResize(preview, paintPreview);
+            paintFlow(panel, id, listed, read);
         },
     }));
+}
+
+// What the panel paints of one flow.
+function readFlow(ctx: RequestContext, id: string) {
+    return Promise.all([
+        getRenderableFlowGraph(ctx, id),
+        getRecordForFlow(ctx, id),
+        getRecordEntities(ctx),
+    ]);
+}
+
+type FlowRead = Awaited<ReturnType<typeof readFlow>>;
+
+function paintFlow(
+    panel: HTMLElement,
+    id: string,
+    listed: FlowWithProjectName,
+    [graph, recordId, records]: FlowRead,
+): void {
+    openGraph = graph;
+    setHtml(panel, buildFlowPanel({
+        id,
+        name: graph.name,
+        projectName: listed.projectName,
+        nodeCount: graph.nodes.length,
+        edgeCount: graph.edges.length,
+        recordName: recordId === null
+            ? null
+            : recordNameOf(records, recordId),
+        problems: problemsOf(graph),
+    }));
+    paintPreview();
+    stopPreviewResize?.();
+    const preview = panel.querySelector('#flow-preview');
+    stopPreviewResize = preview === null
+        ? null
+        : subscribeResize(preview, paintPreview);
+}
+
+// The painted flow, read again and painted over in place,
+// so the panel keeps its height and where it was scrolled,
+// unless another flow opened meanwhile or a later list no
+// longer holds it. A failed read keeps what is painted and
+// says so.
+async function reloadFlow(id: string): Promise<void> {
+    const panel = panelEl;
+    if (!panel) return;
+    const ctx = sessionContext();
+    let read: FlowRead;
+    try {
+        read = await readFlow(ctx, id);
+    } catch (err) {
+        if (openId !== id) return;
+        reportFault(ctx, REFRESH_FAILED, err);
+        return;
+    }
+    const listed = flows.find(f => f.summary.id === id);
+    if (openId !== id || listed === undefined) return;
+    repaintPanel(panel, () => paintFlow(panel, id, listed, read));
 }
 
 // A bound record is one of the organization's: a record a
@@ -313,11 +355,17 @@ function onStatsClick(e: MouseEvent): void {
     });
 }
 
-// Another tab changed a flow: list again, and reopen the
-// open one if it is still listed, else the first.
+// A write changed what the page shows: list again. The
+// painted flow, still listed, repaints in place; one not yet
+// painted opens; with the open one gone, the first listed
+// opens, or with none the panel empties.
 async function refresh(): Promise<void> {
     flows = await getFlowsWithProjectNames(sessionContext());
     renderList();
+    if (openId !== null && isListed(openId) && openGraph !== null) {
+        await reloadFlow(openId);
+        return;
+    }
     const id = openId !== null && isListed(openId)
         ? openId
         : flows[0]?.summary.id;

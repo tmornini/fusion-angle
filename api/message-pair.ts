@@ -44,8 +44,10 @@ import {
 } from '../shared/http-errors.ts';
 import { OPERATION_ID_HEADER } from
     '../shared/message-id-fields.ts';
-import type { NotificationEvent } from
-    '../shared/notifications.ts';
+import {
+    EVENT_FOR_NOBODY,
+    type NotificationEvent,
+} from '../shared/notifications.ts';
 import { Octets } from
     '../shared/http-message/octets.ts';
 import {
@@ -129,6 +131,9 @@ export interface MessagePair {
     // The head pair id a handler read; this row latches it
     // and the statement judges the latch.
     readonly latchedHeadMessagePairId?: string;
+    // Who this write rings. Every row of its operation
+    // carries the same one, so the operation rings once.
+    readonly event: NotificationEvent;
 }
 
 // The gate's seed for the two /authentication/* grant routes
@@ -179,6 +184,9 @@ export interface WriteMessagePairInput {
     // canonical organization-nested prefix — see
     // canonicalPath.
     readonly organization: Id | undefined;
+    // Who this write rings, named by the operation that
+    // forms it. Required: a write that rings nobody says so.
+    readonly event: NotificationEvent;
     // Present only for the answering row: the body bytes the
     // gate read. A synthesized pair sets emptyRequest instead;
     // only the seed's formers build a request from `body`,
@@ -422,6 +430,7 @@ export async function formWriteMessagePair(
         method: input.method,
         operationId: input.operationId,
         requestId: input.requestId,
+        event: input.event,
         ...(input.genesis !== undefined
             ? { genesis: input.genesis }
             : {}),
@@ -437,7 +446,9 @@ export async function formWriteMessagePair(
 // head-read. The two /authentication/* routes are the only
 // callers; each grant calls this pre-tx, once its own domain
 // read has resolved the requester identity and its response
-// body is fully known.
+// body is fully known. Its pair rings nobody: every page
+// boot and every refresh forms one, and none changes what a
+// page shows.
 export async function formAuthMessagePair(
     seed: AuthMessagePairSeed,
     body: Record<string, unknown>,
@@ -452,6 +463,7 @@ export async function formAuthMessagePair(
         body,
         requesterIdentityId,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody,
         operationId,
         requestId,
@@ -714,6 +726,7 @@ export type WriteRow = {
     readonly responseSalt?: Uint8Array,
     readonly responseSecrets: Uint8Array,
     readonly ifMatch: string | null,
+    readonly event: NotificationEvent,
 };
 
 export type WriteAnswer = {
@@ -967,13 +980,14 @@ export type StateAnswerKind =
     | { readonly kind: 'created', readonly location: string }
     | { readonly kind: 'received' };
 
-// The request, author, and stamp every sibling of one
+// The request, author, stamp, and bell every sibling of one
 // write shares.
 export type SiblingContext = {
     readonly operationId: string,
     readonly requestId: string,
     readonly requesterIdentityId: Id,
     readonly requestAt: string,
+    readonly event: NotificationEvent,
 };
 
 export type StateWrite =
@@ -1214,7 +1228,7 @@ async function siblingsAnswer(
         return {
             ...parentHeadAnswer(write, parent),
             outcome,
-            bells: bellsOf(rows, stated),
+            bells: bellsOf(binds, stated),
             rows: stated,
         };
     }
@@ -1235,7 +1249,7 @@ async function siblingsAnswer(
         )),
         outcome,
         answeredId: formed.parentId,
-        bells: bellsOf(rows, stated),
+        bells: bellsOf(binds, stated),
         rows: stated,
     };
 }
@@ -1300,6 +1314,7 @@ async function formSiblingPair(
         method: sibling.method,
         operationId: context.operationId,
         requestId: context.requestId,
+        event: context.event,
         ...(sibling.condition.kind === 'in-order'
             ? {
                 latchedHeadMessagePairId:
@@ -1358,21 +1373,19 @@ function writeRowOf(pair: MessagePair): WriteRow {
         response: responseBytes(pair),
         responseSecrets: pair.responseSecrets,
         ifMatch: null,
+        event: pair.event,
     };
 }
 
+// The payload of each row the statement inserted.
 function bellsOf(
-    rows: readonly (WriteRow | MessagePair)[],
+    binds: readonly StatementBind[],
     stated: readonly StatementAnswer[],
 ): string[] {
     const bells: string[] = [];
     for (let i = 0; i < stated.length; i++) {
         if (!stated[i]!.inserted) continue;
-        const source = rows[i]!;
-        bells.push(notifyPayload(eventForMessagePair({
-            path: source.path,
-            requesterIdentityId: source.requesterIdentityId,
-        })));
+        bells.push(binds[i]!.notify);
     }
     return bells;
 }
@@ -1510,10 +1523,7 @@ function bindOf(
         responseSalt: saltOf(responseSaltOf(row)),
         responseSecrets: row.responseSecrets,
         ifMatch: ifMatchOf(attempt, row),
-        notify: notifyPayload(eventForMessagePair({
-            path: row.path,
-            requesterIdentityId: row.requesterIdentityId,
-        })),
+        notify: notifyPayload(row.event),
     };
 }
 
@@ -1586,7 +1596,7 @@ function answerOf(
         )),
         outcome,
         answeredId: row.id,
-        bells: bellsOf(rows, stated),
+        bells: bellsOf(binds, stated),
         rows: stated,
     };
 }
@@ -1725,27 +1735,6 @@ function splitDate(
 
 function latin1(bytes: Uint8Array): string {
     return Octets.fromBytes(bytes).toLatin1();
-}
-
-export function eventForMessagePair(
-    messagePair: {
-        readonly path: string,
-        readonly requesterIdentityId: string,
-    },
-): NotificationEvent {
-    const parts = messagePair.path
-        .split('/')
-        .filter((part) => part !== '');
-    const organizationIds =
-        parts[0] === 'organizations'
-            && parts[1] !== undefined
-            ? [parts[1]]
-            : [];
-    return {
-        kind: 'scoped',
-        organizationIds,
-        identityIds: [messagePair.requesterIdentityId],
-    };
 }
 
 // The create-document override table: which body field names

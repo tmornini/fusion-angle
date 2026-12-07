@@ -14,6 +14,7 @@ import {
     formWriteMessagePair,
     type MessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
@@ -60,6 +61,7 @@ async function identityDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], body, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -91,6 +93,7 @@ async function identityPiiDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], pii, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -127,6 +130,7 @@ async function identityCredentialDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id, cid], fields, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -166,6 +170,7 @@ async function identityProviderDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [identityId, id], body, SYSTEM_MEMBER_ID,
             undefined,
@@ -310,6 +315,7 @@ async function clientRegistrationDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], fields, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -351,6 +357,7 @@ export async function seedClientRegistrationTombstone(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

@@ -1,6 +1,5 @@
 import {
     createClient,
-    putBellSession,
     type Client,
     type HttpTransport,
     type RequestContext,
@@ -32,7 +31,6 @@ export function createAppClient(
 
 export function putClient(next: Client): void {
     client = next;
-    putBellSession(next);
 }
 
 export function getClient(): Client {

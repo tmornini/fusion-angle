@@ -17,12 +17,14 @@ import {
     useBrowser,
     withAdminPage,
     withHeldRequests,
+    writeBehindPages,
     type Origin,
     type Page,
     type PausedRequest,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { RING_FOLD_MS } from '../../client/notification-keeper.ts';
 
 const browser = useBrowser();
 const SECOND_NAME = 'Zebra Intake';
@@ -808,15 +810,6 @@ Deno.test(
     },
 );
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 const FOCUS_ON_PANEL = `document.activeElement`
     + ` === document.getElementById('record-panel')`;
 
@@ -853,7 +846,7 @@ Deno.test(
                 + `'record-edit-btn'); b.focus();`
                 + ` b.dataset.painted = 'before'; })()`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             await page.until(
                 `(() => { const b = document.getElementById(`
                 + `'record-edit-btn'); return b !== null`
@@ -878,7 +871,7 @@ Deno.test('a list repaint keeps focus on its card', async () => {
             + `document.querySelector('[data-record-card]')`
             + `.dataset.painted = 'before'`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         await page.until(
             `document.querySelector(`
             + `'[data-record-card][data-painted]') === null`,
@@ -899,6 +892,48 @@ async () => {
                 + `'fetch:record-panel-content', 'measure').length`,
             ),
             1,
+        );
+    });
+});
+
+const PANEL_RETRY = '#record-panel [data-retry-btn]';
+
+// A record deleted behind the page reads as gone in its
+// panel, as a first load of it would, and the rings after
+// it say nothing more.
+Deno.test('a ring after the open record is deleted shows it gone',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const id = await secondRecord(origin);
+        await openRecords(page, origin, 'id=' + id);
+        await untilPanelNames(page, SECOND_NAME);
+        const ctx = inPageContext(origin.db, await adminToken());
+        await postRecordStateChange(
+            ctx, await getRecord(ctx, id), 'deleted',
+        );
+        await page.waitFor(PANEL_RETRY);
+        assertStrictEquals(
+            await page.evaluate<number>(ERROR_TOASTS), 0,
+            'error toasts',
+        );
+        await postRecordChange(ctx, generateIdentifier(), {
+            kind: 'create',
+            record: {
+                name: 'A third shape',
+                description: 'Rings the page again',
+                position: 2_000_000,
+            },
+            attributes: [],
+            initialState: 'active',
+        });
+        await stays(page, ERROR_TOASTS, RING_FOLD_MS + STAY_MS);
+        assert(
+            await page.evaluate<boolean>(
+                `document.querySelector(${
+                    JSON.stringify(PANEL_RETRY)
+                }) !== null`,
+            ),
+            'the record still reads as gone',
         );
     });
 });

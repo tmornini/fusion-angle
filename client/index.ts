@@ -1,7 +1,6 @@
 export * from './admin.ts';
 export * from './ai-members.ts';
 export * from './authentication.ts';
-export * from './broadcast-channel.ts';
 export * from './channels.ts';
 export * from './client-session.ts';
 export * from './create-client.ts';
@@ -23,6 +22,8 @@ export * from './identity-tokens.ts';
 export * from './invitations.ts';
 export * from './members-union.ts';
 export * from './members.ts';
+export * from './notification-keeper.ts';
+export * from './notifications.ts';
 export * from './objectives.ts';
 export * from './organization-session.ts';
 export * from './organizations.ts';

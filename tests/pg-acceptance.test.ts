@@ -101,7 +101,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         return new BackedDbAdapter(
             backend,
             async () => {},
-            () => {},
         );
     });
 
@@ -137,7 +136,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         await dropOwnerSchema(sql, schema);
         await createOwnerSchema(sql, schema);
         const seeded = await seedEmptyDatabase(
-            new BackedDbAdapter(backend, async () => {}, () => {}),
+            new BackedDbAdapter(backend, async () => {}),
             'mock-data',
             { hashPassword: testHashPassword },
         );
@@ -150,7 +149,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             const db = new BackedDbAdapter(
                 new PostgresBackend(api),
                 async () => {},
-                () => {},
             );
             const issued = await signIn(
                 db, person.username, person.password,

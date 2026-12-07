@@ -6,6 +6,7 @@ import {
     runWrite,
 } from '../api/message-pair.ts';
 import type { AuthMessagePairSeed } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
@@ -81,6 +82,7 @@ export async function seedAuthorizationCodeMessagePair(
         requesterIdentityId: identityId,
         requestAt: seed.requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: codeBody,
         operationId: seed.operationId,
         requestId: seed.requestId,

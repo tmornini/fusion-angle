@@ -91,8 +91,15 @@ same rows in an in-process array.
    because that write is not a client request.
 10. **The bell is `pg_notify('fa_events', …)`**
     from the statement (`api/ledger-statement-sql.ts`),
-    and only for a row that inserted. There is no
-    LISTEN and no SSE client.
+    and only for a row that inserted. Each serving
+    process holds one `LISTEN fa_events` connection
+    (`PostgresBell`, `api/postgres-client.ts`), made
+    when a notification stream opens and finds none,
+    and rings the streams of
+    `GET identities/:id/notifications` from it. Every
+    shown, signed-in tab holds one stream and reads
+    again when it rings (ARCHITECTURE.md, How a change
+    reaches a page).
 11. **`fa_message_pairs_collection`** — `(path,
     response_at, id)` serves the collection read
     (`selectCollectionPairs`,

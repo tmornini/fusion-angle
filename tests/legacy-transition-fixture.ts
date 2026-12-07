@@ -5,6 +5,7 @@ import {
 import {
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     SYSTEM_MEMBER_ID,
 } from '../shared/types.ts';
@@ -47,6 +48,7 @@ export async function appendLegacyTransition(
         requesterIdentityId: actor,
         requestAt,
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

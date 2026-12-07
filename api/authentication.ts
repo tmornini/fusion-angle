@@ -88,6 +88,7 @@ import type {
     StateWrite,
     WriteAnswer,
 } from './message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     membershipOf,
     membershipsOfIdentity,
@@ -118,6 +119,10 @@ import {
     REQUEST_HEADERS,
     requestHeaderOf,
 } from './request-header-names.ts';
+import {
+    ACCESS_TTL_SECONDS,
+    SESSION_TTL_SECONDS,
+} from './token-lifetimes.ts';
 
 // The OAuth 2.1 token + authorize logic, kept out of the route
 // table. Each function returns a RESULT (success | failure) — an
@@ -161,6 +166,14 @@ function failure(status: number, error: string): TokenResult {
     return { ok: false, status, error };
 }
 
+// The two refusals that keep a session inside its end: a
+// refresh token signed for longer than a session, and a
+// refresh token presented where only an access token may be.
+const REFRESH_OUTLIVES_SESSION =
+    'refresh token outlives its session';
+const REFRESH_IS_NO_EXCHANGE_SUBJECT =
+    'refresh token is not an exchange subject';
+
 // Grant 401s: named class on the wire; reason stays on the
 // TokenResult / AuthorizeResult for logs at the HTTP arm.
 export function wireGrantError(error: string): string {
@@ -172,14 +185,18 @@ export function wireGrantError(error: string): string {
         || error === 'invalid or used authorization code'
         || error === 'invalid_grant'
         || error === 'missing refresh token'
+        || error === REFRESH_OUTLIVES_SESSION
     ) {
         return 'invalid_grant';
+    }
+    // RFC 8693 §2.2.2: an unacceptable subject token is
+    // invalid_request.
+    if (error === REFRESH_IS_NO_EXCHANGE_SUBJECT) {
+        return 'invalid_request';
     }
     return error;
 }
 
-const ACCESS_TTL_SECONDS = 15 * 60;
-const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const AUTHORIZATION_CODE_TTL_SECONDS = 10 * 60;
 
 const REFRESH_COOKIE_NAME = 'refresh_token';
@@ -480,6 +497,23 @@ async function primaryMembershipOrganization(
         : earliest.organization_id;
 }
 
+// Where a pair's session ends. A sign-in starts the session,
+// so it ends SESSION_TTL_SECONDS after the pair's `iat`; every
+// later pair inherits the `exp` of the token it was minted
+// from, so no rotation or exchange slides the end.
+type SessionEnd =
+    | { readonly kind: 'sign-in' }
+    | { readonly kind: 'inherited'; readonly expiresAt: number };
+
+function sessionEndAt(iat: number, end: SessionEnd): number {
+    switch (end.kind) {
+        case 'sign-in':
+            return iat + SESSION_TTL_SECONDS;
+        case 'inherited':
+            return end.expiresAt;
+    }
+}
+
 // Mint an access + refresh JWT pair. The access token gets a
 // fresh short-lived jti; the refresh token carries `refreshJti`
 // (its lifecycle is tracked separately in identity_tokens). The
@@ -487,10 +521,18 @@ async function primaryMembershipOrganization(
 // `org` (when exchanged into a tenant), and the reachable
 // `orgs` set; the refresh token stays org/role-agnostic so a
 // tenant switch re-exchanges and the next access mint re-bakes.
+// `iat` is the moment the caller verified its grant at, read
+// once; the refresh token lives to the session's end, and the
+// access token to the earlier of its own lifetime and that
+// end. An inherited end is the `exp` of a token verified at
+// `iat`, which verification holds after `iat`, so no pair is
+// born expired.
 async function mintPair(
     identityId: Id,
     name: string,
     refreshJti: string,
+    iat: number,
+    end: SessionEnd,
     act?: { sub: Id },
     scope?: {
         organization?: Id;
@@ -501,12 +543,15 @@ async function mintPair(
     readonly response: TokenResponse;
     readonly refreshToken: string;
 }> {
-    const iat = nowEpochSeconds();
+    const sessionEnd = sessionEndAt(iat, end);
+    const accessExpiresAt = Math.min(
+        iat + ACCESS_TTL_SECONDS, sessionEnd,
+    );
     const roles = scope?.roles ?? [];
     const accessToken = await mintAccessToken({
         aud: TOKEN_AUDIENCE,
         sub: identityId, roles, name, iat,
-        ttlSeconds: ACCESS_TTL_SECONDS,
+        ttlSeconds: accessExpiresAt - iat,
         jti: generateIdentifier(),
         ...(act ? { act } : {}),
         ...(scope?.organization ? { organization: scope.organization } : {}),
@@ -516,13 +561,13 @@ async function mintPair(
     const refreshToken = await mintAccessToken({
         aud: TOKEN_AUDIENCE,
         sub: identityId, roles: [], name, iat,
-        ttlSeconds: REFRESH_TTL_SECONDS, jti: refreshJti,
+        ttlSeconds: sessionEnd - iat, jti: refreshJti,
     });
     return {
         response: {
             access_token: accessToken,
             token_type: 'Bearer',
-            expires_in: ACCESS_TTL_SECONDS,
+            expires_in: accessExpiresAt - iat,
         },
         refreshToken,
     };
@@ -545,6 +590,8 @@ async function issueTokenPair(
     name: string,
     body: Record<string, unknown>,
     seed: AuthMessagePairSeed | undefined,
+    iat: number,
+    end: SessionEnd,
     act?: { sub: Id },
     organization?: Id,
     claims?: {
@@ -564,7 +611,7 @@ async function issueTokenPair(
         adapter, identityId,
     );
     const minted = await mintPair(
-        identityId, name, refreshJti, act, {
+        identityId, name, refreshJti, iat, end, act, {
             ...(organization ? { organization } : {}),
             organizations: resolved.organizations,
             roles: resolved.roles,
@@ -642,9 +689,9 @@ function tokenSiblingOf(
     };
 }
 
-// The ids a token write shares: the request's when one
-// arrived, else fresh ones stamped now for the token's own
-// identity.
+// The ids and the bell a token write shares: the request's
+// when one arrived, else fresh ids stamped now for the
+// token's own identity, ringing nobody.
 function tokenContextOf(
     received: MessagePair | undefined,
     identityId: Id,
@@ -655,6 +702,7 @@ function tokenContextOf(
         requestId: generateIdentifier(),
         requesterIdentityId: identityId,
         requestAt: nowUtc(),
+        event: EVENT_FOR_NOBODY,
     };
 }
 
@@ -686,22 +734,39 @@ export async function tokenRevocationReason(
     iat: number,
     jti: string,
 ): Promise<string | null> {
+    return (await tokenStanding(adapter, sub, iat, jti)).revoked;
+}
+
+// A presented token's standing, from two reads: why it is
+// revoked, if it is, and whether its jti has a token head.
+// Only a refresh token's jti is written to a token document,
+// so a head marks a refresh token.
+async function tokenStanding(
+    adapter: DbAdapter,
+    sub: string,
+    iat: number,
+    jti: string,
+): Promise<{
+    readonly revoked: string | null;
+    readonly headed: boolean;
+}> {
     // FIRST read FLIPPED (Phase 13 Task 4): derived via
     // deriveTokenRevocationsFor — row-identical to the
     // getAllWhere on identity_id it replaces.
     const revs = await deriveTokenRevocationsFor(adapter, sub);
-    const revokedThrough = revokedThroughSeconds(revs, sub);
-    if (revokedThrough !== null && iat <= revokedThrough) {
-        return 'token revoked';
-    }
     // The second read is the jti's head: a chain-wide revoke
     // writes a 'revoked' version of every jti, so the
     // presented jti's own head already reflects it.
     const head = await tokenHeadFor(adapter, sub, jti);
-    if (head !== null && isTokenRevoked([head.entity], jti)) {
-        return 'token chain revoked';
+    const headed = head !== null;
+    const revokedThrough = revokedThroughSeconds(revs, sub);
+    if (revokedThrough !== null && iat <= revokedThrough) {
+        return { revoked: 'token revoked', headed };
     }
-    return null;
+    if (head !== null && isTokenRevoked([head.entity], jti)) {
+        return { revoked: 'token chain revoked', headed };
+    }
+    return { revoked: null, headed };
 }
 
 // The chain a replay rotation and an explicit revocation
@@ -1107,6 +1172,12 @@ async function grantRefresh(
             HTTP_UNAUTHORIZED, 'invalid refresh token: ' + verified.reason,
         );
     }
+    if (
+        verified.claims.exp - verified.claims.iat
+        > SESSION_TTL_SECONDS
+    ) {
+        return failure(HTTP_UNAUTHORIZED, REFRESH_OUTLIVES_SESSION);
+    }
     const refreshRev = await tokenRevocationReason(
         adapter, verified.claims.sub,
         verified.claims.iat, verified.claims.jti,
@@ -1135,7 +1206,8 @@ async function grantRefresh(
     const newJti = generateIdentifier();
     const name = await nameFor(adapter, verified.claims.sub);
     const minted = await mintPair(
-        verified.claims.sub, name, newJti,
+        verified.claims.sub, name, newJti, now,
+        { kind: 'inherited', expiresAt: verified.claims.exp },
         undefined, {
             organizations: claims.organizations,
             roles: claims.roles,
@@ -1220,12 +1292,21 @@ async function grantTokenExchange(
                 + ' (subject must equal actor)',
         );
     }
-    const subjectRev = await tokenRevocationReason(
+    // A revocation answers first; then a subject whose jti
+    // has a head, which only a refresh token has, is refused.
+    const subjectStanding = await tokenStanding(
         adapter, subjectV.claims.sub,
         subjectV.claims.iat, subjectV.claims.jti,
     );
-    if (subjectRev !== null) {
-        return failure(HTTP_UNAUTHORIZED, subjectRev);
+    if (subjectStanding.revoked !== null) {
+        return failure(
+            HTTP_UNAUTHORIZED, subjectStanding.revoked,
+        );
+    }
+    if (subjectStanding.headed) {
+        return failure(
+            HTTP_UNAUTHORIZED, REFRESH_IS_NO_EXCHANGE_SUBJECT,
+        );
     }
     if (!sameToken) {
         const actorRev = await tokenRevocationReason(
@@ -1256,7 +1337,8 @@ async function grantTokenExchange(
     }
     const name = await nameFor(adapter, subject);
     const issued = await issueTokenPair(
-        adapter, subject, name, body, seed,
+        adapter, subject, name, body, seed, now,
+        { kind: 'inherited', expiresAt: subjectV.claims.exp },
         { sub: actor },
         organization === '' ? undefined : organization,
         claims,
@@ -1347,9 +1429,9 @@ async function grantClientCredentials(
             HTTP_BAD_REQUEST, 'client may not use client_credentials',
         );
     }
+    const now = nowEpochSeconds();
     const verdict = await verifyClientAssertion(
-        assertion, client,
-        nowEpochSeconds(),
+        assertion, client, now,
     );
     if (!verdict.valid) {
         return failure(
@@ -1366,7 +1448,8 @@ async function grantClientCredentials(
     const at = nowUtc();
     const claims = await subjectClaims(adapter, clientId);
     const minted = await mintPair(
-        clientId, name, refreshJti, undefined, {
+        clientId, name, refreshJti, now, { kind: 'sign-in' },
+        undefined, {
             organizations: claims.organizations,
             roles: claims.roles,
         },
@@ -1449,6 +1532,7 @@ async function grantAuthorizationCode(
     const verifier = basic === null
         ? ''
         : basic.password;
+    const now = nowEpochSeconds();
     const invalid: TokenResult = failure(
         HTTP_UNAUTHORIZED, 'invalid or used authorization code',
     );
@@ -1506,7 +1590,7 @@ async function grantAuthorizationCode(
     // act.sub = the acting client (RFC 8693). sub stays
     // the user. clientId is already the redeeming client.
     const minted = await mintPair(
-        issuerId, name, refreshJti,
+        issuerId, name, refreshJti, now, { kind: 'sign-in' },
         { sub: clientId }, {
             organizations: claims.organizations,
             roles: claims.roles,
@@ -1798,6 +1882,7 @@ async function authorizePassword(
         requesterIdentityId: identityId,
         requestAt: seed.requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: codeBody,
         operationId: messagePair.operationId,
         requestId: messagePair.requestId,
@@ -1833,6 +1918,7 @@ async function authorizePassword(
             requesterIdentityId: identityId,
             requestAt: at,
             organization: undefined,
+            event: EVENT_FOR_NOBODY,
             responseBody: {
                 id: cid,
                 ...validateIdentityCredentialEntity(

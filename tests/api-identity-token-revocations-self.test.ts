@@ -28,6 +28,8 @@ import {
 } from '../api/derive-identity-spine.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { nowUtc } from '../shared/types.ts';
+import { SESSION_TTL_SECONDS } from '../api/token-lifetimes.ts';
 
 // Nested under the identity: GET|PUT
 // /identities/:id/token-revocations/:rid. Path identity is
@@ -272,7 +274,7 @@ Deno.test("a member's self-revoke: ACCESS still works until exp"
 + ' (NAMED ≤15-min covenant); REFRESH grant is 401ed',
 async () => {
     const db = await freshDb();
-    const revokeAt = '2021-01-01T00:00:00.000000Z';
+    const revokeAt = nowUtc();
     const iat = Math.floor(Date.parse(revokeAt) / 1000) - 60;
     const memberToken = await mintAccessToken({
         aud: TOKEN_AUDIENCE,
@@ -282,7 +284,7 @@ async () => {
         organization: 'AjdvjuECVZEgZoFajaIEkg',
         organizations: ['AjdvjuECVZEgZoFajaIEkg'],
         iat,
-        ttlSeconds: 10_000_000_000,
+        ttlSeconds: SESSION_TTL_SECONDS,
         jti: generateIdentifier(),
     });
     const res = await handleRequest(db, req(

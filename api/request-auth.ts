@@ -19,8 +19,8 @@ import {
 } from './request-header-names.ts';
 import {
     HTTP_FORBIDDEN,
-    HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
+import { MISSING_BEARER_TOKEN } from './bearer-challenge.ts';
 import {
     projectClaimRolesForOrganization,
     isPermitted,
@@ -61,7 +61,7 @@ export async function authenticateRequest(
     );
     if (header === null
         || !header.startsWith('Bearer ')) {
-        return 'missing bearer token';
+        return MISSING_BEARER_TOKEN;
     }
     const token = header.slice('Bearer '.length);
     const now = nowEpochSeconds();
@@ -79,19 +79,8 @@ export async function authenticateRequest(
     return {
         ...ctx,
         principal: principalFromClaims(result.claims),
+        tokenExpiresAt: result.claims.exp,
     };
-}
-
-// Wire body is the named class. The specific reason is
-// logged only — never returned.
-export function unauthorizedBearerResponse(
-    reason: string,
-): Response {
-    console.warn('authentication failed', { reason });
-    return Response.json(
-        { error: 'invalid_token' },
-        { status: HTTP_UNAUTHORIZED },
-    );
 }
 
 type FenceResult =

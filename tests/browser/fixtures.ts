@@ -4,12 +4,14 @@
 // condition waits. Runs only under ./test-browser
 // (FA_STATIC_ROOT).
 
+import { handleRequest } from '../../api/api.ts';
 import { MemoryStorageBackend } from
     '../../api/backend-memory.ts';
 import {
-    memoryDbAdapterOver,
-    type MemoryDbAdapter,
-} from '../../api/db-memory.ts';
+    type ServedDbAdapter,
+    servedDbAdapter,
+} from '../../api/db-backed.ts';
+import { memoryDbAdapterOver } from '../../api/db-memory.ts';
 import {
     postMockDataLoad,
     type SeededCredentials,
@@ -18,13 +20,24 @@ import { buildMembers } from
     '../../api/mock-data/members.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
+import type { NotificationLimits } from
+    '../../api/notification-hub.ts';
 import {
     type HttpListenOptions,
     listenHttp,
 } from '../../server/http-server.ts';
-import type { StorageBackend } from '../../api/db.ts';
+import {
+    type Bell,
+    type BellHearer,
+    lostEach,
+    type StorageBackend,
+} from '../../api/db.ts';
 import type { MessagePairEntity } from
     '../../shared/types.ts';
+import { HTTP_CREATED } from '../../shared/http-errors.ts';
+import { generateIdentifier } from
+    '../../shared/identifier.ts';
+import { apiRequest } from '../http-fixtures.ts';
 import { testHashPassword } from '../mock-seed.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { organizationToken } from
@@ -61,10 +74,25 @@ const PROFILE_REMOVAL_ATTEMPTS = 3;
 const PROFILE_REMOVAL_BACKOFF_MS = 100;
 const DIRECTORY_NOT_EMPTY = 'ENOTEMPTY';
 
+// Caps no browser test reaches.
+const ORIGIN_NOTIFICATION_LIMITS: NotificationLimits = {
+    streamsPerIdentity: 16,
+    streamsPerProcess: 1024,
+    heartbeatSeconds: 20,
+};
+
 export type Origin = {
     readonly baseUrl: string;
-    readonly db: MemoryDbAdapter;
+    readonly db: ServedDbAdapter;
     readonly credentials: SeededCredentials;
+    // Runs body with the bell muted: no commit on this
+    // origin rings a page while it runs. It refuses a body
+    // inside another.
+    withBellMuted<T>(body: () => Promise<T>): Promise<T>;
+    // Loses the bell, as a LISTEN connection that drops
+    // loses it: every stream the origin serves ends, and
+    // the next open subscribes anew.
+    loseBell(): void;
     close(): Promise<void>;
 };
 
@@ -257,11 +285,97 @@ function seededOnce(): Promise<FileSeed> {
     return fileSeed;
 }
 
+type MutedBell = {
+    readonly bell: Bell;
+    withBellMuted<T>(body: () => Promise<T>): Promise<T>;
+};
+
+type LosableBell = {
+    readonly bell: Bell;
+    loseBell(): void;
+};
+
+// The memory backend's bell, which a test can lose. Memory
+// has no connection to lose, so the loss is the one
+// PostgresBell makes when its LISTEN connection closes:
+// every hearer is released, then told, and a later
+// subscribe hears the backend again.
+function bellToLose(bell: Bell): LosableBell {
+    const held = new Map<BellHearer, () => void>();
+    return {
+        bell: {
+            subscribeBell: async (hearer) => {
+                const release = await bell.subscribeBell(hearer);
+                held.set(hearer, release);
+                return () => {
+                    held.delete(hearer);
+                    release();
+                };
+            },
+        },
+        loseBell: () => {
+            const lost = [...held];
+            held.clear();
+            for (const [, release] of lost) {
+                release();
+            }
+            lostEach(lost.map(([hearer]) => hearer));
+        },
+    };
+}
+
+// The bell an origin's hub hears: the backend's, through a
+// mute. A test that stales a page on purpose writes behind
+// it inside withBellMuted. While the body runs, every
+// commit on the origin lands and its ring is dropped,
+// never owed: the body's writes, a page's, and a write
+// begun before the body that commits inside it. The
+// keeper's own ring, as a stream reopens or a tab is
+// shown, is no commit: a mute leaves it ringing.
+function bellWithMute(bell: Bell): MutedBell {
+    let muted = false;
+    return {
+        bell: {
+            subscribeBell: (hearer) => bell.subscribeBell({
+                ring: (payload) => {
+                    if (!muted) {
+                        hearer.ring(payload);
+                    }
+                },
+                lost: () => {
+                    hearer.lost();
+                },
+            }),
+        },
+        // A nested body would unmute as it ended, inside
+        // the outer one: refused instead.
+        withBellMuted: async (body) => {
+            if (muted) {
+                throw new Error('the bell is already muted');
+            }
+            muted = true;
+            try {
+                return await body();
+            } finally {
+                muted = false;
+            }
+        },
+    };
+}
+
 // Every origin names its build. A status test also widens
-// the API's wait past a loaded machine's.
+// the API's wait past a loaded machine's, and a test that
+// reads the request log takes its records.
 export async function startOrigin(
-    listen: Pick<HttpListenOptions, 'commit' | 'apiStatusWaitMs'>,
+    listen: Pick<
+        HttpListenOptions, 'commit' | 'apiStatusWaitMs' | 'log'
+    > & {
+        // A test that waits on a heartbeat beats faster
+        // than ORIGIN_NOTIFICATION_LIMITS do.
+        readonly heartbeatSeconds?: number;
+    },
 ): Promise<Origin> {
+    const { heartbeatSeconds, ...http } = listen;
     const staticRoot =
         Deno.env.get('FA_STATIC_ROOT');
     if (staticRoot === undefined || staticRoot === '') {
@@ -271,19 +385,40 @@ export async function startOrigin(
         );
     }
     const seed = await seededOnce();
-    const db = memoryDbAdapterOver(seed.backend.copy());
+    const backend = seed.backend.copy();
+    const losing = bellToLose(backend);
+    const muting = bellWithMute(losing.bell);
+    const db = servedDbAdapter(
+        backend,
+        () => Promise.resolve(),
+        heartbeatSeconds === undefined
+            ? ORIGIN_NOTIFICATION_LIMITS
+            : { ...ORIGIN_NOTIFICATION_LIMITS, heartbeatSeconds },
+        muting.bell,
+    );
     const listener = await listenHttp({
         adapter: db,
         staticRoot,
         port: 0,
         host: '127.0.0.1',
-        ...listen,
+        ...http,
     });
     return {
         baseUrl: `http://127.0.0.1:${listener.port}`,
         db,
         credentials: seed.credentials,
-        close: () => listener.close(),
+        withBellMuted: muting.withBellMuted,
+        loseBell: losing.loseBell,
+        // Streams end first, so the listener's close waits
+        // on none of them; the listener closes even if the
+        // hub's release throws.
+        close: async () => {
+            try {
+                db.notifications.release();
+            } finally {
+                await listener.close();
+            }
+        },
     };
 }
 
@@ -312,6 +447,36 @@ export async function adminToken(): Promise<string> {
     return organizationToken(
         admin.id, STARK_ORGANIZATION,
     );
+}
+
+// Another tab's write: an idea the demo admin puts through
+// the origin's API. No page makes it, so the stream's ring
+// is all a page hears of it.
+export async function writeBehindPages(
+    origin: Origin,
+): Promise<void> {
+    const response = await handleRequest(origin.db, apiRequest({
+        method: 'PUT',
+        path: `/organizations/${STARK_ORGANIZATION}`
+            + `/ideas/${generateIdentifier()}`,
+        token: await adminToken(),
+        body: {
+            title: 'Written behind the page',
+            position: 1,
+            problem_statement: 'p',
+            target_users: 't',
+            proposed_solution: 's',
+            expected_outcome: 'o',
+            success_metrics: 'm',
+            state: 'active',
+        },
+    }));
+    if (response.status !== HTTP_CREATED) {
+        throw new Error(
+            'the write behind the pages answered '
+                + response.status,
+        );
+    }
 }
 
 export type Point = { readonly x: number; readonly y: number };
@@ -920,16 +1085,62 @@ export type RequestHold = {
     heldAtLeast(count: number): Promise<unknown>;
     release(requestId: string): Promise<unknown>;
     fail(requestId: string): Promise<unknown>;
+    // Answers a held request `status` with no header and no
+    // body; the origin never sees it.
+    answer(requestId: string, status: number): Promise<unknown>;
     // Later requests pass; the held ones stay held.
     stopHolding(): void;
     // Releases every request still on the held list.
     releaseHeld(): Promise<void>;
 };
 
+// A request Chrome paused, as its event names it.
+type Paused = {
+    readonly requestId: string;
+    readonly request: PausedRequest;
+};
+
+// One way a hold failed, and where.
+type HoldFailure = {
+    readonly where: string;
+    readonly thrown: unknown;
+};
+
+// What a hold rejects with. One failure is thrown as it is.
+// More ride together, gravest first and none written to:
+// the body's, which is the test's own; then a continue
+// Chrome refused, often why the body failed; then the
+// disable's, the hold's own teardown, which hides neither.
+function failureOf(failures: readonly HoldFailure[]): unknown {
+    if (failures.length === 1) {
+        return failures[0]!.thrown;
+    }
+    return new AggregateError(
+        failures.map((failure) => failure.thrown),
+        'a hold failed in '
+            + failures.map((failure) => failure.where)
+                .join(', then '),
+    );
+}
+
 // Holds the page's requests under urlPattern that `holds`
-// picks, while fn runs; every other request passes. The
-// interception detaches when fn settles, which lets any
-// request still paused go on.
+// picks, while fn runs; every other request goes on at
+// once. The interception detaches when fn settles, which
+// lets any request still paused go on.
+//
+// No test awaits the continue of a request that is not
+// held, so the hold does. One that Chrome refuses, because
+// the document that asked has ended or the page gave the
+// request up, fails the hold once fn has settled, by the
+// first such request; left alone, its rejection fails the
+// whole file as an uncaught error and names no test. None
+// is excused as the hold's own teardown, because none can
+// be: detached, the hold starts no continue, and it waits
+// for each it started, all sent before the disable and
+// some answered after it, so none is in flight when its
+// caller disposes of the page. The disable failing hides
+// nothing either: it fails the hold too, after the body's
+// failure and a refused continue (failureOf).
 export async function withHeldRequests(
     page: Page,
     urlPattern: string,
@@ -939,24 +1150,37 @@ export async function withHeldRequests(
     const session = page.session;
     const held: string[] = [];
     let holding = true;
+    // Each continue the hold started, as what it came to:
+    // nothing, or the refusal.
+    const continues: Promise<Error | undefined>[] = [];
     const release = (requestId: string) => session.send(
         'Fetch.continueRequest', { requestId },
     );
+    const pass = (paused: Paused): void => {
+        continues.push(release(paused.requestId).then(
+            () => undefined,
+            (error: unknown) => new Error(
+                'a hold could not continue '
+                + `${paused.request.method} `
+                + new URL(paused.request.url).pathname
+                + `: ${String(error)}`,
+                { cause: error },
+            ),
+        ));
+    };
     const off = session.client.on(
         'Fetch.requestPaused',
         (params, sessionId) => {
             if (sessionId !== session.sessionId) return;
-            const paused = params as {
-                readonly requestId: string;
-                readonly request: PausedRequest;
-            };
+            const paused = params as Paused;
             if (holding && holds(paused.request)) {
                 held.push(paused.requestId);
                 return;
             }
-            void release(paused.requestId);
+            pass(paused);
         },
     );
+    const failures: HoldFailure[] = [];
     try {
         await session.send('Fetch.enable', {
             patterns: [{ urlPattern, requestStage: 'Request' }],
@@ -978,6 +1202,10 @@ export async function withHeldRequests(
                 'Fetch.failRequest',
                 { requestId, errorReason: 'Failed' },
             ),
+            answer: (requestId, status) => session.send(
+                'Fetch.fulfillRequest',
+                { requestId, responseCode: status },
+            ),
             stopHolding: () => {
                 holding = false;
             },
@@ -985,8 +1213,29 @@ export async function withHeldRequests(
                 await Promise.all(held.splice(0).map(release));
             },
         });
-    } finally {
-        off();
-        await session.send('Fetch.disable');
+    } catch (thrown) {
+        // Kept, not handled: it is thrown below, once the
+        // hold has let go and its continues have answered.
+        failures.push({ where: 'its body', thrown });
+    }
+    off();
+    const disabled = await session.send('Fetch.disable').then(
+        () => undefined,
+        (error: unknown) => new Error(
+            'a hold could not disable its interception: '
+            + String(error),
+            { cause: error },
+        ),
+    );
+    const refused = (await Promise.all(continues))
+        .find((refusal) => refusal !== undefined);
+    if (refused !== undefined) {
+        failures.push({ where: 'a continue', thrown: refused });
+    }
+    if (disabled !== undefined) {
+        failures.push({ where: 'its disable', thrown: disabled });
+    }
+    if (failures.length > 0) {
+        throw failureOf(failures);
     }
 }

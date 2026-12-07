@@ -5,6 +5,7 @@ import {
     type ParentSibling,
     type SiblingCondition,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
@@ -71,6 +72,7 @@ export async function landMembership(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: at,
         organization: organizationId,
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId,
         requestId: generateIdentifier(),

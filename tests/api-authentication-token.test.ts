@@ -27,13 +27,23 @@ import { captureConsole } from './fixtures/console-capture.ts';
 import {
     makeAssertionSigner,
 } from './client-assertion-fixtures.ts';
-import { decodeAccessToken } from '../api/access-token.ts';
+import {
+    decodeAccessToken,
+    mintAccessToken,
+    TOKEN_AUDIENCE,
+} from '../api/access-token.ts';
 import {
     runWrite,
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
-import { nowUtc } from '../shared/types.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
+import {
+    nowEpochSeconds,
+    nowUtc,
+    resetClock,
+    setClockForTest,
+} from '../shared/types.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import {
     basicAuthorization,
@@ -567,6 +577,340 @@ async () => {
             + '/ideas/',
         body['access_token'] as string, operationIdHeader(),
     )).query('status').toNumber(), 204);
+});
+
+const HOUR_SECONDS = 60 * 60;
+const SESSION_SECONDS = 12 * HOUR_SECONDS;
+const ACCESS_SECONDS = 15 * 60;
+const THIRTY_DAYS_SECONDS = 30 * 24 * HOUR_SECONDS;
+const SIGNED_IN = 'XXZruirZyAOoRpNxaDnpSA';
+
+// Run `body` on a clock held still at a whole second no
+// earlier than the wall clock; `at(seconds)` moves it to that
+// many seconds past the start.
+async function onHeldClock(
+    body: (
+        at: (seconds: number) => void,
+        start: number,
+    ) => Promise<void>,
+): Promise<void> {
+    const start = Math.ceil(Date.now() / 1000);
+    let nowMs = start * 1000;
+    setClockForTest(() => nowMs);
+    try {
+        await body((seconds) => {
+            nowMs = (start + seconds) * 1000;
+        }, start);
+    } finally {
+        resetClock();
+    }
+}
+
+function refreshRequest(refreshToken: string): Request {
+    return framedRequest(`${BASE}/authentication/token`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Cookie: 'refresh_token=' + refreshToken,
+        },
+        body: JSON.stringify({ grant_type: 'refresh' }),
+    });
+}
+
+function exchangeRequest(bearer: string): Request {
+    return framedRequest(`${BASE}/authentication/token`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + bearer,
+        },
+        body: JSON.stringify({ grant_type: 'token-exchange' }),
+    });
+}
+
+// The reasons the token endpoint's refusals logged.
+function refusalReasons(calls: unknown[][]): unknown[] {
+    return calls
+        .filter((args) => args[0] === 'authentication failed')
+        .map((args) => (args[1] as { reason: unknown }).reason);
+}
+
+// A token for the sign-in's own refresh jti, signed now for
+// `ttlSeconds`.
+async function refreshTokenSpanning(
+    signInRefreshToken: string,
+    ttlSeconds: number,
+): Promise<string> {
+    const signIn = decodeAccessToken(signInRefreshToken);
+    return mintAccessToken({
+        aud: TOKEN_AUDIENCE,
+        sub: signIn.sub, roles: [], name: signIn.name,
+        iat: nowEpochSeconds(),
+        ttlSeconds,
+        jti: signIn.jti,
+    });
+}
+
+// Signed for 30 days: the lifetime every refresh token had
+// before a session ended 12 hours after sign-in.
+function thirtyDayRefreshToken(
+    signInRefreshToken: string,
+): Promise<string> {
+    return refreshTokenSpanning(
+        signInRefreshToken, THIRTY_DAYS_SECONDS,
+    );
+}
+
+Deno.test('an authorization-code sign-in ends 12 hours on',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    const pair = await initialPair(db);
+    const refresh = decodeAccessToken(pair.refresh_token);
+    const access = decodeAccessToken(pair.access_token);
+    assertStrictEquals(refresh.exp - refresh.iat, SESSION_SECONDS);
+    assertStrictEquals(access.iat, refresh.iat);
+    assertStrictEquals(access.exp - access.iat, ACCESS_SECONDS);
+});
+
+Deno.test('a client-credentials sign-in ends 12 hours on',
+async () => {
+    const db = await freshDb();
+    const { client, assertion } = await signedClientSetup();
+    await seedClientRegistration(db, 'uYaHKbNeVUcsFjuooOjMew', client);
+    const res = await handleRequest(db, tokenRequest({
+        grant_type: 'client_credentials',
+        client_id: 'uYaHKbNeVUcsFjuooOjMew',
+        client_assertion: assertion,
+    }));
+    assertStrictEquals(res.status, 200);
+    const body = await presentedFields(res) as {
+        access_token: string;
+        expires_in: number;
+    };
+    const refresh = decodeAccessToken(refreshTokenFromSetCookie(res));
+    const access = decodeAccessToken(body.access_token);
+    assertStrictEquals(refresh.exp - refresh.iat, SESSION_SECONDS);
+    assertStrictEquals(access.iat, refresh.iat);
+    assertStrictEquals(access.exp - access.iat, ACCESS_SECONDS);
+    assertStrictEquals(body.expires_in, ACCESS_SECONDS);
+});
+
+Deno.test("a refresh at 11 hours keeps the sign-in's end",
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    await onHeldClock(async (at) => {
+        const pair = await initialPair(db);
+        at(11 * HOUR_SECONDS);
+        const res = await handleRequest(
+            db, refreshRequest(pair.refresh_token),
+        );
+        assertStrictEquals(res.status, 200);
+        const signIn = decodeAccessToken(pair.refresh_token);
+        const successor = decodeAccessToken(
+            refreshTokenFromSetCookie(res),
+        );
+        assertStrictEquals(successor.exp, signIn.exp);
+        assertStrictEquals(
+            successor.iat, signIn.iat + 11 * HOUR_SECONDS,
+        );
+    });
+});
+
+Deno.test('an access token never outlives its session',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    await onHeldClock(async (at) => {
+        const pair = await initialPair(db);
+        at(SESSION_SECONDS - 5 * 60);
+        const res = await handleRequest(
+            db, refreshRequest(pair.refresh_token),
+        );
+        assertStrictEquals(res.status, 200);
+        const body = await presentedFields(res) as {
+            access_token: string;
+            expires_in: number;
+        };
+        assertStrictEquals(
+            decodeAccessToken(body.access_token).exp,
+            decodeAccessToken(pair.refresh_token).exp,
+        );
+        assertStrictEquals(body.expires_in, 300);
+    });
+});
+
+Deno.test('no pair is born expired', async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    await onHeldClock(async (at) => {
+        const pair = await initialPair(db);
+        at(SESSION_SECONDS - 1);
+        const last = await handleRequest(
+            db, refreshRequest(pair.refresh_token),
+        );
+        assertStrictEquals(last.status, 200);
+        const body = await presentedFields(last) as {
+            expires_in: number;
+        };
+        assertStrictEquals(body.expires_in, 1);
+        at(SESSION_SECONDS);
+        const { result: ended, calls } = await captureConsole(
+            'warn',
+            () => handleRequest(
+                db, refreshRequest(refreshTokenFromSetCookie(last)),
+            ),
+        );
+        assertStrictEquals(ended.status, 401);
+        assertEquals(
+            refusalReasons(calls),
+            ['invalid refresh token: expired'],
+        );
+    });
+});
+
+Deno.test('the 11-hour successor is refused after 12 hours',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    await onHeldClock(async (at) => {
+        const pair = await initialPair(db);
+        at(11 * HOUR_SECONDS);
+        const rotated = await handleRequest(
+            db, refreshRequest(pair.refresh_token),
+        );
+        assertStrictEquals(rotated.status, 200);
+        const successor = refreshTokenFromSetCookie(rotated);
+        at(SESSION_SECONDS + 1);
+        const { result: refused, calls } = await captureConsole(
+            'warn',
+            () => handleRequest(db, refreshRequest(successor)),
+        );
+        assertStrictEquals(refused.status, 401);
+        assertEquals(
+            refusalReasons(calls),
+            ['invalid refresh token: expired'],
+        );
+        const heads = await deriveIdentityTokensFor(db, SIGNED_IN);
+        assert(heads.length > 0);
+        assert(
+            heads.every((head) => head.action !== 'revoked'),
+            'an expiry lands no revocation',
+        );
+    });
+});
+
+Deno.test('a refresh token that outlives its session is refused',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    const pair = await initialPair(db);
+    const overLong = [
+        await thirtyDayRefreshToken(pair.refresh_token),
+        // One second past the session's span.
+        await refreshTokenSpanning(pair.refresh_token, 43_201),
+    ];
+    for (const longLived of overLong) {
+        const { result: refused, calls } = await captureConsole(
+            'warn',
+            () => handleRequest(db, refreshRequest(longLived)),
+        );
+        assertStrictEquals(refused.status, 401);
+        assertEquals(
+            await presentedFields(refused),
+            { error: 'invalid_grant' },
+        );
+        assertEquals(
+            refusalReasons(calls),
+            ['refresh token outlives its session'],
+        );
+    }
+    // Exactly the session's span is no refusal, and both
+    // refusals wrote nothing: the sign-in's jti still rotates.
+    const exact = await refreshTokenSpanning(
+        pair.refresh_token, 43_200,
+    );
+    assertStrictEquals(
+        (await handleRequest(db, refreshRequest(exact))).status,
+        200,
+    );
+});
+
+Deno.test('an exchange never outlives its presented token',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    await onHeldClock(async (_at, start) => {
+        const subject = await mintAccessToken({
+            aud: TOKEN_AUDIENCE,
+            sub: SIGNED_IN, roles: [], name: 'Demo',
+            iat: start, ttlSeconds: 100,
+            jti: generateIdentifier(),
+        });
+        const res = await handleRequest(db, exchangeRequest(subject));
+        assertStrictEquals(res.status, 200);
+        const body = await presentedFields(res) as {
+            access_token: string;
+            expires_in: number;
+        };
+        assertStrictEquals(
+            decodeAccessToken(body.access_token).exp, start + 100,
+        );
+        assertStrictEquals(body.expires_in, 100);
+    });
+});
+
+Deno.test('a 30-day refresh token is refused as an exchange subject',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    const pair = await initialPair(db);
+    const longLived = await thirtyDayRefreshToken(pair.refresh_token);
+    for (const subject of [longLived, pair.refresh_token]) {
+        const { result: refused, calls } = await captureConsole(
+            'warn',
+            () => handleRequest(db, exchangeRequest(subject)),
+        );
+        assertStrictEquals(refused.status, 401);
+        assertEquals(
+            await presentedFields(refused),
+            { error: 'invalid_request' },
+        );
+        assertEquals(
+            refusalReasons(calls),
+            ['refresh token is not an exchange subject'],
+        );
+    }
+});
+
+Deno.test('a spent refresh token is refused as an exchange subject',
+async () => {
+    const db = await freshDb();
+    await seedRootAdmin(db);
+    const pair = await initialPair(db);
+    const rotated = await handleRequest(
+        db, refreshRequest(pair.refresh_token),
+    );
+    assertStrictEquals(rotated.status, 200);
+    const live = refreshTokenFromSetCookie(rotated);
+    // The spent token answers as the live one does, so the
+    // refusal tells nobody whether a token was spent.
+    for (const subject of [pair.refresh_token, live]) {
+        const { result: refused, calls } = await captureConsole(
+            'warn',
+            () => handleRequest(db, exchangeRequest(subject)),
+        );
+        assertStrictEquals(refused.status, 401);
+        assertEquals(
+            await presentedFields(refused),
+            { error: 'invalid_request' },
+        );
+        assertEquals(
+            refusalReasons(calls),
+            ['refresh token is not an exchange subject'],
+        );
+    }
 });
 
 Deno.test(
@@ -1210,6 +1554,7 @@ async () => {
         requesterIdentityId: 'uYaHKbNeVUcsFjuooOjMew',
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { exp: now - 60 },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

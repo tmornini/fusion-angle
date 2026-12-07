@@ -36,6 +36,9 @@ import {
     runWrite,
     staleIfMatchRefusal,
 } from './message-pair.ts';
+import { membershipEventFor } from './write-events.ts';
+import type { NotificationEvent } from
+    '../shared/notifications.ts';
 import { ORGANIZATIONS_PATH } from './organization-hold.ts';
 import {
     REQUEST_HEADERS,
@@ -305,18 +308,6 @@ function servedHead(
     ));
 }
 
-function notify(
-    db: DbAdapter,
-    organizationId: Id,
-    identityId: Id,
-): void {
-    db.postNotification({
-        kind: 'scoped',
-        organizationIds: [organizationId],
-        identityIds: [identityId],
-    });
-}
-
 // The column is the verb that was received. Succession
 // is unique only for PUT and DELETE, so a later POST
 // named pending does not conflict.
@@ -329,6 +320,7 @@ async function operationPair(
     body: Record<string, unknown>,
     name: string,
     state: string,
+    event: NotificationEvent,
 ): Promise<MessagePair> {
     const formed = await formWriteMessagePair({
         method,
@@ -342,6 +334,7 @@ async function operationPair(
         requesterIdentityId: actor,
         requestAt,
         organization: undefined,
+        event,
         responseBody: undefined,
         operationId,
         requestId: received.requestId,
@@ -362,10 +355,11 @@ async function landMembership(
     parentState: Record<string, unknown>,
     condition: SiblingCondition,
     answer: StateAnswerKind,
+    event: NotificationEvent,
 ): Promise<WriteAnswer> {
     const receivedPair = await operationPair(
         method, actor, requestAt, operationId, received,
-        body, name, stateName,
+        body, name, stateName, event,
     );
     const parent = {
         method: 'PUT' as const,
@@ -805,10 +799,8 @@ export async function postOrganizationInvitation(
             location: '/organizations/' + organizationId
                 + '/invitations/' + name,
         },
+        membershipEventFor(organizationId, match.id, actor),
     );
-    if (answer.outcome === 'land') {
-        notify(db, organizationId, match.id);
-    }
     return answer.response;
 }
 
@@ -860,6 +852,9 @@ export async function postOrganizationMembership(
         requesterIdentityId: actor,
         requestAt,
         organization: undefined,
+        event: membershipEventFor(
+            organizationId, created.id, actor,
+        ),
         responseBody: undefined,
         operationId,
         requestId: received.requestId,
@@ -895,9 +890,6 @@ export async function postOrganizationMembership(
                 + '/invitations/' + name,
         },
     });
-    if (answer.outcome === 'land') {
-        notify(db, organizationId, created.id);
-    }
     return answer.response;
 }
 
@@ -1009,6 +1001,9 @@ async function putMembership(
     if (received === undefined) {
         throw new Error('requestId is required');
     }
+    const event = membershipEventFor(
+        parsed.organizationId, parsed.identityId, actor,
+    );
     const head = await readHead(db, name);
     // A tag that names another head stores nothing.
     // The statement answers 412 before any actor rule.
@@ -1031,6 +1026,7 @@ async function putMembership(
                 : bodyOf(head.response),
             staleCondition(received, head),
             { kind: 'parent' },
+            event,
         );
         return stale.response;
     }
@@ -1122,10 +1118,8 @@ async function putMembership(
         received, payload, name, request.state,
         storedMembership(next), condition,
         { kind: 'parent' },
+        event,
     );
-    if (answer.outcome === 'land') {
-        notify(db, parsed.organizationId, parsed.identityId);
-    }
     return answer.response;
 }
 

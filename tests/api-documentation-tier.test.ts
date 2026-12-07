@@ -41,7 +41,7 @@ Deno.test('each tier counts its endpoints', () => {
             admin: countOf('admin'),
             none: countOf('none'),
         },
-        { member: 98, admin: 31, none: 3 },
+        { member: 99, admin: 31, none: 3 },
     );
 });
 
@@ -140,6 +140,10 @@ Deno.test('each tier agrees with who gets past authorization',
         for (const endpoint of endpointsOf(routes)) {
             const tier = tierOf(endpoint.row, endpoint.verb);
             if (tier === 'none') continue;
+            // The notification stream has no sample, so it sends
+            // nothing here: its own tests pin its tier, a
+            // stream's 200 and a co-member's 403.
+            if (endpoint.row.stream !== undefined) continue;
             const plan = await planOf(endpoint, cast, stage);
             if (plan.kind !== 'replay') {
                 throw new Error(endpoint.hash + ': ' + plan.reason);

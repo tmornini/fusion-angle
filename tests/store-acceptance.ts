@@ -26,8 +26,6 @@ import {
 import { DATE_PLACEHOLDER } from
     '../api/ledger-root.ts';
 import { notifyPayload } from '../api/advisory-lock.ts';
-import { eventForMessagePair } from
-    '../api/message-pair.ts';
 import type { StatementBind } from
     '../shared/ledger-statement.ts';
 import { DEFAULT_LOCK_TIMEOUT } from '../shared/types.ts';
@@ -301,11 +299,11 @@ function bindAt(
         responseSalt: salt.slice(),
         responseSecrets: new Uint8Array(0),
         ifMatch: fields.ifMatch,
-        notify: notifyPayload(eventForMessagePair({
-            path,
-            requesterIdentityId:
-                fields.requesterIdentityId,
-        })),
+        notify: notifyPayload({
+            kind: 'scoped',
+            organizationIds: [],
+            identityIds: [fields.requesterIdentityId],
+        }),
     };
 }
 

@@ -162,7 +162,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
     );
 
     const adapter = new BackedDbAdapter(
-        backend, async () => {}, () => {},
+        backend, async () => {},
     );
     const quiet = {
         hashPassword: testHashPassword,

@@ -70,6 +70,12 @@ const dec = new TextDecoder();
 const SEED_TIMEOUT_MS = 120_000;
 const PAGE_READY_MS = 120_000;
 const STDERR_DRAIN_MS = 2_000;
+// The three limits the server requires and never defaults.
+const NOTIFICATION_LIMITS = {
+    perIdentity: '16',
+    perProcess: '1024',
+    heartbeatSeconds: '20',
+} as const;
 const BUDGETS_PATH = 'measurements/budgets.json';
 const HISTORY_PATH = 'measurements/history.jsonl';
 
@@ -670,6 +676,12 @@ async function main(): Promise<void> {
                         FA_JWT_HMAC_SIGNING_KEY:
                             localServe.jwtHmacSigningKey,
                         FA_PORT: String(port),
+                        FA_NOTIFICATION_STREAMS_PER_IDENTITY:
+                            NOTIFICATION_LIMITS.perIdentity,
+                        FA_NOTIFICATION_STREAMS_PER_PROCESS:
+                            NOTIFICATION_LIMITS.perProcess,
+                        FA_NOTIFICATION_HEARTBEAT_SECONDS:
+                            NOTIFICATION_LIMITS.heartbeatSeconds,
                     },
                     stdin: 'null',
                     stdout: 'null',

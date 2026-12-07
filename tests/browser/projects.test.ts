@@ -1,6 +1,7 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
     useBrowser, withAdminPage, withHeldRequests,
+    writeBehindPages,
     type Origin, type Page,
 } from './fixtures.ts';
 import { registryUrl } from
@@ -100,15 +101,6 @@ async function untilToast(page: Page, text: string): Promise<void> {
         + `${JSON.stringify(text)}))`,
         'the toast ' + text,
     );
-}
-
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
 }
 
 Deno.test(
@@ -230,7 +222,7 @@ Deno.test(
                 `document.querySelector('[data-project-card]')`
                 + `.dataset.painted = 'before'`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             await page.until(
                 `document.querySelector(`
                 + `'[data-project-card][data-painted]') === null`,
@@ -830,7 +822,7 @@ Deno.test('a repaint keeps focus on its card', async () => {
             `document.querySelector('[data-project-card]')`
             + `.dataset.painted = 'before'`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         await page.until(
             `document.querySelector(`
             + `'[data-project-card][data-painted]') === null`,
@@ -954,7 +946,7 @@ Deno.test(
                 + `'project-edit-btn'); b.focus();`
                 + ` b.dataset.painted = 'before'; })()`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             await page.until(
                 `(() => { const b = document.getElementById(`
                 + `'project-edit-btn'); return b !== null`

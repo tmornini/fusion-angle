@@ -21,12 +21,25 @@ import {
     assertServingPrivileges,
     assertUtf8,
     bootErrorMessage,
+    HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    HEARTBEAT_SECONDS_MALFORMED,
     LEDGER_ROOT_ABSENT,
     LEGACY_MESSAGE_TABLES,
     NO_ARGUMENTS,
     SERVING_LOGIN_HOLDS,
+    STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+    STREAMS_PER_IDENTITY_MALFORMED,
+    STREAMS_PER_PROCESS_MALFORMED,
     UTF8_REQUIRED,
 } from '../server/postgres-gate.ts';
+import { DRAIN_TIMEOUT_MS } from '../server/http-server.ts';
+import { generateIdentifier } from '../shared/identifier.ts';
+import { OPEN_FRAME } from '../shared/notification-frames.ts';
+import {
+    nextFrame,
+    streamToken,
+    withinDeadline,
+} from './fixtures/notification-stream.ts';
 import { connectPostgres } from
     '../api/postgres-client.ts';
 import { BuildMismatch } from '../server/git-sha.ts';
@@ -61,6 +74,54 @@ const MAIN_PROGRAM = 'import { main } from '
     + `'${import.meta.resolve('../server/boot.ts')}';\n`
     + 'Deno.exit(await main('
     + `new URL('file:///nowhere/site/'), Deno.args));\n`;
+
+// The three notification limits at their ruled values, as
+// an operator's environment supplies them.
+const NOTIFICATION_ENV = {
+    FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
+    FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',
+    FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
+} as const;
+
+// Everything readListenEnv reads, at a value it reads.
+const LISTEN_ENV: Readonly<Record<string, string>> = {
+    FA_POSTGRES_API_URL: 'postgres://u@h/d',
+    FA_JWT_HMAC_SIGNING_KEY: 'k',
+    FA_PORT: '8080',
+    ...NOTIFICATION_ENV,
+};
+
+// What readListenEnv refuses LISTEN_ENV with the given
+// values in place, or undefined when it reads it.
+function listenRefusal(
+    changes: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+    const env = { ...LISTEN_ENV, ...changes };
+    try {
+        readListenEnv((name) => env[name]);
+    } catch (error: unknown) {
+        assertInstanceOf(error, Error);
+        return error.message;
+    }
+    return undefined;
+}
+
+// Each limit's name and the refusal of a value that is not
+// an integer of at least one.
+const NOTIFICATION_LIMITS = [
+    [
+        'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+        STREAMS_PER_IDENTITY_MALFORMED,
+    ],
+    [
+        'FA_NOTIFICATION_STREAMS_PER_PROCESS',
+        STREAMS_PER_PROCESS_MALFORMED,
+    ],
+    [
+        'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+        HEARTBEAT_SECONDS_MALFORMED,
+    ],
+] as const;
 
 // Unit pins stay Postgres-free. Live SHOW runs only
 // when FA_POSTGRES_OWNER_URL is set (./test-postgres), and
@@ -148,6 +209,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
         () => readListenEnv((name) => ({
             FA_JWT_HMAC_SIGNING_KEY: 'k',
             FA_PORT: '8080',
+            ...NOTIFICATION_ENV,
         }[name])),
         Error, 'missing required env FA_POSTGRES_API_URL',
     );
@@ -155,6 +217,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_PORT: '8080',
+            ...NOTIFICATION_ENV,
         }[name])),
         Error, 'missing required env FA_JWT_HMAC_SIGNING_KEY',
     );
@@ -162,6 +225,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_JWT_HMAC_SIGNING_KEY: 'k',
+            ...NOTIFICATION_ENV,
         }[name])),
         Error, 'missing required env FA_PORT',
     );
@@ -170,6 +234,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_JWT_HMAC_SIGNING_KEY: 'k',
             FA_PORT: 'nope',
+            ...NOTIFICATION_ENV,
         }[name])),
         Error, 'FA_PORT must be an integer',
     );
@@ -178,6 +243,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
         FA_JWT_HMAC_SIGNING_KEY: 'k',
         FA_PORT: '8080',
         FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
+        ...NOTIFICATION_ENV,
     }[name]));
     assertStrictEquals(env.port, 8080);
     assertStrictEquals(env.trustedProxyHops, '10.0.0.1');
@@ -191,6 +257,7 @@ Deno.test('readListenEnv reads by name, never the bag', () => {
             FA_POSTGRES_API_URL: 'postgres://u@h/d',
             FA_JWT_HMAC_SIGNING_KEY: 'k',
             FA_PORT: '8080',
+            ...NOTIFICATION_ENV,
         }[name];
     };
     const env = readListenEnv(read);
@@ -198,10 +265,112 @@ Deno.test('readListenEnv reads by name, never the bag', () => {
     assertStrictEquals(env.trustedProxyHops, undefined);
     assertEquals(seen.sort(), [
         'FA_JWT_HMAC_SIGNING_KEY',
+        'FA_NOTIFICATION_HEARTBEAT_SECONDS',
+        'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
+        'FA_NOTIFICATION_STREAMS_PER_PROCESS',
         'FA_PORT',
         'FA_POSTGRES_API_URL',
         'FA_TRUSTED_PROXY_HOPS',
     ]);
+});
+
+// No limit has a default: an absent or empty one refuses
+// as FA_PORT's does.
+Deno.test('readListenEnv requires the three notification limits',
+() => {
+    for (const [name] of NOTIFICATION_LIMITS) {
+        for (const absent of [undefined, '']) {
+            assertStrictEquals(
+                listenRefusal({ [name]: absent }),
+                'missing required env ' + name,
+                name,
+            );
+        }
+    }
+    assertEquals(
+        readListenEnv((name) => LISTEN_ENV[name]).notifications,
+        {
+            streamsPerIdentity: 16,
+            streamsPerProcess: 1024,
+            heartbeatSeconds: 20,
+        },
+    );
+});
+
+// 2^53 + 1 is digits alone, but no safe integer.
+Deno.test('readListenEnv refuses a limit below one or not an integer',
+() => {
+    for (const [name, refusal] of NOTIFICATION_LIMITS) {
+        for (const value of [
+            '0', '1.5', 'x', '-3', '9007199254740993',
+        ]) {
+            assertStrictEquals(
+                listenRefusal({ [name]: value }),
+                refusal,
+                name + '=' + value,
+            );
+        }
+    }
+});
+
+Deno.test('readListenEnv refuses an identity cap above the process cap',
+() => {
+    assertStrictEquals(
+        listenRefusal({
+            FA_NOTIFICATION_STREAMS_PER_IDENTITY: '1025',
+        }),
+        STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+    );
+    assertStrictEquals(
+        listenRefusal({
+            FA_NOTIFICATION_STREAMS_PER_IDENTITY: '1024',
+        }),
+        undefined,
+    );
+});
+
+// A stream that never reaches a heartbeat is a failed open
+// to the client, so the heartbeat comes inside one access
+// lifetime.
+Deno.test('readListenEnv refuses a heartbeat as long as the access token',
+() => {
+    assertStrictEquals(
+        listenRefusal({ FA_NOTIFICATION_HEARTBEAT_SECONDS: '900' }),
+        HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    );
+    const env = readListenEnv((name) => ({
+        ...LISTEN_ENV,
+        FA_NOTIFICATION_HEARTBEAT_SECONDS: '899',
+    })[name]);
+    assertStrictEquals(env.notifications.heartbeatSeconds, 899);
+});
+
+Deno.test('bootErrorMessage passes each notification refusal through',
+() => {
+    for (const refusal of [
+        STREAMS_PER_IDENTITY_MALFORMED,
+        STREAMS_PER_PROCESS_MALFORMED,
+        HEARTBEAT_SECONDS_MALFORMED,
+        STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+        HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    ]) {
+        assertStrictEquals(
+            bootErrorMessage(new Error(refusal)), refusal,
+        );
+    }
+});
+
+// A variable set to another's value: the refusal names the
+// variable it read, and nothing of what it held.
+Deno.test('a notification refusal never echoes its value', () => {
+    const misplaced = 'postgres://u:secret@h/d';
+    const error = assertThrows(() => readListenEnv((name) => ({
+        ...LISTEN_ENV,
+        FA_NOTIFICATION_STREAMS_PER_IDENTITY: misplaced,
+    })[name]));
+    const message = bootErrorMessage(error);
+    assertStrictEquals(message, STREAMS_PER_IDENTITY_MALFORMED);
+    assertNotMatch(message, /secret/);
 });
 
 Deno.test('assertLedgerRoot treats 42P01 as absent',
@@ -386,6 +555,7 @@ Deno.test('boot refuses argv before connecting', async () => {
                 FA_POSTGRES_API_URL: 'postgres://user:pw@h/db',
                 FA_JWT_HMAC_SIGNING_KEY: 'k',
                 FA_PORT: '8080',
+                ...NOTIFICATION_ENV,
             }[name]),
             ['--seed-mock-data'],
         ),
@@ -411,6 +581,7 @@ async () => {
                 FA_JWT_HMAC_SIGNING_KEY: 'k',
                 FA_PORT: '8080',
                 FA_GIT_SHA: TEST_GIT_SHA,
+                ...NOTIFICATION_ENV,
                 FA_GIT_COMMIT_LOG: otherBuildSha + ' 1795240408 Other',
             }[name]),
             [],
@@ -500,7 +671,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     new BackedDbAdapter(
                         new PostgresBackend(owner),
                         async () => {},
-                        () => {},
                     ),
                     'bootstrap',
                     {
@@ -529,6 +699,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
@@ -553,6 +724,67 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             });
         });
 
+        // Streams end before HTTP closes (spec D8), so a
+        // close with a stream open waits out no drain: it
+        // settles inside half of DRAIN_TIMEOUT_MS, and the
+        // stream's reader is handed its end.
+        Deno.test('closing a booted server with a stream open'
+            + ' drains first',
+        async () => {
+            await withSeededSchema('_drain', async (postgresUrl) => {
+                const env: Record<string, string> = {
+                    FA_POSTGRES_API_URL: postgresUrl,
+                    FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
+                    FA_PORT: String(vacantPort()),
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
+                };
+                const read = (name: string) => env[name];
+                const running = await boot(
+                    read,
+                    '/unused',
+                    await resolveBuild(read, [], TEST_COMMIT),
+                );
+                let closing: Promise<void> | undefined;
+                try {
+                    const identity = generateIdentifier();
+                    const response = await fetch(
+                        'http://127.0.0.1:' + String(running.port)
+                        + '/api/identities/' + identity
+                        + '/notifications',
+                        {
+                            headers: {
+                                authorization: 'Bearer '
+                                    + await streamToken(identity),
+                                'operation-id': generateIdentifier(),
+                            },
+                        },
+                    );
+                    assert(response.body !== null);
+                    const reader = response.body.getReader();
+                    try {
+                        assertStrictEquals(response.status, 200);
+                        assertStrictEquals(
+                            await nextFrame(reader), OPEN_FRAME,
+                        );
+                        closing = running.close();
+                        await withinDeadline(
+                            closing, 'no close',
+                            DRAIN_TIMEOUT_MS / 2,
+                        );
+                        assertEquals(
+                            await reader.read(),
+                            { done: true, value: undefined },
+                        );
+                    } finally {
+                        await reader.cancel();
+                    }
+                } finally {
+                    await (closing ?? running.close());
+                }
+            });
+        });
+
         // A held port fails the listen after the gates opened
         // the pool: boot ends the pool and rethrows the
         // listen's own error. pg_stat_activity counts the
@@ -573,6 +805,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                         FA_PORT: String(held.addr.port),
                         FA_GIT_SHA: TEST_GIT_SHA,
+                        ...NOTIFICATION_ENV,
                     };
                     const read = (name: string) => env[name];
                     const build = await resolveBuild(
@@ -620,6 +853,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                         FA_PORT: String(vacantPort()),
                         FA_GIT_SHA: TEST_GIT_SHA,
+                        ...NOTIFICATION_ENV,
                         FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                     },
                     stdout: 'piped',
@@ -645,6 +879,14 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                 ) as Record<string, unknown>;
                 assertStrictEquals(line['message'], 'listening');
                 assertStrictEquals(line['gitSha'], TEST_GIT_SHA);
+                assertEquals(
+                    [
+                        line['streamsPerIdentity'],
+                        line['streamsPerProcess'],
+                        line['heartbeatSeconds'],
+                    ],
+                    [16, 1024, 20],
+                );
             });
         });
 
@@ -664,7 +906,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         const ownerAdapter = new BackedDbAdapter(
             new PostgresBackend(owner),
             async () => {},
-            () => {},
         );
 
         Deno.test.beforeAll(async () => {
@@ -926,6 +1167,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
                     FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                 },
                 stdout: 'null',

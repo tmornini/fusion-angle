@@ -32,6 +32,7 @@ import {
     useBrowser,
     withAdminPage,
     withHeldRequests,
+    writeBehindPages,
     type Origin,
     type Page,
     type RequestHold,
@@ -461,11 +462,14 @@ Deno.test(
             await openWorkbox(page, origin);
             await openRow(page, DATA_CAPTURE);
             // The box latched the head from before Sarah's
-            // claim, so its PUT names a stale tag: 412.
-            await putWorkOrderClaim(
-                sarahCtx,
-                await workOrderOf(sarahCtx, DATA_CAPTURE),
-            );
+            // claim, so its PUT names a stale tag: 412. Her
+            // claim rings no page, or the box would re-read.
+            await origin.withBellMuted(async () => {
+                await putWorkOrderClaim(
+                    sarahCtx,
+                    await workOrderOf(sarahCtx, DATA_CAPTURE),
+                );
+            });
             await page.click('#work-order-claim-btn');
             assert(await page.until<boolean>(
                 `[...document.querySelectorAll('.toast')]`
@@ -620,15 +624,6 @@ Deno.test(
     },
 );
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 const FOCUSED_ID = `document.activeElement?.id ?? ''`;
 
 Deno.test(
@@ -647,12 +642,15 @@ Deno.test(
             // Sarah claims and releases after the box read:
             // the head it latches is stale, so its PUT
             // answers 412, and the re-read offers the
-            // button again.
-            const held = await putWorkOrderClaim(
-                sarahCtx,
-                await workOrderOf(sarahCtx, DATA_CAPTURE),
-            );
-            await deleteWorkOrderClaim(sarahCtx, held);
+            // button again. Her writes ring no page, or the
+            // box would re-read before the click.
+            await origin.withBellMuted(async () => {
+                const held = await putWorkOrderClaim(
+                    sarahCtx,
+                    await workOrderOf(sarahCtx, DATA_CAPTURE),
+                );
+                await deleteWorkOrderClaim(sarahCtx, held);
+            });
             await page.evaluate(
                 `document.getElementById(`
                 + `'work-order-claim-btn')`
@@ -691,7 +689,7 @@ Deno.test('a lists repaint keeps focus on its row', async () => {
             + `'[data-work-order-card]')`
             + `.forEach(c => c.dataset.painted = 'before')`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         assert(await page.until<boolean>(
             `document.querySelector(`
             + `'[data-work-order-card][data-painted]') === null`
@@ -722,7 +720,7 @@ Deno.test(
                 + `.focus();`
                 + `${retry}.dataset.painted = 'before'`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             assert(await page.until<boolean>(
                 `${retry} !== null`
                 + ` && ${retry}.dataset.painted === undefined`,
@@ -763,7 +761,7 @@ Deno.test('a lists repaint keeps the page where it is', async () => {
             before >= await page.evaluate<number>('innerHeight'),
             'the focused row starts below the fold',
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         assert(await page.until<boolean>(
             `document.querySelector(`
             + `'[data-work-order-card][data-painted]') === null`
@@ -794,7 +792,7 @@ Deno.test('a pills repaint keeps the page where it is', async () => {
             ) < 0,
             'the focused pill starts above the window',
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         assert(await page.until<boolean>(
             `${pill}.dataset.painted === undefined`
             + ` && document.activeElement === ${pill}`,
@@ -807,17 +805,20 @@ Deno.test('a pills repaint keeps the page where it is', async () => {
 });
 
 // Sarah claims and releases after the box read: the head
-// the box latches is stale, so its claim answers 412.
+// the box latches is stale, so its claim answers 412. Her
+// writes ring no page, or the box would re-read.
 async function staleTheBoxHead(origin: Origin): Promise<void> {
     const sarah = memberOf(SECOND_EMAIL);
     const sarahCtx = inPageContext(
         origin.db,
         await organizationToken(sarah.id, STARK_ORGANIZATION),
     );
-    const held = await putWorkOrderClaim(
-        sarahCtx, await workOrderOf(sarahCtx, DATA_CAPTURE),
-    );
-    await deleteWorkOrderClaim(sarahCtx, held);
+    await origin.withBellMuted(async () => {
+        const held = await putWorkOrderClaim(
+            sarahCtx, await workOrderOf(sarahCtx, DATA_CAPTURE),
+        );
+        await deleteWorkOrderClaim(sarahCtx, held);
+    });
 }
 
 // The box's re-reads of DATA_CAPTURE start with its
@@ -962,7 +963,7 @@ Deno.test(
             await page.evaluate(
                 `${retry}.dataset.painted = 'before'`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             assert(await page.until<boolean>(
                 `${retry} !== null`
                 + ` && ${retry}.dataset.painted === undefined`,
@@ -985,7 +986,7 @@ Deno.test('a bell\'s repaint leaves focus in the box', async () => {
             `(() => { const b = ${claim}; b.focus();`
             + ` b.dataset.painted = 'before'; })()`,
         );
-        await ringBells(page);
+        await writeBehindPages(origin);
         await page.until(
             `(() => { const b = ${claim}; return b !== null`
             + ` && b.dataset.painted === undefined; })()`,
@@ -1164,7 +1165,7 @@ Deno.test(
                 + `'[data-tab="history"]'); t.focus();`
                 + ` t.dataset.painted = 'before'; })()`,
             );
-            await ringBells(page);
+            await writeBehindPages(origin);
             assert(await page.until<boolean>(
                 `(() => { const t = document.querySelector(`
                 + `'[data-tab="history"]');`

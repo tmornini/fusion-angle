@@ -40,13 +40,8 @@ import {
     documentFamilyWiring,
 } from './document-family.ts';
 import { servedSelection } from './head-reads.ts';
-import {
-    ANONYMOUS_ID,
-    decodeAccessToken,
-} from './access-token.ts';
-import {
-    identityTargetsFor,
-} from '../shared/notifications.ts';
+import { ANONYMOUS_ID } from './access-token.ts';
+import { writeEventFor } from './write-events.ts';
 import {
     resolveGlobalOwner,
 } from './derive-states.ts';
@@ -75,12 +70,14 @@ import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
     authenticateRequest,
-    unauthorizedBearerResponse,
     fenceRequest,
     authorizeRequest,
     authorizeIdentityPii,
     parseObjectBody,
 } from './request-auth.ts';
+import {
+    unauthorizedBearerResponse,
+} from './bearer-challenge.ts';
 import {
     routes,
     matchRoute,
@@ -138,27 +135,6 @@ export {
 
 const routeTable: readonly Route[] = routes;
 
-// The gate-side Decision 5 post: fired once per successful
-// write, AFTER the route handler's promise resolves — the
-// transaction has committed.
-// Every write posts the fenced organization, identity
-// targets the route/body name, and the actor so the
-// writer's other tabs refresh even when the session is a
-// flat (un-exchanged) token that cannot match on
-// organization.
-function invitationWriteOwnsNotification(
-    routePattern: string,
-): boolean {
-    return routePattern
-            === 'organizations/:id/invitations/'
-        || routePattern
-            === 'organizations/:id/invitations/'
-                + ':membership-id'
-        || routePattern
-            === 'identities/:id/invitations/'
-                + ':membership-id';
-}
-
 // Tenant-root document and its version reads. Path org
 // is the document id, not a nested product fence.
 function isOrganizationDocumentPath(
@@ -182,29 +158,6 @@ function requireWrite(
         );
     }
     return { ...written, response: wire };
-}
-
-function postWriteNotification(
-    adapter: DbAdapter,
-    routePattern: string,
-    params: readonly string[],
-    body: Record<string, unknown> | undefined,
-    organization: Id | undefined,
-    actor: Id,
-): void {
-    const identityIds = new Set(
-        identityTargetsFor(routePattern, params, body),
-    );
-    if (actor !== ANONYMOUS_ID) {
-        identityIds.add(actor);
-    }
-    adapter.postNotification({
-        kind: 'scoped',
-        organizationIds:
-            organization === undefined
-                ? [] : [organization],
-        identityIds: [...identityIds],
-    });
 }
 
 // Resolve a route pattern's WRITE_RESPONSE_SPECS entry for the
@@ -603,6 +556,10 @@ async function dispatched(
     // threaded to every handler (Task 10 reconciliation 5).
     // Empty for bearer-exempt routes (no fence ran).
     let roles: readonly string[] = [];
+    // The verified token's `exp`, the bound a notification
+    // stream ends at. Undefined for a bearer-exempt route,
+    // which verified no token.
+    let tokenExpiresAt: number | undefined;
     // AUTHENTICATION_ROUTES stay bearer-exempt.
     // An unmatched path can never be exempt —
     // bearerExempt requires a defined route
@@ -615,6 +572,7 @@ async function dispatched(
         if (typeof authed === 'string') {
             return unauthorizedBearerResponse(authed);
         }
+        tokenExpiresAt = authed.tokenExpiresAt;
         // Auth first; only then admit an unmatched path as
         // 404 (bytes unchanged for authenticated callers).
         if (match === null) {
@@ -651,7 +609,11 @@ async function dispatched(
                 // PUT is the same class: a zero-membership
                 // identity must still revoke its refresh
                 // cookie. GET of revocations stays fenced
-                // (admin-only via authorizeRequest).
+                // (admin-only via authorizeRequest). The
+                // notification stream is of that class too:
+                // an invitee with no seat hears its
+                // invitation, on a stream that hears its
+                // identity alone.
                 if (
                     fencePattern
                         !== 'identities/:id/'
@@ -673,6 +635,9 @@ async function dispatched(
                         !== 'identities/:id/'
                             + 'invitations/:membership-id'
                             + '/versions/:etag'
+                    && fencePattern
+                        !== 'identities/:id/'
+                            + 'notifications'
                     && !(
                         method === 'PUT'
                         && fencePattern
@@ -1045,6 +1010,9 @@ async function dispatched(
                 requesterIdentityId: actor,
                 requestAt: ctx.requestAt,
                 organization,
+                event: writeEventFor(
+                    routePattern, params, organization, actor,
+                ),
                 operationId: ctx.operationId,
                 requestId: ctx.requestId,
                 ...(requestHeaderOf(
@@ -1077,6 +1045,26 @@ async function dispatched(
         };
         switch (method) {
             case 'GET': {
+                if (matched.stream !== undefined) {
+                    // No stream route is bearer-exempt, so
+                    // the gate verified a token on the way
+                    // here.
+                    if (tokenExpiresAt === undefined) {
+                        throw new Error(
+                            'stream route verified no token: '
+                            + routePattern,
+                        );
+                    }
+                    // The base adapter, which holds the
+                    // hub, and the fence's organization or
+                    // none. The handler's own response is
+                    // returned: the stream's end is found by
+                    // that object.
+                    return await matched.stream(
+                        adapter, params, actor,
+                        organization, tokenExpiresAt,
+                    );
+                }
                 if (matched.select !== undefined) {
                     return servedSelection(
                         await matched.select(
@@ -1179,12 +1167,6 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     if (
                         written.outcome === 'stale'
                         || written.outcome === 'refused'
@@ -1208,14 +1190,6 @@ async function dispatched(
                         );
                     }
                     return written.response;
-                }
-                if (!invitationWriteOwnsNotification(
-                    routePattern,
-                )) {
-                    postWriteNotification(
-                        adapter, routePattern, params,
-                        body, organization, actor,
-                    );
                 }
                 if (result === undefined) {
                     return new Response(null, {
@@ -1258,18 +1232,8 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
                 }
-                postWriteNotification(
-                    adapter, routePattern, params,
-                    body, organization, actor,
-                );
                 if (result === undefined) {
                     return new Response(null, {
                         status: HTTP_NO_CONTENT,
@@ -1303,18 +1267,8 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
                 }
-                postWriteNotification(
-                    adapter, routePattern, params,
-                    body, organization, actor,
-                );
                 return new Response(null, {
                     status: HTTP_NO_CONTENT,
                 });
@@ -1426,27 +1380,6 @@ async function dispatched(
                             + ' wire: ' + routePattern,
                         );
                     }
-                    // authentication/authorize mints an
-                    // authorization code, not a session — no UI
-                    // subscribes to it, so it posts nothing.
-                    // authentication/token mints the session
-                    // itself: decode the live response claims so
-                    // the identity-tokens page refreshes
-                    // cross-tab.
-                    if (routePattern === 'authentication/token') {
-                        const claims = decodeAccessToken(
-                            (dispatched.response as {
-                                access_token: string;
-                            }).access_token,
-                        );
-                        adapter.postNotification({
-                            kind: 'scoped',
-                            identityIds: [claims.sub],
-                            organizationIds: [
-                                ...(claims.organizations ?? []),
-                            ],
-                        });
-                    }
                     return dispatched.wire;
                 }
                 if (!matched.post) {
@@ -1480,21 +1413,7 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
-                }
-                if (!invitationWriteOwnsNotification(
-                    routePattern,
-                )) {
-                    postWriteNotification(
-                        adapter, routePattern, params,
-                        body, organization, actor,
-                    );
                 }
                 if (result === undefined) {
                     return new Response(null, {

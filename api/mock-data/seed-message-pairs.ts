@@ -46,6 +46,7 @@ import {
     strongEtagOf,
 } from '../message-pair.ts';
 import { OPERATION_ID_HEADER } from '../../shared/message-id-fields.ts';
+import { EVENT_FOR_NOBODY } from '../../shared/notifications.ts';
 import { verifierLine } from '../../shared/http-message/credentials.ts';
 import type { FieldLine } from '../../shared/http-message/types.ts';
 import type {
@@ -2014,6 +2015,7 @@ async function formMembershipItemSeedPair(
         requesterIdentityId: inv.requesterIdentityId,
         requestAt,
         organization: inv.organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: inv.body,
         operationId,
         requestId: operationId,
@@ -2076,6 +2078,7 @@ export async function formSeedMessagePair(
         requesterIdentityId: inv.requesterIdentityId,
         requestAt,
         organization: inv.organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: response.body,
         ...(inv.responseFields !== undefined
             ? { responseFields: inv.responseFields }
@@ -2157,6 +2160,7 @@ export async function formDefaultOrganizationSeedMessagePair(
         requesterIdentityId: identityId,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id: identityId,
             organization_id: organizationId,
@@ -2268,6 +2272,7 @@ export async function formInstanceChainSeedInput(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         genesis: 'client',
         operationId: createOperationId,
@@ -2327,6 +2332,7 @@ export async function formInstanceBindingSeedPair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId,
         requestId: operationId,
@@ -2355,6 +2361,7 @@ export async function formInstanceTransitionSeedPair(
         requesterIdentityId: input.event.member_id,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: input.operationId,
         requestId: input.operationId,

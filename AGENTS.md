@@ -121,7 +121,12 @@ wipe; and `fa_api_compose`, an `fa_api` member, which
 runs up → [wipe] → seed → api login → serve. The measure
 and `./bin/test postgres` name a compose project of their
 own, so neither touches an operator's stack. Each needs
-127.0.0.1:5432 free.
+127.0.0.1:5432 free. `./bin/serve` needs the three
+notification limits already set as well,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`; none has a default,
+and `compose.yaml` sets each for its `server`.
 
 `./bin/develop PORT --postgres mock-data|bootstrap`
 is the edit session. It `deno run`s the server
@@ -354,11 +359,12 @@ test's own table, never by this checkout's tree.
 `tests/sha-result-cache-isolation.test.ts` pins that as
 well.
 
-Run for real, `./bin/test` takes about 60 s on its four
+Run for real, `./bin/test` takes about 102 s on its four
 workers with the sanitizers on, `./bin/test validate` about
-66 s, `./bin/test browser` about 72 s, and `./bin/test postgres`
-about 13 s: one run each on a quiet 16-core machine,
-measured 2026-11-23. A repeat on the same clean SHA
+108 s, `./bin/test browser` about 133 s, and `./bin/test postgres`
+about 22 s: one run each on a quiet 16-core machine,
+measured 2026-12-06 and 2026-12-07 (the timer's ledger,
+`tool-durations.jsonl`). A repeat on the same clean SHA
 replays in under half a second. `--no-check`
 costs nothing: `deno check` has already covered
 `tests/`. `./bin/test postgres` carries the same two
@@ -556,6 +562,23 @@ when asked.
   `recording-fetch.ts` (a `fetch` that
   records each request's method, path, preconditions,
   and body, for pins that count requests),
+  `recording-backend.ts` (a storage backend over a
+  memory backend that keeps each ledger statement's
+  binds and answers in call order, and `rungOf`, the
+  payloads its inserted rows rang, for pins on what an
+  operation rings),
+  `notification-stream.ts` (what a test of the
+  notification stream shares: `TEST_NOTIFICATION_LIMITS`,
+  caps small enough to reach; `streamToken`, a bearer
+  minted now for one access lifetime, so its `exp` is
+  the bound a stream ends at; `nextFrame`, one frame of a
+  stream through its blank line; `readerPastOpen`, a
+  stream's reader with its open frame read inside a
+  deadline; and `withinDeadline`, what a wait settles
+  to, or a failure naming it once its deadline passes,
+  its timer cleared either way; it imports the test
+  signing key itself, since `./bin/test postgres`
+  preloads none),
   `response-message.ts` (a JSON `HttpMessage` for a
   test standing in for a transport or a verb),
   `cross-tab-refresh.ts` (run one body with the refresh
@@ -645,6 +668,10 @@ Run `ls`.
 Org rides the VERIFIED token claim, never the path.
 De-membership, demotion, and revocation bite at next
 mint, refresh, or exchange, or access TTL (≤ 15 min).
+A session ends 12 hours after sign-in, however it is
+used, and a refresh token signed for longer is refused
+at its next refresh, so a 30-day one minted before that
+rule shipped asks its holder to sign in again.
 See [ARCHITECTURE.md](ARCHITECTURE.md) `## Tenancy`.
 
 ### Foreign ids 404; foreign paths 403
@@ -697,7 +724,7 @@ the import, not the algorithm: credentials written since the
 scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
 verification must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
-(`api/authentication.ts:1808`). `shared/password-hash.ts`
+(`api/authentication.ts:1893`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
 new passwords without touching the old ones.
 
@@ -709,14 +736,17 @@ grep -rnE "['\"]node:|\bprocess\b" web-app/app/*.ts \
     server/ api/ shared/
 ```
 
-Fifteen lines. One is the `node:crypto` import above. Two are
-`api/access-token.ts:31` and `:35`, where the Node-compat
+Twenty-two lines. One is the `node:crypto` import above. Two
+are `api/access-token.ts:31` and `:35`, where the Node-compat
 `process` global is typed and then read through optional
 chaining (`runtime.process?.env?.[…]`) — a real reader that
 the narrower `process\.` pattern silently clears, leaving a
-one-line false all-clear. The remaining twelve are the English
-word: eleven in comments, one in the page keyword string
-`'flow, process,'` at `web-app/app/page-registry.ts:194`.
+one-line false all-clear. The remaining nineteen are the
+English word: sixteen in comments and three in strings, the
+page keyword string `'flow, process,'` at
+`web-app/app/page-registry.ts:148` and two refusals that name
+the process, at `api/notification-hub.ts:75` and
+`web-app/app/api-documentation-answers.ts:831`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`
@@ -767,12 +797,30 @@ alone. `./bin/deploy --local` runs `docker compose
 --profile '*' build` before its wipe, so every image it
 runs, a later profiled service's too, is this tree's.
 
-### Same-tab refresh; other browsers stale
+A wipe erases every token head and keeps
+`FA_JWT_HMAC_SIGNING_KEY`, and the seeded identity ids
+are constants, so a refresh token minted before a wipe
+exchanges again until its own `exp`. Rotate the key with
+every wipe: `bin/compose-lib` mints a new one for each
+local stack, and on Render the operator saves a new one
+in the web service before every `./bin/deploy --render
+… --postgres`, which sets no environment variable itself
+(ARCHITECTURE.md).
 
-A successful write notifies this tab via pub-sub and
-posts `fusion-angle:data` so other same-origin windows
-refresh. There is no LISTEN and no SSE client. A
-second browser stays stale until navigation.
+### A write repaints every shown tab
+
+A successful write paints this tab at once by the local
+send (`notify()` on its subscription channel), and the
+statement that lands it rings the bell. Each serving
+process holds one LISTEN connection, and its hub rings
+the notification stream of every shown, signed-in tab
+whose identity or organization the write names, in any
+browser, the writer's own included; each page then reads
+again through the subscriptions it already holds. A
+hidden tab holds no stream and reads once when it is
+shown. No `BroadcastChannel` carries a write between
+tabs. See ARCHITECTURE.md `## How a change reaches a
+page`.
 
 ### Field values reference attributes by id
 
@@ -849,7 +897,14 @@ as a `--preload`, not an import.
 compose passwords and URLs `bin/compose-lib` mints.
 `FA_GIT_SHA` is required too — 40 lowercase hex, never
 defaulted — and logged on purpose as `gitSha`: it names
-a commit and is no secret.
+a commit and is no secret. Neither is any of the three
+notification limits `serve` reads,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
+`FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is required,
+never defaulted, and logged on purpose in the
+`listening` record, where the operator sees what an
+environment supplied.
 The product never creates a login and never handles a
 database password.
 

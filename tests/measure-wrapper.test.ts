@@ -158,3 +158,18 @@ Deno.test('the wrapper leaves seed and api login to measure.ts',
     assertNotMatch(src, /postgres-migrate\.ts/);
     assertNotMatch(src, /compose_api_login/);
 });
+
+// measure.ts spawns the server itself, past the stubbed deno,
+// so its limits are read from the source's one constant.
+Deno.test('the measure server is handed the ruled limits', () => {
+    const source = Deno.readTextFileSync(
+        'web-app/app/measure.ts',
+    );
+    const block = source.match(
+        /const NOTIFICATION_LIMITS = \{([^}]*)\}/,
+    );
+    assert(block !== null);
+    assertMatch(block[1]!, /perIdentity: '16',/);
+    assertMatch(block[1]!, /perProcess: '1024',/);
+    assertMatch(block[1]!, /heartbeatSeconds: '20',/);
+});

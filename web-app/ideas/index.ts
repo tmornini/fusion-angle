@@ -9,10 +9,7 @@ import {
     buildSkeleton,
     loadInto,
 } from '../app/loading-states.ts';
-import {
-    bindCrossTab,
-    subscribeOnce,
-} from '../../client/channels.ts';
+import { subscribeOnce } from '../../client/channels.ts';
 import { handlePageLoadError } from '../app/page-loader.ts';
 import {
     ICON_SIZE,
@@ -68,7 +65,6 @@ let picker: CardPicker | null = null;
 export async function init(
     params?: Record<string, string>,
 ): Promise<void> {
-    const listen = bindCrossTab();
     const teamListEl = $required(
         '#ideas-list', document,
     );
@@ -99,12 +95,10 @@ export async function init(
                 $(
                     '#create-idea-btn', document,
                 )?.classList.add('hidden');
-                // Same-tab notify() paints subscribers of
-                // subscribeIdeaChanges. An empty list
-                // waits for another tab's bell instead,
-                // so a write in this tab does not wake it.
+                // The first idea change, this tab's
+                // write or a ring, reads the list again.
                 subscribeOnce(
-                    listen, init,
+                    subscribeIdeaChanges, init,
                     err => handlePageLoadError(
                         'ideas', err,
                     ),

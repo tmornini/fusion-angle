@@ -28,6 +28,7 @@ import {
     runWrite,
     attemptFor,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     postMemberDocumentOp,
 } from '../api/routes.ts';
@@ -119,6 +120,7 @@ async function leftoverMembershipMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -149,6 +151,7 @@ async function leftoverMemberParent(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

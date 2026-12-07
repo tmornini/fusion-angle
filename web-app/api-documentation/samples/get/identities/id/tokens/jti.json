@@ -79,7 +79,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:01.654000Z\",\"chain_id\":\"Wce3fJcLyA-KdefZAeqT3Q\",\"id\":\"U44gz-alugPFgs-3ziB3tQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"U44gz-alugPFgs-3ziB3tQ\"}"
+          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:01.655000Z\",\"chain_id\":\"Wce3fJcLyA-KdefZAeqT3Q\",\"id\":\"U44gz-alugPFgs-3ziB3tQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"U44gz-alugPFgs-3ziB3tQ\"}"
         }
       },
       "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/U44gz-alugPFgs-3ziB3tQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""

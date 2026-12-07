@@ -10,6 +10,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { messageStore } from '../api/message-store.ts';
 
 const COLLECTION = '/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/';
@@ -44,6 +45,7 @@ async function writePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: nextRequestAt(),
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: deleted
             ? undefined
             : input.responseBody,
