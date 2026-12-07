@@ -2850,6 +2850,65 @@ Agent `coder`, `writes`. Depends: R1 approves.
 
 ## Stage 2: an invitation to an address
 
+### Stage 2 as it is built
+
+The manager keeps this note as tasks finish. Where it and
+a later task's text differ, this note is the tree.
+
+- **Q1 is done.** Stage 1 is one commit, `Let a person
+  set a password from a mailed link`; Layer 1, the
+  Postgres suite, and the browser suite are green on it.
+  Its 58 commits rest under the local tag
+  `first-sign-in-stage1-presquash`.
+- **T2.1 is built** (`Give invitation tests a handler
+  with mail`). The task's search was stale and too
+  narrow: 22 files POST an invitation through a handler,
+  21 in memory and `tests/browser/invitations.test.ts`.
+  Each such POST goes through
+  `mailHandler(alwaysSent).handle(db, request)` on the
+  test's own `db`; a helper builds a fresh mail on each
+  call, and no file shares one at module level. Any new
+  test that POSTs an invitation does the same.
+  `tests/api-roster-verb-gaps.test.ts` POSTs
+  `/invitations/sent` and a bogus name, which answer 404
+  and are not the mail door.
+- **T2.2 is built** (`Pin the identity-creation hold`,
+  `Add the identity-creation hold`), its constant, its
+  declaration, and its `Tx` method as the Interfaces
+  block has them.
+  - `api/backend-postgres.ts` also exports
+    `IDENTITY_CREATION_HOLD_SQL`, shaped like
+    `ORGANIZATION_ROW_FOR_UPDATE_SQL`;
+    `tests/pg-races.test.ts` arms on it the same way.
+  - Call the hold only inside
+    `backend.transaction('readwrite', …)`: on a read it
+    throws `Cannot write in a readonly transaction.`
+  - It contends only with itself. No statement locks,
+    updates, or deletes the root row; a read of the root
+    and a pair's INSERT pass it (pinned). Hold, then the
+    organization row: no cycle.
+  - **For R2:** the Postgres hold does not judge its
+    answer, where `holdOrganization` throws on an empty
+    one. An organization's id comes from a request; the
+    root's presence is boot's gate (`assertLedgerRoot`),
+    so a check here is Internal Defense. The reviewer
+    weighs it.
+  - Not pinned: `tests/pg-explain.test.ts` has no case
+    for the hold's body.
+  - **T2.8:** the counts are stale as well as the list.
+    `SCHEMA.md` ("EXECUTE on eight functions, the DDL's
+    five and the fence's three"; "Three `SECURITY
+    DEFINER` functions") and `ARCHITECTURE.md` ("eight
+    named functions") are now nine and four.
+  - **A2's report says:** a database seeded before this
+    unit lacks the function. It boots and serves, and
+    once T2.3 lands every invitation POST answers 500
+    (SQLSTATE 42883) until a wipe and reseed.
+- **A mutant never wears a real subject.** A builder who
+  proves a pin on a commit (the scripts refuse a dirty
+  tree) commits the mutant on top under a subject that
+  says so, and drops it with `git reset --hard HEAD~1`.
+
 ### T2.1: Invitation tests hold a handler with mail
 
 Agent `coder`, `writes`. Depends: Q1 green. Green to green:
