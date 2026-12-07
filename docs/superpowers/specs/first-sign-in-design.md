@@ -1416,6 +1416,48 @@ The body is unchanged: `{ email, at, expiresAt }`
 
 The 404 for an unknown address is gone.
 
+**As built** (the agent's calls where the text above is
+silent; the operator may overrule each):
+
+- **"Holds no live password" is the session's own
+  rule.** A ticket rides unless the latest password
+  head is unrevoked and its status is `set`
+  (`holdsLivePassword`, the predicate of
+  `isCurrentCredential` without the id). A head left
+  `rotated` passes sign-in's password check and then
+  fails the code exchange, so a notice would send that
+  person to a sign-in that cannot finish. No product
+  door writes `rotated` on a credential; an
+  organization admin's PUT can.
+- **Neither mail names the organization or the
+  inviter.** An organization's name is an organization
+  admin's text, and a mail that carried it to any
+  address typed would make the product a relay for
+  that text. The mail says an organization has invited
+  the address; the person reads which one on the
+  invitations page once signed in.
+- **Every path reads the same.** For a new address the
+  handler still reads the membership head and the
+  credential heads, which find nothing, so the count of
+  reads tells an organization admin nothing. What still
+  differs is what the design accepts: the statement
+  writes three more rows for a new address.
+- **The loser of a race attaches.** Under the hold it
+  reads again, finds the winner's identity, lands
+  nothing, and starts over: its own pending membership,
+  its own ticket, its own mail, 201 with the winner's
+  `identity_id`. Three such turns answer 409 `the
+  invitation contended; retry`.
+- **The cap is spent before the statement.** A
+  statement the ledger then refuses, or a second
+  submit that finds the first one's pending
+  invitation after a diverged turn, has spent one
+  unit; the counter has no refund.
+- **A sender that throws** answers 500 as Stage 1's
+  seam has it. The invitation and its ticket stand, no
+  event lands, and the bell still rings; Resend sends
+  again.
+
 **The invitations view joins no `invitee_name`**
 (the agent's pick, which the operator took).
 `identityKindJoin` joins the name only for the
