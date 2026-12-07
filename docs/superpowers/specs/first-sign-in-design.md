@@ -863,7 +863,7 @@ themself".
   - the gate checks;
   - the token's sha256 and the password's scrypt hash;
   - reading the ticket head, the identity's credential
-    documents, its PII head, and its live token chains;
+    documents, and its PII head;
   - forming every pair.
 - **One statement** lands:
   - the received authorize pair, whose requester is
@@ -882,10 +882,10 @@ themself".
     `{ name, email, phone, bio }`, with every key but
     `name` copied from that head, latched in order on
     it, requester the identity;
-  - a `revoked` version of every jti in each of the
-    identity's live refresh chains, each latched in
-    order on the head it read (`revocationAppends`,
-    `shared/identity-tokens.ts:72-83`).
+  - no token document. The code document names the
+    credential above in `credential_id`, and that is
+    what ends the other sessions (amended on Stage 1's
+    review; see "How the other sessions end" below).
 - **How it lands, and the constraint the builder
   keeps.** `runStateWrite`'s siblings carry no
   response lines: a `StateSibling` is a state or a
@@ -922,22 +922,82 @@ themself".
   `api/authentication.ts:739`). The password is hashed
   once. A second redemption finds a DELETE head and
   answers 401.
-- **Why chains and not the stamp (agent's call).**
-  - The coarse logout-everywhere stamp fails closed for
-    its whole second (`api/access-token.ts:217-223`;
-    `tokenRevocationReason`,
-    `api/authentication.ts:682-705`). The code grant
-    the client runs next usually lands in that same
-    second, so the stamp would kill the new session at
-    its first refresh.
-  - Revoking the chains ends every other session at its
-    next refresh. Access tokens already minted live out
-    the named covenant (≤ 15 min,
-    `api/request-auth.ts:75-78`).
-  - A chain born between the read and the statement
-    escapes; the window is the statement's latency.
-  - For an invited identity with no password, no chain
-    exists and the rule writes nothing.
+- **How the other sessions end: the credential, not the
+  chains and not the stamp (agent's call, amended on
+  Stage 1's review).**
+  - As first approved, the statement landed a `revoked`
+    version of every jti in each live refresh chain.
+    The review proved four ways that fails decision 10:
+    - a code issued under the old password and held
+      through the redemption still minted a session
+      after it, for the code's ten minutes;
+    - a refresh that landed between an attempt's read
+      and its statement made the attempt stale, and
+      refresh is not throttled, so a session the
+      redemption should end could hold it at 409;
+    - the rows grew by one per refresh ever made, and
+      past about 4,365 the driver refuses the
+      statement, a 500 on every redemption;
+    - token-exchange mints from any access token, which
+      holds no token document, so the old session
+      renewed itself with no chain at all.
+  - As built, a session names the password credential
+    it was born from, and ends by derivation when that
+    credential is no longer the one sign-in would
+    verify (`currentPasswordCredential`: the latest
+    password head, and only while its status is `set`).
+    - The code document carries `credential_id`:
+      sign-in writes the credential it verified, or the
+      one its rehash lands; the redemption writes the
+      one its statement lands. The code exchange
+      answers its uniform 401 for a code whose
+      credential is not current.
+    - The access token and the refresh token carry the
+      signed claim `credential`, set at the code
+      exchange and copied from the presented token at
+      refresh and at token-exchange. Both doors judge
+      it in `tokenRevocationReason` and answer the
+      revoked chain's 401, byte for byte.
+    - Token documents carry nothing new. An
+      organization admin's session can write them over
+      the wire, so nothing the doors trust rests there.
+    - A token that names no credential is honored only
+      for a service identity; for a person it is
+      refused.
+  - The redemption reads and writes no token document.
+    Its statement is four rows, or five with the name,
+    whatever sessions stand, and no session can race or
+    grow it. Only the PII head of a person with no name
+    moving under three attempts in a row answers 409.
+  - The coarse logout-everywhere stamp still cannot be
+    used. It fails closed for its whole second, and the
+    code exchange the client runs next usually lands in
+    that same second, so the stamp would end the new
+    session at its first refresh.
+  - What follows, each pinned by a test:
+    - an organization admin's revocation of a
+      credential ends that person's sessions at their
+      next refresh or exchange;
+    - a sign-in that rehashes a `$pbkdf2-sha256$`
+      verifier ends that identity's other sessions,
+      once;
+    - an access token already minted passes the bearer
+      gate until its TTL (≤ 15 min), and can no longer
+      be exchanged;
+    - of two live tickets redeemed at once, the later
+      `set` stands and the earlier redemption's code or
+      session is refused.
+  - A deploy over a live database signs every person
+    out once: a token minted before it names no
+    credential. Services keep working. A code written
+    in the ten minutes before it answers 500 until it
+    expires.
+  - Not closed here, because each predates this work
+    and no longer bears on decision 10; each becomes a
+    TODO entry: token-exchange still renews a session
+    whose chain alone was revoked, and the wire PUT on
+    token documents lets an organization admin's
+    session re-arm a spent jti.
 - **What lands at rest.** The redemption pair's
   request secrets hold `Basic <token>:<password>`.
   They are fenced from `fa_api` and readable by the
@@ -1128,8 +1188,13 @@ the adapter waits.
     `name` claim equals it. For a named identity,
     `name` answers 400.
   - A redemption ends the identity's other session:
-    its refresh answers 401, while the new session's
-    refresh succeeds.
+    its refresh and its token-exchange answer 401, and
+    a code held from before the redemption mints
+    nothing, while the new session refreshes and
+    exchanges. The redemption's rows do not vary with
+    the sessions that stand, and a session that rotates
+    under it cannot refuse it (amended on Stage 1's
+    review).
   - No column `fa_api` reads holds the token, and no
     served answer carries `authentication-info:
     secret=`.
@@ -1154,6 +1219,36 @@ the adapter waits.
   - The Members detail page, opened by an organization
     admin for a co-member, offers no editable address;
     a save keeps the address unchanged.
+
+#### As built (Stage 1's review)
+
+Three things the review added, beyond the session
+mechanism amended above.
+
+- **An address has a mailbox's shape.** One shape,
+  `isMailbox` (`shared/mailbox.ts`): exactly one `@`,
+  a non-empty local part and domain, at most 254
+  characters, and no whitespace, control character, or
+  `, ; : < > " ( ) [ ] \`. Quoted local parts and
+  domain literals are refused on purpose. It is judged
+  at every gate that writes or accepts an address (the
+  PII PUT, the members statement, the invitation POST,
+  the forgot door, and `FA_MAIL_FROM`), never on the
+  read of a stored row, and the seed's write passes the
+  same gate. Before it, a stored address holding a
+  newline reached a mail's `To` line. Stage 2's
+  invitation judges it too.
+- **A sign-in that does not finish after the password
+  is set says so.** Where authorize answers 200 and the
+  token door then refuses or faults, the page says
+  "Your password was set, but sign-in did not finish.
+  Sign in with your new password." and links to
+  sign-in. The password is set and the link is spent,
+  so "try again" was false.
+- **A session ended elsewhere lands on sign-in.** A
+  gated page whose boot meets the 401 at the refresh or
+  at the exchange after it clears its session and goes
+  to sign-in, with no fault shown.
 
 ### Stage 2: an invitation to an address
 
@@ -1482,7 +1577,7 @@ and the operator merges a finished unit with
 |---|---|
 | Abandoned or expired (invitation) | the identity, the address-only PII, the expired pending membership, the unspent ticket head, the delivery events, and the POST pair whose fenced request body holds the address |
 | Abandoned or expired (forgot) | the ticket head, and the received pair whose fenced request body holds the address |
-| Spent | the ticket's DELETE head; the credential pair with its verifier line; the PII successor, when the person named themself; the code document, spent later by the grant; the redemption pair, whose fenced request secrets hold the spent token and the password; and the chains' revoked versions |
+| Spent | the ticket's DELETE head; the credential pair with its verifier line; the PII successor, when the person named themself; the code document, spent later by the grant; the redemption pair, whose fenced request secrets hold the spent token and the password. No token document is written |
 | Superseded | the ticket's PUT head, invalid by derivation |
 
 **Each copy of an address, and what removal reaches:**
@@ -1756,11 +1851,16 @@ one approved.
    - a forgot-password ticket lives 60 minutes, a named
      constant.
 10. **Forgot password ends the identity's other
-    sessions.** Pick: yes. Every redemption revokes the
-    identity's live refresh chains in its own
-    statement. The logout-everywhere stamp cannot be
-    used: it fails closed for its whole second and
-    would end the session the redemption itself mints.
+    sessions.** Pick: yes. A session names the password
+    credential it was born from, and the redemption's
+    new credential ends every session that names
+    another (the mechanism amended on Stage 1's review;
+    as approved, the redemption revoked the identity's
+    live refresh chains in its own statement, which the
+    review proved does not hold). The logout-everywhere
+    stamp cannot be used: it fails closed for its whole
+    second and would end the session the redemption
+    itself mints.
 11. **The canonical link origin.** Pick:
     `https://fusionangle.com` through
     `FA_PUBLIC_ORIGIN`, never the request's `Host`.
