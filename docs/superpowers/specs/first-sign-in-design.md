@@ -1000,13 +1000,12 @@ themself".
     whose chain alone was revoked; the wire PUT on
     token documents lets an organization admin's
     session re-arm a spent jti; and an organization
-    admin's PUT can change an identity's kind, which
+    admin's PUT could change an identity's kind, which
     the rule for a token that names no credential reads
-    at each request, and which may let that
-    organization admin register keys on a co-member and
-    take a service token in that person's name (read in
-    the second review, not run; the operator's
-    decision).
+    at each request, and which let that organization
+    admin register keys on a co-member and take a
+    service token in that person's name. That last one
+    is closed in this unit by decision 13.
 - **What lands at rest.** The redemption pair's
   request secrets hold `Basic <token>:<password>`.
   They are fenced from `fa_api` and readable by the
@@ -1713,7 +1712,10 @@ It is filed as a new TODO entry, not closed here.
     signed in."
   - "A client chooses an invitation's lifetime, and so
     its ticket's": `invitationFields` checks only that
-    `expiresAt` is after `at` (`:737-744`).
+    `expiresAt` is after `at` (`:737-744`). After
+    decision 9's cap it is "An invitation's ticket
+    outlives a revoke, a decline, or a password set
+    beside it".
   - "Cap mail per organization, and handle bounces."
 
 **Docs:**

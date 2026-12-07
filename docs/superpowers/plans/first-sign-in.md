@@ -3919,6 +3919,80 @@ approves.
 
 ## The adapter's tail of unit 2
 
+### The tail as built
+
+The manager keeps this note. Where it and a task's text
+differ, this note is the tree.
+
+- **Q2, B2, FB2.** Stage 2 is one commit, `Invite a
+  person by address and mail the link`. B2 ran as two
+  `planner` reviewers (the server across both stages;
+  the shipping list, the documents, and the pages):
+  one approved, one asked for a test that exchanges a
+  first credential's code. FB2 folded nine fixes into
+  the two stage commits by `--fixup` and autosquash.
+- **G2's composed-outbox step** waited: the harness's
+  permission check gave no verdict on that command five
+  times. Layer 2 and Postgres were green at its tip.
+- **The operator's answers (2026-12-06)**, recorded in
+  the design's decisions 1, 9, and 13:
+  - the vendor and the sending domain are
+    configuration: `FA_MAIL_TRANSPORT=provider:<vendor>`
+    (`postmark`, `resend`, `sendgrid`, `sendgrid-eu`),
+    `FA_MAIL_FROM`, `FA_MAIL_API_KEY`;
+  - an invitation's ticket lives at most 14 days
+    (`invitationTicketExpiry`, folded into Stage 2);
+  - an identity's kind does not change: a commit of its
+    own, `Refuse a change of an identity's kind`, 409
+    `the kind cannot be changed`, closing TODO's "An
+    identity's kind can be changed".
+- **T1.12 is built** (`Send mail through the provider
+  adapter`): `server/mail-provider.ts` holds the vendor
+  table, each vendor's request and answer rules, and
+  the retry loop; vendor names stay in that file. The
+  vendors' facts were read from their own
+  documentation on 2026-12-06. Boot refuses `provider`
+  without a vendor (`MAIL_VENDOR_MISSING`), an unknown
+  vendor (`MAIL_VENDOR_UNKNOWN`), and a key no header
+  can hold (`MAIL_API_KEY_MALFORMED`).
+- **RA ran as two `planner` reviewers** (the adapter;
+  the cap and the kind). The adapter's three should-fix
+  items (a malformed key, a timeout test that could
+  hang, a console capture that missed `log` and
+  `debug`) and the kind's missing test were folded in
+  by FA.
+- **Unit 2 is four commits and plan notes:** Stage 1,
+  Stage 2, the kind refusal, the adapter. A2's "three
+  commits" is four.
+- **For the merge report:**
+  - a deploy needs a wipe and reseed; every person is
+    signed out once at their next refresh; a code from
+    the ten minutes before answers 500 until it
+    expires; on a database seeded before this unit an
+    invitation POST answers 500 (and 429 after five per
+    address), while sign-in, forgot, set-password, and
+    Resend work;
+  - production needs `FA_MAIL_TRANSPORT=provider:<vendor>`,
+    `FA_MAIL_API_KEY`, `FA_MAIL_FROM`, and
+    `FA_PUBLIC_ORIGIN` in Render's env, and the
+    sending domain verified at the vendor with its SPF,
+    DKIM, and DMARC;
+  - a revoked or declined invitation voids no ticket,
+    which lives at most 14 days;
+  - at Postmark and SendGrid a retry can deliver a mail
+    twice;
+  - the API documentation's forgot sample names a
+    seeded address on a real-world domain.
+- **Open, the operator's:** a service identity's
+  registration can be written by an organization admin
+  of any organization where that service is seated, so
+  that organization admin can take a token with the
+  service's roles in every organization (TODO's "An
+  organization admin seats an identity without its
+  consent"). FA ranked the direct-seat leg `1L`; a
+  service seated in two organizations, or re-seated
+  after its removal, needs no second fault.
+
 ### T1.12: The provider adapter, unit 2's third commit
 
 Agent `planner`, `writes`. Depends: G2. **Blocked:
