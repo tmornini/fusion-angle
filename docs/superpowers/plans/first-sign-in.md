@@ -2958,6 +2958,96 @@ a later task's text differ, this note is the tree.
       the request chooses (decision 9, and a TODO entry
       T2.8 files). The smallest cap is a server-side
       bound on the ticket alone; the operator's call.
+- **No agent of type `architect` runs from here on**
+  (the operator, after T2.6: the Fable budget is
+  spent). R2, B2, and RA go to `planner`; R2 and B2
+  each to two independent reviewers splitting the
+  work, and the manager checks each finding against
+  the code before a fix round. Commits from T2.4 on
+  carry `Co-Authored-By: Claude Opus 5.5
+  <noreply@anthropic.com>`.
+- **T2.4 is built** (`Pin the invitations views to one
+  answer per path`, `Join no invitee name on the
+  invitations views`).
+  - `identityKindJoin` decides by each row's own state,
+    not the view's: `invitee_name` only for `accepted`
+    and `removed` (`MEMBERSHIP_VIEW_STATES`, now
+    exported from `api/membership-gate.ts`),
+    `latest_delivery` only for `pending`. The item GET
+    has no view, and an unfiltered read mixes states.
+  - `latest_delivery` is the last event in the store's
+    (response_at, id) order, read once per view in one
+    batched read; a malformed event is a 500.
+    `shared/types.ts` holds `InvitationDelivery`.
+  - An invitee with no live address carries
+    `identity_kind`, and `latest_delivery` when
+    pending, with no `invitee_email`.
+  - `api/membership-search.ts` is unchanged: no search
+    reaches a pending, declined, or revoked row.
+  - **The whole-answer normalizer** is
+    `tests/fixtures/whole-answer.ts` (`wholeAnswerOf`,
+    `WholeAnswer`, `VARYING_HEADERS`, `substituted`);
+    `tests/http-fixtures.ts` exports
+    `deliveryEventsOf(db, name)`. Memory stamps are
+    milliseconds: two events in one millisecond order
+    by random id.
+  - The presenter's title is the address and its
+    subtitle the dates; `latestDelivery` is on
+    `SentInvitation` and rendered by no page yet.
+- **T2.5 is built** (`Pin Resend of a pending
+  invitation`, `Resend an invitation and record its
+  delivery`).
+  - `deliverInvitation(db, mail, name, email, ticket,
+    nameBlank, recorded)` is the one send-and-record
+    path: the invitation POST records an `events`
+    statement, Resend a `siblings` statement whose
+    parent is the event, answered `created`.
+  - The 412 is a local `latchHolds` over the whole
+    If-Match list (RFC 9110 §13.1.1), because
+    `isStalePairLatch` reads one tag and would pass a
+    list of stale ones.
+  - Credential heads are read before the counter, as
+    the POST does, so a 500 spends nothing.
+  - The received pair is a POST at `/invitations/<name>/`
+    named `deliveries`, off the events collection.
+  - The client verb is
+    `postInvitationDelivery(ctx, sent.message)`; the
+    answer is the event's message, a 409 or 412 a
+    `RequestError`. Resend leaves the invitation's head
+    where it was, so the held message latches again.
+  - `api/api.ts` names the route in
+    `invitationWriteOwnsNotification`; the API
+    documentation lists Resend's 201, 409, and 429.
+  - **For R2:** Resend's `Location` names a storage
+    path no GET serves, where the invitation POST's
+    names the API nest; a replayed Resend sends again
+    (its counter, three an hour, bounds it); the
+    invitation POST's 429 is missing from the API
+    documentation's answers.
+- **T2.6 is built** (`Pin a human member statement to
+  400`, `Retire the members statement's human kind`).
+  - `kind: 'human'` is refused as any unknown kind:
+    400 `{"error":"invalid member kind \"human\" on
+    MembershipCreate"}`.
+  - `postHumanMemberCreation`,
+    `humanMemberCreationFromDraft`, and the dialog's
+    human form are gone; `InvitationOutcome` is
+    `'sent' | 'already-member'`, and a 404 from the
+    invitation POST throws.
+  - The Add Member dialog now opens on AI, its first
+    remaining radio.
+  - `POST identities/` with `kind: 'person'` still
+    lands an identity with no address (SP-6's to
+    retire); what is pinned is that only an invitation
+    lands an address on a new identity.
+  - `tests/identity-fixtures.ts` exports
+    `seedProfiledPerson`; tests that stood a member up
+    through the human kind now seed one.
+  - **T2.8:** `API.md` still lists the human kind;
+    `TEST-PLAN.md` cites the retired tests and relies
+    on the human add in AA5 and the later Jordan Rivera
+    steps, and describes `no-identity`; `TODO.md` names
+    `postHumanMemberCreation`.
 
 ### T2.1: Invitation tests hold a handler with mail
 
