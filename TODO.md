@@ -1089,7 +1089,7 @@ Each entry carries its oracle.
   says nothing: a drop's handler returns when the item
   it held is gone (`web-app/ideas/index.ts:242`,
   `web-app/records/index.ts:176`,
-  `web-app/projects/index.ts:196`,
+  `web-app/projects/index.ts:203`,
   `web-app/organization/index.ts:264`), as do the
   objective
   reactivate and archive clicks
@@ -1329,7 +1329,7 @@ measurement, and internal work.
   Needs two bells inside one
   fetch window; a pending flag would close it but
   reintroduces the shared state the design avoids —
-  `client/channels.ts:76-87`
+  `client/channels.ts:109-120`
   Rank: 2 · I · C1
 - The records list's steady-state subscribe is
   fire-and-forget. `subscribeRecordChanges(async () => {
@@ -1495,7 +1495,7 @@ measurement, and internal work.
   ring that lands in between. The members page
   subscribes inside `loadInto`'s `onData`, after
   `getMembers` and the profile round trip
-  (`web-app/members/index.ts:180-182`), the records list
+  (`web-app/members/index.ts:175-179`), the records list
   after its load's `getRecords`
   (`web-app/records/index.ts:154`), and the ideas list in
   `onIdeasLoaded` (`web-app/ideas/index.ts:232`); a
@@ -2353,7 +2353,7 @@ measurement, and internal work.
   Rank: 4 · I · C1
 - An idea write after the ideas document is gone logs
   `page failed to init`. The empty ideas list arms
-  `subscribeOnce` (`client/channels.ts:81-85`), whose
+  `subscribeOnce` (`client/channels.ts:114-118`), whose
   next wake, a ring or a same-tab idea write, re-runs
   `init` (`web-app/ideas/index.ts:65`). A same-tab idea
   write waking the empty list is accepted: the bell
@@ -4206,9 +4206,9 @@ measurement, and internal work.
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:279-287`,
-  `:349-366`, beside the save's own re-read at
-  `:683`); `#noteMutation` / `history()` beside
+  bell, `web-app/members/detail.ts:280-284`,
+  `:339-356`, beside the save's own re-read at
+  `:673`); `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header

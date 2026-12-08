@@ -1446,9 +1446,15 @@ The subscription channels. A ring reaches every
 subscription channel at once (`ringSubscriptionChannels`,
 `client/channels.ts`), then at most once a second while
 rings keep arriving, and each page reads again through
-the subscriptions it already holds. A subscriber that
-throws is reported (`reportError`), and every other
-still hears the ring. A painted panel
+the subscriptions it already holds. A handler that hears
+several channels holds them through one `subscribeToAny`
+(`client/channels.ts`), which runs it a microtask after
+a burst, once however many of its channels the burst
+reached: a ring, which sends on every channel in one
+loop, reads once per handler and not once per channel,
+and so does a write that notifies two kinds. A
+subscriber that throws is reported (`reportError`), and
+every other still hears the ring. A painted panel
 reads again in place and keeps what the person chose
 while the new read still has it; a first load keeps its
 loading state. A channel has two inputs: this tab's own
