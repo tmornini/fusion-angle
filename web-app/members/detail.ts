@@ -126,6 +126,15 @@ type PageState = HumanState | AIState | ServiceState;
 // latch, or an AI or service member.
 type MemberRead = HumanMemberDetail | AIMember | ServiceMember;
 
+// Each kind's change channel, by the variant the page holds.
+const memberChangesOf = {
+    human: subscribeHumanMemberChanges,
+    ai: subscribeAIMemberChanges,
+    service: subscribeServiceMemberChanges,
+} satisfies Record<
+    PageState['variant'], (fn: () => void) => () => void
+>;
+
 let state: PageState | null = null;
 let pageContainer: HTMLElement | null = null;
 let removal: SeatRemoval | null = null;
@@ -276,13 +285,11 @@ export async function init(
                 .renderShell(container);
             bindStableListeners(container);
 
-            subscribeHumanMemberChanges(
-                () => void refresh(memberId),
-            );
-            subscribeAIMemberChanges(
-                () => void refresh(memberId),
-            );
-            subscribeServiceMemberChanges(
+            // A member's kind never changes, so the page
+            // hears its own kind's channel alone: a ring
+            // reaches every channel, and each more would
+            // be one more read of the same member.
+            memberChangesOf[state.variant](
                 () => void refresh(memberId),
             );
         },
