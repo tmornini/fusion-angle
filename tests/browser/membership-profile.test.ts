@@ -316,10 +316,18 @@ function isSeatsRead(request: PausedRequest): boolean {
         && request.url.includes('/memberships/?state=accepted');
 }
 
-// The profile's bell starts a refresh whose member read
-// answers before the contact hop lands. Held at its next
-// read, it resolves after the save's reload: it must not
-// bring back the phone the page's own write replaced.
+// The refreshes the profile's write starts before the
+// contact hop lands: one by the local send, and one for each
+// of the page's three member channels when the stream rings
+// the writer's tab for that same write (bell reaches the
+// browser, Decision 11), since a ring is for every
+// subscription channel alike.
+const REFRESHES_BEFORE_CONTACT_HOP = 4;
+
+// The profile's bell starts refreshes whose member reads
+// answer before the contact hop lands. Held at their next
+// read, they resolve after the save's reload: none may bring
+// back the phone the page's own write replaced.
 Deno.test(
     'a refresh sent before the contact hop never undoes the save',
     async () => {
@@ -343,14 +351,19 @@ Deno.test(
                     async (hold) => {
                         await page.evaluate(`document.querySelector(`
                             + `'#member-save-btn').click()`);
-                        // The seats read is sent only once the
+                        // A seats read is sent only once its
                         // refresh's member read has answered,
                         // which the held contact hop precedes.
-                        await hold.heldAtLeast(2);
+                        await hold.heldAtLeast(
+                            1 + REFRESHES_BEFORE_CONTACT_HOP,
+                        );
                         hold.stopHolding();
-                        assertEquals(kinds, ['pii', 'seats']);
+                        assertEquals(kinds, [
+                            'pii',
+                            ...Array(REFRESHES_BEFORE_CONTACT_HOP)
+                                .fill('seats'),
+                        ]);
                         const pii = await hold.next();
-                        const seats = await hold.next();
                         await hold.release(pii);
                         await page.until(
                             `[...document.querySelectorAll(`
@@ -362,7 +375,7 @@ Deno.test(
                             + JSON.stringify(EDITED_PHONE),
                             'saved, in read mode, with the new phone',
                         );
-                        await hold.release(seats);
+                        await hold.releaseHeld();
                         await stays(page, PAGE_PHONE, STAY_MS);
                     },
                 );
