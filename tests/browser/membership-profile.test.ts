@@ -5,6 +5,7 @@ import {
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { sleep } from '../../web-app/app/cdp-client.ts';
 import {
     ORGANIZATION_TWO,
     STARK_ORGANIZATION,
@@ -317,12 +318,11 @@ function isSeatsRead(request: PausedRequest): boolean {
 }
 
 // The refreshes the profile's write starts before the
-// contact hop lands: one by the local send, and one for each
-// of the page's three member channels when the stream rings
-// the writer's tab for that same write (bell reaches the
-// browser, Decision 11), since a ring is for every
-// subscription channel alike.
-const REFRESHES_BEFORE_CONTACT_HOP = 4;
+// contact hop lands: one by the local send, and one when the
+// stream rings the writer's tab for that same write (bell
+// reaches the browser, Decision 11). The page hears its own
+// member's channel alone, so the ring is one refresh.
+const REFRESHES_BEFORE_CONTACT_HOP = 2;
 
 // The profile's bell starts refreshes whose member reads
 // answer before the contact hop lands. Held at their next
@@ -357,6 +357,9 @@ Deno.test(
                         await hold.heldAtLeast(
                             1 + REFRESHES_BEFORE_CONTACT_HOP,
                         );
+                        // A surplus refresh would be held in
+                        // this window too, and counted.
+                        await sleep(STAY_MS);
                         hold.stopHolding();
                         assertEquals(kinds, [
                             'pii',
