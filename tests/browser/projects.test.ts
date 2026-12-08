@@ -6,7 +6,7 @@ import {
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
-import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { pollUntil, sleep } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 // A seeded approved, baseline-scored Stark project: its
@@ -337,6 +337,45 @@ Deno.test(
         });
     },
 );
+
+// A seeded project the next test leaves closed, so only
+// the list's score column reads its baseline scores.
+const COMPLIANCE_AUDIT = 'OjDbHdsCibzUBZCSRSqucw';
+// One ring wakes the project, score, and objective channels
+// at once, and the page hears all three with one handler:
+// one read of the score column.
+const SCORE_COLUMN_READS = 1;
+// Long enough for a surplus read to be sent and held.
+const STAY_MS = 1500;
+
+Deno.test('one ring reads the score column once', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openProjects(
+            page, origin, 'id=' + CUSTOMER_SEGMENTATION,
+        );
+        await untilPanelHolds(page, CUSTOMER_SEGMENTATION);
+        await withHeldRequests(
+            page,
+            `*/projects/${COMPLIANCE_AUDIT}/*`,
+            (request) => request.method === 'GET'
+                && new URL(request.url).pathname.endsWith(
+                    '/objective-baseline-scores/',
+                ),
+            async (hold) => {
+                await writeBehindPages(origin);
+                await hold.heldAtLeast(SCORE_COLUMN_READS);
+                // A surplus read would be held in this window
+                // too, and counted.
+                await sleep(STAY_MS);
+                hold.stopHolding();
+                assertStrictEquals(
+                    hold.heldCount(), SCORE_COLUMN_READS,
+                );
+                await hold.releaseHeld();
+            },
+        );
+    });
+});
 
 Deno.test(
     'the project heading stays while the panel scrolls',
