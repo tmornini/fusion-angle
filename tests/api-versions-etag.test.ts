@@ -564,6 +564,39 @@ async function deleteIdentityDocument(
     );
 }
 
+// A second identity version, written below the gate. The
+// gate now refuses it: an identity body is its kind alone
+// and a kind is frozen, so a restatement lands nothing.
+// The versions routes still serve a history that holds
+// two, so the pair is written the way the ledger holds one.
+async function putIdentityBelowGate(
+    db: DbAdapter,
+    id: string,
+    body: Record<string, unknown>,
+): Promise<void> {
+    const messagePair = await formWriteMessagePair({
+        method: 'PUT',
+        pathname: '/identities/' + id,
+        routePattern: 'identities/:id',
+        routeSegments: ['identities', ':id'],
+        pathSegments: ['identities', id],
+        headerFields: [],
+        body,
+        requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
+        requestAt: '2026-08-01T00:00:00.000000Z',
+        organization: undefined,
+        event: EVENT_FOR_NOBODY,
+        responseBody: { id, ...body },
+        operationId: generateIdentifier(),
+        requestId: generateIdentifier(),
+    });
+    await runWrite(
+        db,
+        attemptFor([messagePair]),
+        [messagePair],
+    );
+}
+
 async function seatCoMember(db: DbAdapter): Promise<string> {
     const id = generateIdentifier();
     await seedSeat(
@@ -613,18 +646,16 @@ Deno.test(
         const token = await organizationToken();
         const id = await seatCoMember(db);
         const path = '/identities/' + id;
-        // The seat's own person document is the first PUT;
-        // the second gives the person a profile, since a kind
-        // does not change.
+        // The seat's own person document is the first version;
+        // the second gives the person a profile, as the ledger
+        // held one before an identity body became its kind alone.
         const profile = {
             title: 'Engineer', department: 'R&D',
             strengths: ['focus'], team_dimensions: { drive: 3 },
         };
-        const second = await handleRequest(db, req(
-            'PUT', path, token, { kind: 'person', ...profile },
-        ));
-        assertStrictEquals(second.status, 200);
-        await second.body?.cancel();
+        await putIdentityBelowGate(
+            db, id, { kind: 'person', ...profile },
+        );
         const list = await handleRequest(db, req(
             'GET', path + '/versions/', token,
         ));
