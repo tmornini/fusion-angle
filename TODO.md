@@ -2303,6 +2303,24 @@ measurement, and internal work.
   Rank: 3 · III · C3
 - Attribute drag-reorder (TEST-PLAN R8)
   Rank: 3 · V · C2
+- Versions routes for the identity's singleton documents —
+  `identities/:id/pii`, `identities/:id/registration`, and
+  `identities/:id/default-organization` each append a pair
+  per PUT, and none serves `versions/` or
+  `versions/:etag`; only the identity itself and an
+  invitation (`identities/:id/invitations/:membership-id`)
+  do. Since an identity's body is its kind alone and a
+  kind is frozen (first-sign-in), the identity holds one
+  version, and `tests/api-versions-etag.test.ts` 'two
+  identity PUTs list oldest first, each part the item its
+  tag serves' writes its second version below the gate,
+  a history the product can no longer write. The ordering
+  test belongs on `pii`, whose name, phone, and bio still
+  change. Oracle: on each of the three, two PUTs then a
+  GET of `versions/` lists oldest first, each part the
+  item its tag serves, and a deleted head is 410; the
+  identity test drops its below-gate write.
+  Rank: 3 · VI · C2
 - A person identity's genesis also creates that
   person's personal organization, an organization like
   any other, with an accepted `admin` membership, in
