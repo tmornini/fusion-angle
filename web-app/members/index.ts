@@ -8,6 +8,7 @@ import {
 } from '../app/safe-html.ts';
 import { showToast } from '../app/toast.ts';
 import { createPageAbort } from '../app/page-lifecycle.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import {
     extractErrorMessage,
     reportFault,
@@ -171,9 +172,11 @@ export async function init(): Promise<void> {
                 { signal },
             );
 
-            subscribeHumanMemberChanges(rereadMembers);
-            subscribeAIMemberChanges(rereadMembers);
-            subscribeServiceMemberChanges(rereadMembers);
+            subscribeToAny([
+                subscribeHumanMemberChanges,
+                subscribeAIMemberChanges,
+                subscribeServiceMemberChanges,
+            ], rereadMembers);
             // Text typed during the load, or a box the
             // browser restored on history navigation,
             // searches as if typed.

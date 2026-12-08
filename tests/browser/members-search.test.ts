@@ -1,4 +1,4 @@
-import { assert } from '@std/assert';
+import { assert, assertStrictEquals } from '@std/assert';
 import { buildMembers } from
     '../../api/mock-data/members.ts';
 import {
@@ -20,6 +20,7 @@ import {
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { sleep } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 
@@ -29,9 +30,12 @@ const TYPO = 'Rodrigez';
 // A service member the seed does not carry, written after
 // the page painted its roster.
 const NEWCOMER = 'Quillfeather';
-// One ring wakes the human, AI, and service channels,
-// and each re-reads the roster.
-const BELLS = 3;
+// One ring wakes the human, AI, and service channels at
+// once, and the page hears all three with one handler: one
+// read of the roster.
+const BELL_READS = 1;
+// Long enough for a surplus read to be sent and held.
+const STAY_MS = 1500;
 
 function seededId(name: string): string {
     const member = buildMembers().find((m) => m.name === name);
@@ -205,8 +209,14 @@ Deno.test(
                 );
                 await holdRosterReads(page, async (hold) => {
                     await writeBehindPages(origin);
-                    await hold.heldAtLeast(BELLS);
+                    await hold.heldAtLeast(BELL_READS);
+                    // A surplus read would be held in this
+                    // window too, and counted.
+                    await sleep(STAY_MS);
                     hold.stopHolding();
+                    assertStrictEquals(
+                        hold.heldCount(), BELL_READS,
+                    );
                     await typeInBox(page, NEWCOMER);
                     await page.until(
                         hasRow(newcomer),
