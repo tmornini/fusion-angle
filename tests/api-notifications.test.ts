@@ -56,6 +56,8 @@ import {
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
 import { seedIdentityCredential } from './identity-fixtures.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { seededMockDb, testHashPassword } from './mock-seed.ts';
 import { organizationToken } from './token-fixtures.ts';
 
@@ -88,6 +90,9 @@ function membersOf(organization: Id): readonly Id[] {
 }
 
 const MEMBER = membersOf(STARK)[0]!;
+const MEMBER_EMAIL = buildMembers().find(
+    (member) => member.id === MEMBER,
+)!.email;
 const BYSTANDER = membersOf(STARK)[1]!;
 const WAYNE_MEMBER = membersOf(ORGANIZATION_TWO)[0]!;
 // A writer in each organization who is not ADMIN: its write
@@ -325,12 +330,14 @@ async () => {
     // it is revoked before the stream opens: the invitation
     // then lands a row, and its ring is the stream's first.
     await revokeInvitation(db, admin);
+    // An invitation mails its invitee: the door holds a sender.
+    const door = mailHandler(alwaysSent);
     await underFakeTime(async (time) => {
         const reader = await openedStream(
             db, INVITEE, await streamToken(INVITEE, undefined, []),
         );
         const at = nowUtc();
-        await answered(await handleRequest(db, apiRequest({
+        await answered(await door.handle(db, apiRequest({
             method: 'POST',
             path: '/organizations/' + STARK + '/invitations/',
             token: admin,
@@ -364,9 +371,11 @@ Deno.test(
                 method: 'PUT',
                 path: '/identities/' + MEMBER + '/pii',
                 token: await organizationToken(ADMIN, STARK),
+                // The member's own address: an edit cannot
+                // change it.
                 body: {
                     name: 'Ada',
-                    email: 'ada@example.com',
+                    email: MEMBER_EMAIL,
                     phone: '',
                     bio: '',
                 },

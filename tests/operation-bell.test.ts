@@ -32,6 +32,8 @@ import {
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     recordingBackend,
     rungOf,
@@ -52,10 +54,11 @@ const PASSWORD = 'hunter2-s3cret';
 const PKCE_VERIFIER = 'pkce-verifier-operation-bell';
 const STARK = STARK_ORGANIZATION;
 const INVITEE = buildUnaffiliatedIdentity().id;
-const MEMBER = buildMembers().find(
+const MEMBER_SEEDED = buildMembers().find(
     (member, index) => member.id !== ADMIN
         && assignOrganization(index) === STARK,
-)!.id;
+)!;
+const MEMBER = MEMBER_SEEDED.id;
 // A member of the seed's other organization, and of no
 // other.
 const WAYNE_MEMBER = buildMembers().find(
@@ -248,9 +251,11 @@ async () => {
                 method: 'PUT',
                 path: '/identities/' + MEMBER + '/pii',
                 token,
+                // The member's own address: an edit cannot
+                // change it.
                 body: {
                     name: 'Ada',
-                    email: 'ada@example.com',
+                    email: MEMBER_SEEDED.email,
                     phone: '',
                     bio: '',
                 },
@@ -285,9 +290,11 @@ async () => {
             body: { state: 'revoked', at: nowUtc() },
         })),
     ), 200);
+    // An invitation mails its invitee: the door holds a sender.
+    const door = mailHandler(alwaysSent);
     const at = nowUtc();
     const step = await stepOf(world, async () => {
-        await answered(await handleRequest(world.db, apiRequest({
+        await answered(await door.handle(world.db, apiRequest({
             method: 'POST',
             path: '/organizations/' + STARK + '/invitations/',
             token,
@@ -313,21 +320,15 @@ async () => {
             method: 'POST',
             path: '/organizations/' + STARK + '/memberships/',
             token,
+            // A person joins only by invitation: the
+            // statement seats a service.
             body: {
                 id: NEW,
-                kind: 'human',
+                kind: 'service',
                 membership: { type: 'member', at: nowUtc() },
-                identity: {
-                    title: 'Engineer',
-                    department: 'Product',
-                    strengths: [],
-                    team_dimensions: {},
-                },
-                pii: {
-                    name: 'Alice',
-                    email: 'alice@example.com',
-                    phone: '',
-                    bio: '',
+                service: {
+                    name: 'Nightly import',
+                    description: 'Loads the ledger export',
                 },
             },
         })), 201);
@@ -398,29 +399,34 @@ async () => {
 // A body's identity_id names no bell: a write rings its
 // fenced organization, its route's identity, and its actor.
 
-// A credential keeps its body's own identity_id, tied to no
-// path: a rule that read the validated success body would
-// let an organization admin ring a member of another
-// organization at will.
+// A credential's body names its own identity_id: one that is
+// not the path's is refused before anything lands, so an
+// organization admin cannot ring a member of another
+// organization through it.
 Deno.test('a credential body identity_id names no bell',
 async () => {
     const world = await recordedWorld();
     const token = await organizationToken(ADMIN, STARK);
     const step = await stepOf(world, async () => {
-        await answered(await handleRequest(world.db, apiRequest({
+        const response = await handleRequest(world.db, apiRequest({
             method: 'PUT',
             path: '/identities/' + ADMIN + '/credentials/'
                 + generateIdentifier(),
             token,
+            // A credential over the wire is a revocation.
             body: {
                 identity_id: WAYNE_MEMBER,
                 kind: 'password',
-                status: 'set',
+                status: 'revoked',
                 at: nowUtc(),
             },
-        })), 201);
+        }));
+        assertEquals(response.status, 400);
+        assertEquals(await response.json(), {
+            error: 'identity_id does not match path identity',
+        });
     });
-    assertEquals(rungOf(step), [scoped([STARK], [ADMIN])]);
+    assertEquals(rungOf(step), []);
 });
 
 // A rule that read the raw request body would carry this
