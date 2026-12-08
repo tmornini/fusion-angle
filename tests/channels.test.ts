@@ -4,6 +4,8 @@ import {
     createSubscriptionChannel,
     ringSubscriptionChannels,
     subscribeOnce,
+    subscribeToAny,
+    type SubscriptionChannel,
 } from '../client/channels.ts';
 
 Deno.test('subscribe receives subsequent send', () => {
@@ -165,6 +167,176 @@ function reportedDuring(body: () => void): unknown[] {
     }
     return errors;
 }
+
+// One turn of the event loop: every microtask queued
+// before it has run, and a rejection none handled has been
+// reported.
+function turn(): Promise<void> {
+    return new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    });
+}
+
+// Three channels, a handler that counts its runs heard on
+// all of them, and that handler's unsubscribe.
+function heardOnThree(): {
+    readonly channels: readonly SubscriptionChannel[];
+    runs(): number;
+    unsubscribe(): void;
+} {
+    const channels = [
+        createSubscriptionChannel(),
+        createSubscriptionChannel(),
+        createSubscriptionChannel(),
+    ];
+    let runs = 0;
+    const unsubscribe = subscribeToAny(
+        channels.map((channel) => channel.subscribe),
+        () => {
+            runs += 1;
+        },
+    );
+    return { channels, runs: () => runs, unsubscribe };
+}
+
+// A ring reaches every channel in one synchronous loop: a
+// handler heard on three runs once, not three times.
+Deno.test('one ring runs a handler of many channels once', async () => {
+    const heard = heardOnThree();
+    try {
+        ringSubscriptionChannels();
+        await turn();
+        assertStrictEquals(heard.runs(), 1);
+        ringSubscriptionChannels();
+        await turn();
+        assertStrictEquals(heard.runs(), 2);
+    } finally {
+        heard.unsubscribe();
+    }
+});
+
+// This tab's own write paints at once whichever of the
+// channels it names.
+Deno.test('a notify on any one channel runs the handler', async () => {
+    const heard = heardOnThree();
+    try {
+        const runs: number[] = [];
+        for (const channel of heard.channels) {
+            channel.notify();
+            await turn();
+            runs.push(heard.runs());
+        }
+        assertEquals(runs, [1, 2, 3]);
+    } finally {
+        heard.unsubscribe();
+    }
+});
+
+// A write that names two channels notifies both in one
+// burst, which is one change to read.
+Deno.test('notifies in one burst run the handler once', async () => {
+    const heard = heardOnThree();
+    try {
+        heard.channels[0]!.notify();
+        heard.channels[1]!.notify();
+        heard.channels[0]!.notify();
+        await turn();
+        assertStrictEquals(heard.runs(), 1);
+    } finally {
+        heard.unsubscribe();
+    }
+});
+
+// The writer's local send and the stream's echo of it come
+// in different turns, and each runs the handler (D11).
+Deno.test('a notify, then a ring a turn later, runs it twice',
+    async () => {
+        const heard = heardOnThree();
+        try {
+            heard.channels[2]!.notify();
+            await turn();
+            ringSubscriptionChannels();
+            await turn();
+            assertStrictEquals(heard.runs(), 2);
+        } finally {
+            heard.unsubscribe();
+        }
+    },
+);
+
+// A handler that throws is reported where an uncaught
+// error goes, and one that rejects where an unhandled
+// rejection goes, as a handler on one channel is; another
+// subscriber of the channel still hears.
+Deno.test('a handler of many channels reports its own failure',
+    async () => {
+        const first = createSubscriptionChannel();
+        const second = createSubscriptionChannel();
+        const thrown = new Error('a page failed to read');
+        const rejected = new Error('a page read failed');
+        const errors: unknown[] = [];
+        const reasons: unknown[] = [];
+        const takeError = (event: Event): void => {
+            event.preventDefault();
+            errors.push((event as ErrorEvent).error);
+        };
+        const takeRejection = (
+            event: PromiseRejectionEvent,
+        ): void => {
+            event.preventDefault();
+            reasons.push(event.reason);
+        };
+        let othersHeard = 0;
+        const detach = [
+            subscribeToAny(
+                [first.subscribe, second.subscribe],
+                () => {
+                    throw thrown;
+                },
+            ),
+            subscribeToAny(
+                [first.subscribe, second.subscribe],
+                () => Promise.reject(rejected),
+            ),
+            first.subscribe(() => {
+                othersHeard += 1;
+            }),
+        ];
+        globalThis.addEventListener('error', takeError);
+        globalThis.addEventListener(
+            'unhandledrejection', takeRejection,
+        );
+        try {
+            first.notify();
+            second.notify();
+            await turn();
+        } finally {
+            globalThis.removeEventListener('error', takeError);
+            globalThis.removeEventListener(
+                'unhandledrejection', takeRejection,
+            );
+            for (const unsubscribe of detach) unsubscribe();
+        }
+        assertEquals(errors, [thrown]);
+        assertEquals(reasons, [rejected]);
+        assertStrictEquals(othersHeard, 1);
+    },
+);
+
+// Unsubscribing detaches every channel, and a run a burst
+// already owed does not happen.
+Deno.test('unsubscribe ends every run, one already owed too',
+    async () => {
+        const heard = heardOnThree();
+        heard.channels[0]!.notify();
+        heard.unsubscribe();
+        await turn();
+        ringSubscriptionChannels();
+        for (const channel of heard.channels) channel.notify();
+        await turn();
+        assertStrictEquals(heard.runs(), 0);
+    },
+);
 
 // A subscriber that throws is its page's fault and no
 // other's: it is reported where an uncaught error goes, and

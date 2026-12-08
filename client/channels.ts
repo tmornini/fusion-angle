@@ -71,6 +71,39 @@ export function createSubscriptionChannel(
     };
 }
 
+// One handler heard on several channels. A ring sends on
+// every channel in one synchronous loop, and a write that
+// names two kinds notifies both in one, so fn runs once a
+// microtask after a burst, however many of its channels
+// the burst reached. A send in a later turn, as the
+// stream's echo of this tab's own write, runs it again
+// (D11). fn runs outside every channel's send: a throw
+// reaches the uncaught-error floor, as a subscriber's does
+// inside one, and a rejection is unhandled, as one is. The
+// unsubscribe detaches every channel and drops a run a
+// burst already owed.
+export function subscribeToAny(
+    subscribes: ReadonlyArray<(fn: () => void) => () => void>,
+    fn: () => void,
+): () => void {
+    let owed = false;
+    let subscribed = true;
+    const run = (): void => {
+        owed = false;
+        if (subscribed) fn();
+    };
+    const unsubscribes = subscribes.map((subscribe) =>
+        subscribe(() => {
+            if (owed) return;
+            owed = true;
+            queueMicrotask(run);
+        }));
+    return () => {
+        subscribed = false;
+        for (const unsubscribe of unsubscribes) unsubscribe();
+    };
+}
+
 // One-shot subscription: the first event tears the
 // subscription down, then runs fn. Serves the empty
 // list pages (SV8b): an empty initial load wires no
