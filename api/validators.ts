@@ -73,6 +73,7 @@ import { isSecretsText } from
     '../shared/http-message/credentials.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
+import { isMailbox } from '../shared/mailbox.ts';
 import {
     asArray,
     asObject,
@@ -499,6 +500,26 @@ export function validateIdentityDocumentBody(
     };
 }
 
+// An address as the product stores and compares it:
+// trimmed and lowercased (account matching, not RFC 5321
+// transport).
+export function normalizedEmail(raw: string): string {
+    return raw.trim().toLowerCase();
+}
+
+// A write gate's refusal of an address. It repeats nothing
+// of the address.
+export const ADDRESS_MALFORMED = 'email is not a mailbox address';
+
+// The address a write gate stores: '', the no-address
+// value, or a mailbox (shared/mailbox.ts). `email` is
+// already normalized. A stored row is never judged again.
+export function assertStorableAddress(email: string): void {
+    if (email !== '' && !isMailbox(email)) {
+        throw new ValidationError(ADDRESS_MALFORMED);
+    }
+}
+
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
     'name', 'email', 'phone', 'bio',
 ];
@@ -511,7 +532,7 @@ export function validateIdentityPiiEntity(
     );
     return {
         name: pickString(body, 'name'),
-        email: pickString(body, 'email'),
+        email: normalizedEmail(pickString(body, 'email')),
         phone: pickString(body, 'phone'),
         bio: pickString(body, 'bio'),
     };
@@ -544,6 +565,24 @@ export function validateIdentityCredentialEntity(
             body, 'at', 'IdentityCredentialEntity',
         ),
     };
+}
+
+// The wire gate for PUT identities/:id/credentials/:cid:
+// the state validator, then status 'revoked' alone. A set
+// or rotated credential is server-formed only, so no
+// caller makes a credential without a verifier current.
+export function validateCredentialRevocationBody(
+    body: Record<string, unknown>,
+): Omit<IdentityCredentialEntity, 'id'> {
+    const entity = validateIdentityCredentialEntity(body);
+    if (entity.status !== 'revoked') {
+        throw new ValidationError(
+            'a credential written over the wire is revoked;'
+                + ' a set or rotated credential is'
+                + ' server-formed',
+        );
+    }
+    return entity;
 }
 
 const IDENTITY_TOKEN_REVOCATION_BODY_KEYS:
@@ -1778,9 +1817,6 @@ export function validateInvitationEntity(
     };
 }
 
-const MEMBERSHIP_CREATE_HUMAN_KEYS: readonly string[] = [
-    'id', 'kind', 'membership', 'profile', 'pii',
-];
 const MEMBERSHIP_CREATE_AI_KEYS: readonly string[] = [
     'id', 'kind', 'membership', 'ai',
 ];
@@ -1796,13 +1832,6 @@ export interface MembershipCreateSeat {
 }
 
 export type MembershipCreate =
-    | {
-        readonly kind: 'human';
-        readonly id: string;
-        readonly membership: MembershipCreateSeat;
-        readonly profile: Omit<MembershipProfileEntity, 'id'>;
-        readonly pii: Omit<IdentityPiiEntity, 'id'>;
-    }
     | {
         readonly kind: 'ai';
         readonly id: string;
@@ -1857,12 +1886,13 @@ export const SYSTEM_SEAT_REFUSAL =
     'the system identity cannot hold a seat';
 
 // The kind is read first and never defaulted: a body that
-// names none is refused, not read as a human.
+// names none is refused. A person joins by invitation, so
+// 'human' is refused as any unknown kind is.
 export function validateMembershipCreateBody(
     body: Record<string, unknown>,
 ): MembershipCreate {
     const kind = validateEnumField(
-        body, 'kind', ['human', 'ai', 'service'],
+        body, 'kind', ['ai', 'service'],
         'member kind', 'MembershipCreate',
     );
     if (kind === 'ai') {
@@ -1894,71 +1924,32 @@ export function validateMembershipCreateBody(
             ).entity,
         };
     }
-    if (kind === 'service') {
-        assertOnlyKeys(
-            body, MEMBERSHIP_CREATE_SERVICE_KEYS,
-            'MembershipCreate',
-        );
-        const serviceRaw = body['service'];
-        if (
-            serviceRaw === null
-            || typeof serviceRaw !== 'object'
-            || Array.isArray(serviceRaw)
-        ) {
-            throw new ValidationError(
-                'service must be an object',
-            );
-        }
-        const id = pickIdentifier(body, 'id');
-        const membership = membershipCreateSeat(body);
-        if (membership.type === 'admin') {
-            throw new ValidationError(SERVICE_ADMIN_REFUSAL);
-        }
-        return {
-            kind,
-            id,
-            membership,
-            service: validateServiceDocumentBody(
-                serviceRaw as Record<string, unknown>,
-            ).entity,
-        };
-    }
     assertOnlyKeys(
-        body, MEMBERSHIP_CREATE_HUMAN_KEYS,
+        body, MEMBERSHIP_CREATE_SERVICE_KEYS,
         'MembershipCreate',
     );
-    const id = pickIdentifier(body, 'id');
-    const membership = membershipCreateSeat(body);
-    const profileRaw = body['profile'];
+    const serviceRaw = body['service'];
     if (
-        profileRaw === null
-        || typeof profileRaw !== 'object'
-        || Array.isArray(profileRaw)
+        serviceRaw === null
+        || typeof serviceRaw !== 'object'
+        || Array.isArray(serviceRaw)
     ) {
         throw new ValidationError(
-            'profile must be an object',
+            'service must be an object',
         );
     }
-    const piiRaw = body['pii'];
-    if (
-        piiRaw === null
-        || typeof piiRaw !== 'object'
-        || Array.isArray(piiRaw)
-    ) {
-        throw new ValidationError(
-            'pii must be an object',
-        );
+    const id = pickIdentifier(body, 'id');
+    const membership = membershipCreateSeat(body);
+    if (membership.type === 'admin') {
+        throw new ValidationError(SERVICE_ADMIN_REFUSAL);
     }
     return {
         kind,
         id,
         membership,
-        profile: validateMembershipProfileEntity(
-            profileRaw as Record<string, unknown>,
-        ),
-        pii: validateIdentityPiiEntity(
-            piiRaw as Record<string, unknown>,
-        ),
+        service: validateServiceDocumentBody(
+            serviceRaw as Record<string, unknown>,
+        ).entity,
     };
 }
 

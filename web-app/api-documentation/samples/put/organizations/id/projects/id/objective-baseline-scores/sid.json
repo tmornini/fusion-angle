@@ -13,7 +13,7 @@
     },
     {
       "name": ":sid",
-      "value": "kKRHGzq8bxWOJPm_eo599g",
+      "value": "sw86JXXnR_2Bs4E02c3DXA",
       "source": "put/organizations/id/projects/id/objective-baseline-scores/sid"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/objective-baseline-scores/kKRHGzq8bxWOJPm_eo599g",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/objective-baseline-scores/sw86JXXnR_2Bs4E02c3DXA",
         "headers": [
           [
             "authorization",
@@ -72,7 +72,7 @@
           ],
           [
             "etag",
-            "\"SWD9t9P7fWXQLPmaQR8NUw\""
+            "\"hrnQbTba6CbBmG6IOjqkNQ\""
           ],
           [
             "last-modified",
@@ -84,7 +84,7 @@
           ],
           [
             "request-id",
-            "2N5iEQSLhh2XwytQ28B_Iw"
+            "DmZTnqc3yaCZA49Bhx9yng"
           ],
           [
             "requester-identity-id",
@@ -92,16 +92,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.364000Z"
+            "2020-01-01T00:00:02.375000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2019-11-02T00:00:00.000000Z\",\"id\":\"kKRHGzq8bxWOJPm_eo599g\",\"member_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"objective_id\":\"JobGWBxUTEBusPcVhYEKtA\",\"project_id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"score\":13}"
+          "text": "{\"at\":\"2019-11-02T00:00:00.000000Z\",\"id\":\"sw86JXXnR_2Bs4E02c3DXA\",\"member_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"objective_id\":\"JobGWBxUTEBusPcVhYEKtA\",\"project_id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"score\":13}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/objective-baseline-scores/kKRHGzq8bxWOJPm_eo599g\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"project_id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"objective_id\":\"JobGWBxUTEBusPcVhYEKtA\",\"score\":13,\"member_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"at\":\"2019-11-02T00:00:00.000000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/objective-baseline-scores/sw86JXXnR_2Bs4E02c3DXA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"project_id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"objective_id\":\"JobGWBxUTEBusPcVhYEKtA\",\"score\":13,\"member_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"at\":\"2019-11-02T00:00:00.000000Z\"}'"
     }
   ]
 }

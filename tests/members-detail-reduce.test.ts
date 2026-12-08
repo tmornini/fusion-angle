@@ -300,7 +300,6 @@ Deno.test(
         const patch = humanMemberPiiPatchIfDirty(
             {
                 name: ORIGINAL_PII.name,
-                email: ORIGINAL_PII.email,
                 phone: ORIGINAL_PII.phone,
                 bio: ORIGINAL_PII.bio,
             },
@@ -310,13 +309,15 @@ Deno.test(
     },
 );
 
+// The address is frozen, so the patch names none:
+// putHumanMember sends back the held one.
 Deno.test(
-    'a changed field returns the full four-field patch',
+    'a changed field returns the three editable fields and'
+    + ' no address',
     () => {
         const patch = humanMemberPiiPatchIfDirty(
             {
                 name: 'Sarah C. Chen',
-                email: ORIGINAL_PII.email,
                 phone: ORIGINAL_PII.phone,
                 bio: ORIGINAL_PII.bio,
             },
@@ -324,7 +325,6 @@ Deno.test(
         );
         assertEquals(patch, {
             name: 'Sarah C. Chen',
-            email: ORIGINAL_PII.email,
             phone: ORIGINAL_PII.phone,
             bio: ORIGINAL_PII.bio,
         });
@@ -336,7 +336,7 @@ Deno.test(
     + ' untouched deleted member never fires a spurious PUT',
     () => {
         const patch = humanMemberPiiPatchIfDirty(
-            { name: '', email: '', phone: '', bio: '' },
+            { name: '', phone: '', bio: '' },
             { deleted: true },
         );
         assertStrictEquals(patch, undefined);
@@ -347,11 +347,11 @@ Deno.test(
     'a deleted original with a newly entered name IS dirty',
     () => {
         const patch = humanMemberPiiPatchIfDirty(
-            { name: 'New Name', email: '', phone: '', bio: '' },
+            { name: 'New Name', phone: '', bio: '' },
             { deleted: true },
         );
         assertEquals(patch, {
-            name: 'New Name', email: '', phone: '', bio: '',
+            name: 'New Name', phone: '', bio: '',
         });
     },
 );

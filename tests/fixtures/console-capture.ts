@@ -6,7 +6,8 @@
 // calls let the test assert the evidence fired, because an
 // unasserted log is one deletion away from a silent catch.
 
-type CapturableConsoleMethod = 'log' | 'warn' | 'error';
+type CapturableConsoleMethod =
+    | 'debug' | 'log' | 'info' | 'warn' | 'error';
 
 export async function captureConsole<T>(
     method: CapturableConsoleMethod,

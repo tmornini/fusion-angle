@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.305000Z\"}"
+          "text": "{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.316000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"kpSPF5xlqUaxwkAper3JEw\""
+            "\"X-jihUvhxcUdCntEoagvgg\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "VjZ5rO_SxdzDNZi1M4Yh1w"
+            "MCnrx5ZyYvvO6S0TRKabbA"
           ],
           [
             "requester-identity-id",
@@ -87,16 +87,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.311000Z"
+            "2020-01-01T00:00:02.322000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.305000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"removed\",\"type\":\"member\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.316000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"removed\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.305000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.316000Z\"}'"
     }
   ]
 }

@@ -12,10 +12,8 @@ const browser = useBrowser();
 // every field the dialog owns.
 
 const ADD_MEMBER_FIELDS = [
-    '#hw-name', '#hw-email', '#hw-title', '#hw-phone',
-    '#hw-bio', '#ai-name', '#ai-description',
-    '#ai-skill-focus', '#service-name',
-    '#service-description',
+    '#ai-name', '#ai-description', '#ai-skill-focus',
+    '#service-name', '#service-description',
 ];
 
 async function openDialog(

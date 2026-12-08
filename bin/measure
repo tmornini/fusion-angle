@@ -19,7 +19,8 @@ set -euo pipefail
 # free-port probe); env granted per option. Help and
 # bare --visualize read none. --base-url reads FA_CHROME
 # and FA_MEASURE_PASSWORD. A local spawn reads FA_CHROME,
-# the signing key, and FA_POSTGRES_API_URL.
+# the signing key, FA_POSTGRES_API_URL, and FA_MAIL_FROM,
+# and hands its server an outbox in the build directory.
 #
 # A local spawn owns its compose stack: this wrapper
 # mints the secrets (ambient ones are never read), names
@@ -73,6 +74,7 @@ elif $needs_base_url; then
     env_flag="--allow-env=FA_CHROME,FA_MEASURE_PASSWORD"
 else
     sweep_env=FA_CHROME,FA_JWT_HMAC_SIGNING_KEY,FA_POSTGRES_API_URL
+    sweep_env="$sweep_env,FA_MAIL_FROM"
     env_flag="--allow-env=$sweep_env"
     mint_compose_env 8080
     export COMPOSE_PROJECT_NAME="fa-measure-$$"

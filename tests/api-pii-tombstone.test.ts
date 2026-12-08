@@ -29,8 +29,10 @@ import {
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import { seedIdentityCredential } from
-    './identity-fixtures.ts';
+import {
+    seedIdentityCredential,
+    seedIdentityPii,
+} from './identity-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
 import { sha256Bytes } from '../shared/digest.ts';
 import { bytesToBase64Url } from '../shared/base64url.ts';
@@ -66,13 +68,11 @@ async function freshDb(): Promise<MemoryDbAdapter> {
     return db;
 }
 
+// The caller's slot starts empty, and an empty slot takes
+// only an empty address (the address freeze), so each edit
+// keeps the '' it read.
 function humanPii(name: string) {
-    return {
-        name,
-        email: `${name}@example.com`.toLowerCase(),
-        phone: '',
-        bio: '',
-    };
+    return { name, email: '', phone: '', bio: '' };
 }
 
 function piiPath(id: string): string {
@@ -304,22 +304,19 @@ const ERASED_EMAIL = 'erasable@example.com';
 const ERASED_PHONE = '555-0100';
 const ERASED_BIO = 'the erasure-completeness pin body text';
 const EDITED_NAME = 'Erasable Renamed';
-const EDITED_EMAIL = 'erasable-renamed@example.com';
 const EDITED_PHONE = '555-0199';
 const EDITED_BIO = 'the edited erasure-completeness pin text';
 
+// The first address is the seed's to land (the PII PUT
+// takes none on an empty slot); the edit keeps it.
 Deno.test('deleted PII remains in superseded pairs; login is 401',
 async () => {
     const db = await freshDb();
     const id = SELF;
-    const intake = await handleRequest(db, req(
-        'PUT', '/identities/' + id + '/pii', DEV_TOKEN,
-        {
-            name: ERASED_NAME, email: ERASED_EMAIL,
-            phone: ERASED_PHONE, bio: ERASED_BIO,
-        },
-    ));
-    assertStrictEquals(intake.status, 201);
+    await seedIdentityPii(db, id, {
+        name: ERASED_NAME, email: ERASED_EMAIL,
+        phone: ERASED_PHONE, bio: ERASED_BIO,
+    });
     const phc = await testHashPassword('s3cret-password-ok');
     await seedIdentityCredential(
         db, id, generateIdentifier(), {
@@ -332,7 +329,7 @@ async () => {
     const edit = await handleRequest(db, req(
         'PUT', '/identities/' + id + '/pii', DEV_TOKEN,
         {
-            name: EDITED_NAME, email: EDITED_EMAIL,
+            name: EDITED_NAME, email: ERASED_EMAIL,
             phone: EDITED_PHONE, bio: EDITED_BIO,
         },
     ));
@@ -350,21 +347,17 @@ async () => {
     assert(piiText.includes(ERASED_NAME));
     assert(piiText.includes(ERASED_EMAIL));
     assert(piiText.includes(EDITED_NAME));
-    assert(piiText.includes(EDITED_EMAIL));
     const livePii = await deriveIdentityPiiRows(db);
     assert(!livePii.some(r => r.id === id));
     assert(!livePii.some(r =>
         r.name === ERASED_NAME
             || r.name === EDITED_NAME
-            || r.email === ERASED_EMAIL
-            || r.email === EDITED_EMAIL));
-    for (const username of [ERASED_EMAIL, EDITED_EMAIL]) {
-        const login = await loginPassword(db, username);
-        assertStrictEquals(login.status, 401);
-        assertEquals(
-            await login.json(), { error: 'invalid_grant' },
-        );
-    }
+            || r.email === ERASED_EMAIL));
+    const login = await loginPassword(db, ERASED_EMAIL);
+    assertStrictEquals(login.status, 401);
+    assertEquals(
+        await login.json(), { error: 'invalid_grant' },
+    );
 });
 
 // ── 6. Confinement: no document splices ──

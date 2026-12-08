@@ -7,7 +7,10 @@ import {
     assertStringIncludes,
 } from '@std/assert';
 import { join } from '@std/path';
+import { FakeTime } from '@std/testing/time';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import { mailOf, type Mail } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
     HTTP_NOT_FOUND,
     HTTP_OK,
@@ -18,6 +21,7 @@ import {
 import {
     CONTENT_SECURITY_POLICY,
     HASHED_CACHE_CONTROL,
+    MAIL_DRAIN_MS,
     NO_STORE,
     REQUEST_BODY_MAX_BYTES,
     listenHttp,
@@ -38,6 +42,7 @@ import { withPerformanceNow } from
     './fixtures/performance-now.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import {
     TEST_COMMIT,
     TEST_GIT_SHA,
@@ -160,6 +165,15 @@ async function rawRequest(
     }
 }
 
+// A mail of a listener's own, over a memory sender.
+function recordingMail(): Mail {
+    return mailOf(
+        new MemoryMailSender(alwaysSent),
+        MAIL_TEST_ORIGIN,
+        Date.now,
+    );
+}
+
 async function withServer(
     files: Record<string, string | Uint8Array>,
     handle: RequestHandler | undefined,
@@ -200,6 +214,7 @@ async function withServer(
             },
             ...(handle !== undefined ? { handle } : {}),
             commit,
+            mail: recordingMail(),
             apiStatusWaitMs: apiStatusWaitMs ?? ANSWER_WAIT_MS,
         };
         listener = await listenHttp(options);
@@ -807,8 +822,22 @@ Deno.test('listenHttp requires the running commit', () => {
         adapter: memoryDbAdapter(),
         staticRoot: '.',
         port: 0,
+        mail: recordingMail(),
     });
     void unnamed;
+});
+
+// The same covenant for the mail: a listener built without
+// one could only answer its mail doors 500.
+Deno.test('listenHttp requires the mail', () => {
+    // @ts-expect-error mail is required
+    const mute = (): Promise<HttpListener> => listenHttp({
+        adapter: memoryDbAdapter(),
+        staticRoot: '.',
+        port: 0,
+        commit: TEST_COMMIT,
+    });
+    void mute;
 });
 
 Deno.test('GET /status asks the API over HTTP',
@@ -1278,4 +1307,130 @@ async () => {
             last['operationId'], undefined,
         );
     }, { sha: STATUS_SHA });
+});
+
+// A listener whose mail tells when close() began to wait
+// on it: `draining` resolves as its supervisor is first
+// asked whether its work has settled, which close() asks
+// only once the server has shut down.
+async function drainingListener(
+    log: (line: Record<string, unknown>) => void,
+): Promise<{
+    readonly listener: HttpListener;
+    readonly mail: Mail;
+    readonly draining: Promise<void>;
+    readonly root: string;
+}> {
+    const mail = recordingMail();
+    const { promise: draining, resolve: drainBegan } =
+        Promise.withResolvers<void>();
+    const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
+    const listener = await listenHttp({
+        adapter: memoryDbAdapter(),
+        staticRoot: root,
+        port: 0,
+        host: '127.0.0.1',
+        log,
+        commit: TEST_COMMIT,
+        mail: {
+            ...mail,
+            supervisor: {
+                run: (label, requestId, work) => {
+                    mail.supervisor.run(label, requestId, work);
+                },
+                settled: () => {
+                    drainBegan();
+                    return mail.supervisor.settled();
+                },
+            },
+        },
+    });
+    return { listener, mail, draining, root };
+}
+
+// Which came first: close() resolving, or close() asking
+// the supervisor. A close that never asks is 'closed'.
+function closedOrDraining(
+    closing: Promise<void>,
+    draining: Promise<void>,
+): Promise<'closed' | 'draining'> {
+    return Promise.race([
+        closing.then(() => 'closed' as const),
+        draining.then(() => 'draining' as const),
+    ]);
+}
+
+// Review Focus 5: a server stopped while work it started
+// after a response is still running waits for that work.
+Deno.test('close awaits supervised work', async () => {
+    const { listener, mail, draining, root } =
+        await drainingListener(() => {});
+    const work = Promise.withResolvers<void>();
+    mail.supervisor.run('pending', 'request-1', () => work.promise);
+    let closed = false;
+    const closing = listener.close().then(() => {
+        closed = true;
+    });
+    try {
+        assertStrictEquals(
+            await closedOrDraining(closing, draining), 'draining',
+        );
+        // One macrotask: every microtask a close that did
+        // not wait would need has run.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assertStrictEquals(closed, false);
+    } finally {
+        work.resolve();
+        await mail.supervisor.settled();
+        await closing;
+        await Deno.remove(root, { recursive: true });
+    }
+    assertStrictEquals(closed, true);
+});
+
+// The wait is bounded, so a send that hangs cannot hold a
+// stopping server past its grace period: close() gives up
+// at MAIL_DRAIN_MS, never before, and says so.
+Deno.test('close gives up after MAIL_DRAIN_MS', async () => {
+    const logs: Record<string, unknown>[] = [];
+    const { listener, mail, draining, root } =
+        await drainingListener((line) => {
+            logs.push(line);
+        });
+    const work = Promise.withResolvers<void>();
+    mail.supervisor.run('hung', 'request-1', () => work.promise);
+    const time = new FakeTime();
+    let closed = false;
+    const closing = listener.close().then(() => {
+        closed = true;
+    });
+    try {
+        assertStrictEquals(
+            await closedOrDraining(closing, draining), 'draining',
+        );
+        time.tick(MAIL_DRAIN_MS - 1);
+        await time.runMicrotasks();
+        assertStrictEquals(closed, false);
+        assertEquals(logs, []);
+        time.tick(1);
+        await closing;
+        assertEquals(
+            logs.map(({ at, ...line }) => {
+                assertMatch(String(at), ZULU_6);
+                return line;
+            }),
+            [{
+                level: 'warn',
+                message: 'supervised work cut short',
+                gitSha: TEST_GIT_SHA,
+            }],
+        );
+    } finally {
+        time.restore();
+        // The work is the test's to end, so nothing dangles.
+        work.resolve();
+        await mail.supervisor.settled();
+        await closing;
+        await Deno.remove(root, { recursive: true });
+    }
 });

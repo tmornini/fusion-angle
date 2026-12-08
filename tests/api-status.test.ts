@@ -13,7 +13,8 @@ import type { ComponentState } from
 // carries no Operation-ID and no Authorization line, but for
 // the test that sends junk ones. An adapter has no schema,
 // but for the test that counts the message plane, so a read
-// before the probe would throw.
+// before the probe would throw. The handler holds no mail:
+// the status route sends none.
 
 const COMMIT = { sha: 'a'.repeat(40) };
 
@@ -21,7 +22,7 @@ const STATUS_URL = 'http://x/status';
 
 Deno.test('GET /status answers the commit and its components',
 async () => {
-    const response = await requestHandlerFor(COMMIT)(
+    const response = await requestHandlerFor(COMMIT, undefined)(
         memoryDbAdapter(), new Request(STATUS_URL),
     );
     assertEquals(response.status, 200);
@@ -37,7 +38,7 @@ Deno.test('GET /status names the commit by its subject',
 async () => {
     const subject = `<b>"it's" \\ \${x} é`;
     const response = await requestHandlerFor(
-        { sha: COMMIT.sha, subject },
+        { sha: COMMIT.sha, subject }, undefined,
     )(memoryDbAdapter(), new Request(STATUS_URL));
     assertEquals(response.status, 200);
     const document = await response.json();
@@ -58,7 +59,7 @@ for (const state of ['down', 'timeout'] as const) {
     async () => {
         const adapter = memoryDbAdapter();
         adapter.probe = async () => state;
-        const response = await requestHandlerFor(COMMIT)(
+        const response = await requestHandlerFor(COMMIT, undefined)(
             adapter, new Request(STATUS_URL),
         );
         assertEquals(response.status, 503);
@@ -92,7 +93,7 @@ async () => {
 
 Deno.test('GET /status refuses a carried Request-ID',
 async () => {
-    const response = await requestHandlerFor(COMMIT)(
+    const response = await requestHandlerFor(COMMIT, undefined)(
         memoryDbAdapter(),
         new Request(STATUS_URL, {
             headers: { 'Request-ID': generateIdentifier() },
@@ -114,7 +115,7 @@ for (const method of ['POST', 'PUT', 'DELETE']) {
             probes += 1;
             return 'up';
         };
-        const response = await requestHandlerFor(COMMIT)(
+        const response = await requestHandlerFor(COMMIT, undefined)(
             adapter, new Request(STATUS_URL, { method }),
         );
         assertEquals(response.status, 405);
@@ -128,7 +129,7 @@ for (const method of ['POST', 'PUT', 'DELETE']) {
 
 Deno.test('GET /status reads neither Operation-ID nor a bearer',
 async () => {
-    const response = await requestHandlerFor(COMMIT)(
+    const response = await requestHandlerFor(COMMIT, undefined)(
         memoryDbAdapter(),
         new Request(STATUS_URL, {
             headers: {
@@ -149,7 +150,7 @@ Deno.test('GET /status stores nothing', async () => {
     const adapter = memoryDbAdapter();
     await adapter.postSchemaCreation();
     const before = (await adapter.messagePairs.getAll()).length;
-    const response = await requestHandlerFor(COMMIT)(
+    const response = await requestHandlerFor(COMMIT, undefined)(
         adapter, new Request(STATUS_URL),
     );
     assertEquals(response.status, 200);

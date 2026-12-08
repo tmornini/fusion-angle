@@ -36,7 +36,7 @@ import {
 import { putIdentityDefaultOrganization } from
     './organization-requests.ts';
 import {
-    postOrganizationInvitation,
+    postSeedInvitation,
     putInvitationOnOrganizationNest,
 } from './invitations-domain.ts';
 import { putMembershipProfile } from './membership-profile.ts';
@@ -786,7 +786,7 @@ async function postMockDataLoadIn(
                     ),
                 ),
             )),
-        postOrganizationInvitation(
+        postSeedInvitation(
             adapter,
             [input.invitation.organization],
             input.invitation.body,

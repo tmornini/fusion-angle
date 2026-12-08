@@ -143,6 +143,9 @@ Deno.test('the compiled binary may read FA_GIT_SHA', () => {
 
 Deno.test('mint_compose_env exports HEAD as FA_GIT_SHA',
 async () => {
+    // The mint makes the stack's outbox under TMPDIR, so
+    // the shell is handed a directory this test removes.
+    const tmp = await Deno.makeTempDir({ prefix: 'fa-git-sha-' });
     const minted = await new Deno.Command('sh', {
         args: [
             '-c',
@@ -151,12 +154,13 @@ async () => {
         ],
         env: {
             FA_GIT_SHA: AMBIENT_GIT_SHA,
+            TMPDIR: tmp,
             FA_SHA_RESULT_CACHE_ROOT: '/dev/null',
             FA_TOOL_DURATIONS_PATH: '/dev/null',
         },
         stdout: 'piped',
         stderr: 'null',
-    }).output();
+    }).output().finally(() => Deno.remove(tmp, { recursive: true }));
     assertEquals(minted.code, 0);
     assertEquals(
         new TextDecoder().decode(minted.stdout),

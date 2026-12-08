@@ -7,10 +7,32 @@ import {
 } from '../api/message-pair.ts';
 import type { AuthMessagePairSeed } from '../api/message-pair.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
+import {
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
+} from '../api/derive-identity-spine.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
+import { FIXTURE_CREDENTIAL } from './token-fixtures.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { nowUtc } from '../shared/types.ts';
+
+// The credential a seeded code names, as sign-in names the
+// one it verified: the identity's current password
+// credential, or the fixture's, landed here, where the
+// identity has none.
+async function codeCredentialOf(
+    db: DbAdapter,
+    identityId: string,
+): Promise<string> {
+    const current = currentPasswordCredential(
+        await deriveCredentialHeadsFor(db, identityId),
+    );
+    if (current !== null) return current.entity.id;
+    await seedFixtureCredential(db, identityId);
+    return FIXTURE_CREDENTIAL;
+}
 
 // The authorize pair and the code document a grant reads.
 // requestAt is nowUtc: a code expires after 10 minutes.
@@ -57,6 +79,7 @@ export async function seedAuthorizationCodeMessagePair(
     const codeName = await sha256Hex(code);
     const codeBody: Record<string, unknown> = {
         client_id: clientId,
+        credential_id: await codeCredentialOf(db, identityId),
     };
     if (extras.code_challenge !== undefined) {
         codeBody.code_challenge = extras.code_challenge;

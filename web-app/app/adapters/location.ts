@@ -48,6 +48,11 @@ export function getHref(): string {
     return window.location.href;
 }
 
+// The address's fragment, `#` and all, or '' when it has none.
+export function getFragment(): string {
+    return window.location.hash;
+}
+
 // Rewrites the address bar without a reload or a history
 // entry.
 export function putAddress(url: string): void {

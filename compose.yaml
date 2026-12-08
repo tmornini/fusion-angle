@@ -65,6 +65,15 @@ services:
             FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16'
             FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024'
             FA_NOTIFICATION_HEARTBEAT_SECONDS: '20'
+            FA_MAIL_TRANSPORT: outbox:/srv/fa-outbox
+            FA_MAIL_FROM: ${FA_MAIL_FROM:?required}
+            FA_PUBLIC_ORIGIN: ${FA_PUBLIC_ORIGIN:?required}
+        # Launched from /srv, the binary may write fa-outbox
+        # there alone. A bind of a missing source is refused.
+        volumes:
+            - type: bind
+              source: ${FA_MAIL_OUTBOX_DIRECTORY:?required}
+              target: /srv/fa-outbox
         entrypoint:
             - ./render-out/fusion-angle
             - serve

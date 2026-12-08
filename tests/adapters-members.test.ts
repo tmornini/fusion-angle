@@ -36,11 +36,9 @@ import {
     getAdminSeatIds,
     getHumanMember,
     getHumanMembers,
-    postHumanMemberCreation,
     postMembershipRemoval,
     putMemberPii,
     putMembershipProfile,
-    type HumanMemberDraft,
 } from '../client/members.ts';
 import {
     getAIMember,
@@ -51,6 +49,7 @@ import {
     getServiceMemberEntity,
 } from '../client/service-members.ts';
 import { getMembers } from '../client/members-union.ts';
+import { deleteIdentityPii } from '../client/identities.ts';
 import {
     getOrganizationSeats,
     getOrganizationStats,
@@ -66,7 +65,6 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    HTTP_CONFLICT,
     HTTP_FORBIDDEN,
     HTTP_NOT_FOUND,
     HTTP_PRECONDITION_FAILED,
@@ -80,22 +78,6 @@ import {
     seedHumanMember,
 } from './member-fixtures.ts';
 
-function buildHumanMember(
-    name: string,
-): HumanMemberDraft {
-    return {
-        name,
-        email:
-            `${name}@example.com`.toLowerCase(),
-        title: 'Engineer',
-        department: 'Product',
-        strengths: [],
-        team_dimensions: {},
-        phone: '',
-        bio: '',
-    };
-}
-
 const ALICE = 'xdaJyuuPyHfffCGLhqDrOQ';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 
@@ -107,144 +89,6 @@ function membershipResource(identityId: string): string {
 function profileResource(identityId: string): string {
     return membershipResource(identityId) + '/profile';
 }
-
-Deno.test(
-    'postHumanMemberCreation persists identity'
-    + ' PII and an accepted membership',
-    async () => {
-        const { db } = await adminContext();
-        await seedCurrentMember(db);
-        const { ctx, sent } = recordedContext(
-            db, await organizationToken(),
-        );
-
-        await postHumanMemberCreation(
-            ctx, ALICE, buildHumanMember('Alice'),
-        );
-
-        // Phase Final Task 2: members/human_members ROW
-        // halves stripped — parent via message-plane GET.
-        const row = (await ctx.GET<{
-            id: string; kind: string;
-        }>('identities/' + ALICE)).body().toValue();
-        assertStrictEquals(row.kind, 'person');
-        const profile = (await ctx.GET<MembershipProfileEntity>(
-            profileResource(ALICE),
-        )).body().toValue();
-        assertStrictEquals(profile.title, 'Engineer');
-        const pii = await deriveIdentityPii(db, ALICE);
-        assertStrictEquals(pii.name, 'Alice');
-        const membership = (await ctx.GET<MembershipEntity>(
-            membershipResource(ALICE),
-        )).body().toValue();
-        assertStrictEquals(membership.identity_id, ALICE);
-        assertStrictEquals(membership.state, 'accepted');
-        assertStrictEquals(membership.type, 'member');
-        const writes = sent.filter((request) =>
-            request.method !== 'GET'
-        );
-        assertStrictEquals(writes.length, 1);
-        const wrote = writes[0]!;
-        assertStrictEquals(wrote.method, 'POST');
-        assertStrictEquals(
-            wrote.path,
-            '/api/organizations/' + STARK
-                + '/memberships/',
-        );
-        assertStrictEquals(wrote.ifMatch, null);
-        assertStrictEquals(wrote.ifNoneMatch, null);
-        assertEquals(JSON.parse(wrote.body ?? 'null'), {
-            id: ALICE,
-            kind: 'human',
-            membership: {
-                type: 'member',
-                at: membership.at,
-            },
-            profile: {
-                title: 'Engineer',
-                department: 'Product',
-                strengths: [],
-                team_dimensions: {},
-            },
-            pii: {
-                name: 'Alice',
-                email: 'alice@example.com',
-                phone: '',
-                bio: '',
-            },
-        });
-    },
-);
-
-Deno.test(
-    'postHumanMemberCreation run twice leaves one'
-    + ' accepted membership',
-    async () => {
-        const { db, ctx } = await adminContext();
-        await seedCurrentMember(db);
-        const draft = buildHumanMember('Alice');
-        await postHumanMemberCreation(ctx, ALICE, draft);
-        const err = await assertRejects(
-            () => postHumanMemberCreation(
-                ctx, ALICE, draft,
-            ),
-            RequestError,
-        );
-        assertStrictEquals(err.status, HTTP_CONFLICT);
-        const accepted = await ctx.GETCollection<
-            MembershipEntity
-        >(
-            'organizations/' + STARK
-                + '/memberships/?state=accepted',
-        );
-        const mine = accepted.filter((part) =>
-            part.body().toValue().identity_id === ALICE
-        );
-        assertStrictEquals(mine.length, 1);
-        assertStrictEquals(
-            mine[0]!.body().toValue().state, 'accepted',
-        );
-        assertStrictEquals(
-            mine[0]!.body().toValue().type, 'member',
-        );
-    },
-);
-
-Deno.test(
-    'postHumanMemberCreation of a removed id is 409',
-    async () => {
-        const { db, ctx } = await adminContext();
-        await seedCurrentMember(db);
-        const id = generateIdentifier();
-        const draft = buildHumanMember('Returning');
-        await postHumanMemberCreation(ctx, id, draft);
-        const member = await getHumanMember(ctx, id);
-        assert(member !== null);
-        await postMembershipRemoval(ctx, member.member);
-        const removed = await ctx.GET<MembershipEntity>(
-            membershipResource(id),
-        );
-        assertStrictEquals(
-            removed.body().toValue().state, 'removed',
-        );
-        const err = await assertRejects(
-            () => postHumanMemberCreation(
-                ctx, id, draft,
-            ),
-            RequestError,
-        );
-        assertStrictEquals(err.status, HTTP_CONFLICT);
-        const after = await ctx.GET<MembershipEntity>(
-            membershipResource(id),
-        );
-        assertStrictEquals(
-            after.body().toValue().state, 'removed',
-        );
-        assertStrictEquals(
-            after.body().toValue().type, 'member',
-        );
-    },
-);
 
 Deno.test(
     'putMembershipProfile updates the membership profile',
@@ -441,9 +285,9 @@ const MEMBER_DETAIL = {
     team_dimensions: {},
 };
 
+// The address is frozen, so a save keeps the one it read.
 const MEMBER_PII = {
     name: 'Saved Member',
-    email: 'saved@example.com',
     phone: '',
     bio: '',
 };
@@ -662,6 +506,68 @@ async () => {
         )).body().toValue().title,
         'Lead',
     );
+});
+
+function sentPiiOf(
+    sent: readonly { path: string; body: string | null }[],
+    id: string,
+): unknown {
+    const put = sent.find(
+        (r) => r.path.endsWith('/identities/' + id + '/pii'),
+    );
+    assert(put !== undefined && put.body !== null);
+    return JSON.parse(put.body);
+}
+
+Deno.test('a member save sends back the address it read',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const pii = member.member.pii();
+    assert(!pii.deleted);
+    sent.length = 0;
+    await putMemberPii(
+        ctx, id, { current: pii, body: MEMBER_PII },
+    );
+    assertEquals(
+        sentPiiOf(sent, id), { ...MEMBER_PII, email: pii.email },
+    );
+    const stored = await deriveIdentityPii(db, id);
+    assertStrictEquals(stored.email, pii.email);
+    assertStrictEquals(stored.name, MEMBER_PII.name);
+});
+
+Deno.test('a member save over removed PII sends no address',
+async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const held = await getHumanMember(ctx, id);
+    assert(held !== null);
+    await deleteIdentityPii(ctx, id, held.member.pii());
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const pii = member.member.pii();
+    assert(pii.deleted);
+    sent.length = 0;
+    await putMemberPii(
+        ctx, id, { current: pii, body: MEMBER_PII },
+    );
+    assertEquals(
+        sentPiiOf(sent, id), { ...MEMBER_PII, email: '' },
+    );
+    const stored = await deriveIdentityPii(db, id);
+    assertStrictEquals(stored.email, '');
+    assertStrictEquals(stored.name, MEMBER_PII.name);
 });
 
 Deno.test('a member save cannot open a membership-less'

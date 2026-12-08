@@ -19,9 +19,17 @@ pages and the API on one origin via
 files stream from `Deno.open`, which reads
 the compiled file system. The site and
 postgres.js 4.1.1 are embedded at compile
-time; the permission covenant (`--allow-net`
-and a scoped `--allow-env`, no
-`--allow-read`) is baked in then too. The
+time; the permission covenant (`--allow-net`, a
+scoped `--allow-env`, and read and write on
+`fa-outbox`) is baked in then too. `fa-outbox`
+is the one directory the binary may read or
+write, and no other: `--allow-read=fa-outbox
+--allow-write=fa-outbox` (`bin/build`), which Deno
+resolves against the directory the binary is
+launched from. The read is there because boot
+`lstat`s the outbox and refuses one that is not
+private (`OUTBOX_NOT_PRIVATE`,
+`server/mail-env.ts`). The
 `--allow-env` list in `bin/build` (mirrored in
 `bin/develop`) must name every variable the
 driver reads: postgres.js reads `PG<OPTION>` for
@@ -48,8 +56,30 @@ Postgres is the store. The page talks
 
 Required env, never logged and never
 defaulted: `FA_POSTGRES_API_URL`,
-`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`. `serve`
-also requires the three notification limits,
+`FA_JWT_HMAC_SIGNING_KEY`, `FA_PORT`, and four
+that name how mail leaves (`server/mail-env.ts`):
+`FA_MAIL_TRANSPORT`, which is exactly `provider:` and a
+vendor the provider adapter knows (`postmark`,
+`resend`, `sendgrid`, or `sendgrid-eu`;
+`MAIL_VENDOR_NAMES`, `server/mail-provider.ts`), or
+`outbox:` and an absolute directory, and says where a
+mailed link goes; `FA_MAIL_API_KEY`, that vendor's key
+and the one secret of the four, required with a
+provider and refused at boot, when non-empty, beside an
+outbox; `FA_MAIL_FROM`, the sender's address, and so
+the sending domain; and `FA_PUBLIC_ORIGIN`, the origin
+every mailed link names, never the request's `Host`.
+Boot refuses a `provider` that names no vendor
+(`MAIL_VENDOR_MISSING`) and a vendor the adapter does
+not know (`MAIL_VENDOR_UNKNOWN`), and each transport
+refusal names every accepted form and vendor. It
+refuses a key its vendor's header cannot hold whole
+(`MAIL_API_KEY_MALFORMED`, naming no part of it): past
+the whitespace `Headers` trims from its ends, that
+header is printable ASCII, so no send throws on it. The
+`listening` line names the transport's kind and no
+other mail value.
+`serve` also requires the three notification limits,
 `FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
 `FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
 `FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is
@@ -66,8 +96,8 @@ with a message naming the variable. A 429 or 503
 from the stream carries the heartbeat's seconds as
 `Retry-After`, and the page waits at most 300 s
 for one, so a heartbeat above 300 makes the page
-ask again sooner than the server said. Optional
-`FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
+ask again sooner than the server said.
+Optional `FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
 (`server/http-server.ts`
 `REQUEST_BODY_MAX_BYTES`). `serve` neither
 seeds nor applies DDL and takes no further
@@ -95,6 +125,73 @@ fourth verb. It `deno run`s the same
 directory on each request. Return
 recomposes it. Exit takes its compose
 project down.
+
+The provider adapter (`server/mail-provider.ts`)
+speaks each vendor's HTTPS send API through platform
+`fetch`; no SDK enters `deno.json`. Each vendor is
+one entry there, and no vendor's name or vocabulary
+goes past that file. A request carries `Content-Type`
+and `Accept` of `application/json`, the `User-Agent`
+`fusion-angle`, the bare `FA_MAIL_FROM` as its sender,
+and the key in the vendor's one header:
+`X-Postmark-Server-Token` at Postmark, `Authorization:
+Bearer` at Resend and SendGrid. A message has three
+attempts (`MAIL_ATTEMPTS`), each bounded at 10 s by
+`AbortSignal.timeout` (`MAIL_ATTEMPT_TIMEOUT_MS`). A
+timeout, a network fault, a 429, a 5xx, or Resend's
+409 `concurrent_idempotent_requests` waits a
+full-jitter backoff, from 250 ms doubling and capped at
+2 s (`MAIL_BACKOFF_BASE_MS`, `MAIL_BACKOFF_CAP_MS`),
+and tries again, so one send takes about 31 s at
+worst, longer than the shutdown drain's 4 s by design.
+The outcomes:
+
+- `sent`: the vendor's success, Postmark's 200 whose
+  `ErrorCode` is 0, Resend's 200, SendGrid's 202. It
+  means the vendor took the message, not that it
+  reached an inbox.
+- `unreachable` at once: Resend's 429 for a spent
+  daily or monthly quota, which no backoff clears.
+- `refused`: every other answer, a Postmark 200 with
+  another `ErrorCode` and a redirect included. A
+  redirect is never followed, since the key would
+  follow it.
+- `unreachable`: the attempts spent.
+
+A reason is ours: the vendor, the status or the
+fault's name, and the attempt count; never the
+address, the text, the key, or a word of the vendor's
+body, which can echo the address. At Postmark and
+SendGrid, which offer no idempotency, a retry can
+deliver a message twice: after a timeout, a network
+fault, or a 5xx, each of which may come after the
+vendor took the message, or after a success whose body
+read failed. A retry at Resend does not: every attempt
+of a message carries one `Idempotency-Key`, which
+Resend keeps 24 hours, so it delivers the message
+once.
+
+The operator's steps outside the tree, before a
+provider serves:
+
+- Verify the sending domain, `FA_MAIL_FROM`'s, at the
+  vendor, and publish the SPF, DKIM, and DMARC records
+  it names for that domain.
+- Use a key scoped to sending: at Resend a
+  `sending_access` key; at SendGrid a Custom Access key
+  with `mail.send` alone. Postmark has no send-only
+  token, so its key is the Server API token of a
+  Postmark server of this product's own.
+- Take the vendor's data processing agreement: every
+  mailed address goes to the vendor.
+- Know the vendor's retention, since its copy of each
+  message holds the address and a link that is live
+  until it is spent or expires. Postmark keeps message
+  content and metadata 45 days by default (7 to 365
+  with an add-on). Resend keeps 30 days. SendGrid keeps
+  no message content, and its email logs up to 30 days.
+  TODO.md's "Physical PII erasure — waits on its
+  trigger" carries this copy.
 
 `./bin/deploy` is the operator path. Compose
 keeps `:?required`; `./bin/deploy` mints before
@@ -408,9 +505,11 @@ creates a login or handles a database password.
 - `fa_api` holds CONNECT on the database and USAGE on
   schema `public`, INSERT on `fa_message_pairs` and
   SELECT on its twelve readable columns, SELECT on
-  `fa_erasure_deletes`, and EXECUTE on eight named
+  `fa_erasure_deletes`, and EXECUTE on nine named
   functions: the DDL's five, the two organization-row
-  locks, and `fa_credential_secrets`.
+  locks, the identity-creation hold
+  (`fa_identity_creation_hold`), and
+  `fa_credential_secrets`.
   On the ledger's objects, nothing else: no UPDATE,
   DELETE, or TRUNCATE, and none of the seven fenced
   columns. Beyond these rights it holds only what PUBLIC
@@ -636,7 +735,8 @@ Roles are claims (`admin:O` / `member:O` baked from the
 accepted membership's `type` at mint). The gate projects
 them for the fenced org
 via `projectClaimRolesForOrganization`. NAMED COVENANT:
-de-membership, demotion, and logout-everywhere bite at the
+de-membership, demotion, logout-everywhere, and a
+password credential replaced or revoked bite at the
 next mint/refresh/exchange or access-token expiry
 (`ACCESS_TTL_SECONDS`, 15 min in `api/token-lifetimes.ts`),
 not on the very next request.
@@ -656,6 +756,52 @@ Sign out sends logout-everywhere: one stamp for the
 identity, which ends its sessions in every cookie jar,
 each at its own next refresh.
 
+A session names the password credential it was born
+from. The access token and the refresh token each carry
+the server-signed claim `credential`, that credential's
+id (`mintPair`, `api/authentication.ts`). The code
+exchange sets it from the code document's
+`credential_id`, which authorize wrote (`codeStateOf`):
+the credential sign-in verified, the one sign-in landed
+where it rehashed an older verifier, or the one a
+set-password redemption landed. Refresh and
+token-exchange copy it from the verified token they are
+presented. No caller can write it, and no token
+document holds it. The refresh and exchange doors judge
+it where they judge revocation
+(`tokenRevocationReason`): a token is honored only
+where its claim names the subject's current password
+credential, a `set` one (`currentPasswordCredential`,
+the latest password head by ledger order, never a
+comparison of stamps across documents). The code
+exchange judges a code's `credential_id` the same way
+(`grantAuthorizationCode`). A token that names no
+credential is honored only for a service identity,
+which signs in with its key and holds no password; for
+a person it is refused, and no person becomes a
+service, since a kind does not change. A token refused so is answered
+as a revoked chain is, byte for byte (401 `token chain
+revoked`), and its reason (`token credential is not
+current`, `token names no credential`) is logged and
+never answered; a code refused so is the code door's
+one 401 (`invalid_grant`). So a set-password
+redemption and a sign-in that rehashes an older
+verifier each end the person's other sessions, and an
+organization admin's revocation of a credential ends
+every one, each at its next refresh or exchange; a code
+held from before any of them mints nothing. A
+redemption writes no token document to do it, and reads
+none. A gated page whose boot meets either refusal, at
+the refresh or at the exchange after it, lands on
+sign-in signed out (`bootAuthGate`,
+`bootOrganizationGate`), and a public page renders
+signed out, the token its refresh installed dropped
+(`scopeBootIfCredentialed`, all three in
+`web-app/app/app-boot.ts`). A stored code that names no
+credential is the store's fault, a 500
+(`storedCodeCredentialOf`). The bearer gate reads
+claims alone, and no credential.
+
 Two names for people. An **organization admin** is an
 identity holding an accepted membership of
 `type: 'admin'` in one organization. At mint that
@@ -671,6 +817,23 @@ reaches no other organization's documents. The
 and the wipe. The operator is not an identity, holds
 no token, and never acts over HTTP. Organizations come
 only from the operator's seed; no request creates one.
+A person identity comes from the seed or from an
+invitation: an organization admin's invitation to an
+address that no identity's live PII holds creates that
+person, under the global identity-creation hold
+(`## Identity and memberships`). An AI or a service
+identity comes from the memberships statement.
+`POST identities/`
+with a person body still mints an identity no view
+lists, which TODO.md's "A person identity is created
+only by its person, or by an invitation granted to its
+address, which its person names at first sign-in"
+retires. The identity fence admits an organization admin
+to co-members alone, so an invited person who holds no
+accepted seat is outside it, and the PII of one who
+never signed in is no caller's to remove: TODO.md's "No
+route removes the PII of an invitee who never signed
+in".
 
 Every actor is an identity with an accepted membership,
 so a service is a co-member like a person or an AI. The
@@ -712,8 +875,18 @@ memberships (not a members collection, not identities).
 A membership read serves the stored body plus a derived
 `identity_kind`, `person` or `service`, and a member is
 human if and only if it is `person`. Live PII joins
-`invitee_name` and `invitee_email` when the slot exists;
-removed PII omits them. The identity document is
+`invitee_email` when the slot holds an address, and
+`invitee_name`, when not empty, only on an `accepted` or
+`removed` row; removed PII omits both. A `pending`,
+`declined`, or `revoked` row joins no name, on the
+invitations view and the item GET alike, each row judged
+by its own state (`identityKindJoin`,
+`api/invitations-domain.ts`): a name present for a
+person who already held the address and absent for one
+the invitation made would tell an organization admin
+which it was. A `pending` row also joins
+`latest_delivery`, its latest delivery event (below),
+when one landed. The identity document is
 `{ kind }` and no more: how it signs in, never what an
 organization says about it. That is the membership's
 profile, the organization's own document stored beside
@@ -756,11 +929,173 @@ membership stays a PUT head in state `removed`, and
 the name resolver paints it "Former member" — an
 author who left is not an unknown id.
 
-An admin's invitation POST lands `pending`. Accept
-(invitee) lands `accepted` on that same document. It
-does not write a seat. Decline and revoke land their
-states on it. The invitee reads their own pending
-invitation on the identity nest.
+An organization admin's invitation POST lands `pending`,
+to any address. Accept (invitee) lands `accepted` on
+that same document. It does not write a seat. Decline
+and revoke land their states on it. The invitee reads
+their own pending invitation on the identity nest.
+
+A person joins only by invitation: the members statement
+creates an AI or a service, never a person. The
+invitation (`postOrganizationInvitation`,
+`api/invitations-domain.ts`) decides under a lock. In
+one readwrite transaction it takes the identity-creation
+hold (`fa_identity_creation_hold`, SCHEMA.md
+`## The fence`; a no-op on the memory backend, whose
+transactions are already serial), reads which identity's
+live PII holds the address, and lands one statement: the
+received pair, the pending membership, and, where no
+identity holds the address, a new `person` identity and
+its PII `{ name: '', email, phone: '', bio: '' }`, each
+a handler genesis under an id the server mints. Where
+the person holds no live password, as a new one never
+does, a password ticket rides too, expiring with the
+invitation or fourteen days after the request, whichever
+is earlier (`INVITATION_TICKET_LIFETIME_SECONDS`,
+`api/password-tickets.ts`): the client chooses the
+invitation's lifetime, and only the ticket sets a
+password. Every invitation takes the hold, whatever
+its address, and reads the same documents either way, so
+two invitations of one new address make one identity and
+the second attaches to it. An attempt whose read under
+the hold differs from its read before lands nothing and
+starts again, and so does one whose statement finds the
+membership head moved since its read (stale or refused),
+so a double submit is served the first one's invitation
+on every path; three such attempts answer 409
+`the invitation contended; retry`. The invitation counter,
+five an hour per organization and address
+(`INVITATION_MAIL_LIMIT`, `api/mail.ts`), answers 429
+before the statement. A pending invitation sent again
+stores nothing, mails nothing, and answers its head.
+After the commit the invitee is mailed: a set-password
+link where a ticket rode, which asks for a name where
+the stored one is blank, else a notice with the sign-in
+link. Neither mail names the organization or the
+inviter, since an organization's name is an organization
+admin's text. The person names themself when the link
+sets their password (API.md, `set-password`).
+
+Each send's outcome is a delivery event,
+`{ at, outcome }` with `outcome` `sent`, `refused`, or `unreachable`, a
+document at `/invitations/<membership-name>/deliveries/`
+landed after the send, in a statement apart from the
+invitation's. It holds no address, no token, and nothing
+that says whether a ticket rode, which would tell an
+organization admin that an account exists. "Not
+delivered" is derived, never stored: a pending
+invitation with no event reads so, as after a stop
+between the commit and the send, or a sender that throws
+(a 500; the invitation and its ticket stand). A pending
+row's `latest_delivery` is its last event in the store's
+(`response_at`, `id`) order. Resend,
+`POST organizations/:id/invitations/:membership-id/deliveries/`
+(`postInvitationDelivery`), mails a pending, unexpired
+invitation again, latched by If-Match on the
+invitation's head: a new ticket where the person still
+holds no live password, else the notice, three an hour
+per invitation (`RESEND_MAIL_LIMIT`), and one event,
+which its 201 answers. Earlier tickets stay valid to
+their own expiry, and the invitation's head does not
+move. Resend judges its If-Match against the head it
+read, before it mints or sends, and no row it lands
+latches the invitation, so a revoke that lands between
+that read and the event leaves one event on a revoked
+invitation and, where a ticket rode, one live ticket,
+which sets the invitee's own password from their own
+mailbox: no takeover.
+
+Every gate that takes an address trims and lowercases it
+with `normalizedEmail` (`api/validators.ts`): the identity
+PII entity, which the PII PUT and the invitation's new
+person both form; the invitation POST
+(`invitationFields`); and the sign-in username
+(`authorizePassword`). The reason is
+account matching, not transport: two spellings of one
+address must find one identity. Forgot password trims and
+lowercases its `email` the same way (`requestedAddressOf`,
+`api/forgot-password.ts`), so it counts and looks up the
+address sign-in matches. An invitation POST whose `email`
+is only whitespace is 400.
+
+Every gate that writes or accepts an address then judges
+its shape with `isMailbox` (`shared/mailbox.ts`), the one
+shape: exactly one `@` with text on each side, at most
+254 characters, and no whitespace, no control character,
+and none of `, ; : < > " ( ) [ ] \`. The reason is
+transport: an address written as one line is one line,
+and a `To` line that holds it holds one address. The
+gates are the PII PUT (`putIdentityPii`), 400 before any
+read; `postIdentityPiiDocumentOp`, which the seed lands
+each address through, so the seed is no way around it;
+the invitation POST (`invitationFields`), whose new
+person's PII carries the address it judged; forgot
+password, with its one 400; and `FA_MAIL_FROM` at boot
+(`server/mail-env.ts`). The two PII gates still admit
+the empty address, the no-address value, and the others
+refuse it. Every other refusal is 400 `email is not a
+mailbox address`, which repeats nothing of the address.
+A quoted local part (`"ann lee"@example.com`) and a
+domain literal (`ann@[127.0.0.1]`) are refused on
+purpose: each needs a mark the shape forbids. No dot is
+required in the domain, so `walk@localhost` is a
+mailbox. The read of a stored row is never judged: an
+address stored before the shape still reads and still
+signs in, and a PII PUT that sends it is 400. The sign-in
+page sends it too: at sign-in the page refuses only what
+it refused before the shape, less the dot it asked of a
+domain, and its other modes judge the shape
+(`web-app/auth/index.ts`). The mail
+seam judges nothing where a message is formed: forgot
+password mails a stored address only where it equals
+the one its door judged.
+
+An address is frozen on `PUT identities/:id/pii`
+(`putIdentityPii`, `api/routes.ts`), since a changed
+address plus forgot password is a takeover. A slot
+holding an address admits that address alone, compared
+after `normalizedEmail`; an empty slot, never written,
+DELETEd, or written empty, admits the empty address
+alone. Every refusal is one 409, `the address cannot be
+changed here`, for every caller. The name, phone, and
+bio stay editable. A person's PII can still be DELETEd,
+by an organization admin for any co-member (the route
+sits under the `/` rows of `ROUTE_POLICY`, and
+`authorizeIdentityPii` admits an organization admin
+for another identity), and a DELETE ends that person's
+sign-in, which finds a person by the address a live PII
+slot holds, until TODO.md's "A verified change of a
+person's address" ships. The Members detail page shows
+the address as read-only text and sends the one it
+read. The freeze also keeps the address an invitations
+view joins the one the organization admin typed.
+
+An identity's kind is frozen on `PUT identities/:id`
+(`putIdentityDocument`, `api/routes.ts`): a body naming
+a kind other than the live head's is one 409, `the kind
+cannot be changed`, for every caller, after the
+conditional and before anything lands. A person made a
+service could have keys registered in their name
+(`requireServiceIdentity`) and take a
+`client_credentials` token as them, with their roles in
+every organization. A PUT that restates the kind
+answers as before, and a person's profile stays
+editable. Every other write of an identity document is
+a genesis: the seed, the members statement, the
+invitation's new person, and `POST identities/`.
+
+Forgot password is `POST authentication/password-tickets/`
+(`api/forgot-password.ts`), bearer-exempt and throttled
+as the other two doors are. A well-formed request is
+answered 202 `{}` before anything is read; its work runs
+after, supervised, and lands a ticket and mails its link
+only where the address names a person with a live
+address. The work's one log line is `password ticket
+request`, holding the request id and an outcome
+(`no-match`, `not-landed`, `sent`, `refused`, or
+`unreachable`). No log line holds an address, a token,
+or a link: the link exists in one place, the message
+handed to the sender.
 
 A write through a view lands at `/invitations/`. The
 identity nest is self-only access to that same
@@ -1008,13 +1343,17 @@ throw; raw stored-shape reads carry the Entity suffix
 (`getProjectEntity`).
 
 Client verbs take `ctx: RequestContext` first. Mutations
-return `Promise<void>` by default; change-awareness flows
-through notification channels. Named non-void exceptions:
+return `Promise<void>` by default, or the `HttpMessage`
+the server answered (`postPasswordTicketRequest`, the
+forgot door's 202); change-awareness flows through
+notification channels. Named exceptions, which return
+a value that is no message:
 `putRecordInstance` / `patchRecordInstance` → `{ etag }`;
 `postInvitation` → `InvitationOutcome`;
 `postMockDataLoad` / `postBootstrap` →
-`SeededCredentials`; `postSessionRefresh` /
-`postPasswordLogin` → `SessionCredentials`;
+`SeededCredentials`; `postSessionRefresh` →
+`SessionCredentials`; `postPasswordLogin` /
+`postPasswordSetting` → `SessionCredentials | null`;
 `postOrganizationSessionExchange` → `string`.
 
 A write repaints its own tab through those channels at
@@ -1128,18 +1467,48 @@ hears a write only through its own stream.
   `tests/api-authentication-token.test.ts`
 - A raw dump still has verbatim auth messages; their
   bytes persist in the owner-only ledger, and `fa_api`
-  reads none of them —
+  reads none of them. A set-password redemption adds
+  its pair to them: its fenced request secrets hold the
+  `Authorization: Basic` line, which is the spent token
+  and the new password, and its fenced request body
+  holds the person's name. The token and the password
+  rest in no other column —
   `tests/api-shadow-ledger-auth.test.ts`,
-  `tests/pg-fence.test.ts`
+  `tests/pg-fence.test.ts`,
+  `tests/api-set-password.test.ts` ('no column fa_api
+  reads holds the token, and no served answer carries a
+  verifier')
 - Single mint process — `server/boot.ts`
   (one process, not enforced)
 - Throttle is a global cap if `FA_TRUSTED_PROXY_HOPS`
-  is wrong; refresh/exchange unlimited —
-  `tests/http-throttle.test.ts`
+  is wrong; refresh/exchange unlimited. Forgot password
+  (`authentication/password-tickets/`) shares the
+  authorize limit per client address, and the mail adds
+  three caps an hour, which are forgot password's, the
+  invitation's, and the resend's (`FORGOT_MAIL_LIMIT`,
+  `INVITATION_MAIL_LIMIT`, `RESEND_MAIL_LIMIT`,
+  `api/mail.ts`). Each cap is per process, and each
+  counter holds at most `MAIL_COUNTER_MAX_KEYS` keys. A full counter
+  asked for a new key drops every expired stamp and, if
+  no key emptied, the key admitted least recently, so an
+  evicted key counts from none again: a flood of
+  about that many fresh keys within the hour can give
+  one address its cap in further mails. The counter
+  never refuses a new key for being full, so no flood
+  turns a door off for other keys; the mail goes to the
+  address's holder alone —
+  `tests/http-throttle.test.ts` ('forgot password shares
+  the authorize limit'), `tests/mail.test.ts` ('a full
+  counter evicts its stalest key')
 - Removed PII persists as superseded pairs in the
-  owner-only ledger; `fa_api` reads none of them —
+  owner-only ledger; `fa_api` reads none of them. A PUT
+  that races a DELETE of the same PII can land only the
+  address the PUT's pre-read saw, or the empty address
+  where that read saw none; it never lands a new one —
   `tests/pg-fence.test.ts`,
-  `tests/api-pii-tombstone.test.ts`
+  `tests/api-pii-tombstone.test.ts`,
+  `tests/pii-address-freeze.test.ts` ('a create latch
+  raced by a DELETE lands no new address')
 - On Render the host login, `fusion_angle`, keeps
   ADMIN on `fa_owner` (it created it), with no SET and
   no INHERIT: it holds none of the owner's rights, but
@@ -1181,6 +1550,113 @@ hears a write only through its own stream.
   Chrome's line, not the build. It closes when its pin
   flips red — `tests/browser/fa-git-sha.test.ts`
   ('Chrome replaces the client user-agent')
+
+- A credential replaced or revoked ends a session only
+  at its next refresh or exchange. An access token
+  minted before still passes the bearer gate until it
+  expires (15 min), though it can no longer be
+  exchanged. An organization admin's revocation of a
+  person's password credential ends that person's
+  sessions so, in every cookie jar, and a sign-in that
+  rehashes a `$pbkdf2-sha256$` verifier ends that
+  identity's other sessions, once —
+  `tests/api-set-password.test.ts` ('an organization
+  admin\'s revocation of a credential ends the person\'s
+  sessions', 'a rehash ends a session born from the
+  credential it replaces', 'an access token from before
+  a redemption cannot be exchanged after it')
+- Two sign-ins of one person that both read a
+  `$pbkdf2-sha256$` verifier both rehash it. By ledger
+  order the later credential stands, so the other
+  sign-in's code is 401 at its exchange, or its session
+  ends at its next refresh, and that sign-in is done
+  again. It can happen once for a verifier —
+  `tests/api-set-password.test.ts` ('a rehash ends a
+  session born from the credential it replaces')
+- token-exchange renews a session with no refresh
+  cookie. It takes an access token as its bearer and
+  mints a pair on a new chain, whose access token can be
+  exchanged in turn before it expires, without end. An
+  access token's jti holds no token document, so the
+  revocation of its session's chain, and that chain's
+  refresh lifetime, do not reach it. What ends it is
+  the logout-everywhere stamp, the credential it names
+  replaced or revoked, or fifteen minutes with no
+  exchange —
+  `tests/api-set-password.test.ts` ('an access token
+  still renews by exchange after its chain is revoked'),
+  `tests/api-token-exchange-revocation.test.ts`
+  ('token-exchange rejects a logged-out subject token')
+- A token minted by a build before the `credential`
+  claim names none, and a code such a build wrote names
+  none. There is no `migrate`: the first boot of this
+  build over a live database refuses every person's
+  refresh and exchange, so each person signs in again
+  within the access TTL, and a code not yet exchanged is
+  a 500 until it expires (10 min). A service's tokens
+  are honored as before —
+  `tests/api-set-password.test.ts` ('a token that names
+  no credential is honored for a service alone', 'a
+  stored code that names no credential is a 500, never a
+  session')
+- A set-password redemption can land its `set` after a
+  revocation it did not see. No row latches the ticket's
+  third liveness condition, that no password credential
+  of the person landed after the ticket: a credential is
+  a genesis under a fresh id, and no head stands for the
+  person's latest one. A revocation an organization admin
+  lands between the redemption's verdict and its
+  statement, or a `set` from a second live ticket of the
+  same person redeemed at once, is not seen, so the
+  redemption's `set` lands after it and by ledger order
+  outranks it. The mailbox's holder could ask for a link
+  after either and set a password anyway —
+  `tests/api-set-password.test.ts` ('a revocation between
+  the verdict and the statement does not refuse the
+  redemption')
+- A redemption does not refuse where a named person's PII
+  is DELETEd between its verdict and its statement: the
+  statement latches the PII head only where the stored
+  name was blank, and writes no PII for a named person,
+  so it lands and does not restore the PII —
+  `tests/api-set-password.test.ts` ('a named person\'s
+  PII removed between the verdict and the statement is
+  not restored')
+- The shutdown drain waits for the mail's supervised work
+  `MAIL_DRAIN_MS` (4 s, `server/http-server.ts`) at most,
+  then logs `supervised work cut short` and goes on. A
+  forgot-password send cut short leaves the ticket
+  landed and no mail sent, so the person asks again; an
+  invitation's leaves no delivery event, which reads as
+  not delivered —
+  `tests/http-server.test.ts` ('close gives up after
+  MAIL_DRAIN_MS')
+- Forgot password answers before any read, and its work
+  runs after the answer on the one event loop, so work
+  that matched a person (a mint, a write, a send) finishes
+  later than work that matched none. The answer itself,
+  bytes and timing, does not depend on the address —
+  `tests/api-forgot-password.test.ts` ('the answer is
+  formed before any read')
+- A set-password redemption refused at its first verdict
+  pays no password hash, where a failed sign-in pays one
+  (`equalizeFailureTiming`). A guessed token is always
+  `unknown`, so it always takes that path, and the
+  verdict's reads differ by kind. Every refusal is the
+  same 401, whole —
+  `tests/api-set-password.test.ts` ('every refused ticket
+  answers sign-in\'s 401, whole, stores nothing, and
+  logs its kind')
+- A set-password link's fragment stays in the address bar
+  and its history entry until the page's module strips it,
+  and boot's session probe, the anonymous refresh at the
+  token door, runs first. A fault at that probe, a 5xx or
+  no network, stops boot before the module runs, so the
+  fragment stays until the page is left. It is never
+  sent, since no request carries a fragment (RFC 3986
+  §3.5), and never logged — `scopeBootIfCredentialed`,
+  `web-app/app/app-boot.ts`; `init`,
+  `web-app/auth/set-password.ts`
 
 [AUDIT-PLAN.md](AUDIT-PLAN.md) re-confirms each seam is still
 KNOWN.

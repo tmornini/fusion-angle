@@ -9,6 +9,9 @@ import {
     assertStrictEquals,
     assertThrows,
 } from '@std/assert';
+import { join } from '@std/path';
+import { mailOf, type Mail } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
     boot,
     readListenEnv,
@@ -43,6 +46,7 @@ import {
 import { connectPostgres } from
     '../api/postgres-client.ts';
 import { BuildMismatch } from '../server/git-sha.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import {
     TEST_COMMIT,
     TEST_GIT_SHA,
@@ -122,6 +126,56 @@ const NOTIFICATION_LIMITS = [
         HEARTBEAT_SECONDS_MALFORMED,
     ],
 ] as const;
+
+// main in a child, as the compiled binary runs it. The
+// child is `deno run` with the program on stdin, and never
+// `deno eval`, which holds every permission whatever flags
+// it is given: `writeGrant` is all this child may write.
+// It gets only the toolchain's variables and `env`.
+async function mainChild(
+    env: Readonly<Record<string, string>>,
+    writeGrant: readonly string[],
+): Promise<Deno.ChildProcess> {
+    const child = new Deno.Command('deno', {
+        args: [
+            'run', '--frozen', '--config', 'deno.json',
+            '--no-prompt',
+            '--allow-env', '--allow-net', '--allow-read',
+            ...writeGrant, '-',
+        ],
+        signal: AbortSignal.timeout(60_000),
+        clearEnv: true,
+        env: { ...toolchainEnv(), ...env },
+        stdin: 'piped',
+        stdout: 'piped',
+        stderr: 'piped',
+    }).spawn();
+    const stdin = child.stdin.getWriter();
+    await stdin.write(new TextEncoder().encode(MAIN_PROGRAM));
+    await stdin.close();
+    return child;
+}
+
+// The three mail names a serve needs, its mail an outbox
+// at `outbox`.
+function mailEnvOver(outbox: string): Record<string, string> {
+    return {
+        FA_MAIL_TRANSPORT: 'outbox:' + outbox,
+        FA_MAIL_FROM: 'boot@localhost',
+        FA_PUBLIC_ORIGIN: 'http://localhost:8080',
+    };
+}
+
+// A mail for a boot run in this process: the Postgres
+// suite pins statements, the gates, and the listen, never
+// delivery.
+function recordingMail(): Mail {
+    return mailOf(
+        new MemoryMailSender(alwaysSent),
+        MAIL_TEST_ORIGIN,
+        Date.now,
+    );
+}
 
 // Unit pins stay Postgres-free. Live SHOW runs only
 // when FA_POSTGRES_OWNER_URL is set (./test-postgres), and
@@ -592,6 +646,42 @@ async () => {
     assertStrictEquals(error.buildSha, otherBuildSha);
 });
 
+// Port 1 refuses at once, and a refused connection reads
+// 'boot failed': a boot that names the absent variable
+// stopped before it connected. The child may write
+// nothing, and needs to: no outbox is made for an env
+// that is refused.
+for (const absent of [
+    'FA_MAIL_TRANSPORT', 'FA_MAIL_FROM', 'FA_PUBLIC_ORIGIN',
+]) {
+    Deno.test('a boot without ' + absent + ' refuses before'
+        + ' connecting',
+    async () => {
+        const env: Record<string, string> = {
+            FA_POSTGRES_API_URL: 'postgres://user:pw@127.0.0.1:1/db',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
+            FA_PORT: '8080',
+            FA_GIT_SHA: TEST_GIT_SHA,
+            FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
+            ...NOTIFICATION_ENV,
+            ...mailEnvOver('/nowhere/fa-outbox'),
+        };
+        delete env[absent];
+        const run = await (await mainChild(env, [])).output();
+        const stderr = new TextDecoder().decode(run.stderr);
+        assertStrictEquals(run.code, 1, stderr);
+        assertStrictEquals(run.stdout.length, 0);
+        const lines = stderr.split('\n')
+            .filter((line) => line !== '');
+        assertStrictEquals(lines.length, 1, stderr);
+        const line = JSON.parse(lines[0]!) as Record<string, unknown>;
+        assertEquals(
+            [line['level'], line['message'], line['gitSha']],
+            ['error', 'missing required env ' + absent, TEST_GIT_SHA],
+        );
+    });
+}
+
 Deno.test('bootErrorMessage maps seed leftovers to boot failed',
 () => {
     assertStrictEquals(
@@ -688,6 +778,62 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             }
         }
 
+        // A ground its serve child never made is no error
+        // here: what that child did wrong is its test's to
+        // say.
+        const REMOVE_PROGRAM = 'try {\n'
+            + '    Deno.removeSync(Deno.args[0], { recursive: true });\n'
+            + '} catch (error) {\n'
+            + '    if (!(error instanceof Deno.errors.NotFound)) {\n'
+            + '        throw error;\n'
+            + '    }\n'
+            + '}\n';
+
+        // bin/test-postgres grants this process no write, so
+        // it can make no directory of its own. A serve
+        // child's ground is a path under the temp directory
+        // that names nothing yet: it is all the child may
+        // write, and boot makes the outbox there. A second
+        // child, granted that path and nothing else, removes
+        // it, so the run leaves nothing behind. The path is
+        // canonical: a symlinked spelling of a granted path
+        // is not granted.
+        async function withChildGround(
+            body: (ground: string) => Promise<void>,
+        ): Promise<void> {
+            const ground = join(
+                Deno.realPathSync(Deno.env.get('TMPDIR') ?? '/tmp'),
+                'fa-pg-boot-' + generateIdentifier(),
+            );
+            try {
+                await body(ground);
+            } finally {
+                const removal = await new Deno.Command('deno', {
+                    args: [
+                        'run', '--no-prompt',
+                        '--allow-write=' + ground,
+                        '-', ground,
+                    ],
+                    signal: AbortSignal.timeout(60_000),
+                    clearEnv: true,
+                    env: toolchainEnv(),
+                    stdin: 'piped',
+                    stdout: 'null',
+                    stderr: 'piped',
+                }).spawn();
+                const stdin = removal.stdin.getWriter();
+                await stdin.write(
+                    new TextEncoder().encode(REMOVE_PROGRAM),
+                );
+                await stdin.close();
+                const removed = await removal.output();
+                assertStrictEquals(
+                    removed.code, 0,
+                    new TextDecoder().decode(removed.stderr),
+                );
+            }
+        }
+
         // Boot's SHOW, to_regclass, and root-row reads, and
         // /status's probe, as the api login on a schema a
         // seed filled and fenced.
@@ -703,9 +849,10 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
-                    read,
+                    readListenEnv(read),
                     '/unused',
                     await resolveBuild(read, [], TEST_COMMIT),
+                    recordingMail(),
                 );
                 try {
                     const answer = await fetch(
@@ -741,9 +888,10 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
-                    read,
+                    readListenEnv(read),
                     '/unused',
                     await resolveBuild(read, [], TEST_COMMIT),
+                    recordingMail(),
                 );
                 let closing: Promise<void> | undefined;
                 try {
@@ -812,7 +960,10 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         read, [], TEST_COMMIT,
                     );
                     const error = await assertRejects(
-                        () => boot(read, '/unused', build),
+                        () => boot(
+                            readListenEnv(read), '/unused', build,
+                            recordingMail(),
+                        ),
                     );
                     assertInstanceOf(error, Deno.errors.AddrInUse);
                 } finally {
@@ -837,57 +988,56 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         // main as the serve verb runs it, in a child, so its
         // stdout is the listening line itself. The log names
         // the build, so the child never reads the worktree.
+        // With the mail names set it listens, and the line
+        // names the transport's kind and nothing else of the
+        // mail env.
         Deno.test('the listening line names the build', async () => {
-            await withSeededSchema('_listening', async (postgresUrl) => {
-                const child = new Deno.Command('deno', {
-                    args: [
-                        'eval', '--frozen', '--config', 'deno.json',
-                        '--allow-env', '--allow-net', '--allow-read',
-                        MAIN_PROGRAM,
-                    ],
-                    signal: AbortSignal.timeout(60_000),
-                    clearEnv: true,
-                    env: {
-                        ...toolchainEnv(),
+            await withSeededSchema('_listening', (postgresUrl) =>
+                withChildGround(async (ground) => {
+                    const child = await mainChild({
                         FA_POSTGRES_API_URL: postgresUrl,
                         FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                         FA_PORT: String(vacantPort()),
                         FA_GIT_SHA: TEST_GIT_SHA,
                         ...NOTIFICATION_ENV,
                         FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
-                    },
-                    stdout: 'piped',
-                    stderr: 'piped',
-                }).spawn();
-                const stderr = new Response(child.stderr).text();
-                const reader = child.stdout
-                    .pipeThrough(new TextDecoderStream())
-                    .getReader();
-                let stdout = '';
-                while (!stdout.includes('\n')) {
-                    const chunk = await reader.read();
-                    if (chunk.done) break;
-                    stdout += chunk.value;
-                }
-                if (stdout.includes('\n')) child.kill('SIGTERM');
-                await reader.cancel();
-                const status = await child.status;
-                const failure = await stderr;
-                assertStrictEquals(status.code, 0, failure);
-                const line = JSON.parse(
-                    stdout.slice(0, stdout.indexOf('\n')),
-                ) as Record<string, unknown>;
-                assertStrictEquals(line['message'], 'listening');
-                assertStrictEquals(line['gitSha'], TEST_GIT_SHA);
-                assertEquals(
-                    [
-                        line['streamsPerIdentity'],
-                        line['streamsPerProcess'],
-                        line['heartbeatSeconds'],
-                    ],
-                    [16, 1024, 20],
-                );
-            });
+                        ...mailEnvOver(join(ground, 'fa-outbox')),
+                    }, ['--allow-write=' + ground]);
+                    const stderr = new Response(child.stderr).text();
+                    const reader = child.stdout
+                        .pipeThrough(new TextDecoderStream())
+                        .getReader();
+                    let stdout = '';
+                    while (!stdout.includes('\n')) {
+                        const chunk = await reader.read();
+                        if (chunk.done) break;
+                        stdout += chunk.value;
+                    }
+                    if (stdout.includes('\n')) child.kill('SIGTERM');
+                    await reader.cancel();
+                    const status = await child.status;
+                    const failure = await stderr;
+                    assertStrictEquals(status.code, 0, failure);
+                    const line = JSON.parse(
+                        stdout.slice(0, stdout.indexOf('\n')),
+                    ) as Record<string, unknown>;
+                    assertStrictEquals(line['message'], 'listening');
+                    assertStrictEquals(line['gitSha'], TEST_GIT_SHA);
+                    assertEquals(
+                        [
+                            line['streamsPerIdentity'],
+                            line['streamsPerProcess'],
+                            line['heartbeatSeconds'],
+                        ],
+                        [16, 1024, 20],
+                    );
+                    assertStrictEquals(line['mailTransport'], 'outbox');
+                    assertEquals(Object.keys(line), [
+                        'at', 'level', 'message', 'port', 'gitSha',
+                        'streamsPerIdentity', 'streamsPerProcess',
+                        'heartbeatSeconds', 'mailTransport',
+                    ]);
+                }));
         });
 
         // Boot's gates as the api login, on one schema the
@@ -1149,32 +1299,27 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         });
 
         // The serve verb's one failure line, from main in a
-        // child, as the compiled binary writes it.
+        // child, as the compiled binary writes it. The mail
+        // names are set and the outbox is the child's to
+        // write, so the boot reaches the gates.
         async function failedServeLine(
             postgresUrl: string,
         ): Promise<Readonly<Record<string, unknown>>> {
-            const run = await new Deno.Command('deno', {
-                args: [
-                    'eval', '--frozen', '--config', 'deno.json',
-                    '--allow-env', '--allow-net', '--allow-read',
-                    MAIN_PROGRAM,
-                ],
-                signal: AbortSignal.timeout(60_000),
-                clearEnv: true,
-                env: {
-                    ...toolchainEnv(),
+            let stderr = '';
+            await withChildGround(async (ground) => {
+                const child = await mainChild({
                     FA_POSTGRES_API_URL: postgresUrl,
                     FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
                     FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
-                },
-                stdout: 'null',
-                stderr: 'piped',
-            }).output();
-            const stderr = new TextDecoder().decode(run.stderr);
-            assertStrictEquals(run.code, 1, stderr);
+                    ...mailEnvOver(join(ground, 'fa-outbox')),
+                }, ['--allow-write=' + ground]);
+                const run = await child.output();
+                stderr = new TextDecoder().decode(run.stderr);
+                assertStrictEquals(run.code, 1, stderr);
+            });
             assertNotMatch(stderr, /postgres:\/\//);
             const lines = stderr.split('\n')
                 .filter((line) => line !== '');

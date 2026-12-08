@@ -1,0 +1,457 @@
+import {
+    assert,
+    assertEquals,
+    assertFalse,
+    assertRejects,
+    assertStrictEquals,
+} from '@std/assert';
+import { dirname, fromFileUrl, join, relative } from '@std/path';
+import { memoryDbAdapter } from '../api/db-memory.ts';
+import {
+    FORGOT_MAIL_LIMIT,
+    INVITATION_MAIL_LIMIT,
+    MAIL_CAP_WINDOW_MS,
+    MAIL_COUNTER_MAX_KEYS,
+    MAIL_SENDER_THREW,
+    mailOf,
+    RESEND_MAIL_LIMIT,
+    type Mail,
+    type MailCounter,
+    type MailMessage,
+    type MailOutcome,
+    type MailSender,
+} from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
+import { captureConsole } from './fixtures/console-capture.ts';
+import {
+    MAIL_TEST_ORIGIN,
+    mailHandler,
+} from './fixtures/mail-handler.ts';
+import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
+
+// The mail value: its caps, its supervisor, and the memory
+// sender. No door sends mail yet; each door pins its own use.
+
+type Clock = { at: number };
+
+// A mail whose caps read a clock the test moves.
+function mailAt(clock: Clock): Mail {
+    return mailOf(
+        new MemoryMailSender(alwaysSent),
+        MAIL_TEST_ORIGIN,
+        () => clock.at,
+    );
+}
+
+// What a counter answers to `times` requests under one key.
+function answersOf(
+    counter: MailCounter,
+    key: string,
+    times: number,
+): boolean[] {
+    return Array.from({ length: times }, () => counter.admits(key));
+}
+
+// `admitted` admissions, then one refusal.
+function admittedThenRefused(admitted: number): boolean[] {
+    return [...Array<boolean>(admitted).fill(true), false];
+}
+
+function fill(counter: MailCounter): void {
+    for (let index = 0; index < MAIL_COUNTER_MAX_KEYS; index += 1) {
+        assert(counter.admits('k' + String(index)));
+    }
+}
+
+// Every pending microtask and promise job has run.
+function turn(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+const ADDRESS = 'ann@example.com';
+// Shaped as a ticket's token is: a live secret in a link.
+const TOKEN = 'kT3vQ9wZpL2mX8sR5nB7yA';
+const LINK = MAIL_TEST_ORIGIN + '/auth/set-password.html#token='
+    + TOKEN;
+
+function messageTo(to: string): MailMessage {
+    return { to, subject: 'Set your password', text: LINK };
+}
+
+// What a defective sender might say as it throws.
+const SAID = 'no route for ' + LINK + ' to ' + ADDRESS;
+
+// Neither the token nor the address, anywhere in `text`.
+function assertSaysNeither(text: string): void {
+    assertFalse(text.includes(TOKEN));
+    assertFalse(text.includes(ADDRESS));
+}
+
+// What left the mail's sender is its own error: the constant
+// under the thrown error's name, with no cause, and nothing
+// of SAID in its message, its stack, or the whole of it as a
+// log prints it.
+function assertSenderThrew(thrown: unknown, name: string): void {
+    assert(thrown instanceof Error);
+    assertEquals(thrown.message, MAIL_SENDER_THREW);
+    assertEquals(thrown.name, name);
+    assertEquals(thrown.cause, undefined);
+    assertSaysNeither(String(thrown.stack));
+    assertSaysNeither(Deno.inspect(thrown));
+}
+
+Deno.test('the caps are three, five, and three an hour', () => {
+    assertEquals(
+        [
+            FORGOT_MAIL_LIMIT,
+            INVITATION_MAIL_LIMIT,
+            RESEND_MAIL_LIMIT,
+            MAIL_CAP_WINDOW_MS,
+        ],
+        [3, 5, 3, 3_600_000],
+    );
+});
+
+Deno.test('a counter admits its limit, then refuses', () => {
+    const clock: Clock = { at: 1_000 };
+    const { forgot } = mailAt(clock).caps;
+    assertEquals(
+        answersOf(forgot, 'a', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assert(forgot.admits('b'));
+    // A refusal counts nothing: asked again half a window on,
+    // 'a' still reopens when its admitted stamps age out.
+    clock.at += MAIL_CAP_WINDOW_MS / 2;
+    assertFalse(forgot.admits('a'));
+    // A stamp exactly one window old still counts.
+    clock.at += MAIL_CAP_WINDOW_MS / 2;
+    assertFalse(forgot.admits('a'));
+    clock.at += 1;
+    assertEquals(
+        answersOf(forgot, 'a', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+});
+
+Deno.test('the three counters are independent', () => {
+    const { forgot, invitation, resend } = mailAt({ at: 0 }).caps;
+    assertEquals(
+        answersOf(forgot, 'k', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assertEquals(
+        answersOf(invitation, 'k', INVITATION_MAIL_LIMIT + 1),
+        admittedThenRefused(INVITATION_MAIL_LIMIT),
+    );
+    assertEquals(
+        answersOf(resend, 'k', RESEND_MAIL_LIMIT + 1),
+        admittedThenRefused(RESEND_MAIL_LIMIT),
+    );
+});
+
+Deno.test('two mails share no counter', () => {
+    const clock: Clock = { at: 0 };
+    const spent = mailAt(clock).caps.forgot;
+    assertEquals(
+        answersOf(spent, 'k', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assert(mailAt(clock).caps.forgot.admits('k'));
+});
+
+Deno.test('a full counter evicts its stalest key', () => {
+    const { forgot } = mailAt({ at: 0 }).caps;
+    fill(forgot);
+    // 'k0' was the stalest; admitted again it is the freshest,
+    // with two counted.
+    assert(forgot.admits('k0'));
+    assert(forgot.admits('new'));
+    // 'k1' was evicted for 'new': it starts over.
+    assertEquals(
+        answersOf(forgot, 'k1', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    // 'k0' kept its count.
+    assertEquals(
+        answersOf(forgot, 'k0', FORGOT_MAIL_LIMIT - 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT - 2),
+    );
+});
+
+Deno.test('a full counter whose stamps all expired evicts no'
+    + ' live key',
+() => {
+    const clock: Clock = { at: 0 };
+    const { forgot } = mailAt(clock).caps;
+    fill(forgot);
+    clock.at = MAIL_CAP_WINDOW_MS + 1;
+    assertEquals(
+        answersOf(forgot, 'live', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assert(forgot.admits('other'));
+    assertFalse(forgot.admits('live'));
+    // An expired key starts over.
+    assertEquals(
+        answersOf(forgot, 'k0', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+});
+
+Deno.test('settled waits for supervised work, and a failure is'
+    + ' logged by label and request id',
+async () => {
+    const { supervisor } = mailAt({ at: 0 });
+    const held = Promise.withResolvers<void>();
+    let settled = false;
+    const { calls } = await captureConsole('error', async () => {
+        supervisor.run('held', 'request-1', () => held.promise);
+        supervisor.run(
+            'rejecting', 'request-2',
+            () => Promise.reject(new Error('rejected')),
+        );
+        const settling = supervisor.settled().then(() => {
+            settled = true;
+        });
+        await turn();
+        assertFalse(settled);
+        held.resolve();
+        await settling;
+    });
+    assert(settled);
+    assertEquals(calls, [
+        ['supervised work failed', {
+            label: 'rejecting',
+            requestId: 'request-2',
+            error: 'Error',
+        }],
+    ]);
+});
+
+// run never throws into the door that called it.
+Deno.test('work that throws before it returns a promise fails'
+    + ' the same way',
+async () => {
+    const { supervisor } = mailAt({ at: 0 });
+    const { calls } = await captureConsole('error', async () => {
+        supervisor.run('throwing', 'request-3', () => {
+            throw new RangeError('thrown');
+        });
+        await supervisor.settled();
+    });
+    assertEquals(calls, [
+        ['supervised work failed', {
+            label: 'throwing',
+            requestId: 'request-3',
+            error: 'RangeError',
+        }],
+    ]);
+});
+
+Deno.test('settled with no work run resolves', async () => {
+    await mailAt({ at: 0 }).supervisor.settled();
+});
+
+Deno.test('a memory sender records in order and answers as told',
+async () => {
+    const first = messageTo(ADDRESS);
+    const second = messageTo('bo@example.com');
+    const refused: MailOutcome = { kind: 'refused', reason: 'test' };
+    const sender = new MemoryMailSender(
+        (message) => message.to === second.to
+            ? refused
+            : alwaysSent(message),
+    );
+    assertEquals(await sender.postMailMessage(first), { kind: 'sent' });
+    assertEquals(await sender.postMailMessage(second), refused);
+    assertEquals(sender.messages, [first, second]);
+});
+
+// A sender answers an outcome. One that throws has a defect:
+// its failure is never read as an outcome, and what it threw
+// may hold the address or the link, a live secret. So the
+// mail's sender throws an error of its own in its place,
+// which whatever catches it may log whole.
+//
+// No door sends mail yet, so the send a request makes is the
+// call a door will make: mail.sender.postMailMessage, on the
+// mail of a handler whose sender throws.
+Deno.test("a throwing sender's words never leave the mail's"
+    + ' sender',
+async () => {
+    const { mail, sender } = mailHandler(() => {
+        throw new TypeError(SAID);
+    });
+    const message = messageTo(ADDRESS);
+    // The memory sender itself rejects with its answer's throw.
+    await assertRejects(
+        () => sender.postMailMessage(message), TypeError, SAID,
+    );
+    assertSenderThrew(
+        await assertRejects(
+            () => mail.sender.postMailMessage(message),
+        ),
+        'TypeError',
+    );
+});
+
+const THROWERS: readonly (readonly [string, MailSender, string])[] = [
+    [
+        'throws before it returns a promise',
+        {
+            postMailMessage: () => {
+                throw new RangeError(SAID);
+            },
+        },
+        'RangeError',
+    ],
+    [
+        'throws no Error',
+        { postMailMessage: () => Promise.reject(SAID) },
+        'string',
+    ],
+];
+
+for (const [how, sender, name] of THROWERS) {
+    Deno.test('a sender that ' + how + ' is guarded the same way',
+    async () => {
+        const mail = mailOf(sender, MAIL_TEST_ORIGIN, Date.now);
+        assertSenderThrew(
+            await assertRejects(
+                () => mail.sender.postMailMessage(messageTo(ADDRESS)),
+            ),
+            name,
+        );
+    });
+}
+
+Deno.test('a sender that throws fails its supervised work, and'
+    + ' its words reach no log',
+async () => {
+    const { mail } = mailHandler(() => {
+        throw new TypeError(SAID);
+    });
+    const outcomes: MailOutcome[] = [];
+    const left: unknown[] = [];
+    let ranAfter = false;
+    const { calls } = await captureConsole('error', async () => {
+        mail.supervisor.run('password ticket', 'request-4', async () => {
+            try {
+                outcomes.push(
+                    await mail.sender.postMailMessage(
+                        messageTo(ADDRESS),
+                    ),
+                );
+            } catch (thrown) {
+                left.push(thrown);
+                throw thrown;
+            }
+        });
+        await mail.supervisor.settled();
+        // The failure ends that work alone.
+        mail.supervisor.run('later', 'request-5', () => {
+            ranAfter = true;
+            return Promise.resolve();
+        });
+        await mail.supervisor.settled();
+    });
+    assertEquals(outcomes, []);
+    assert(ranAfter);
+    assertEquals(left.length, 1);
+    assertSenderThrew(left[0], 'TypeError');
+    // The whole line: the label, the request id, and the
+    // error's name. No message, so no address and no link.
+    assertEquals(calls, [
+        ['supervised work failed', {
+            label: 'password ticket',
+            requestId: 'request-4',
+            error: 'TypeError',
+        }],
+    ]);
+    assertSaysNeither(Deno.inspect(calls));
+});
+
+Deno.test("an outcome passes the mail's sender as it is",
+async () => {
+    const outcomes: readonly MailOutcome[] = [
+        { kind: 'sent' },
+        { kind: 'refused', reason: 'no such mailbox' },
+        { kind: 'unreachable', reason: 'timed out' },
+    ];
+    for (const outcome of outcomes) {
+        const { mail } = mailHandler(() => outcome);
+        assertStrictEquals(
+            await mail.sender.postMailMessage(messageTo(ADDRESS)),
+            outcome,
+        );
+    }
+});
+
+Deno.test('a mail handler is the API under the test commit, over'
+    + ' the sender it returns',
+async () => {
+    const { handle, mail, sender } = mailHandler(alwaysSent);
+    const response = await handle(
+        memoryDbAdapter(), new Request('http://x/status'),
+    );
+    assertEquals(response.status, 200);
+    assertEquals((await response.json())['git-sha'], TEST_GIT_SHA);
+    assertEquals(mail.publicOrigin, MAIL_TEST_ORIGIN);
+    const message = messageTo(ADDRESS);
+    assertEquals(
+        await mail.sender.postMailMessage(message),
+        { kind: 'sent' },
+    );
+    assertEquals(sender.messages, [message]);
+});
+
+// A build that serves sends only through a sender boot made
+// from the env. So no module under server/, an entry or
+// what one imports, reaches the memory sender's module by
+// any chain of static, export-from, or dynamic imports.
+const ROOT = fromFileUrl(new URL('..', import.meta.url));
+const MEMORY_SENDER = 'api/mail-memory.ts';
+const SPECIFIER = new RegExp(
+    String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)`
+        + String.raw`(['"])([^'"\n]+)\1`,
+    'g',
+);
+
+function isComment(source: string, index: number): boolean {
+    const lineStart = source.lastIndexOf('\n', index) + 1;
+    const lead = source.slice(lineStart, index).trimStart();
+    return lead.startsWith('//') || lead.startsWith('*');
+}
+
+// Each file `roots` reach, with the file that imported it.
+function importersFrom(roots: string[]): Map<string, string> {
+    const importers = new Map<string, string>();
+    const queue = roots.map((root) => ({ file: root, from: root }));
+    while (queue.length > 0) {
+        const { file, from } = queue.pop()!;
+        if (importers.has(file)) continue;
+        importers.set(file, from);
+        const source = Deno.readTextFileSync(join(ROOT, file));
+        for (const match of source.matchAll(SPECIFIER)) {
+            if (isComment(source, match.index!)) continue;
+            const specifier = match[2]!;
+            if (!specifier.startsWith('.')) continue;
+            queue.push({
+                file: relative(
+                    ROOT, join(ROOT, dirname(file), specifier),
+                ),
+                from: file,
+            });
+        }
+    }
+    return importers;
+}
+
+Deno.test('no server module reaches the memory sender', () => {
+    const roots = [...Deno.readDirSync(join(ROOT, 'server'))]
+        .filter((entry) => entry.name.endsWith('.ts'))
+        .map((entry) => 'server/' + entry.name);
+    assert(roots.includes('server/main.ts'));
+    assertEquals(importersFrom(roots).get(MEMORY_SENDER), undefined);
+});

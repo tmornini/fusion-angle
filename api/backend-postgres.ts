@@ -169,6 +169,12 @@ export const ORGANIZATION_ROW_FOR_SHARE_SQL =
 export const ORGANIZATION_ROW_FOR_UPDATE_SQL =
     'SELECT id FROM fa_organization_row_for_update($1) AS id';
 
+// The ledger root, locked FOR UPDATE through the owner's
+// function, as the organization's row is: the hold a write
+// that may mint an identity for an address takes first.
+export const IDENTITY_CREATION_HOLD_SQL =
+    'SELECT id FROM fa_identity_creation_hold() AS id';
+
 // The owner's function reads the one fenced column the api
 // role needs (spec decision 6): one row, the bytea or null.
 const CREDENTIAL_SECRETS_SQL =
@@ -476,6 +482,13 @@ function postgresTx(
             if (rows.length === 0) {
                 throw noOrganizationDocument(organizationId);
             }
+        },
+        // No answer is judged here, where an organization's
+        // is: boot listens only on a ledger that holds its
+        // root (assertLedgerRoot), so the row is there.
+        async holdIdentityCreation(): Promise<void> {
+            assertWritable();
+            await sql.unsafe(IDENTITY_CREATION_HOLD_SQL);
         },
     };
     clients.set(tx, sql);

@@ -10,6 +10,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { GET } from './in-page-facade.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import {
@@ -64,6 +66,7 @@ import { bytesToBase64Url } from '../shared/base64url.ts';
 import {
     seedClientRegistration,
     seedClientRegistrationTombstone,
+    seedFixtureCredential,
     seedIdentityCredential,
     seedPersonIdentity,
 } from './identity-fixtures.ts';
@@ -1258,6 +1261,7 @@ Deno.test(
 Deno.test('token-exchange shapes sub=subject and act=actor',
 async () => {
     const db = await freshDb();
+    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
     await seedRootAdmin(db);
     const res = await handleRequest(db, tokenRequest({
         grant_type: 'token-exchange',
@@ -1352,6 +1356,7 @@ async () => {
 Deno.test('token-exchange into a member org carries org + orgs',
 async () => {
     const db = await freshDb();
+    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
     await seedMembershipMessagePair(db, 'm-current', {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg',
         identity_id: 'XXZruirZyAOoRpNxaDnpSA',
@@ -1374,6 +1379,7 @@ async () => {
 Deno.test('token-exchange into a non-member org is 403',
 async () => {
     const db = await freshDb();
+    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
     // current is a member of 'AjdvjuECVZEgZoFajaIEkg' but not org '7'
     await seedMembershipMessagePair(db, 'm-current', {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg',
@@ -1402,6 +1408,7 @@ async () => {
 Deno.test('a flat exchange carries orgs but no active org',
 async () => {
     const db = await freshDb();
+    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
     await seedMembershipMessagePair(db, 'm-current', {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg',
         identity_id: 'XXZruirZyAOoRpNxaDnpSA',
@@ -1838,7 +1845,7 @@ async () => {
         organizations: [starkOrganization],
         roles: ['admin:' + starkOrganization],
     });
-    const granted = await handleRequest(db, framedRequest(
+    const granted = await mailHandler(alwaysSent).handle(db, framedRequest(
         `${BASE}/organizations/` + starkOrganization
             + '/invitations/',
         {

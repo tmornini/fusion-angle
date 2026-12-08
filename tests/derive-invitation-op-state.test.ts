@@ -1,6 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { Id, MembershipEntity } from '../shared/types.ts';
 import {
     ORGANIZATION_TWO,
@@ -101,7 +103,7 @@ async function invite(
     const admin = await organizationToken(
         'XXZruirZyAOoRpNxaDnpSA', ORGANIZATION_TWO,
     );
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
             email,

@@ -21,7 +21,11 @@ import {
 } from '../../shared/http-errors.ts';
 import { principalFromToken } from
     '../../shared/access-token-decode.ts';
-import { getClient, sessionContext } from './client.ts';
+import {
+    getClient,
+    sessionContext,
+    signedOutContext,
+} from './client.ts';
 import {
     getOrganizations,
 } from '../../client/organizations.ts';
@@ -224,12 +228,7 @@ async function scopeBootIfCredentialed(
         try {
             return await scopeBootToActiveOrganization();
         } catch (err) {
-            log.warn(
-                'opportunistic org scope failed',
-                'core',
-                err,
-            );
-            return [];
+            return unscopedAfter(err);
         }
     }
     const now = nowEpochSeconds();
@@ -253,9 +252,25 @@ async function scopeBootIfCredentialed(
     try {
         return await scopeBootToActiveOrganization();
     } catch (err) {
-        log.warn('opportunistic org scope failed', 'core', err);
+        return unscopedAfter(err);
+    }
+}
+
+// An auth-exempt page's scoping failed. An exchange refused
+// 401 means the session has ended (a credential replaced or
+// revoked, ARCHITECTURE.md ## Tenancy), so the token the
+// refresh installed goes, and the page renders as a
+// signed-out visitor sees it, with no member chip. Any other
+// failure keeps the unscoped session, logged.
+function unscopedAfter(
+    err: unknown,
+): readonly HttpMessage<OrganizationEntity>[] {
+    if (err instanceof UnauthorizedError) {
+        getClient().deleteSessionToken();
         return [];
     }
+    log.warn('opportunistic org scope failed', 'core', err);
+    return [];
 }
 
 // Resolve the boot session from the persisted credential:
@@ -265,10 +280,7 @@ async function scopeBootIfCredentialed(
 // booting.
 async function cookieRefreshAndInstall(
 ): Promise<boolean> {
-    const token = getClient().sessionTokenIsSeeded()
-        ? getClient().getSessionToken()
-        : '';
-    const ctx = getClient().requestContext(token);
+    const ctx = signedOutContext();
     const persisted = getPreference(
         ACTIVE_ORGANIZATION_ID,
     );
@@ -348,18 +360,34 @@ async function bootAuthGate(): Promise<boolean> {
 
 // Resolve the boot's organization scope, or bounce a
 // zero-membership identity to its only reachable surface —
-// pending invitations. Sibling to bootAuthGate: returns
-// null once it has redirected, so the caller stops
-// booting. Accepting an invitation grants the first
-// membership and unblocks every organization-scoped route.
+// pending invitations, or a session the exchange refuses
+// to login. Sibling to bootAuthGate: returns null once it
+// has redirected, so the caller stops booting. Accepting
+// an invitation grants the first membership and unblocks
+// every organization-scoped route.
 // organizations is null when the sidebar should self-fetch.
 async function bootOrganizationGate(
 ): Promise<{
     readonly organizations:
         readonly HttpMessage<OrganizationEntity>[] | null;
 } | null> {
-    const organizations =
-        await scopeBootToActiveOrganization();
+    let organizations:
+        readonly HttpMessage<OrganizationEntity>[] | null;
+    try {
+        organizations = await scopeBootToActiveOrganization();
+    } catch (err) {
+        // The exchange refused the session the gate let
+        // through, whether a refresh had just renewed it (a
+        // cookie session) or a live access token was
+        // installed with no refresh: it has ended since, as
+        // a credential replaced or revoked ends one
+        // (ARCHITECTURE.md ## Tenancy). Signed out, as after
+        // a dead refresh.
+        if (!(err instanceof UnauthorizedError)) throw err;
+        getClient().deleteSessionCredentials();
+        redirectToLogin();
+        return null;
+    }
     const principal = principalFromToken(
         getClient().getSessionToken(),
     );
@@ -530,7 +558,7 @@ export async function bootApp(): Promise<void> {
         const scoped = await bootOrganizationGate();
         markEnd(MEASURE_BOOT_ORGANIZATION_SCOPE);
         if (scoped === null) {
-            return;   // bounced to invitations
+            return;   // bounced to invitations or login
         }
         bootOrganizations = scoped.organizations;
     } else {

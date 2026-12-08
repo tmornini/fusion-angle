@@ -14,6 +14,8 @@ import {
 } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     claimToken,
     organizationToken,
@@ -243,7 +245,7 @@ async function seedInviteeWorld(): Promise<DbAdapter> {
 }
 
 async function inviteDave(db: DbAdapter): Promise<string> {
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA'
@@ -611,9 +613,15 @@ Deno.test(
         const token = await organizationToken();
         const id = await seatCoMember(db);
         const path = '/identities/' + id;
-        // The seat's own person document is the first PUT.
+        // The seat's own person document is the first PUT;
+        // the second gives the person a profile, since a kind
+        // does not change.
+        const profile = {
+            title: 'Engineer', department: 'R&D',
+            strengths: ['focus'], team_dimensions: { drive: 3 },
+        };
         const second = await handleRequest(db, req(
-            'PUT', path, token, { kind: 'service' },
+            'PUT', path, token, { kind: 'person', ...profile },
         ));
         assertStrictEquals(second.status, 200);
         await second.body?.cancel();
@@ -630,7 +638,7 @@ Deno.test(
             id, kind: 'person',
         });
         assertEquals(versions[1]!.body().toValue(), {
-            id, kind: 'service',
+            id, kind: 'person', ...profile,
         });
         for (const part of versions) {
             const tag = part.query('header.etag').toText()

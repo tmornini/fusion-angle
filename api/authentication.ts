@@ -9,6 +9,7 @@ import {
     verifyClientAssertion,
 } from './client-assertion.ts';
 import {
+    type AccessTokenClaims,
     mintAccessToken,
     TOKEN_AUDIENCE,
     verifyAccessToken,
@@ -34,8 +35,10 @@ import {
     type IdentityPiiEntity,
 } from '../shared/types.ts';
 import {
+    normalizedEmail,
     pickString,
     validateIdentityCredentialEntity,
+    validateIdentityPiiEntity,
 } from './validators.ts';
 import { bodyOf } from './derive-documents.ts';
 import {
@@ -48,6 +51,10 @@ import {
 import type { RotationPlan } from '../shared/identity-tokens.ts';
 import {
     hashPassword,
+    NAME_ALREADY_SET,
+    NAME_REQUIRED,
+    NEW_PASSWORD_MIN_LENGTH,
+    NEW_PASSWORD_TOO_SHORT,
     verifyPassword,
 } from '../shared/password-hash.ts';
 import {
@@ -62,10 +69,7 @@ import {
 import {
     deriveDefaultOrganization,
 } from './derive-default-organization.ts';
-import {
-    latestByKey,
-    findFirstByKey,
-} from '../shared/ledger-reduction.ts';
+import { findFirstByKey } from '../shared/ledger-reduction.ts';
 import {
     attemptFor,
     canonicalPath,
@@ -73,6 +77,7 @@ import {
     formStateWrite,
     formWriteMessagePair,
     landStateWrite,
+    PII_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
     ownWireOf,
@@ -95,11 +100,14 @@ import {
 } from './memberships.ts';
 import {
     credentialsPrefixFor,
-    deriveCredentialsFor,
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
     deriveClientRegistration,
+    deriveIdentityKind,
     deriveIdentityPii,
     deriveIdentityPiiRows,
     deriveTokenRevocationsFor,
+    identityPrefixFor,
 } from './derive-identity-spine.ts';
 import {
     IDENTITY_TOKENS_TABLE,
@@ -107,6 +115,13 @@ import {
     tokenHeadsFor,
     type TokenHead,
 } from './derive-identity-tokens.ts';
+import {
+    judgePasswordTicket,
+    PASSWORD_TICKETS_PATH,
+    passwordTicketNameOf,
+    type TicketRefusal,
+    type TicketVerdict,
+} from './password-tickets.ts';
 import {
     ApiError,
     HTTP_BAD_REQUEST,
@@ -174,11 +189,30 @@ const REFRESH_OUTLIVES_SESSION =
 const REFRESH_IS_NO_EXCHANGE_SUBJECT =
     'refresh token is not an exchange subject';
 
+// A set-password ticket's refusal, as the door's result
+// carries it: this, then the verdict's kind.
+const INVALID_TICKET = 'invalid ticket: ';
+
+// A revoked chain's refusal, and the two refusals of a
+// token by the credential it names, which the wire answers
+// as that one: which of the three it was is the log's.
+const TOKEN_CHAIN_REVOKED = 'token chain revoked';
+const TOKEN_CREDENTIAL_NOT_CURRENT =
+    'token credential is not current';
+const TOKEN_NAMES_NO_CREDENTIAL = 'token names no credential';
+
 // Grant 401s: named class on the wire; reason stays on the
 // TokenResult / AuthorizeResult for logs at the HTTP arm.
+// A refused ticket is one class whatever its kind.
 export function wireGrantError(error: string): string {
     if (error.startsWith('invalid client_assertion')) {
         return 'invalid_client';
+    }
+    if (
+        error === TOKEN_CREDENTIAL_NOT_CURRENT
+        || error === TOKEN_NAMES_NO_CREDENTIAL
+    ) {
+        return TOKEN_CHAIN_REVOKED;
     }
     if (
         error === 'invalid credentials'
@@ -186,6 +220,7 @@ export function wireGrantError(error: string): string {
         || error === 'invalid_grant'
         || error === 'missing refresh token'
         || error === REFRESH_OUTLIVES_SESSION
+        || error.startsWith(INVALID_TICKET)
     ) {
         return 'invalid_grant';
     }
@@ -526,13 +561,17 @@ function sessionEndAt(iat: number, end: SessionEnd): number {
 // access token to the earlier of its own lifetime and that
 // end. An inherited end is the `exp` of a token verified at
 // `iat`, which verification holds after `iat`, so no pair is
-// born expired.
+// born expired. Both tokens name `credential`, the password
+// credential the session was born from, and every caller
+// says which: undefined is a service's token, and no
+// person's.
 async function mintPair(
     identityId: Id,
     name: string,
     refreshJti: string,
     iat: number,
     end: SessionEnd,
+    credential: Id | undefined,
     act?: { sub: Id },
     scope?: {
         organization?: Id;
@@ -557,11 +596,13 @@ async function mintPair(
         ...(scope?.organization ? { organization: scope.organization } : {}),
         ...(scope?.organizations && scope.organizations.length > 0
             ? { organizations: scope.organizations } : {}),
+        ...(credential === undefined ? {} : { credential }),
     });
     const refreshToken = await mintAccessToken({
         aud: TOKEN_AUDIENCE,
         sub: identityId, roles: [], name, iat,
         ttlSeconds: sessionEnd - iat, jti: refreshJti,
+        ...(credential === undefined ? {} : { credential }),
     });
     return {
         response: {
@@ -583,7 +624,8 @@ async function mintPair(
 // org-switch facade never was an /authentication/token
 // request), so that caller lands its chain root with no AUTH
 // pair. A fresh jti cannot be taken, so any answer but a
-// landing is a fault.
+// landing is a fault. `credential` is the presented token's
+// own, copied.
 async function issueTokenPair(
     adapter: DbAdapter,
     identityId: Id,
@@ -592,6 +634,7 @@ async function issueTokenPair(
     seed: AuthMessagePairSeed | undefined,
     iat: number,
     end: SessionEnd,
+    credential: Id | undefined,
     act?: { sub: Id },
     organization?: Id,
     claims?: {
@@ -611,7 +654,7 @@ async function issueTokenPair(
         adapter, identityId,
     );
     const minted = await mintPair(
-        identityId, name, refreshJti, iat, end, act, {
+        identityId, name, refreshJti, iat, end, credential, act, {
             ...(organization ? { organization } : {}),
             organizations: resolved.organizations,
             roles: resolved.roles,
@@ -721,35 +764,73 @@ function grantWrite(
     };
 }
 
-// Both revocation controls the gate enforces, in ONE place so
-// every token-accepting path honors them: the coarse
-// logout-everywhere stamp (a token whose iat does not postdate
-// the revocation second is dead — shared seconds fail closed)
-// and the per-jti chain. A mint path that skips these would
-// launder a revoked-but-unexpired token into a fresh valid
-// pair the gate then accepts.
-export async function tokenRevocationReason(
+// Whether `credential` is the identity's current password
+// credential and a set: the latest password head by ledger
+// order (currentPasswordCredential), never a comparison of
+// stamps across documents.
+async function isCurrentCredential(
     adapter: DbAdapter,
-    sub: string,
-    iat: number,
-    jti: string,
-): Promise<string | null> {
-    return (await tokenStanding(adapter, sub, iat, jti)).revoked;
+    identityId: Id,
+    credential: Id,
+): Promise<boolean> {
+    const current = currentPasswordCredential(
+        await deriveCredentialHeadsFor(adapter, identityId),
+    );
+    return current !== null
+        && current.entity.id === credential
+        && current.entity.status === 'set';
 }
 
-// A presented token's standing, from two reads: why it is
+// The credential a token names, judged: null when it is
+// still the subject's current password credential. A token
+// that names none is honored only for a service identity,
+// which signs in with its key and holds no password; for a
+// person, or for no identity at all, it is refused.
+async function tokenCredentialReason(
+    adapter: DbAdapter,
+    sub: string,
+    credential: string | undefined,
+): Promise<string | null> {
+    if (credential === undefined) {
+        return await deriveIdentityKind(adapter, sub) === 'service'
+            ? null
+            : TOKEN_NAMES_NO_CREDENTIAL;
+    }
+    return await isCurrentCredential(adapter, sub, credential)
+        ? null
+        : TOKEN_CREDENTIAL_NOT_CURRENT;
+}
+
+// The three revocation controls the refresh and exchange
+// doors enforce, in ONE place so every token-accepting mint
+// path honors them: the coarse logout-everywhere stamp (a
+// token whose iat does not postdate the revocation second is
+// dead — shared seconds fail closed), the per-jti chain, and
+// the credential the token names, which a set-password, a
+// rehash, or a revocation replaces. A mint path that skips
+// these would launder a revoked-but-unexpired token into a
+// fresh valid pair the gate then accepts. The claims are a
+// VERIFIED token's: the credential is the server's own word,
+// which no caller can write.
+export async function tokenRevocationReason(
+    adapter: DbAdapter,
+    claims: AccessTokenClaims,
+): Promise<string | null> {
+    return (await tokenStanding(adapter, claims)).revoked;
+}
+
+// A presented token's standing, from its reads: why it is
 // revoked, if it is, and whether its jti has a token head.
 // Only a refresh token's jti is written to a token document,
 // so a head marks a refresh token.
 async function tokenStanding(
     adapter: DbAdapter,
-    sub: string,
-    iat: number,
-    jti: string,
+    claims: AccessTokenClaims,
 ): Promise<{
     readonly revoked: string | null;
     readonly headed: boolean;
 }> {
+    const { sub, iat, jti } = claims;
     // FIRST read FLIPPED (Phase 13 Task 4): derived via
     // deriveTokenRevocationsFor — row-identical to the
     // getAllWhere on identity_id it replaces.
@@ -764,9 +845,14 @@ async function tokenStanding(
         return { revoked: 'token revoked', headed };
     }
     if (head !== null && isTokenRevoked([head.entity], jti)) {
-        return { revoked: 'token chain revoked', headed };
+        return { revoked: TOKEN_CHAIN_REVOKED, headed };
     }
-    return { revoked: null, headed };
+    return {
+        revoked: await tokenCredentialReason(
+            adapter, sub, claims.credential,
+        ),
+        headed,
+    };
 }
 
 // The chain a replay rotation and an explicit revocation
@@ -1179,8 +1265,7 @@ async function grantRefresh(
         return failure(HTTP_UNAUTHORIZED, REFRESH_OUTLIVES_SESSION);
     }
     const refreshRev = await tokenRevocationReason(
-        adapter, verified.claims.sub,
-        verified.claims.iat, verified.claims.jti,
+        adapter, verified.claims,
     );
     if (refreshRev !== null) {
         return failure(HTTP_UNAUTHORIZED, refreshRev);
@@ -1208,7 +1293,7 @@ async function grantRefresh(
     const minted = await mintPair(
         verified.claims.sub, name, newJti, now,
         { kind: 'inherited', expiresAt: verified.claims.exp },
-        undefined, {
+        verified.claims.credential, undefined, {
             organizations: claims.organizations,
             roles: claims.roles,
             ...(organization !== ''
@@ -1295,8 +1380,7 @@ async function grantTokenExchange(
     // A revocation answers first; then a subject whose jti
     // has a head, which only a refresh token has, is refused.
     const subjectStanding = await tokenStanding(
-        adapter, subjectV.claims.sub,
-        subjectV.claims.iat, subjectV.claims.jti,
+        adapter, subjectV.claims,
     );
     if (subjectStanding.revoked !== null) {
         return failure(
@@ -1310,8 +1394,7 @@ async function grantTokenExchange(
     }
     if (!sameToken) {
         const actorRev = await tokenRevocationReason(
-            adapter, actorV.claims.sub,
-            actorV.claims.iat, actorV.claims.jti,
+            adapter, actorV.claims,
         );
         if (actorRev !== null) {
             return failure(
@@ -1339,6 +1422,7 @@ async function grantTokenExchange(
     const issued = await issueTokenPair(
         adapter, subject, name, body, seed, now,
         { kind: 'inherited', expiresAt: subjectV.claims.exp },
+        subjectV.claims.credential,
         { sub: actor },
         organization === '' ? undefined : organization,
         claims,
@@ -1447,9 +1531,11 @@ async function grantClientCredentials(
     const chainId = generateIdentifier();
     const at = nowUtc();
     const claims = await subjectClaims(adapter, clientId);
+    // A service signs in with its key and holds no password
+    // credential, so its tokens name none.
     const minted = await mintPair(
         clientId, name, refreshJti, now, { kind: 'sign-in' },
-        undefined, {
+        undefined, undefined, {
             organizations: claims.organizations,
             roles: claims.roles,
         },
@@ -1512,10 +1598,34 @@ const AUTHORIZATION_CODE_SEGMENTS: readonly string[] = [
     ':hash',
 ];
 
+// The credential a stored code names. Every code this build
+// writes names one, so a code that names none is the
+// store's fault, never the redeemer's: it throws, which
+// fails the request as a 500, as a malformed stored
+// credential does. The error names the pair, never the code.
+function storedCodeCredentialOf(
+    storedBody: Record<string, unknown>,
+    pairId: Id,
+): Id {
+    const { credential_id: credential } = storedBody;
+    if (typeof credential !== 'string' || credential === '') {
+        throw new Error(
+            'stored authorization code names no credential ('
+                + pairId + ')',
+        );
+    }
+    return credential;
+}
+
 // authorization_code grant: one redemption of the code
 // document. No head, or a DELETE head, is 401 before
 // mint. The spend is a latched DELETE in the same
-// statement as the issued event and this grant.
+// statement as the issued event and this grant. A code is
+// bound to the credential its authorize verified or set:
+// where that is no longer the identity's current password
+// credential, the code is the same 401, so a code held from
+// before a set-password, a rehash, or a revocation mints
+// nothing after it. The pair it mints names that credential.
 async function grantAuthorizationCode(
     adapter: DbAdapter,
     body: Record<string, unknown>,
@@ -1582,6 +1692,10 @@ async function grantAuthorizationCode(
             return invalid;
         }
     }
+    const credential = storedCodeCredentialOf(storedBody, head.id);
+    if (!(await isCurrentCredential(adapter, issuerId, credential))) {
+        return invalid;
+    }
     const refreshJti = generateIdentifier();
     const chainId = generateIdentifier();
     const at = nowUtc();
@@ -1591,6 +1705,7 @@ async function grantAuthorizationCode(
     // the user. clientId is already the redeeming client.
     const minted = await mintPair(
         issuerId, name, refreshJti, now, { kind: 'sign-in' },
+        credential,
         { sub: clientId }, {
             organizations: claims.organizations,
             roles: claims.roles,
@@ -1722,26 +1837,6 @@ export function identityByEmail(
     );
 }
 
-// The current (non-revoked) password credential for an
-// identity, or null if none — the latest password-kind
-// credential event. latestByKey's default >= tiebreak keeps
-// the later-appended event on a same-`at` tie.
-function currentPasswordCredential(
-    rows: readonly IdentityCredentialEntity[],
-    identityId: Id,
-): IdentityCredentialEntity | null {
-    const passwords = rows.filter(
-        row => row.identity_id === identityId
-            && row.kind === 'password',
-    );
-    const latest = latestByKey(passwords, row => row.identity_id)
-        .get(identityId);
-    if (latest === undefined || latest.status === 'revoked') {
-        return null;
-    }
-    return latest;
-}
-
 // A credential's PHC, read through its secrets line (spec
 // decision 6), never its state; null when the head carries
 // no verifier.
@@ -1773,6 +1868,62 @@ async function equalizeFailureTiming(
     await verifyPassword(password, timingEqualizerPhc);
 }
 
+// Every method answers a code only to a request that binds
+// it to a PKCE S256 challenge: a request fault, judged on
+// the body alone.
+function challengeRefusal(
+    body: Record<string, unknown>,
+): AuthorizeResult | null {
+    const challenge =
+        typeof body.code_challenge === 'string'
+            ? body.code_challenge
+            : '';
+    const method =
+        typeof body.code_challenge_method === 'string'
+            ? body.code_challenge_method
+            : '';
+    if (challenge === '' || method !== 'S256') {
+        return {
+            ok: false,
+            status: HTTP_BAD_REQUEST,
+            error: 'S256 code_challenge is required',
+        };
+    }
+    return null;
+}
+
+// The code a method answers, on its authentication-info
+// line.
+function codeAnswerFields(
+    code: string,
+): { readonly name: string; readonly value: string }[] {
+    return [{
+        name: 'authentication-info',
+        value: quotedAuthParam('code', code),
+    }];
+}
+
+// A code document's state: the client it is bound to, the
+// credential its authorize verified or set, and the
+// challenge its redemption must answer.
+function codeStateOf(
+    body: Record<string, unknown>,
+    credential: Id,
+): Record<string, unknown> {
+    const state: Record<string, unknown> = {
+        client_id: pickString(body, 'client_id'),
+        credential_id: credential,
+    };
+    const presentedChallenge = body.code_challenge;
+    if (
+        typeof presentedChallenge === 'string'
+        && presentedChallenge !== ''
+    ) {
+        state.code_challenge = presentedChallenge;
+    }
+    return state;
+}
+
 // The password loop: verify username + password, and on success
 // issue an authorization code bound to (identity, client). A
 // request that lacks S256 is a 400 request fault, no pair.
@@ -1789,28 +1940,17 @@ async function authorizePassword(
     seed: AuthMessagePairSeed,
     request: Request,
 ): Promise<AuthorizeResult> {
-    const challenge =
-        typeof body.code_challenge === 'string'
-            ? body.code_challenge
-            : '';
-    const method =
-        typeof body.code_challenge_method === 'string'
-            ? body.code_challenge_method
-            : '';
-    if (challenge === '' || method !== 'S256') {
-        return {
-            ok: false,
-            status: HTTP_BAD_REQUEST,
-            error: 'S256 code_challenge is required',
-        };
-    }
+    const unchallenged = challengeRefusal(body);
+    if (unchallenged !== null) return unchallenged;
     const basic = parseBasic(
         requestHeaderOf(
             request.headers,
             REQUEST_HEADERS.authorization,
         ),
     );
-    const username = basic === null ? '' : basic.userId;
+    const username = normalizedEmail(
+        basic === null ? '' : basic.userId,
+    );
     const password = basic === null ? '' : basic.password;
     const denied: AuthorizeResult = {
         ok: false, status: HTTP_UNAUTHORIZED, error: 'invalid credentials',
@@ -1821,52 +1961,57 @@ async function authorizePassword(
     // per identity (spec 2026-09-15 § 3), never the whole
     // ledger. Email carries no dedicated index either plane,
     // so the match is still found by walking every live slot.
-    // identityByEmail (the reducer) is BYTE-UNCHANGED.
+    // identityByEmail (the reducer) is BYTE-UNCHANGED. An
+    // empty username names no one: `''` is the no-address
+    // value, never an address to match. The read and the
+    // equalizer still run, so its 401 costs what any other
+    // does.
     const piiRows = await deriveIdentityPiiRows(adapter);
-    const identityId = identityByEmail(piiRows, username);
+    const identityId = username === ''
+        ? null
+        : identityByEmail(piiRows, username);
     if (identityId === null) {
         await equalizeFailureTiming(password);
         return denied;
     }
-    // deriveCredentialsFor reads the identity's own
+    // deriveCredentialHeadsFor reads the identity's own
     // /credentials prefix — a targeted, identity-keyed read,
-    // never a full-ledger scan. The reducer picks the current
-    // password credential from those states; its verifier
-    // comes through the credential's secrets line.
-    const credRows = await deriveCredentialsFor(adapter, identityId);
+    // never a full-ledger scan. The current password
+    // credential is the latest head by ledger order; its
+    // verifier comes through the credential's secrets line.
+    const credentialHeads =
+        await deriveCredentialHeadsFor(adapter, identityId);
     const credential =
-        currentPasswordCredential(credRows, identityId);
+        currentPasswordCredential(credentialHeads);
     const secret = credential === null
         ? null
-        : await passwordVerifierOf(adapter, identityId, credential);
-    if (secret === null) {
+        : await passwordVerifierOf(
+            adapter, identityId, credential.entity,
+        );
+    if (credential === null || secret === null) {
         await equalizeFailureTiming(password);
         return denied;
     }
     if (!(await verifyPassword(password, secret))) {
         return denied;
     }
+    // A pbkdf2 verifier is rehashed under a fresh cid in
+    // this statement, which becomes the current credential:
+    // the code names that one, else the one just verified.
+    const rehashCid = secret.startsWith('$pbkdf2-sha256$')
+        ? generateIdentifier()
+        : undefined;
     const code = generateSecret();
     const response: AuthorizeResponse = { code };
     const messagePair = await formAuthMessagePair(
         seed, body, identityId, undefined,
         seed.operationId, seed.requestId,
-        [{
-            name: 'authentication-info',
-            value: quotedAuthParam('code', code),
-        }],
+        codeAnswerFields(code),
     );
     const codeName = await deriveAuthorizationCodeId(code);
-    const codeBody: Record<string, unknown> = {
-        client_id: pickString(body, 'client_id'),
-    };
-    const presentedChallenge = body.code_challenge;
-    if (
-        typeof presentedChallenge === 'string'
-        && presentedChallenge !== ''
-    ) {
-        codeBody.code_challenge = presentedChallenge;
-    }
+    const codeBody = codeStateOf(
+        body, rehashCid ?? credential.entity.id,
+    );
     const codePair = await formWriteMessagePair({
         method: 'PUT',
         pathname: AUTHORIZATION_CODES_PATH + codeName,
@@ -1890,9 +2035,9 @@ async function authorizePassword(
         emptyRequest: true,
     });
     let rehashMessagePair: MessagePair | undefined;
-    if (secret.startsWith('$pbkdf2-sha256$')) {
+    if (rehashCid !== undefined) {
         const at = nowUtc();
-        const cid = generateIdentifier();
+        const cid = rehashCid;
         const hashed = await hashPassword(password);
         const credBody: Record<string, unknown> = {
             identity_id: identityId,
@@ -1961,9 +2106,266 @@ async function authorizePassword(
     };
 }
 
-// Interactive front door. The password loop is real; passkey,
-// provider-IdP, and corporate-OIDC are documented 501 SEAMS —
-// the real ceremony lands with the server tier.
+const SET_PASSWORD_CONTENDED = 'set-password contended';
+
+function badRequest(error: string): AuthorizeResult {
+    return { ok: false, status: HTTP_BAD_REQUEST, error };
+}
+
+// Every refusal of a ticket is one 401. The verdict's kind
+// rides the result's error to the log the HTTP arm writes;
+// wireGrantError answers its class, as sign-in's 401 does.
+function ticketRefused(reason: TicketRefusal): AuthorizeResult {
+    return {
+        ok: false,
+        status: HTTP_UNAUTHORIZED,
+        error: INVALID_TICKET + reason,
+    };
+}
+
+type LiveTicket = Extract<TicketVerdict, { kind: 'live' }>;
+
+type NameRuling =
+    | { readonly ok: true; readonly name: string | undefined }
+    | { readonly ok: false; readonly error: string };
+
+// The name rule: a person with no name gives one, trimmed,
+// and a person with one gives none. Only a live verdict is
+// ruled on, so only the holder of a live ticket learns
+// which the person is. Both names are destructured, since
+// tests/request-header-ban.test.ts reads a `.name ===` as a
+// header compared by name.
+function nameRuling(
+    body: Record<string, unknown>,
+    pii: IdentityPiiEntity,
+): NameRuling {
+    const { name: held } = pii;
+    if (held !== '') {
+        return 'name' in body
+            ? { ok: false, error: NAME_ALREADY_SET }
+            : { ok: true, name: undefined };
+    }
+    const { name: presented } = body;
+    const given = typeof presented === 'string'
+        ? presented.trim()
+        : '';
+    return given === ''
+        ? { ok: false, error: NAME_REQUIRED }
+        : { ok: true, name: given };
+}
+
+// What one attempt lands beside the received pair, formed
+// from the verdict that attempt read. The credential is
+// first: a received answer's parent is a handler genesis.
+function redemptionSiblings(input: {
+    readonly verdict: LiveTicket,
+    readonly ticketName: string,
+    readonly name: string | undefined,
+    readonly cid: Id,
+    readonly hashed: string,
+    readonly codeName: string,
+    readonly codeState: Record<string, unknown>,
+    readonly requestAt: string,
+}): readonly [ParentSibling, ...StateSibling[]] {
+    const { verdict, name } = input;
+    const { identityId } = verdict;
+    const { email, phone, bio } = verdict.pii;
+    const named: StateSibling[] = name === undefined
+        ? []
+        : [{
+            method: 'PUT',
+            path: identityPrefixFor(identityId),
+            name: PII_DOCUMENT_NAME,
+            state: {
+                ...validateIdentityPiiEntity({
+                    name, email, phone, bio,
+                }),
+            },
+            condition: { kind: 'in-order', head: verdict.piiHeadId },
+        }];
+    return [
+        {
+            method: 'PUT',
+            path: credentialsPrefixFor(identityId),
+            name: input.cid,
+            state: {
+                id: input.cid,
+                ...validateIdentityCredentialEntity({
+                    identity_id: identityId,
+                    kind: 'password',
+                    status: 'set',
+                    at: input.requestAt,
+                }),
+            },
+            responseFields: [verifierLine(input.hashed)],
+            condition: { kind: 'genesis', declarer: 'handler' },
+        },
+        {
+            method: 'PUT',
+            path: AUTHORIZATION_CODES_PATH,
+            name: input.codeName,
+            state: input.codeState,
+            condition: { kind: 'genesis', declarer: 'handler' },
+        },
+        {
+            method: 'DELETE',
+            path: PASSWORD_TICKETS_PATH,
+            name: input.ticketName,
+            condition: {
+                kind: 'in-order', head: verdict.ticketHeadId,
+            },
+        },
+        ...named,
+    ];
+}
+
+// method 'set-password': the holder of a mailed link sets
+// the password of the ticket's identity, and is answered a
+// code as the password method answers. The credential is
+// Basic <token>:<new password>. The token is base64url and
+// holds no colon, so the first colon ends it and every
+// later one is the password's (RFC 7617 §2).
+//
+// The gate comes first, on the request alone and before any
+// read, so no 400 it answers says anything of a token: the
+// S256 challenge, the client the code is bound to, and the
+// password's length in code points. A header that carries
+// no password is under the minimum.
+//
+// Then the ticket. Every refusal is the one 401, sign-in's
+// own bytes, with its kind in the log and nowhere else. It
+// is judged before the name rule. The password is hashed
+// once, after both, outside any transaction.
+//
+// Each attempt judges the ticket again, rules on the name
+// again, and lands ONE statement, of four rows or five:
+//   the received pair, asked for by the ticket's identity;
+//   the credential, a set under a fresh cid, its verifier
+//     in its response secrets (a handler genesis);
+//   the code document, which names that credential (a
+//     handler genesis);
+//   the ticket's DELETE, in order on the head the verdict
+//     read, so a ticket redeems once;
+//   where the person had no name, the PII successor, in
+//     order on the PII head the verdict read: it copies
+//     the address from that head, so it can neither change
+//     an address nor restore a removed one.
+// A stale row refuses every row. The attempt then starts
+// again from the verdict: three attempts, then 409. Two
+// rows latch a head. A ticket head that moved is a ticket
+// redeemed, which the next verdict refuses with the 401.
+// So only the PII head of a person with no name, moved
+// under three attempts in a row, is the 409.
+//
+// The statement writes no token row and reads none, so no
+// session of the identity can refuse it or grow it. The
+// credential it lands ends them instead: every token names
+// the credential its session was born from, and the refresh
+// and exchange doors refuse one that is no longer current
+// (tokenRevocationReason), as the code exchange refuses a
+// code from before (grantAuthorizationCode). The session
+// this redemption's code mints names the new credential.
+// An access token minted before lives out its TTL at the
+// bearer gate, which reads claims alone.
+//
+// RESIDUAL, named and not closed here. No row latches the
+// ticket's third liveness condition, that no password
+// credential of the identity landed after it: the
+// credential is a genesis under a fresh cid, and no head
+// stands for "the identity's latest credential". A
+// credential that lands after this attempt's verdict and
+// before its statement is not seen, so this set lands
+// after it and, by ledger order, outranks it: a revocation
+// an organization admin landed in that window, or a set
+// from a second live ticket of the same identity. The
+// mailbox's holder could ask for a link after either and
+// set a password anyway.
+//
+// Nor does a row latch the PII head of a person who has a
+// name: this statement writes no PII for her, so a PII
+// removed in that same window does not refuse it.
+async function authorizeSetPassword(
+    adapter: DbAdapter,
+    body: Record<string, unknown>,
+    seed: AuthMessagePairSeed,
+    request: Request,
+): Promise<AuthorizeResult> {
+    const unchallenged = challengeRefusal(body);
+    if (unchallenged !== null) return unchallenged;
+    const cid = generateIdentifier();
+    const codeState = codeStateOf(body, cid);
+    const basic = parseBasic(
+        requestHeaderOf(
+            request.headers,
+            REQUEST_HEADERS.authorization,
+        ),
+    );
+    const token = basic === null ? '' : basic.userId;
+    const password = basic === null ? '' : basic.password;
+    if ([...password].length < NEW_PASSWORD_MIN_LENGTH) {
+        return badRequest(NEW_PASSWORD_TOO_SHORT);
+    }
+    const ticketName = await passwordTicketNameOf(token);
+    const first = await judgePasswordTicket(
+        adapter, ticketName, seed.requestAt,
+    );
+    if (first.kind === 'refused') return ticketRefused(first.reason);
+    const firstName = nameRuling(body, first.pii);
+    if (!firstName.ok) return badRequest(firstName.error);
+    const hashed = await hashPassword(password);
+    const code = generateSecret();
+    const codeName = await deriveAuthorizationCodeId(code);
+    for (
+        let attempt = 0;
+        attempt < MAX_TOKEN_WRITE_ATTEMPTS;
+        attempt++
+    ) {
+        const verdict = await judgePasswordTicket(
+            adapter, ticketName, seed.requestAt,
+        );
+        if (verdict.kind === 'refused') {
+            return ticketRefused(verdict.reason);
+        }
+        const named = nameRuling(body, verdict.pii);
+        if (!named.ok) return badRequest(named.error);
+        const messagePair = await formAuthMessagePair(
+            seed, body, verdict.identityId, undefined,
+            seed.operationId, seed.requestId,
+            codeAnswerFields(code),
+        );
+        const written = await runStateWrite(
+            adapter,
+            grantWrite(messagePair, redemptionSiblings({
+                verdict,
+                ticketName,
+                name: named.name,
+                cid,
+                hashed,
+                codeName,
+                codeState,
+                requestAt: seed.requestAt,
+            })),
+        );
+        if (written.outcome === 'land') {
+            return {
+                ok: true,
+                response: { code },
+                messagePairId: messagePair.id,
+                wire: ownWireOf(messagePair),
+            };
+        }
+    }
+    return {
+        ok: false,
+        status: HTTP_CONFLICT,
+        error: SET_PASSWORD_CONTENDED,
+    };
+}
+
+// Interactive front door. The password loop and the
+// set-password redemption are real; passkey, provider-IdP,
+// and corporate-OIDC are documented 501 SEAMS — the real
+// ceremony lands with the server tier.
 export async function postAuthorize(
     adapter: DbAdapter,
     body: Record<string, unknown>,
@@ -1984,6 +2386,10 @@ export async function postAuthorize(
     switch (method) {
         case 'password':
             return authorizePassword(
+                adapter, body, seed, request,
+            );
+        case 'set-password':
+            return authorizeSetPassword(
                 adapter, body, seed, request,
             );
         case 'passkey':

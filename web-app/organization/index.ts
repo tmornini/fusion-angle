@@ -13,6 +13,8 @@ import {
 import { iconShield, ICON_SIZE } from '../app/icons.ts';
 import {
     RequestError, HTTP_FORBIDDEN,
+    HTTP_CONFLICT, HTTP_PRECONDITION_FAILED,
+    HTTP_TOO_MANY_REQUESTS,
 } from '../../shared/http-errors.ts';
 import { showToast } from '../app/toast.ts';
 import { log } from '../app/logger.ts';
@@ -40,12 +42,14 @@ import {
     subscribeObjectiveChanges,
     getSentInvitations,
     postInvitationRevocation,
+    postInvitationDelivery,
     subscribeInvitationChanges,
     type SentInvitation,
 } from '../../client/index.ts';
 import { sessionContext } from '../app/client.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
 import type {
+    InvitationDelivery,
     ObjectiveEntity,
     OrganizationEntity,
 } from '../../shared/types.ts';
@@ -71,6 +75,8 @@ import {
     type GeneralInfoFieldKey,
     OrganizationObjectivesPresenter,
     SentInvitationsPresenter,
+    INVITATION_NO_LONGER_PENDING,
+    invitationDeliverySentence,
 } from '../app/presenters/index.ts';
 
 const { signal } = createPageAbort();
@@ -99,6 +105,24 @@ let sentInvitationState: SentInvitationState = 'pending';
 // here when no different state was pressed since.
 let paintedSentInvitationState: SentInvitationState =
     'pending';
+type SentRead = {
+    readonly selected: SentInvitationState;
+    readonly rows: readonly SentInvitation[];
+    readonly painted: boolean;
+};
+
+// Bumped by every read of the sent list: a read that
+// finishes under an older number paints nothing, so the
+// last read started is the last one painted.
+let sentSequence = 0;
+
+// Resend's answers the page says in words of its own.
+const RESEND_REFUSED = 'This invitation can no longer be'
+    + ' resent. The list is refreshed.';
+const RESEND_STALE = 'This invitation changed. The list is'
+    + ' refreshed.';
+const RESEND_LIMIT = 'The resend limit is reached for now.'
+    + ' Try again later.';
 
 const FIELDS: ReadonlySet<GeneralInfoFieldKey> =
     new Set(['name', 'domain']);
@@ -498,13 +522,38 @@ function paintSentInvitations(
     paintedSentInvitationState = selected;
 }
 
-async function renderSentInvitations(): Promise<void> {
+// Reads the selected state's list and paints it, unless a
+// later read or another state has taken the list since.
+// Answers the state read, its rows, and whether they were
+// painted.
+async function renderSentInvitations(): Promise<SentRead> {
+    sentSequence += 1;
+    const sequence = sentSequence;
     const selected = sentInvitationState;
-    const sent = await getSentInvitations(
+    const rows = await getSentInvitations(
         sessionContext(), selected,
     );
-    if (selected !== sentInvitationState) return;
-    paintSentInvitations(sent, selected);
+    const painted = selected === sentInvitationState
+        && sequence === sentSequence;
+    if (painted) paintSentInvitations(rows, selected);
+    return { selected, rows, painted };
+}
+
+// After a repaint, focus goes back to the row's Resend, or
+// to the list where the row or its Resend is gone.
+function focusSentInvitation(id: string): void {
+    const list = $('#sent-invitations-list', document);
+    if (!list) return;
+    const row = [...list.querySelectorAll('[data-invitation-id]')]
+        .find((el) => el.getAttribute('data-invitation-id') === id);
+    const resend = row?.querySelector(
+        '[data-invitation-action="resend"]',
+    );
+    if (resend instanceof HTMLElement) {
+        resend.focus();
+        return;
+    }
+    list.focus();
 }
 
 async function onSentBoxClick(
@@ -519,9 +568,9 @@ async function onSentBoxClick(
         await onSentInvitationStateClick(stateBtn);
         return;
     }
-    const btn = target.closest(
-        '[data-invitation-action="revoke"]');
-    if (!btn) return;
+    const btn = target.closest('[data-invitation-action]');
+    if (!(btn instanceof HTMLElement)) return;
+    const action = btn.getAttribute('data-invitation-action');
     const id = target
         .closest('[data-invitation-id]')
         ?.getAttribute('data-invitation-id');
@@ -530,6 +579,11 @@ async function onSentBoxClick(
         (row) => row.id === id,
     );
     if (invitation === undefined) return;
+    if (action === 'resend') {
+        await resendInvitation(btn, invitation);
+        return;
+    }
+    if (action !== 'revoke') return;
     try {
         await postInvitationRevocation(
             sessionContext(), invitation);
@@ -544,6 +598,138 @@ async function onSentBoxClick(
             + extractErrorMessage(err), 'error',
         );
         return;
+    }
+}
+
+// How a Resend left the list on screen: as it was, after a
+// 429 or a fault, or read again.
+type ResendEnd = 'list-kept' | 'list-read';
+
+// Resend latches the row's held invitation. Its button is
+// disabled while the request is in flight and given back
+// however it ends; where the list was not read again, focus
+// returns to it.
+async function resendInvitation(
+    button: HTMLElement,
+    invitation: SentInvitation,
+): Promise<void> {
+    button.toggleAttribute('disabled', true);
+    let end: ResendEnd;
+    try {
+        end = await resendAndSay(invitation);
+    } finally {
+        button.toggleAttribute('disabled', false);
+    }
+    if (end === 'list-kept') button.focus();
+}
+
+// The answer is told from the list read after it, as the
+// invite dialog tells its own; a refusal refreshes the list
+// and says why.
+async function resendAndSay(
+    invitation: SentInvitation,
+): Promise<ResendEnd> {
+    let answer: HttpMessage<InvitationDelivery>;
+    try {
+        answer = await postInvitationDelivery(
+            sessionContext(), invitation.message,
+        );
+    } catch (err) {
+        return refuseResend(invitation.id, err);
+    }
+    return sayResent(invitation.id, answer.body().toValue());
+}
+
+// Where the list cannot tell the Resend (it was not read
+// again, or a list of another state was pressed since), the
+// event the Resend answered tells it, in the same words.
+async function sayResent(
+    id: string,
+    answered: InvitationDelivery,
+): Promise<ResendEnd> {
+    const read = await rereadSentInvitations();
+    if (read === null) {
+        sayDelivery(answered);
+        return 'list-kept';
+    }
+    if (read.selected !== 'pending') {
+        sayDelivery(answered);
+        return 'list-read';
+    }
+    if (read.painted) focusSentInvitation(id);
+    const row = read.rows.find((r) => r.id === id);
+    if (row === undefined) {
+        showToast(INVITATION_NO_LONGER_PENDING, 'info');
+        return 'list-read';
+    }
+    sayDelivery(row.latestDelivery);
+    return 'list-read';
+}
+
+function sayDelivery(delivery: InvitationDelivery | undefined): void {
+    showToast(
+        invitationDeliverySentence(delivery),
+        delivery !== undefined && delivery.outcome === 'sent'
+            ? 'success'
+            : 'info',
+    );
+}
+
+async function refuseResend(
+    id: string,
+    err: unknown,
+): Promise<ResendEnd> {
+    if (
+        err instanceof RequestError
+        && err.status === HTTP_TOO_MANY_REQUESTS
+    ) {
+        showToast(RESEND_LIMIT, 'warning');
+        return 'list-kept';
+    }
+    if (
+        !(err instanceof RequestError)
+        || (
+            err.status !== HTTP_CONFLICT
+            && err.status !== HTTP_PRECONDITION_FAILED
+        )
+    ) {
+        log.error(
+            'postInvitationDelivery failed',
+            'organization', err,
+        );
+        showToast(
+            'Failed to resend: ' + extractErrorMessage(err),
+            'error',
+        );
+        return 'list-kept';
+    }
+    const read = await rereadSentInvitations();
+    if (read !== null && read.painted) focusSentInvitation(id);
+    showToast(
+        err.status === HTTP_CONFLICT
+            ? RESEND_REFUSED
+            : RESEND_STALE,
+        'warning',
+    );
+    return read === null ? 'list-kept' : 'list-read';
+}
+
+// The list read again after a Resend; a failed read keeps
+// the list on screen and says so.
+async function rereadSentInvitations(
+): Promise<SentRead | null> {
+    try {
+        return await renderSentInvitations();
+    } catch (err) {
+        log.error(
+            'getSentInvitations failed',
+            'organization', err,
+        );
+        showToast(
+            'Failed to load invitations: '
+            + extractErrorMessage(err), 'error',
+        );
+        return null;
     }
 }
 

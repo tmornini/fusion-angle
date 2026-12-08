@@ -191,6 +191,53 @@ as an `authentication-info: secret="<PHC>"` line in the
 pair's response secrets, and the wire PUT refuses a
 `secret` key at the gate.
 
+The wire PUT of a credential is revocation only: its body
+must read `status` `revoked` and name the path's identity
+in `identity_id`. A `set` or `rotated` body, or one naming
+another identity, is 400 and stores nothing
+(`validateCredentialRevocationBody`,
+`pathCredentialRevocationOf`).
+A set credential is formed by the server alone, at the
+seed and at the sign-in rehash of an older verifier,
+each with the verifier it mints. The path decides whose
+a credential is: the current password credential is the
+latest password head under the identity's prefix by the
+ledger's own order, the head pair's `response_at`, ties
+by pair id, and no reader filters by the body's
+`identity_id`. The body's `at` is the writer's word and
+ranks nothing. An identity whose latest password head is
+revoked has no current credential
+(`currentPasswordCredential`,
+`api/derive-identity-spine.ts`).
+
+A session and an authorization code each name a
+credential by its id: a person's access and refresh
+tokens in the signed claim `credential`, the code
+document in its body's `credential_id`, beside
+`client_id` and `code_challenge`. Each is honored only
+while that id is the identity's current password
+credential, so a later `set` head or a `revoked` one
+ends them (ARCHITECTURE.md `## Tenancy`). A token
+document holds no credential.
+
+A password ticket authorizes one server-formed credential. It
+is a document at
+`/authentication/password-tickets/<sha256 of the token,
+hex>`, whose body is `{ identity_id, expires_at }` and holds
+no address. The token is 256 random bits, mailed, and while
+the ticket is live it rests in no column, secrets line, or
+log, so its digest is all the ledger keeps. A live link
+exists only in its mail, as the outbox's file
+(`server/mail-outbox.ts`) or the provider's copy, and in
+the browser of the person who opens it.
+`fa_api` reads the whole ticket. Single use is the
+statement's: the name lands once, even over a tombstone, and
+the redemption DELETEs it in order on the head it read.
+Spent, expired, and superseded are derived from the ledger,
+never stored (`api/password-tickets.ts`). Once
+redeemed, the redemption's own request secrets hold the
+spent token (ARCHITECTURE.md, KNOWN seams).
+
 `password` is the only credential kind. A service holds
 no stored secret: it signs in by `client_credentials`
 with `private_key_jwt`, verified against the `jwks` of
@@ -215,8 +262,8 @@ columns, `id`, `operation_id`, `path`, `name`,
 `supersedes`, `requester_identity_id`, `method`,
 `response_at`, `request_hash`, `response`,
 `response_salt`, and `response_hash`; SELECT on the
-view `fa_erasure_deletes`; and EXECUTE on eight functions,
-the DDL's five and the fence's three below
+view `fa_erasure_deletes`; and EXECUTE on nine functions,
+the DDL's five and the fence's four below
 (`FA_FUNCTIONS`, `api/schema-postgres.ts`). The seven fenced
 columns — `request`, `request_salt`, `request_secrets`,
 `request_secrets_hash`, `response_secrets`,
@@ -243,13 +290,23 @@ whole by every seed:
   select policy reads it, not its own table, which
   Postgres refuses as recursion; the view runs with its
   owner's rights.
-- Three `SECURITY DEFINER` functions the owner runs for
+- Four `SECURITY DEFINER` functions the owner runs for
   `fa_api`: `fa_organization_row_for_share` and
   `fa_organization_row_for_update` take the
   organization's genesis row lock, which needs UPDATE
-  `fa_api` does not hold; `fa_credential_secrets`
+  `fa_api` does not hold; `fa_identity_creation_hold`
+  takes the ledger root's row lock (`/migrations/`,
+  `0000-root`) FOR UPDATE, the global hold under which
+  an invitation decides whether its address names an
+  identity or mints one; `fa_credential_secrets`
   answers a live credential's response secrets, its
-  verifier line, for sign-in.
+  verifier line, for sign-in. The hold stores nothing:
+  it writes no row, needs no key, and leaves no
+  tombstone, and the lock ends with its transaction.
+  It contends only with itself, since no statement
+  locks, updates, or deletes the root row, and it is
+  taken before the organization row, so the two never
+  wait on each other in a cycle.
 - Every right on the table, the view, and each `fa_`
   function revoked from PUBLIC and `fa_api`, then
   granted to `fa_api`: exactly the rights the first

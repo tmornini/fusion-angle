@@ -589,9 +589,9 @@ async () => {
 
 // -- 3b. A mismatched below-facade write — document under --------
 // -- identity A, body.identity_id names B — is A's document. -----
-// -- Stark, where A is accepted, serves the leaf and omits the ---
-// -- credential from the collection. The other organization ------
-// -- refuses the path. Derive still filters on the body's id. ----
+// -- Stark, where A is accepted, serves it at the leaf and in ---
+// -- the collection: the path decides whose a head is. The -------
+// -- other organization refuses the path. ------------------------
 
 Deno.test('a mismatched credential is the path identity'
 + ' document: Stark serves it, the other org refuses it',
@@ -621,8 +621,9 @@ async () => {
     );
 
     // The mismatched write itself — document under A, body names
-    // B — producible only below-facade (no validator ties the
-    // path to the body; no live write path can construct this).
+    // B — producible only below-facade (the wire gate refuses a
+    // body naming another identity; no live write path can
+    // construct this).
     const cid = generateIdentifier();
     await seedIdentityCredential(db, identityA, cid, {
         identity_id: identityB, kind: 'password',
@@ -657,10 +658,14 @@ async () => {
             const collection = await handleRequest(db, req(
                 'GET', collectionPath, token,
             ));
-            assertStrictEquals(collection.status, 204);
+            assertStrictEquals(collection.status, 200);
             assertEquals(
-                await partsOf<{ id: string }>(collection),
-                [],
+                (await partsOf<{ id: string; identity_id: string }>(
+                    collection,
+                )).map((part) => part.body().toValue()).map(
+                    ({ id, identity_id }) => ({ id, identity_id }),
+                ),
+                [{ id: cid, identity_id: identityB }],
             );
         } else {
             assertStrictEquals(leaf.status, 403);
@@ -668,10 +673,12 @@ async () => {
                 error: outside('GET', leafPath),
             });
         }
-        const derivedCollection = (
-            await deriveCredentialsFor(db, identityA)
-        ).filter((row) => row.identity_id === identityA);
-        assertEquals(derivedCollection, []);
+        assertEquals(
+            (await deriveCredentialsFor(db, identityA)).map(
+                ({ id, identity_id }) => ({ id, identity_id }),
+            ),
+            [{ id: cid, identity_id: identityB }],
+        );
     }
     // Phase Final Stage B: identity spine tables retired.
 });

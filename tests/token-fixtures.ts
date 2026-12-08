@@ -4,6 +4,17 @@ import {
     TOKEN_AUDIENCE,
 } from '../api/access-token.ts';
 
+// The password credential every fixture token names. The
+// refresh and exchange doors honor a person's token only
+// where it names the identity's current password
+// credential, so a test that reaches either door lands
+// this one for its subject first (seedFixtureCredential,
+// tests/identity-fixtures.ts). The doors then judge a
+// fixture token exactly as they judge one they minted. The
+// bearer gate reads no credential, so every other test
+// needs no credential at all.
+export const FIXTURE_CREDENTIAL = 'FixtureCredentialXXXXA';
+
 // Default membership type for fixture tokens: `current` is
 // the root admin; every other subject is a plain member.
 // Claim roles are `{type}:{organization_id}` baked the same
@@ -21,9 +32,11 @@ function fixtureRoles(
 // verifies against any wall clock without a clock seam.
 // Carries claim roles + organizations (gate reads claims,
 // not live role-grants / memberships). Async because minting
-// now signs via WebCrypto (HMAC-SHA256).
+// now signs via WebCrypto (HMAC-SHA256). A test whose
+// subject holds a credential of its own names that one.
 export async function devToken(
     sub = 'XXZruirZyAOoRpNxaDnpSA',
+    credential = FIXTURE_CREDENTIAL,
 ): Promise<string> {
     return mintAccessToken({
         aud: TOKEN_AUDIENCE,
@@ -33,6 +46,7 @@ export async function devToken(
         organizations: ['AjdvjuECVZEgZoFajaIEkg'],
         iat: 1_700_000_000, ttlSeconds: 10_000_000_000,
         jti: 'dev-' + sub,
+        credential,
     });
 }
 
@@ -51,6 +65,7 @@ export async function organizationToken(
         organizations: [organization],
         iat: 1_700_000_000, ttlSeconds: 10_000_000_000,
         jti: 'org-' + sub + '-' + organization,
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 
@@ -62,6 +77,7 @@ export async function organizationToken(
 export async function reachableToken(
     sub = 'XXZruirZyAOoRpNxaDnpSA'
         , organizations: readonly string[] = ['AjdvjuECVZEgZoFajaIEkg'],
+    credential = FIXTURE_CREDENTIAL,
 ): Promise<string> {
     const roles = organizations.flatMap(
         org => fixtureRoles(sub, org),
@@ -74,6 +90,7 @@ export async function reachableToken(
         organizations,
         iat: 1_700_000_000, ttlSeconds: 10_000_000_000,
         jti: 'reach-' + sub,
+        credential,
     });
 }
 
@@ -98,6 +115,7 @@ export async function claimToken(opts: {
         organizations: [...opts.organizations],
         iat: 1_700_000_000, ttlSeconds: 10_000_000_000,
         jti: opts.jti ?? ('claim-' + sub),
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 
@@ -112,6 +130,7 @@ export async function expiredToken(
         organizations: ['AjdvjuECVZEgZoFajaIEkg'],
         iat: 1_600_000_000, ttlSeconds: 1,
         jti: 'exp-' + sub,
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 
@@ -126,6 +145,7 @@ export async function notYetValidToken(
         organizations: ['AjdvjuECVZEgZoFajaIEkg'],
         iat: 4_000_000_000, ttlSeconds: 10_000_000_000,
         jti: 'nbf-' + sub,
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 

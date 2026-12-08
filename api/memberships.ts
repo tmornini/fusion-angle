@@ -11,6 +11,10 @@ import {
     type MembershipName,
 } from '../shared/membership-name.ts';
 import {
+    membershipTransitionRefusal,
+    type MembershipActor,
+} from '../shared/membership-refusal.ts';
+import {
     assertInvitationState,
     type Id,
     type InvitationState,
@@ -100,7 +104,7 @@ export function membershipOfHead(
     return validateMembershipBody(bodyOf(head.response));
 }
 
-export type MembershipActor = 'invitee' | 'admin';
+export type { MembershipActor };
 
 export type MembershipRequest = {
     readonly state: InvitationState,
@@ -174,8 +178,7 @@ function refused(
 ): MembershipOutcome {
     return {
         kind: 'refused',
-        error: 'no transition from ' + from
-            + ' to ' + to + ' for the ' + actor,
+        error: membershipTransitionRefusal(from, to, actor),
     };
 }
 

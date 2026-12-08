@@ -169,7 +169,7 @@ function messagePairJsonOf(message: string): {
 // no membership, no default-organization pair) + 2
 // invitation pairs (the seeded pending Stark
 // invitation's operation + document, granted by
-// postOrganizationInvitation) + 12 membership profiles
+// postSeedInvitation) + 12 membership profiles
 // (one per accepted human seat: ten members, and the
 // organization admin at both organizations). Measure after
 // seed — do not invent. Bootstrap absolute is 9.

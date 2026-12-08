@@ -43,3 +43,16 @@ export function getClient(): Client {
 export function sessionContext(): RequestContext {
     return getClient().sessionContext();
 }
+
+// The recovery-free context for a door that mints a session
+// or needs none: sign-in, forgot password, a set-password
+// link, and boot's cookie refresh. A 401 there is the door's
+// answer, never a cue to refresh the session held. It
+// carries the held token where one is seeded, '' where none.
+export function signedOutContext(): RequestContext {
+    return getClient().requestContext(
+        getClient().sessionTokenIsSeeded()
+            ? getClient().getSessionToken()
+            : '',
+    );
+}

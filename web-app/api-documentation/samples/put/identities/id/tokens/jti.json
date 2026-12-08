@@ -8,7 +8,7 @@
     },
     {
       "name": ":jti",
-      "value": "lf92nTekCxJRmSO39bEyRQ",
+      "value": "2ejE1vZLIjBYXMpS-E9rMQ",
       "source": "put/identities/id/tokens/jti"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "PUT",
-        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/lf92nTekCxJRmSO39bEyRQ",
+        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/2ejE1vZLIjBYXMpS-E9rMQ",
         "headers": [
           [
             "authorization",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"issued\",\"chain_id\":\"lf92nTekCxJRmSO39bEyRQ\",\"at\":\"2020-01-01T00:00:02.231000Z\"}"
+          "text": "{\"action\":\"issued\",\"chain_id\":\"2ejE1vZLIjBYXMpS-E9rMQ\",\"at\":\"2020-01-01T00:00:02.242000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"XSbat3UFLpEVO5Fh7LWEmA\""
+            "\"jMdR5dwCpWlDIiL2tnUp_w\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "mfWShymYFv0gS2bsgW1JhQ"
+            "IaB11bmjR08BGivdtMMHcw"
           ],
           [
             "requester-identity-id",
@@ -87,16 +87,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.234000Z"
+            "2020-01-01T00:00:02.245000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:02.231000Z\",\"chain_id\":\"lf92nTekCxJRmSO39bEyRQ\",\"id\":\"lf92nTekCxJRmSO39bEyRQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"lf92nTekCxJRmSO39bEyRQ\"}"
+          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:02.242000Z\",\"chain_id\":\"2ejE1vZLIjBYXMpS-E9rMQ\",\"id\":\"2ejE1vZLIjBYXMpS-E9rMQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"2ejE1vZLIjBYXMpS-E9rMQ\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/lf92nTekCxJRmSO39bEyRQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"action\":\"issued\",\"chain_id\":\"lf92nTekCxJRmSO39bEyRQ\",\"at\":\"2020-01-01T00:00:02.231000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/2ejE1vZLIjBYXMpS-E9rMQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"action\":\"issued\",\"chain_id\":\"2ejE1vZLIjBYXMpS-E9rMQ\",\"at\":\"2020-01-01T00:00:02.242000Z\"}'"
     }
   ]
 }

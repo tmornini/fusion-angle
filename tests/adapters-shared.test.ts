@@ -147,9 +147,11 @@ Deno.test(
         const ctx = inPageContext(db, DEV_TOKEN);
         const pii = 'identities/'
             + 'XXZruirZyAOoRpNxaDnpSA/pii';
+        // An empty slot takes only an empty address (the
+        // address freeze).
         await ctx.PUT(pii, {
             name: 'Ada',
-            email: 'ada@x.io',
+            email: '',
             phone: '555',
             bio: 'builds',
         });

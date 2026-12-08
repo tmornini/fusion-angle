@@ -18,6 +18,7 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { messageStore } from '../api/message-store.ts';
 import type { DbAdapter } from '../api/db.ts';
+import type { InvitationDelivery } from '../shared/types.ts';
 import { basicAuthorization } from
     '../api/authentication.ts';
 import {
@@ -35,7 +36,10 @@ import {
     membershipProfilePathOf,
     PROFILE_DOCUMENT_NAME,
 } from '../api/message-pair.ts';
-import type { ProfileJoin } from '../api/invitations-domain.ts';
+import {
+    deliveriesPathOf,
+    type ProfileJoin,
+} from '../api/invitations-domain.ts';
 
 const BASE = 'http://localhost';
 
@@ -410,15 +414,20 @@ export async function seatProfileOf(
 
 // The reader a membership read on the organization nest
 // serves with: each seat's identity kind from the identity
-// ledger, plus live PII name and email when the slot
-// exists, plus the seat's profile when the read joins it
-// and the seat has one. Every seat's identity has a
-// document; a seat without one is the fixture's bug.
+// ledger, the live PII address when the slot holds one, and
+// for a seat of the memberships view (accepted, removed)
+// the live name too; an invitation (pending, declined,
+// revoked) joins no name (spec decision 7). A pending one
+// joins its latest delivery event, when one landed, and a
+// seat its profile when the read joins it and the seat has
+// one. Every seat's identity has a document; a seat
+// without one is the fixture's bug.
 export async function membershipJoinReader(
     db: DbAdapter,
     parts: readonly HttpMessage<{
         id: string;
         identity_id: string;
+        state: string;
     }>[],
     profileJoin: ProfileJoin,
 ): Promise<Reader> {
@@ -427,39 +436,65 @@ export async function membershipJoinReader(
     );
     const kinds = await deriveIdentityKindsOf(db, ids);
     const pii = await deriveIdentityPiiOf(db, ids);
-    const profiles = new Map<string, Record<string, unknown>>();
-    if (profileJoin === 'joined') {
-        for (const part of parts) {
-            const { id } = part.body().toValue();
-            const profile = await seatProfileOf(db, id);
-            if (profile !== undefined) profiles.set(id, profile);
+    const joined = new Map<string, Record<string, unknown>>();
+    for (const part of parts) {
+        const { id, identity_id, state } = part.body().toValue();
+        const kind = kinds.get(identity_id);
+        if (kind === undefined) {
+            throw new Error(
+                'no identity document for ' + identity_id,
+            );
         }
-    }
-    return {
-        sees: 'joined',
-        joined: new Map(parts.map((part) => {
-            const { id, identity_id } = part.body().toValue();
-            const kind = kinds.get(identity_id);
-            if (kind === undefined) {
-                throw new Error(
-                    'no identity document for ' + identity_id,
-                );
+        const extra: Record<string, unknown> = {
+            identity_kind: kind,
+        };
+        const slot = pii.get(identity_id);
+        if (slot !== undefined) {
+            if (
+                slot.name !== ''
+                && (state === 'accepted' || state === 'removed')
+            ) {
+                extra.invitee_name = slot.name;
             }
-            const extra: Record<string, unknown> = {
-                identity_kind: kind,
-            };
-            const slot = pii.get(identity_id);
-            if (slot !== undefined) {
-                if (slot.name !== '') {
-                    extra.invitee_name = slot.name;
-                }
-                if (slot.email !== '') {
-                    extra.invitee_email = slot.email;
-                }
+            if (slot.email !== '') {
+                extra.invitee_email = slot.email;
             }
-            const profile = profiles.get(id);
+        }
+        if (profileJoin === 'joined') {
+            const profile = await seatProfileOf(db, id);
             if (profile !== undefined) extra.profile = profile;
-            return [id, extra];
-        })),
-    };
+        }
+        if (state === 'pending') {
+            const latest = (await deliveryEventsOf(db, id)).at(-1);
+            if (latest !== undefined) {
+                extra.latest_delivery = latest;
+            }
+        }
+        joined.set(id, extra);
+    }
+    return { sees: 'joined', joined };
+}
+
+// An invitation's delivery events, in the ledger's
+// (response_at, id) order, each as its body holds it:
+// { at, outcome } and nothing else.
+export async function deliveryEventsOf(
+    db: DbAdapter,
+    name: string,
+): Promise<InvitationDelivery[]> {
+    return (await db.messagePairs.getCollectionHeadPairs(
+        deliveriesPathOf(name),
+    )).map((head) => {
+        const body = bodyOf(head.response);
+        const { at, outcome } = body;
+        if (
+            Object.keys(body).length !== 2
+            || typeof at !== 'string'
+            || (outcome !== 'sent' && outcome !== 'refused'
+                && outcome !== 'unreachable')
+        ) {
+            throw new Error('not a delivery event: ' + head.id);
+        }
+        return { at, outcome };
+    });
 }

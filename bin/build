@@ -157,11 +157,17 @@ Deno.exit(await dispatch(
 ENTRY
 
     # One binary holds serve, seed, and wipe, so it is granted
-    # both logins' URLs; each verb reads its own.
+    # both logins' URLs; each verb reads its own. Serve reads
+    # the four mail names, the key under every transport.
+    # Its one file grant is fa-outbox, which deno resolves
+    # against the directory the binary is launched from:
+    # boot makes and examines it there, and an outbox
+    # transport names it by that directory's canonical path.
     deno compile --frozen --no-prompt --exclude-unused-npm \
         --config "$ROOT/deno.json" \
         --include "$BUILD_DIR/site" \
         --allow-net \
+        --allow-read=fa-outbox --allow-write=fa-outbox \
         --allow-env=FA_POSTGRES_API_URL,FA_POSTGRES_OWNER_URL,\
 PGPORT,PGSSL,PGSSLNEGOTIATION,PGIDLE_TIMEOUT,PGCONNECT_TIMEOUT,\
 PGMAX_LIFETIME,PGMAX_PIPELINE,PGBACKOFF,\
@@ -173,7 +179,8 @@ PGSCHEDULER,PGINFER,PGSLOT,\
 FA_JWT_HMAC_SIGNING_KEY,FA_PORT,FA_TRUSTED_PROXY_HOPS,FA_GIT_SHA,\
 FA_NOTIFICATION_STREAMS_PER_IDENTITY,\
 FA_NOTIFICATION_STREAMS_PER_PROCESS,\
-FA_NOTIFICATION_HEARTBEAT_SECONDS \
+FA_NOTIFICATION_HEARTBEAT_SECONDS,\
+FA_MAIL_TRANSPORT,FA_MAIL_API_KEY,FA_MAIL_FROM,FA_PUBLIC_ORIGIN \
         ${TARGET_FLAG} \
         -o "$BUILD_DIR/fusion-angle" \
         "$BUILD_DIR/main.ts"

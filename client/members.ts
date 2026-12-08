@@ -287,51 +287,28 @@ export async function putMembershipProfile(
 }
 
 // A PII save latches the held PII, and goes unlatched when
-// the member had none (a singleton's first write).
+// the member had none (a singleton's first write). The
+// address is frozen at the PII PUT, so the save sends back
+// the address it holds, or '' where it holds none; no caller
+// can name another.
 export async function putMemberPii(
     ctx: RequestContext,
     id: string,
     pii: {
         readonly current: MemberPii;
-        readonly body: Omit<IdentityPiiEntity, 'id'>;
+        readonly body: Omit<IdentityPiiEntity, 'id' | 'email'>;
     },
 ): Promise<HttpMessage<IdentityPiiEntity>> {
     const saved = await ctx.PUT<IdentityPiiEntity>(
         `identities/${id}/pii`,
-        { ...pii.body },
+        {
+            ...pii.body,
+            email: pii.current.deleted ? '' : pii.current.email,
+        },
         pii.current.deleted ? undefined : [pii.current.message],
     );
     notifyHumanMemberChanges();
     return saved;
-}
-
-export async function postHumanMemberCreation(
-    ctx: RequestContext,
-    id: string,
-    input: HumanMemberDraft,
-): Promise<void> {
-    const { name, email, phone, bio, ...detail } =
-        input;
-    await ctx.POST(
-        'organizations/' + requireOrganization(ctx)
-            + '/memberships/',
-        {
-            id,
-            kind: 'human',
-            membership: {
-                type: 'member',
-                at: nowUtc(),
-            },
-            profile: {
-                title: detail.title,
-                department: detail.department,
-                strengths: detail.strengths,
-                team_dimensions: detail.team_dimensions,
-            },
-            pii: { name, email, phone, bio },
-        },
-    );
-    notifyMembershipChanges();
 }
 
 // The membership PUT that ends the seat — the identity

@@ -1,5 +1,6 @@
 import {
     assert,
+    assertEquals,
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
@@ -24,6 +25,7 @@ import {
     withinDeadline,
 } from './fixtures/notification-stream.ts';
 import { partBodiesOf } from './http-fixtures.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 
 // The list route the API actually exposes: there is no
@@ -158,6 +160,40 @@ async () => {
                 assertStrictEquals(
                     await getIdeaStatus(after, ideaId), 404,
                 );
+            });
+        });
+    } finally {
+        Deno.removeSync(staticRoot, { recursive: true });
+    }
+});
+
+// Each origin's listener holds a mail of the origin's own,
+// over a sender that records: a browser test reads the
+// link a page asked for from `sender`, once the mail's
+// supervised work has settled.
+Deno.test('every origin records its own mail', async () => {
+    const staticRoot = Deno.makeTempDirSync({
+        prefix: 'fusion-origin-',
+    });
+    try {
+        Deno.env.set('FA_STATIC_ROOT', staticRoot);
+        const message = {
+            to: 'ann@example.com',
+            subject: 'A subject',
+            text: 'A text.',
+        };
+        await withOrigin(async (sent) => {
+            await withOrigin(async (beside) => {
+                assertStrictEquals(
+                    sent.mail.publicOrigin, MAIL_TEST_ORIGIN,
+                );
+                assertEquals(
+                    await sent.mail.sender.postMailMessage(message),
+                    { kind: 'sent' },
+                );
+                await sent.mail.supervisor.settled();
+                assertEquals(sent.sender.messages, [message]);
+                assertEquals(beside.sender.messages, []);
             });
         });
     } finally {

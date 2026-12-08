@@ -5,6 +5,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
@@ -15,7 +17,6 @@ import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { landMembership } from './membership-fixtures.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
-import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import {
     apiRequest,
     partBodiesOf,
@@ -25,12 +26,12 @@ import { generateIdentifier } from
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
+import { deriveIdentityPiiRows } from
+    '../api/derive-identity-spine.ts';
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const DAVE = generateIdentifier();
-// organizationToken's subject.
-const ORGANIZATION_ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const AT = '2026-01-01T00:00:00.000000Z';
 const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
 const INVITATION_ALPHABET =
@@ -69,7 +70,7 @@ async function seeded(): Promise<{
         bio: '',
     });
     const admin = await organizationToken();
-    const invited = await handleRequest(db, apiRequest({
+    const invited = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: nest('invitations'),
         token: admin,
@@ -275,255 +276,6 @@ Deno.test('admin GET invitations ?state=accepted names'
     });
 });
 
-Deno.test(
-    'admin POST memberships creates one accepted'
-    + ' person',
-    async () => {
-        const { db, admin, member } = await seeded();
-        const id = generateIdentifier();
-        const name = membershipNameOf(STARK, id);
-        const body = {
-            id,
-            kind: 'human',
-            membership: { type: 'member', at: AT },
-            profile: {
-                title: 'Engineer',
-                department: 'Product',
-                strengths: [],
-                team_dimensions: {},
-            },
-            pii: {
-                name: 'Ada',
-                email: 'ada@x.com',
-                phone: '',
-                bio: '',
-            },
-        };
-        const created = await handleRequest(
-            db, apiRequest({
-                method: 'POST',
-                path: nest('memberships'),
-                token: admin,
-                body,
-            }),
-        );
-        assertStrictEquals(created.status, 201);
-        assertStrictEquals(
-            created.headers.get('location'),
-            '/organizations/' + STARK
-                + '/invitations/' + name,
-        );
-        const etag = created.headers.get('etag');
-        assert(etag !== null && etag !== '');
-        assertEquals(await created.json(), {
-            id: name,
-            organization_id: STARK,
-            identity_id: id,
-            type: 'member',
-            state: 'accepted',
-            at: AT,
-        });
-        const membership = await db.messagePairs
-            .getHeadPair('/invitations/', name);
-        assert(membership !== null);
-        assertStrictEquals(
-            etag, '"' + membership.id + '"',
-        );
-        const identity = await db.messagePairs
-            .getHeadPair('/identities/', id);
-        assert(identity !== null);
-        const pii = await db.messagePairs.getHeadPair(
-            '/identities/' + id + '/', 'pii',
-        );
-        assert(pii !== null);
-        const count = (
-            await db.messagePairs.getAll()
-        ).length;
-        const resent = await handleRequest(
-            db, apiRequest({
-                method: 'POST',
-                path: nest('memberships'),
-                token: admin,
-                body,
-            }),
-        );
-        assertStrictEquals(resent.status, 409);
-        await resent.body?.cancel();
-        assertStrictEquals(
-            (await db.messagePairs.getAll()).length,
-            count,
-        );
-        const forbidden = await handleRequest(
-            db, apiRequest({
-                method: 'POST',
-                path: nest('memberships'),
-                token: member,
-                body: {
-                    ...body,
-                    id: generateIdentifier(),
-                },
-            }),
-        );
-        assertStrictEquals(forbidden.status, 403);
-        await forbidden.body?.cancel();
-        const incomplete = await handleRequest(
-            db, apiRequest({
-                method: 'POST',
-                path: nest('memberships'),
-                token: admin,
-                body: {
-                    ...body,
-                    id: generateIdentifier(),
-                    profile: {
-                        department: 'Product',
-                        strengths: [],
-                        team_dimensions: {},
-                    },
-                },
-            }),
-        );
-        assertStrictEquals(incomplete.status, 400);
-        await incomplete.body?.cancel();
-        const listed = await handleRequest(
-            db, apiRequest({
-                method: 'GET',
-                path: nest('memberships'),
-                token: admin,
-            }),
-        );
-        assertStrictEquals(listed.status, 200);
-        const rows = await partBodiesOf<{
-            identity_id: string;
-        }>(listed);
-        assert(rows.some(
-            (row) => row.identity_id === id,
-        ));
-    },
-);
-
-function humanBody(id: string) {
-    return {
-        id,
-        kind: 'human',
-        membership: { type: 'member', at: AT },
-        profile: {
-            title: 'QA Lead',
-            department: 'Operations',
-            strengths: [],
-            team_dimensions: {},
-        },
-        pii: {
-            name: 'Ada',
-            email: 'ada@x.com',
-            phone: '',
-            bio: '',
-        },
-    };
-}
-
-// One statement, four geneses: each lands one pair, all at
-// one stamp.
-Deno.test('a human statement lands the membership, the'
-    + ' identity, the PII, and the profile', async () => {
-    const { db, admin } = await seeded();
-    const id = generateIdentifier();
-    const name = membershipNameOf(STARK, id);
-    const created = await post(db, admin, humanBody(id));
-    assertStrictEquals(created.status, 201);
-    await created.body?.cancel();
-    const profile = await read(
-        db, admin, nest('invitations') + name + '/profile',
-    );
-    assertStrictEquals(profile.status, 200);
-    assertEquals(await profile.json(), {
-        id: name,
-        title: 'QA Lead',
-        department: 'Operations',
-        strengths: [],
-        team_dimensions: {},
-    });
-    const identity = await read(db, admin, '/identities/' + id);
-    assertStrictEquals(identity.status, 200);
-    assertEquals(await identity.json(), { id, kind: 'person' });
-    const pairs = await ownerPairsOf(db);
-    const landed = [
-        ['/invitations/', name],
-        ['/identities/', id],
-        ['/identities/' + id + '/', 'pii'],
-        ['/invitations/' + name + '/', 'profile'],
-    ].map(([path, document]) => pairs.filter(
-        (pair) => pair.path === path && pair.name === document,
-    ));
-    assertEquals(
-        landed.map((found) => found.length), [1, 1, 1, 1],
-    );
-    assertStrictEquals(
-        new Set(landed.map((found) => found[0]!.response_at))
-            .size,
-        1,
-    );
-    // The identity's pair is stamped with the token's
-    // identity, the organization admin who sent the statement.
-    assertStrictEquals(
-        landed[1]![0]!.requester_identity_id, ORGANIZATION_ADMIN,
-    );
-});
-
-Deno.test('the statement refuses an identity body',
-async () => {
-    const { db, admin } = await seeded();
-    const id = generateIdentifier();
-    const { profile: identity, ...rest } = humanBody(id);
-    const before = (await db.messagePairs.getAll()).length;
-    const refused = await post(db, admin, { ...rest, identity });
-    assertStrictEquals(refused.status, 400);
-    assertEquals(await refused.json(), {
-        error: 'unexpected key "identity" for MembershipCreate',
-    });
-    assertStrictEquals(
-        (await db.messagePairs.getAll()).length, before,
-    );
-});
-
-Deno.test('a human statement without a profile is 400',
-async () => {
-    const { db, admin } = await seeded();
-    const { profile: _profile, ...rest } = humanBody(
-        generateIdentifier(),
-    );
-    const before = (await db.messagePairs.getAll()).length;
-    const refused = await post(db, admin, rest);
-    assertStrictEquals(refused.status, 400);
-    assertEquals(await refused.json(), {
-        error: 'missing required key "profile" for MembershipCreate',
-    });
-    assertStrictEquals(
-        (await db.messagePairs.getAll()).length, before,
-    );
-});
-
-Deno.test('an AI or service statement carrying a profile is 400',
-async () => {
-    const { db, admin } = await seeded();
-    const { profile } = humanBody(generateIdentifier());
-    for (
-        const body of [
-            aiBody(generateIdentifier()),
-            serviceBody(generateIdentifier()),
-        ]
-    ) {
-        const before = (await db.messagePairs.getAll()).length;
-        const refused = await post(db, admin, { ...body, profile });
-        assertStrictEquals(refused.status, 400);
-        assertEquals(await refused.json(), {
-            error: 'unexpected key "profile" for MembershipCreate',
-        });
-        assertStrictEquals(
-            (await db.messagePairs.getAll()).length, before,
-        );
-    }
-});
-
 Deno.test('admin POST memberships creates one accepted AI',
 async () => {
     const { db, admin, member } = await seeded();
@@ -622,6 +374,111 @@ async () => {
     );
     assertStrictEquals(forbidden.status, 403);
     await forbidden.body?.cancel();
+});
+
+function humanBody(id: string, email: string) {
+    return {
+        id,
+        kind: 'human',
+        membership: { type: 'member', at: AT },
+        identity: {
+            title: 'Engineer',
+            department: 'Product',
+            strengths: [],
+            team_dimensions: {},
+        },
+        pii: { name: 'Ada', email, phone: '', bio: '' },
+    };
+}
+
+// Spec "The members statement": a person joins by
+// invitation, so the statement's human kind is refused at
+// the gate, before any write.
+Deno.test('a human member statement is 400 and stores nothing',
+async () => {
+    const { db, admin } = await seeded();
+    const id = generateIdentifier();
+    const before = (await db.messagePairs.getAll()).length;
+    const refused = await post(
+        db, admin, humanBody(id, 'ada@x.com'),
+    );
+    assertStrictEquals(refused.status, 400);
+    assertEquals(await refused.json(), {
+        error: 'invalid member kind "human" on MembershipCreate',
+    });
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
+    for (const [prefix, name] of [
+        ['/identities/', id],
+        ['/identities/' + id + '/', 'pii'],
+        ['/invitations/', membershipNameOf(STARK, id)],
+    ] as const) {
+        assertStrictEquals(
+            await db.messagePairs.getHeadPair(prefix, name),
+            null,
+        );
+    }
+});
+
+// Every door an organization admin reaches that could land
+// an address on a new identity, tried in turn: the members
+// statement, POST identities/ (its addressless person is
+// the orphan SP-6 retires), and the PII PUT onto that
+// orphan. Only the invitation lands one.
+Deno.test('an organization admin lands an address on a new'
+    + ' identity only by invitation', async () => {
+    const { db, admin } = await seeded();
+    const email = 'fresh@x.com';
+    const statement = await post(
+        db, admin, humanBody(generateIdentifier(), email),
+    );
+    assertStrictEquals(statement.status, 400);
+    await statement.body?.cancel();
+    const orphan = generateIdentifier();
+    const addressed = await handleRequest(db, apiRequest({
+        method: 'POST', path: '/identities/', token: admin,
+        body: { id: orphan, kind: 'person', email },
+    }));
+    assertStrictEquals(addressed.status, 400);
+    await addressed.body?.cancel();
+    const minted = await handleRequest(db, apiRequest({
+        method: 'POST', path: '/identities/', token: admin,
+        body: { id: orphan, kind: 'person' },
+    }));
+    assertStrictEquals(minted.status, 201);
+    await minted.body?.cancel();
+    const pii = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: '/identities/' + orphan + '/pii',
+        token: admin,
+        body: { name: 'Ada', email, phone: '', bio: '' },
+        headers: { 'If-None-Match': '*' },
+    }));
+    assertStrictEquals(pii.status, 403);
+    await pii.body?.cancel();
+    assertEquals(
+        (await deriveIdentityPiiRows(db)).filter(
+            (row) => row.email === email,
+        ),
+        [],
+    );
+    const { handle, mail } = mailHandler(alwaysSent);
+    const invited = await handle(db, apiRequest({
+        method: 'POST', path: nest('invitations'), token: admin,
+        body: { email, at: AT, expiresAt: EXPIRES_AT },
+    }));
+    assertStrictEquals(invited.status, 201);
+    const { identity_id: invitee } = await invited.json() as {
+        identity_id: string;
+    };
+    await mail.supervisor.settled();
+    assertEquals(
+        (await deriveIdentityPiiRows(db))
+            .filter((row) => row.email === email)
+            .map((row) => row.id),
+        [invitee],
+    );
 });
 
 // No default member kind: a body that names none is

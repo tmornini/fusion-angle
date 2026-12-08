@@ -3,8 +3,9 @@ import {
 } from '../safe-html.ts';
 import {
     DISPLAY_ABSENT, formatDate, formatCalendarDate,
-    formatExpiresInDays,
+    formatDateTime, formatExpiresInDays,
 } from '../format.ts';
+import { buildPageUrl } from '../navigation.ts';
 import {
     INVITATION_STATE_CONFIG,
 } from './state-display.ts';
@@ -15,6 +16,7 @@ import {
     type SentInvitation,
 } from '../../../client/index.ts';
 import {
+    type InvitationDelivery,
     type InvitationState, nowUtc,
 } from '../../../shared/types.ts';
 import {
@@ -78,34 +80,112 @@ function buildInviteeRow(inv: InvitationView): SafeHtml {
         </div>`;
 }
 
-function revokeAction(): SafeHtml {
+// Resend mails a pending invitation again; Revoke ends it.
+function pendingActions(): SafeHtml {
     return html`
-        <button type="button"
-            class="btn btn-ghost btn-sm"
-            data-invitation-action="revoke"
-        >Revoke</button>`;
+        <div class="flex items-center gap-2">
+            <button type="button"
+                class="btn btn-secondary btn-sm"
+                data-invitation-action="resend"
+            >Resend</button>
+            <button type="button"
+                class="btn btn-ghost btn-sm"
+                data-invitation-action="revoke"
+            >Revoke</button>
+        </div>`;
 }
 
+// An invitation's latest delivery, or none: no event landed.
+type DeliveryOrNone = InvitationDelivery | undefined;
+
+// A pending invitation with no delivery event was not
+// delivered: the work stopped between the invitation and its
+// mail. Each outcome is the mail provider's answer for that
+// address, so the words say only what it said.
+function deliveryLabel(delivery: DeliveryOrNone): string {
+    if (delivery === undefined) return 'Not delivered';
+    switch (delivery.outcome) {
+        case 'sent':
+            return 'Sent';
+        case 'refused':
+            return 'Refused by the mail provider';
+        case 'unreachable':
+            return 'Could not reach the mail provider';
+    }
+}
+
+// The latest delivery as a sentence, for the invite dialog's
+// report and Resend's answer.
+export function invitationDeliverySentence(
+    delivery: DeliveryOrNone,
+): string {
+    if (delivery === undefined) {
+        return 'The invitation is not delivered yet.';
+    }
+    switch (delivery.outcome) {
+        case 'sent':
+            return 'The invitation is sent.';
+        case 'refused':
+            return 'The invitation is refused by the mail'
+                + ' provider.';
+        case 'unreachable':
+            return 'The invitation could not reach the mail'
+                + ' provider.';
+    }
+}
+
+// What the invite dialog says when the invitation it made
+// is no longer among the pending ones.
+export const INVITATION_NO_LONGER_PENDING =
+    'The invitation is no longer pending.';
+
+// The invite dialog's report: the delivery of the invitation
+// the sent list holds under the answered id. A delivery that
+// did not go out points to Resend; it is news, not a fault.
+export function buildInviteReport(
+    row: SentInvitation | undefined,
+): SafeHtml {
+    if (row === undefined) {
+        return html`<p>${INVITATION_NO_LONGER_PENDING}</p>`;
+    }
+    const said = invitationDeliverySentence(row.latestDelivery);
+    if (
+        row.latestDelivery !== undefined
+        && row.latestDelivery.outcome === 'sent'
+    ) {
+        return html`<p>${said}</p>`;
+    }
+    return html`<p>${said} Resend it from the <a href="${
+        buildPageUrl('organization')
+    }">Organization page</a>.</p>`;
+}
+
+function deliveryLine(inv: SentInvitation): SafeHtml {
+    const delivery = inv.latestDelivery;
+    const said = delivery === undefined
+        ? deliveryLabel(delivery)
+        : deliveryLabel(delivery) + ' · '
+            + formatDateTime(delivery.at);
+    return html`<p class="${
+        'text-xs text-muted break-anywhere'
+    }" data-delivery="${
+        delivery === undefined ? 'none' : delivery.outcome
+    }">${said}</p>`;
+}
+
+// The address the invitation was sent to; the view joins
+// no name.
 function sentInviteeTitle(inv: SentInvitation): string {
-    return inv.inviteeName
-        ?? inv.inviteeEmail
-        ?? DISPLAY_ABSENT;
+    return inv.inviteeEmail ?? DISPLAY_ABSENT;
 }
 
 function sentInviteeSub(inv: SentInvitation): string {
     const invited = 'Invited '
         + formatCalendarDate(inv.invitedAt);
-    const dated = inv.expiresAt === undefined
+    return inv.expiresAt === undefined
         ? invited
         : invited + ' · '
             + formatExpiresInDays(inv.expiresAt, nowUtc());
-    if (
-        inv.inviteeName !== undefined
-        && inv.inviteeEmail !== undefined
-    ) {
-        return inv.inviteeEmail + ' · ' + dated;
-    }
-    return dated;
 }
 
 function buildSentRow(inv: SentInvitation): SafeHtml {
@@ -120,11 +200,16 @@ function buildSentRow(inv: SentInvitation): SafeHtml {
                 <p class="${
                     'text-xs text-muted break-anywhere'
                 }">${sentInviteeSub(inv)}</p>
+                ${
+                    inv.state === 'pending'
+                        ? deliveryLine(inv)
+                        : html``
+                }
             </div>
             ${stateBadge(inv.state)}
             ${
                 inv.state === 'pending'
-                    ? revokeAction()
+                    ? pendingActions()
                     : html``
             }
         </div>`;
@@ -217,8 +302,10 @@ export class InvitationListPresenter {
 }
 
 // The inviting organization's invitations in one state.
-// Revoke is on a pending row only. An empty list names
-// the state, which the rows cannot.
+// Resend, Revoke, and the latest delivery are on a pending
+// row only. An empty list names the state, which the rows
+// cannot. The list takes focus where a repaint drops the
+// control that held it.
 export class SentInvitationsPresenter {
     readonly #rows: readonly SentInvitation[];
     readonly #state: SentListState;
@@ -254,6 +341,7 @@ export class SentInvitationsPresenter {
                 </div>
                 <div id="sent-invitations-list"
                     class="flex flex-col gap-3"
+                    tabindex="-1"
                 >${list}</div>
             </div>`;
     }

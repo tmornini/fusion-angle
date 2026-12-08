@@ -1377,11 +1377,22 @@ export type MembershipEntity =
         state: Exclude<InvitationState, 'pending'>;
     });
 
+// One send of an invitation's mail, as its delivery event
+// holds it: when it was asked for, and what the provider
+// answered.
+export type InvitationDelivery = {
+    at: string;
+    outcome: 'sent' | 'refused' | 'unreachable';
+};
+
 // A membership as the organization nest serves it: the
 // stored body and its identity's kind, derived when served
 // and never stored. A member is human if and only if that
-// kind is 'person'. Invitee name and email join from live
-// PII when the slot exists; erasure omits them. The seat's
+// kind is 'person'. A seat (accepted, removed) joins its
+// person's live name and address; an invitation (pending,
+// declined, revoked) joins the address alone, and a
+// pending one its latest delivery, when one landed. An
+// erased slot or an empty field joins nothing. The seat's
 // profile joins for an organization admin's read when the
 // seat has one; every other read omits it.
 export type MembershipReadEntity = MembershipEntity & {
@@ -1389,6 +1400,7 @@ export type MembershipReadEntity = MembershipEntity & {
     invitee_name?: string;
     invitee_email?: string;
     profile?: Omit<MembershipProfileEntity, 'id'>;
+    latest_delivery?: InvitationDelivery;
 };
 
 // An invitation binding an identity to an organization, awaiting the holder's

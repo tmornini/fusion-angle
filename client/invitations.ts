@@ -1,5 +1,6 @@
 import type {
     Id,
+    InvitationDelivery,
     InvitationState,
     MembershipEntity,
     MembershipReadEntity,
@@ -15,10 +16,12 @@ import {
 } from './request-context.ts';
 import {
     RequestError,
-    HTTP_NOT_FOUND,
     HTTP_CONFLICT,
     HTTP_PRECONDITION_FAILED,
+    HTTP_TOO_MANY_REQUESTS,
 } from '../shared/http-errors.ts';
+import { ALREADY_MEMBER_REFUSAL } from
+    '../shared/membership-refusal.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import {
@@ -71,9 +74,12 @@ export function omitExpiredPending<
     );
 }
 
-// One outstanding membership as the inviting admin sees
-// it. Invitee name and email are joined from live PII
-// when the slot exists; erasure omits them.
+// One outstanding membership as the inviting organization
+// admin sees it. The invitee's address is joined from live
+// PII when the slot holds one; erasure omits it. No name is
+// joined: a new address has none. A pending one carries its
+// latest delivery, when one landed; with none it was not
+// delivered.
 export interface SentInvitation {
     readonly id: Id;
     readonly organizationId: Id;
@@ -81,8 +87,8 @@ export interface SentInvitation {
     readonly invitedAt: string;
     readonly expiresAt?: string;
     readonly state: InvitationState;
-    readonly inviteeName?: string;
     readonly inviteeEmail?: string;
+    readonly latestDelivery?: InvitationDelivery;
     readonly message: HttpMessage<MembershipEntity>;
 }
 
@@ -105,20 +111,20 @@ function sentViewOf(
     message: HttpMessage<MembershipReadEntity>,
 ): SentInvitation {
     const row = message.body().toValue();
-    let view: SentInvitation = {
+    const view: SentInvitation = {
         id: row.id,
         organizationId: row.organization_id,
         identityId: row.identity_id,
         invitedAt: row.at,
         state: row.state,
+        ...(row.invitee_email === undefined
+            ? {}
+            : { inviteeEmail: row.invitee_email }),
+        ...(row.latest_delivery === undefined
+            ? {}
+            : { latestDelivery: row.latest_delivery }),
         message: message as HttpMessage<MembershipEntity>,
     };
-    if (row.invitee_name !== undefined) {
-        view = { ...view, inviteeName: row.invitee_name };
-    }
-    if (row.invitee_email !== undefined) {
-        view = { ...view, inviteeEmail: row.invitee_email };
-    }
     if (row.state !== 'pending') return view;
     return { ...view, expiresAt: row.expires_at };
 }
@@ -173,14 +179,23 @@ export async function getSentInvitations(
     );
 }
 
-// Invite an EXISTING identity, by email, to the admin's
-// active organization. The server resolves the email.
-// 'sent' covers a fresh grant and a repeated pending one.
-// 404 and 409 become 'no-identity' and 'already-member'.
+// Invite an address to the organization admin's active
+// organization; the server lands an identity for a new one.
+// 'granted' covers an invitation that lands and a repeated
+// pending one, and keeps the invitation the server answered,
+// whose id names its row in the sent list. A 409 is
+// 'already-member' when it refuses a person accepted here,
+// and 'contended' otherwise: the invitation moved under the
+// server's attempts, and nothing landed. A 429 is 'limited':
+// the address's invitation counter is spent for now.
 export type InvitationOutcome =
-    | 'sent'
-    | 'no-identity'
-    | 'already-member';
+    | {
+        readonly kind: 'granted';
+        readonly invitation: HttpMessage<MembershipEntity>;
+    }
+    | { readonly kind: 'already-member' }
+    | { readonly kind: 'contended' }
+    | { readonly kind: 'limited' };
 
 export const INVITATION_EXPIRY_DAYS = 14;
 
@@ -194,8 +209,9 @@ export async function postInvitation(
     email: string,
 ): Promise<InvitationOutcome> {
     const at = nowUtc();
+    let invitation: HttpMessage<MembershipEntity>;
     try {
-        await ctx.POST(
+        invitation = await ctx.POST<MembershipEntity>(
             'organizations/'
                 + activeOrganization(ctx)
                 + '/invitations/',
@@ -208,20 +224,46 @@ export async function postInvitation(
     } catch (err) {
         if (
             err instanceof RequestError
-            && err.status === HTTP_NOT_FOUND
+            && err.status === HTTP_CONFLICT
         ) {
-            return 'no-identity';
+            return err.response.query('body.error').toText()
+                    === ALREADY_MEMBER_REFUSAL
+                ? { kind: 'already-member' }
+                : { kind: 'contended' };
         }
         if (
             err instanceof RequestError
-            && err.status === HTTP_CONFLICT
+            && err.status === HTTP_TOO_MANY_REQUESTS
         ) {
-            return 'already-member';
+            return { kind: 'limited' };
         }
         throw err;
     }
     notifyMembershipChanges();
-    return 'sent';
+    return { kind: 'granted', invitation };
+}
+
+// Resend a pending invitation's mail (organization admin).
+// The held invitation's message is the latch, so a 412 says
+// it moved. The answer is the delivery event that landed:
+// { at, outcome }.
+export async function postInvitationDelivery(
+    ctx: RequestContext,
+    invitation: HttpMessage<MembershipEntity>,
+): Promise<HttpMessage<InvitationDelivery>> {
+    const id = invitation.query('body.id');
+    if (!id.exists()) {
+        throw new Error('the held invitation names no id');
+    }
+    const delivery = await ctx.POST<InvitationDelivery>(
+        'organizations/'
+            + activeOrganization(ctx)
+            + '/invitations/' + id.toText() + '/deliveries/',
+        { at: nowUtc() },
+        [invitation],
+    );
+    notifyMembershipChanges();
+    return delivery;
 }
 
 export class SessionRemintFailedError extends Error {

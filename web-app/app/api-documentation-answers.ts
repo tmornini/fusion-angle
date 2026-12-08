@@ -29,8 +29,10 @@ import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
 import {
     AUTHENTICATION_ROUTES,
+    PASSWORD_TICKETS_ROUTE,
     STATUS_ROUTE,
 } from '../../api/request-auth.ts';
+import { MAX_EMAIL_LENGTH } from '../../api/forgot-password.ts';
 import { REQUEST_BODY_MAX_BYTES } from
     '../../server/http-server.ts';
 import {
@@ -55,6 +57,8 @@ import {
     HTTP_UNAUTHORIZED,
     HTTP_UNSUPPORTED_MEDIA_TYPE,
 } from '../../shared/http-errors.ts';
+import { NEW_PASSWORD_MIN_LENGTH } from
+    '../../shared/password-hash.ts';
 import { QUERY_TEXT_MAX_LENGTH } from
     '../../shared/search-match.ts';
 import {
@@ -234,11 +238,15 @@ interface Facts {
 const VERSIONS_COLLECTION = '/versions/';
 const AUTHORIZE_PATTERN = 'authentication/authorize';
 const INVITATIONS_COLLECTION = 'organizations/:id/invitations/';
+const RESEND_PATTERN =
+    'organizations/:id/invitations/:membership-id/deliveries/';
 const WORK_ORDERS_COLLECTION = 'organizations/:id/work-orders/';
 const RECORD_TYPES_COLLECTION =
     'organizations/:organization-id/record-types/';
 const REGISTRATION_PATTERN = 'identities/:id/registration';
 const ROTATION_PATTERN = 'identities/:id/tokens/:jti/rotation';
+const PII_PATTERN = 'identities/:id/pii';
+const IDENTITY_PATTERN = 'identities/:id';
 // The organization document and its versions, which the gate
 // fences to the caller's memberships, not the token's
 // organization (api/api.ts isOrganizationDocumentPath).
@@ -356,11 +364,22 @@ function classDefaultOf(facts: Facts): number {
 }
 
 function successOf(facts: Facts, code: number): AnswerRule {
+    if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+        return stated(code, 'Accepted, whatever the address: when'
+            + ' it names a person who holds it, a link to set a'
+            + ' password is mailed there. The body is {}.');
+    }
     if (code === HTTP_NO_CONTENT && isSelection(facts)) {
         return emptySelection();
     }
     if (code === HTTP_NO_CONTENT) {
         return stated(code, 'Deleted, or already gone. No body.');
+    }
+    if (code === HTTP_CREATED && facts.pattern === RESEND_PATTERN) {
+        return stated(code, 'Resent, or tried: the body is the'
+            + ' delivery event that landed, { at, outcome }, which'
+            + ' is now the invitation\'s latest delivery. The'
+            + ' outcome is sent, refused, or unreachable.');
     }
     if (code === HTTP_CREATED && isMembershipItem(facts.uri)) {
         return stated(code, 'Seated: the organization admin'
@@ -478,6 +497,23 @@ function badRequestOf(facts: Facts): AnswerRule | undefined {
                         + ' takes.')
                 + ' Fix it and send it again.');
         }
+        if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+            return provokedBy(HTTP_BAD_REQUEST, 'The body is not'
+                + ' { "email": a mailbox address of at most '
+                + MAX_EMAIL_LENGTH + ' characters }, or the'
+                + ' request carries a precondition. Fix it and send'
+                + ' it again.');
+        }
+        if (facts.pattern === AUTHORIZE_PATTERN) {
+            return provokedBy(HTTP_BAD_REQUEST, 'The body is not a'
+                + ' JSON object, or a field fails validation, or the'
+                + ' request carries a precondition this route does'
+                + ' not take. Or the method is set-password and the'
+                + ' new password is under ' + NEW_PASSWORD_MIN_LENGTH
+                + ' characters, or name is absent where the person'
+                + ' has no name, or present where they have one. The'
+                + ' error names which; fix it and send it again.');
+        }
         return provokedBy(HTTP_BAD_REQUEST, 'The body is not a'
             + ' JSON object, or a field fails validation'
             + (facts.conditional === 'none'
@@ -504,7 +540,9 @@ function badRequestOf(facts: Facts): AnswerRule | undefined {
     return undefined;
 }
 
-function unauthorizedOf(facts: Facts): AnswerRule {
+// Forgot password reads no credential, so it is never 401.
+function unauthorizedOf(facts: Facts): AnswerRule | undefined {
+    if (facts.pattern === PASSWORD_TICKETS_ROUTE) return undefined;
     if (!facts.signIn) {
         return provokedBy(HTTP_UNAUTHORIZED, 'No bearer, or one'
             + ' expired or revoked. Refresh the session, or sign in'
@@ -513,7 +551,10 @@ function unauthorizedOf(facts: Facts): AnswerRule {
     if (facts.pattern === AUTHORIZE_PATTERN) {
         return provokedBy(HTTP_UNAUTHORIZED, 'The Basic credentials'
             + ' name no identity, or the password does not match.'
-            + ' Check both and retry.');
+            + ' Or the method is set-password and the link\'s token'
+            + ' is unknown, used, expired, or superseded, or its'
+            + ' person holds no address: the answer is the same for'
+            + ' each. Check both and retry, or ask for a new link.');
     }
     return stated(HTTP_UNAUTHORIZED, 'The credential the token'
         + ' request carries is missing, unknown, used, or revoked:'
@@ -565,7 +606,11 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
         return stated(HTTP_FORBIDDEN, 'Your role is below'
             + ' organization admin.');
     }
-    if (facts.signIn && facts.pattern !== AUTHORIZE_PATTERN) {
+    if (
+        facts.signIn
+        && facts.pattern !== AUTHORIZE_PATTERN
+        && facts.pattern !== PASSWORD_TICKETS_ROUTE
+    ) {
         return stated(HTTP_FORBIDDEN, 'The token request names an'
             + ' organization the subject is no member of, or a'
             + ' token exchange names an actor other than its'
@@ -696,30 +741,58 @@ function unknownIdIsNotFound(facts: Facts): boolean {
 }
 
 // DELETE is not offered, so the catalog has no DELETE room.
-// The item still answers 405.
+// The item still answers 405. Forgot password answers every
+// verb but POST itself, and names POST in Allow.
 function notAllowedOf(facts: Facts): AnswerRule | undefined {
+    if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+        return stated(HTTP_METHOD_NOT_ALLOWED, 'Only POST asks'
+            + ' for a link, as the Allow line says.');
+    }
     if (!isMembershipItem(facts.uri)) return undefined;
     return stated(HTTP_METHOD_NOT_ALLOWED, 'A membership is never'
         + ' deleted: PUT its state instead.');
 }
 
-// A transition outside the table, the last accepted
-// organization admin, a repeated accept, decline, or revoke,
-// a seat for the system identity, and the statement's
-// resend; a profile for a seat that is not accepted or not
-// a person's; a create sent again, whose body names an id that
-// stands (the invitation POST serves its head instead); and
-// a rotation of a jti that is not live.
+// An invitation of a person accepted here, or one whose
+// every attempt met another write to its address or its
+// membership; a transition outside the table, the last
+// accepted organization admin, a repeated accept, decline, or
+// revoke, a seat for the system identity, and the statement's
+// resend; a Resend of an invitation that is not pending, or
+// has expired, or whose invitee has no address; a profile for
+// a seat that is not accepted or not a person's; a create
+// sent again, whose body names an id that
+// stands (the invitation POST serves its head instead); a
+// rotation of a jti that is not live; a PII PUT that would
+// change the address; an identity PUT that would change the
+// kind; and a set-password whose every try met
+// another write to its person.
 function conflictOf(facts: Facts): AnswerRule | undefined {
+    if (
+        facts.verb === 'post'
+        && facts.pattern === INVITATIONS_COLLECTION
+    ) {
+        return stated(HTTP_CONFLICT, 'The person is a member here'
+            + ' already; or every attempt met another write to the'
+            + ' address or the invitation (the invitation'
+            + ' contended; retry), and nothing landed: send it'
+            + ' again.');
+    }
     if (isMembershipConflict(facts.verb, facts.uri)) {
         return stated(HTTP_CONFLICT, 'The membership\'s state does'
             + ' not allow this change. Read it again; the error'
             + ' names the rule.');
     }
+    if (facts.pattern === RESEND_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The invitation is not'
+            + ' pending, or it has expired, or the invitee holds no'
+            + ' address to send to. Nothing was sent.');
+    }
     if (
         facts.verb === 'post'
         && facts.collection
         && facts.pattern !== INVITATIONS_COLLECTION
+        && facts.pattern !== PASSWORD_TICKETS_ROUTE
     ) {
         return stated(HTTP_CONFLICT, 'A document already exists at'
             + ' the id the body names, as when a create is sent'
@@ -733,10 +806,27 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
             + ' it is an AI\'s or a service\'s: a profile is written'
             + ' for an accepted human seat.');
     }
+    if (facts.verb === 'put' && facts.pattern === PII_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The email is not the address'
+            + ' the identity holds, and an address cannot be changed'
+            + ' here. Send the email you read, or "" where it holds'
+            + ' none.');
+    }
+    if (facts.verb === 'put' && facts.pattern === IDENTITY_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The kind is not the one the'
+            + ' identity holds, and a kind never changes. Send the'
+            + ' kind you read.');
+    }
     if (facts.pattern === ROTATION_PATTERN) {
         return stated(HTTP_CONFLICT, 'The jti is not live: rotating'
             + ' an unknown or used token is reuse, which revokes its'
             + ' chain. Sign in again.');
+    }
+    if (facts.pattern === AUTHORIZE_PATTERN) {
+        return stated(HTTP_CONFLICT, 'The method is set-password,'
+            + ' and another write to the same person landed during'
+            + ' each of its tries. Nothing was stored, and the link'
+            + ' still stands. Send it again.');
     }
     return undefined;
 }
@@ -853,25 +943,49 @@ function unsupportedMediaTypeOf(
 }
 
 // The server's sign-in throttle (server/throttle.ts), which a
-// refresh and a token exchange pass, and a stream's caps
-// (api/notification-hub.ts).
+// refresh and a token exchange pass, a stream's caps
+// (api/notification-hub.ts), forgot password's own
+// counter, per address asked for, the invitation's, per
+// organization and address, and Resend's, per invitation
+// (api/mail.ts).
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
     if (facts.streams) {
         return stated(HTTP_TOO_MANY_REQUESTS, 'Over a cap on open'
             + ' streams; Retry-After says when to try again.');
     }
+    if (
+        facts.verb === 'post'
+        && facts.pattern === INVITATIONS_COLLECTION
+    ) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many'
+            + ' invitations to this address from this organization'
+            + ' within the hour. Nothing landed and nothing was'
+            + ' sent. Wait, then retry.');
+    }
+    if (facts.pattern === RESEND_PATTERN) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many Resends of'
+            + ' this invitation within the hour. Nothing was sent.'
+            + ' Wait, then retry.');
+    }
     if (!facts.signIn) return undefined;
+    if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many requests'
+            + ' from this client address within the minute, or for'
+            + ' this email address within the hour. Wait, then'
+            + ' retry.');
+    }
     return stated(HTTP_TOO_MANY_REQUESTS, 'Too many sign-in'
         + ' attempts from this address. Wait, then retry.');
 }
 
-// D17: the password method is real; the others are seams
-// (api/authentication.ts postAuthorize).
+// D17: the password and set-password methods are real; the
+// others are seams (api/authentication.ts postAuthorize).
 function notImplementedOf(facts: Facts): AnswerRule | undefined {
     if (facts.pattern !== AUTHORIZE_PATTERN) return undefined;
     return stated(HTTP_NOT_IMPLEMENTED, 'The method is passkey,'
         + ' provider, or oidc, which this server does not offer'
-        + ' yet. Use password.');
+        + ' yet. Use password, or set-password with the token of a'
+        + ' mailed link.');
 }
 
 // A stream opens only once the process hears the bell

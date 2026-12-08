@@ -592,28 +592,26 @@ async function performRemove(): Promise<void> {
 }
 
 // The detail save's dirty check for the PII second hop (Phase
-// 10 Task 2, delta 4): compares the draft's four contact fields
-// — already normalized by the SAME trimStrings the save applies
-// — against the member's FETCHED pii. A deleted original has no
-// stored fields to compare, so it baselines against blank
-// strings — the SAME fallback humanMemberDraftFromMember uses to
-// seed the draft in the first place, so an untouched deleted
+// 10 Task 2, delta 4): compares the draft's three editable
+// contact fields — already normalized by the SAME trimStrings
+// the save applies — against the member's FETCHED pii. The
+// address is frozen, so no draft holds one and putHumanMember
+// sends back the held one. A deleted original has no stored
+// fields to compare, so it baselines against blank strings —
+// the SAME fallback humanMemberDraftFromMember uses to seed
+// the draft in the first place, so an untouched deleted
 // member never fires a spurious PUT. Returns the pii patch to
 // send, or undefined when nothing differs — the detail-only
 // save stays ONE hop.
 export function humanMemberPiiPatchIfDirty(
-    patch: {
-        name: string; email: string;
-        phone: string; bio: string;
-    },
+    patch: { name: string; phone: string; bio: string },
     original: MemberPii,
-): Omit<IdentityPiiEntity, 'id'> | undefined {
+): Omit<IdentityPiiEntity, 'id' | 'email'> | undefined {
     const baseline = original.deleted
-        ? { name: '', email: '', phone: '', bio: '' }
+        ? { name: '', phone: '', bio: '' }
         : original;
     const dirty =
         patch.name !== baseline.name
-        || patch.email !== baseline.email
         || patch.phone !== baseline.phone
         || patch.bio !== baseline.bio;
     return dirty ? { ...patch } : undefined;
@@ -632,7 +630,7 @@ async function saveHumanMember(
         humanMemberPatchFromDraft(s.draft),
     );
     const {
-        name, email, phone, bio, ...detailPatch
+        name, phone, bio, ...detailPatch
     } = patch;
     // The form edits no dimensions: a replace keeps the ones
     // its read carried, and a create starts with none.
@@ -643,7 +641,7 @@ async function saveHumanMember(
             : {},
     };
     const piiPatch = humanMemberPiiPatchIfDirty(
-        { name, email, phone, bio }, s.member.pii(),
+        { name, phone, bio }, s.member.pii(),
     );
     let saved;
     try {

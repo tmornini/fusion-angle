@@ -6,6 +6,8 @@ import type { ServedDbAdapter } from '../api/db-backed.ts';
 import { servedMemoryDbAdapterOver } from '../api/db-memory.ts';
 import type { NotificationLimits } from
     '../api/notification-hub.ts';
+import { mailOf } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { listenHttp } from '../server/http-server.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import {
@@ -22,6 +24,7 @@ import {
 import { TEST_COMMIT, TEST_GIT_SHA } from
     './fixtures/running-commit.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { scratchDirectories } from
     './fixtures/scratch-directory.ts';
 import { seededMockDb } from './mock-seed.ts';
@@ -110,6 +113,11 @@ async function withStreamServer(
             }
         },
         commit: TEST_COMMIT,
+        mail: mailOf(
+            new MemoryMailSender(alwaysSent),
+            MAIL_TEST_ORIGIN,
+            Date.now,
+        ),
     });
     try {
         await body({

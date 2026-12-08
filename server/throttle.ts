@@ -14,7 +14,8 @@ export function isAuthThrottlePath(pathname: string): boolean {
     return segments.length === 2
         && segments[0] === 'authentication'
         && (segments[1] === 'token'
-            || segments[1] === 'authorize');
+            || segments[1] === 'authorize'
+            || segments[1] === 'password-tickets');
 }
 
 export function isAuthTokenPath(pathname: string): boolean {

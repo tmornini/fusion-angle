@@ -6278,14 +6278,28 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The body is not a JSON object, or a field fails validat'
                     + 'ion, or the request carries a precondition this route'
-                    + ' does not take. The error names which; fix it and sen'
-                    + 'd it again.',
+                    + ' does not take. Or the method is set-password and the'
+                    + ' new password is under 15 characters, or name is abse'
+                    + 'nt where the person has no name, or present where the'
+                    + 'y have one. The error names which; fix it and send it'
+                    + ' again.',
             },
             {
                 code: '401',
                 line:
                     'The Basic credentials name no identity, or the password'
-                    + ' does not match. Check both and retry.',
+                    + ' does not match. Or the method is set-password and th'
+                    + 'e link\'s token is unknown, used, expired, or superse'
+                    + 'ded, or its person holds no address: the answer is th'
+                    + 'e same for each. Check both and retry, or ask for a n'
+                    + 'ew link.',
+            },
+            {
+                code: '409',
+                line:
+                    'The method is set-password, and another write to the sa'
+                    + 'me person landed during each of its tries. Nothing wa'
+                    + 's stored, and the link still stands. Send it again.',
             },
             {
                 code: '429',
@@ -6297,13 +6311,80 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '501',
                 line:
                     'The method is passkey, provider, or oidc, which this se'
-                    + 'rver does not offer yet. Use password.',
+                    + 'rver does not offer yet. Use password, or set-passwor'
+                    + 'd with the token of a mailed link.',
             },
         ],
         related: [],
         sample: {
             kind: 'sample',
             path: 'samples/post/authentication/authorize.json',
+        },
+    },
+    {
+        hash: 'post/authentication/password-tickets',
+        verb: 'POST',
+        uri: '/api/authentication/password-tickets/',
+        tier: 'none',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '202',
+                line:
+                    'Accepted, whatever the address: when it names a person '
+                    + 'who holds it, a link to set a password is mailed ther'
+                    + 'e. The body is {}.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not { "email": a mailbox address of at most'
+                    + ' 254 characters }, or the request carries a precondit'
+                    + 'ion. Fix it and send it again.',
+            },
+            {
+                code: '405',
+                line: 'Only POST asks for a link, as the Allow line says.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many requests from this client address within the m'
+                    + 'inute, or for this email address within the hour. Wai'
+                    + 't, then retry.',
+            },
+        ],
+        related: [],
+        sample: {
+            kind: 'sample',
+            path: 'samples/post/authentication/password-tickets.json',
         },
     },
     {
@@ -7051,8 +7132,17 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '409',
                 line:
-                    'The membership\'s state does not allow this change. Rea'
-                    + 'd it again; the error names the rule.',
+                    'The person is a member here already; or every attempt m'
+                    + 'et another write to the address or the invitation (th'
+                    + 'e invitation contended; retry), and nothing landed: s'
+                    + 'end it again.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many invitations to this address from this organiza'
+                    + 'tion within the hour. Nothing landed and nothing was '
+                    + 'sent. Wait, then retry.',
             },
         ],
         related: [
@@ -7064,6 +7154,110 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/post/organizations/id/invitations.json',
+        },
+    },
+    {
+        hash: 'post/organizations/id/invitations/membership-id/deliveries',
+        verb: 'POST',
+        uri: '/api/organizations/:id/invitations/:membership-id/deliveries/',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '201',
+                line:
+                    'Resent, or tried: the body is the delivery event that l'
+                    + 'anded, { at, outcome }, which is now the invitation\''
+                    + 's latest delivery. The outcome is sent, refused, or u'
+                    + 'nreachable.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '409',
+                line:
+                    'The invitation is not pending, or it has expired, or th'
+                    + 'e invitee holds no address to send to. Nothing was se'
+                    + 'nt.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '428',
+                line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many Resends of this invitation within the hour. No'
+                    + 'thing was sent. Wait, then retry.',
+            },
+        ],
+        related: [],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/post/organizations/id/invitations/membership-id/del'
+                + 'iveries.json',
         },
     },
     {
@@ -7579,6 +7773,12 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + 'r your role is below organization admin.',
             },
             {
+                code: '409',
+                line:
+                    'The kind is not the one the identity holds, and a kind '
+                    + 'never changes. Send the kind you read.',
+            },
+            {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
@@ -7959,6 +8159,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
                     + '.',
+            },
+            {
+                code: '409',
+                line:
+                    'The email is not the address the identity holds, and an'
+                    + ' address cannot be changed here. Send the email you r'
+                    + 'ead, or "" where it holds none.',
             },
             {
                 code: '412',
@@ -10679,6 +10886,11 @@ export const API_DOC_STATUSES: readonly ApiDocStatus[] = [
         body: 'empty',
     },
     {
+        hash: 'statuses/202',
+        code: '202',
+        body: 'empty',
+    },
+    {
         hash: 'statuses/204',
         code: '204',
         body: 'empty',
@@ -10989,6 +11201,31 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
     },
     {
         when: 'POST /api/authentication/authorize',
+        headers: [
+            {
+                name: 'content-length',
+                state: 'required',
+                alternatives: [],
+            },
+            {
+                name: 'transfer-encoding',
+                state: 'forbidden',
+                alternatives: [],
+            },
+            {
+                name: 'forwarded',
+                state: 'optional',
+                alternatives: [],
+            },
+            {
+                name: 'x-forwarded-for',
+                state: 'optional',
+                alternatives: [],
+            },
+        ],
+    },
+    {
+        when: 'POST /api/authentication/password-tickets/',
         headers: [
             {
                 name: 'content-length',

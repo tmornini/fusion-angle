@@ -5,13 +5,14 @@ import { seedAdminSchema } from './test-fixtures.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { messageStore } from '../api/message-store.ts';
+import { bodyOf } from '../api/derive-documents.ts';
 
 const IDENTITY = 'XXZruirZyAOoRpNxaDnpSA';
 const CREDENTIAL = 'CrCrCrCrCrCrCrCrCrCrCQ';
 const BODY = {
     identity_id: IDENTITY,
     kind: 'password',
-    status: 'set',
+    status: 'revoked',
     at: '2026-09-30T00:00:00.000000Z',
 };
 const STATE_KEYS = ['at', 'id', 'identity_id', 'kind', 'status'];
@@ -37,6 +38,62 @@ async () => {
         Object.keys(await response.json()).sort(),
         STATE_KEYS,
     );
+});
+
+async function assertNothingStored(
+    db: Awaited<ReturnType<typeof put>>['db'],
+) {
+    assertStrictEquals(
+        await messageStore(db).getDocumentHead(
+            '/identities/' + IDENTITY + '/credentials/',
+            CREDENTIAL,
+        ),
+        null,
+    );
+}
+
+const SERVER_FORMED_ONLY = 'a credential written over the'
+    + ' wire is revoked; a set or rotated credential is'
+    + ' server-formed';
+
+Deno.test('a wire revocation lands', async () => {
+    const { db, response } = await put(BODY);
+    assertStrictEquals(response.status, 201);
+    await response.body?.cancel();
+    const head = await messageStore(db).getDocumentHead(
+        '/identities/' + IDENTITY + '/credentials/',
+        CREDENTIAL,
+    );
+    assertEquals(
+        head === null ? null : bodyOf(head.response),
+        { id: CREDENTIAL, ...BODY },
+    );
+});
+
+Deno.test('a wire set is refused and stores nothing',
+async () => {
+    const { db, response } = await put({
+        ...BODY,
+        status: 'set',
+    });
+    assertStrictEquals(response.status, 400);
+    assertEquals(await response.json(), {
+        error: SERVER_FORMED_ONLY,
+    });
+    await assertNothingStored(db);
+});
+
+Deno.test('a wire rotated is refused and stores nothing',
+async () => {
+    const { db, response } = await put({
+        ...BODY,
+        status: 'rotated',
+    });
+    assertStrictEquals(response.status, 400);
+    assertEquals(await response.json(), {
+        error: SERVER_FORMED_ONLY,
+    });
+    await assertNothingStored(db);
 });
 
 // The server mints every verifier (spec decision 6): a
@@ -83,7 +140,7 @@ async () => {
     const { db, response } = await put({
         identity_id: IDENTITY,
         kind: 'client_secret',
-        status: 'set',
+        status: 'revoked',
         at: '2026-09-30T00:00:00.000000Z',
     });
     assertStrictEquals(response.status, 400);

@@ -242,6 +242,14 @@ export interface Tx {
     // lands before the hold or after the commit. Throws when
     // the organization has no document; a writer refuses it.
     holdOrganization(organizationId: string): Promise<void>;
+    // Hold identity creation still for this transaction, on
+    // the ledger root (ledger-root.ts): a write that may mint
+    // an identity for an address takes it before it reads
+    // PII, so two such writes decide one after the other.
+    // Postgres locks the root FOR UPDATE through the owner's
+    // function; memory transactions are serial, so its twin
+    // only asserts a writable transaction.
+    holdIdentityCreation(): Promise<void>;
     // The open memory buffer, when this handle is one.
     ledgerBuffer?(): { id: string }[];
 }

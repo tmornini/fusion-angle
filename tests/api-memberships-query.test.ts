@@ -6,6 +6,7 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -96,23 +97,35 @@ async function seat(
     return membershipNameOf(ORGANIZATION, id);
 }
 
+// A person joins by invitation, which lands no profile, so
+// a profiled member is seeded as the seed lands one: a
+// person, a seat, and the seat's profile, which the
+// organization admin writes.
 async function human(
     db: MemoryDbAdapter,
-    admin: string,
     name: string,
     email: string,
     profile: Profile,
     type: MembershipEntity['type'],
 ): Promise<Seated> {
-    const membership = await seat(db, admin, {
-        kind: 'human',
-        profile: { ...profile, strengths: [], team_dimensions: {} },
-        pii: { name, email, phone: '', bio: '' },
-    }, type);
-    const id = membership.split(':')[1]!;
+    const id = generateIdentifier();
+    await seedPersonIdentity(db, id, {
+        name, email, phone: '', bio: '',
+    });
+    await seedSeat(db, ORGANIZATION, id, type, AT);
+    const profiled = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: '/organizations/' + ORGANIZATION + '/invitations/'
+            + membershipNameOf(ORGANIZATION, id) + '/profile',
+        token: await organizationToken(TONY, ORGANIZATION),
+        body: { ...profile, strengths: [], team_dimensions: {} },
+        headers: { 'If-None-Match': '*' },
+    }));
+    assertStrictEquals(profiled.status, 201);
+    await profiled.body?.cancel();
     return {
         id,
-        name: membership,
+        name: membershipNameOf(ORGANIZATION, id),
         token: await organizationToken(id, ORGANIZATION),
     };
 }
@@ -147,16 +160,16 @@ type World = {
 async function world(): Promise<World> {
     const { db, admin } = await basis();
     const reader = await human(
-        db, admin, 'Reader Person', 'reader@example.com',
+        db, 'Reader Person', 'reader@example.com',
         ENGINEER, 'member',
     );
     const zebulon = await human(
-        db, admin, 'Zebulon Quartermaine', 'zebulon@example.com',
+        db, 'Zebulon Quartermaine', 'zebulon@example.com',
         { title: 'Lighthouse Keeper', department: 'Maritime' },
         'member',
     );
     const oriana = await human(
-        db, admin, 'Oriana Fallaci', 'oriana@example.com',
+        db, 'Oriana Fallaci', 'oriana@example.com',
         ENGINEER, 'admin',
     );
     const ai = await seat(db, admin, {
@@ -254,13 +267,13 @@ Deno.test('matches a service by name', async () => {
 });
 
 Deno.test('ranks exact above typo', async () => {
-    const { db, admin } = await basis();
+    const { db } = await basis();
     const typo = await human(
-        db, admin, 'Kestral Moss', 'one@example.com',
+        db, 'Kestral Moss', 'one@example.com',
         ENGINEER, 'member',
     );
     const exact = await human(
-        db, admin, 'Kestrel Moss', 'two@example.com',
+        db, 'Kestrel Moss', 'two@example.com',
         ENGINEER, 'member',
     );
     const listed = await handleRequest(

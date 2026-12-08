@@ -1,5 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { membershipNameOf } from '../shared/membership-name.ts';
@@ -40,7 +42,7 @@ async function seedWorld(): Promise<DbAdapter> {
         name: 'Sarah', email: 'sarah@x.com', phone: '', bio: '',
     });
     await seedSeat(db, STARK, SARAH, 'member', AT);
-    const invited = await handleRequest(db, apiRequest({
+    const invited = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + WAYNE + '/invitations/',
         token: await organizationToken(TONY, WAYNE),

@@ -129,18 +129,8 @@
                     <input
                         type="radio"
                         name="member-kind"
-                        value="human"
-                        checked
-                    />
-                    Human
-                </label>
-                <label
-                    class="flex items-center gap-1"
-                >
-                    <input
-                        type="radio"
-                        name="member-kind"
                         value="ai"
+                        checked
                     />
                     AI
                 </label>
@@ -157,103 +147,8 @@
             </fieldset>
 
             <div
-                id="add-member-human-form"
-                class="flex flex-col gap-3"
-            >
-                <div>
-                    <label
-                        class="label mb-1 block"
-                        for="hw-name"
-                    >Name</label>
-                    <input
-                        class="input"
-                        id="hw-name"
-                        placeholder="Full name"
-                    />
-                </div>
-                <div>
-                    <label
-                        class="label mb-1 block"
-                        for="hw-email"
-                    >Email</label>
-                    <input
-                        class="input"
-                        type="email"
-                        placeholder="person@company.com"
-                        id="hw-email"
-                    />
-                </div>
-                <div class="flex gap-3">
-                    <div class="flex-1">
-                        <label
-                            class="label mb-1 block"
-                            for="hw-title"
-                        >Title</label>
-                        <input
-                            class="input"
-                            type="text"
-                            placeholder="e.g. Engineer"
-                            id="hw-title"
-                        />
-                    </div>
-                    <div class="flex-1">
-                        <label
-                            class="label mb-1 block"
-                            for="hw-department"
-                        >Department</label>
-                        <select
-                            class="input"
-                            id="hw-department"
-                        >
-                            <option
-                                value="Engineering"
-                            >Engineering</option>
-                            <option
-                                value="Product"
-                            >Product</option>
-                            <option
-                                value="Design"
-                            >Design</option>
-                            <option
-                                value="Sales"
-                            >Sales</option>
-                            <option
-                                value="Operations"
-                            >Operations</option>
-                            <option
-                                value="Analytics"
-                            >Analytics</option>
-                        </select>
-                    </div>
-                </div>
-                <div>
-                    <label
-                        class="label mb-1 block"
-                        for="hw-phone"
-                    >Phone</label>
-                    <input
-                        class="input"
-                        id="hw-phone"
-                        placeholder="+1 (555) 000-0000"
-                    />
-                </div>
-                <div>
-                    <label
-                        class="label mb-1 block"
-                        for="hw-bio"
-                    >Bio</label>
-                    <textarea
-                        class="textarea"
-                        rows="2"
-                        id="hw-bio"
-                        placeholder="Short bio..."
-                    ></textarea>
-                </div>
-            </div>
-
-            <div
                 id="add-member-ai-form"
-                class="flex flex-col gap-3 hidden"
+                class="flex flex-col gap-3"
             >
                 <div>
                     <label
@@ -369,9 +264,9 @@
         </div>
         <div class="flex flex-col gap-3 py-4">
             <p class="text-sm text-muted">
-                Invite an existing person to this
-                organization by email. They decide
-                whether to accept or decline.
+                Invite a person to this organization by
+                email. They decide whether to accept or
+                decline.
             </p>
             <div>
                 <label
@@ -389,12 +284,17 @@
                     id="invite-email-error"
                 ></p>
             </div>
+            <div
+                class="invite-report"
+                id="invite-member-report"
+                role="status"
+            ></div>
         </div>
         <div class="dialog-footer">
             <button
                 class="btn btn-outline"
                 data-dialog-cancel="invite-member"
-            >Cancel</button>
+            >Close</button>
             <button
                 class="btn btn-primary gap-2"
                 id="invite-member-submit"

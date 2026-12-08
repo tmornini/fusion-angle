@@ -7,7 +7,12 @@ import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import { handleRequest } from '../api/api.ts';
+import {
+    handleRequest,
+    type ApiRequestHandler,
+} from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { RequestContext } from
     '../client/request-context.ts';
 import { inPageContext } from './in-page-facade.ts';
@@ -68,12 +73,13 @@ async function person(
 }
 
 async function created(
+    handle: ApiRequestHandler,
     db: MemoryDbAdapter,
     path: string,
     token: string,
     body: unknown,
 ): Promise<void> {
-    const response = await handleRequest(db, apiRequest({
+    const response = await handle(db, apiRequest({
         method: 'POST', path, token, body,
     }));
     assertStrictEquals(response.status, 201, path);
@@ -100,7 +106,7 @@ async function twoOrganizations(): Promise<TwoOrganizations> {
     const statement = '/organizations/' + organizationB
         + '/memberships/';
     const bAi = generateIdentifier();
-    await created(db, statement, bAdmin, {
+    await created(handleRequest, db, statement, bAdmin, {
         id: bAi,
         kind: 'ai',
         membership: { type: 'member', at: AT },
@@ -112,7 +118,7 @@ async function twoOrganizations(): Promise<TwoOrganizations> {
         },
     });
     const bService = generateIdentifier();
-    await created(db, statement, bAdmin, {
+    await created(handleRequest, db, statement, bAdmin, {
         id: bService,
         kind: 'service',
         membership: { type: 'member', at: AT },
@@ -123,6 +129,7 @@ async function twoOrganizations(): Promise<TwoOrganizations> {
     });
     const bInvitee = await person(db, 'lucius@wayne.com');
     await created(
+        mailHandler(alwaysSent).handle,
         db, '/organizations/' + organizationB + '/invitations/',
         bAdmin,
         { email: 'lucius@wayne.com', at: AT,
@@ -130,6 +137,7 @@ async function twoOrganizations(): Promise<TwoOrganizations> {
     );
     const aInvitee = await person(db, 'pepper@stark.com');
     await created(
+        mailHandler(alwaysSent).handle,
         db, '/organizations/' + ORGANIZATION_A + '/invitations/',
         await organizationToken(),
         { email: 'pepper@stark.com', at: AT,

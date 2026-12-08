@@ -404,9 +404,11 @@ async () => {
 // rides each membership's profile document, beside the
 // seat, and neither the identity nor the PII carries it.
 
+// The slot starts empty, and an empty slot takes only an
+// empty address (the address freeze).
 const PII_FACET = {
     name: 'Ada',
-    email: 'ada@example.com',
+    email: '',
     phone: '',
     bio: '',
 };

@@ -19,7 +19,8 @@ import {
 } from '../api/access-token.ts';
 import { nowEpochSeconds, nowUtc } from '../shared/types.ts';
 import { SESSION_TTL_SECONDS } from '../api/token-lifetimes.ts';
-import { devToken } from './token-fixtures.ts';
+import { devToken, FIXTURE_CREDENTIAL } from './token-fixtures.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
@@ -50,6 +51,7 @@ async function tokenFor(sub: string): Promise<string> {
         sub, roles: [], name: 'X',
         iat: now, ttlSeconds: 900,
         jti: generateIdentifier(),
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 
@@ -158,6 +160,9 @@ async function memberDb(): Promise<MemoryDbAdapter> {
         db, 'AjdvjuECVZEgZoFajaIEkg', USER_1, 'member',
         '2020-01-01T00:00:00.000000Z',
     );
+    // The credential USER_1's tokens name, so only a
+    // revocation refuses one here.
+    await seedFixtureCredential(db, USER_1);
     return db;
 }
 
@@ -201,6 +206,7 @@ async function refreshWith(
         sub: USER_1, roles: [], name: 'X',
         iat: nowEpochSeconds() - 60,
         ttlSeconds: SESSION_TTL_SECONDS, jti,
+        credential: FIXTURE_CREDENTIAL,
     });
     return postToken(db, {
         grant_type: 'refresh',

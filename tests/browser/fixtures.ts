@@ -13,6 +13,16 @@ import {
 } from '../../api/db-backed.ts';
 import { memoryDbAdapterOver } from '../../api/db-memory.ts';
 import {
+    mailOf,
+    type Mail,
+    type MailMessage,
+    type MailOutcome,
+} from '../../api/mail.ts';
+import {
+    alwaysSent,
+    MemoryMailSender,
+} from '../../api/mail-memory.ts';
+import {
     postMockDataLoad,
     type SeededCredentials,
 } from '../../api/mock-data.ts';
@@ -39,6 +49,7 @@ import { generateIdentifier } from
     '../../shared/identifier.ts';
 import { apiRequest } from '../http-fixtures.ts';
 import { testHashPassword } from '../mock-seed.ts';
+import { MAIL_TEST_ORIGIN } from '../fixtures/mail-handler.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { organizationToken } from
     '../token-fixtures.ts';
@@ -81,6 +92,11 @@ const ORIGIN_NOTIFICATION_LIMITS: NotificationLimits = {
     heartbeatSeconds: 20,
 };
 
+// `sender` records every message the origin's doors send.
+// Await mail.supervisor.settled() before reading it: a
+// door may send after its response. A recorded link names
+// MAIL_TEST_ORIGIN, so a test follows it on the origin's
+// own baseUrl, by the link's path and fragment.
 export type Origin = {
     readonly baseUrl: string;
     readonly db: ServedDbAdapter;
@@ -93,6 +109,8 @@ export type Origin = {
     // loses it: every stream the origin serves ends, and
     // the next open subscribes anew.
     loseBell(): void;
+    readonly sender: MemoryMailSender;
+    readonly mail: Mail;
     close(): Promise<void>;
 };
 
@@ -363,9 +381,15 @@ function bellWithMute(bell: Bell): MutedBell {
     };
 }
 
-// Every origin names its build. A status test also widens
-// the API's wait past a loaded machine's, and a test that
-// reads the request log takes its records.
+// What an origin's sender answers each message: every one
+// sent, unless a test names another answer.
+export type MailAnswer = (message: MailMessage) => MailOutcome;
+
+// Every origin names its build, and holds a mail of its
+// own over a recording sender, which answers `answer`. A
+// status test also widens the API's wait past a loaded
+// machine's, and a test that reads the request log takes
+// its records.
 export async function startOrigin(
     listen: Pick<
         HttpListenOptions, 'commit' | 'apiStatusWaitMs' | 'log'
@@ -374,6 +398,7 @@ export async function startOrigin(
         // than ORIGIN_NOTIFICATION_LIMITS do.
         readonly heartbeatSeconds?: number;
     },
+    answer: MailAnswer = alwaysSent,
 ): Promise<Origin> {
     const { heartbeatSeconds, ...http } = listen;
     const staticRoot =
@@ -396,11 +421,14 @@ export async function startOrigin(
             : { ...ORIGIN_NOTIFICATION_LIMITS, heartbeatSeconds },
         muting.bell,
     );
+    const sender = new MemoryMailSender(answer);
+    const mail = mailOf(sender, MAIL_TEST_ORIGIN, Date.now);
     const listener = await listenHttp({
         adapter: db,
         staticRoot,
         port: 0,
         host: '127.0.0.1',
+        mail,
         ...http,
     });
     return {
@@ -409,6 +437,8 @@ export async function startOrigin(
         credentials: seed.credentials,
         withBellMuted: muting.withBellMuted,
         loseBell: losing.loseBell,
+        sender,
+        mail,
         // Streams end first, so the listener's close waits
         // on none of them; the listener closes even if the
         // hub's release throws.
@@ -1026,6 +1056,7 @@ export async function withTimeout<T>(
 export async function withAdminPage(
     browser: Browser,
     fn: (page: Page, origin: Origin) => Promise<void>,
+    answer: MailAnswer = alwaysSent,
 ): Promise<void> {
     await withTimeout((async () => {
         // One try per acquisition, so a later failure
@@ -1033,7 +1064,9 @@ export async function withAdminPage(
         // the context closes its targets, so page.close()
         // is redundant — and a redundant reject would
         // strand the listener.
-        const origin = await startOrigin({ commit: TEST_COMMIT });
+        const origin = await startOrigin(
+            { commit: TEST_COMMIT }, answer,
+        );
         try {
             const page = await browser.newPage();
             try {
@@ -1074,6 +1107,8 @@ export async function stays(
 export type PausedRequest = {
     readonly method: string;
     readonly url: string;
+    // The body, where the request carries one.
+    readonly postData?: string;
 };
 
 // The requests a hold keeps at the browser's network layer

@@ -1,6 +1,6 @@
-// Fail-fast boot. Argv → build → env → pool → UTF8 →
-// legacy → ledger root → privileges → listen. No DDL;
-// seed with ./bin/postgres-seed.
+// Fail-fast boot. Argv → build → env → outbox → pool →
+// UTF8 → legacy → ledger root → privileges → listen. No
+// DDL; seed with ./bin/postgres-seed.
 // One mint process: do not run two of these.
 
 import { fromFileUrl } from '@std/path';
@@ -15,8 +15,15 @@ import {
     PostgresBell,
     type SqlClient,
 } from '../api/postgres-client.ts';
+import { mailOf, type Mail } from '../api/mail.ts';
 import { ACCESS_TTL_SECONDS } from '../api/token-lifetimes.ts';
 import { DRAIN_TIMEOUT_MS, listenHttp } from './http-server.ts';
+import {
+    mailSenderFor,
+    prepareOutbox,
+    readMailEnv,
+    type MailEnv,
+} from './mail-env.ts';
 import {
     STATEMENT_TIMEOUT_MS,
     POOL_ACQUIRE_TIMEOUT_MS,
@@ -173,14 +180,29 @@ export async function resolveBuild(
     );
 }
 
+// The mail a server sends through, from its env. An
+// outbox is proven here, before anything connects or
+// listens: that it can be written, so one that cannot is
+// a boot refusal and never a send that failed later, and
+// that no one but its owner can list it.
+async function mailFor(env: MailEnv): Promise<Mail> {
+    const sender = mailSenderFor(env);
+    if (env.transport.kind === 'outbox') {
+        await prepareOutbox(env.transport.directory);
+    }
+    return mailOf(sender, env.publicOrigin, Date.now);
+}
+
+// The env is read by main, so every refusal of it comes
+// before the pool opens.
 export async function boot(
-    read: EnvReader,
+    listenEnv: ListenEnv,
     staticRoot: string,
     build: RunningCommit,
+    mail: Mail,
 ): Promise<RunningHttp> {
     setPasswordHasher(scryptHash);
     setScryptDerive(scryptDerive);
-    const listenEnv = readListenEnv(read);
     const sql = connectPostgres(listenEnv.postgresUrl, {
         statementTimeoutMs: STATEMENT_TIMEOUT_MS,
         acquireTimeoutMs: POOL_ACQUIRE_TIMEOUT_MS,
@@ -216,6 +238,7 @@ export async function boot(
                 }
                 : {}),
             commit: build,
+            mail,
         });
         return {
             port: listener.port,
@@ -282,15 +305,23 @@ export async function main(
     }
 }
 
-// Every line from here on names the build.
+// Every line from here on names the build. The listening
+// line names the mail transport's kind, and no line holds
+// anything else of the mail env: FA_MAIL_API_KEY is a
+// secret, and an outbox's path leads to live links.
 async function runServe(
     siteRoot: URL,
     read: EnvReader,
     build: RunningCommit,
 ): Promise<number> {
     try {
+        const listenEnv = readListenEnv(read);
+        const mailEnv = readMailEnv(read);
         const running = await boot(
-            read, fromFileUrl(siteRoot), build,
+            listenEnv,
+            fromFileUrl(siteRoot),
+            build,
+            await mailFor(mailEnv),
         );
         Deno.stdout.writeSync(enc.encode(
             JSON.stringify({
@@ -305,6 +336,7 @@ async function runServe(
                     running.notifications.streamsPerProcess,
                 heartbeatSeconds:
                     running.notifications.heartbeatSeconds,
+                mailTransport: mailEnv.transport.kind,
             }) + '\n',
         ));
         installSigterm(() => running.close());
