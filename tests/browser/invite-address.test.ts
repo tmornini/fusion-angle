@@ -400,15 +400,19 @@ Deno.test('a Resend on an invitation revoked under the page says'
             `document.querySelector(${JSON.stringify(row)})`
             + `.getAttribute('data-invitation-id')`,
         );
-        const revoked = await handleRequest(
-            origin.db,
-            await invitationLatched(origin.db, apiRequest({
-                method: 'PUT',
-                path: `/organizations/${STARK_ORGANIZATION}`
-                    + `/invitations/${name}`,
-                token: await adminToken(),
-                body: { state: 'revoked', at: nowUtc() },
-            })),
+        // The page still holds the sent row: the revoke rings
+        // no page, or it would re-read and drop the row.
+        const revoked = await origin.withBellMuted(
+            async () => handleRequest(
+                origin.db,
+                await invitationLatched(origin.db, apiRequest({
+                    method: 'PUT',
+                    path: `/organizations/${STARK_ORGANIZATION}`
+                        + `/invitations/${name}`,
+                    token: await adminToken(),
+                    body: { state: 'revoked', at: nowUtc() },
+                })),
+            ),
         );
         assertStrictEquals(revoked.status, HTTP_OK);
         await revoked.body?.cancel();
