@@ -25,10 +25,12 @@ Deno.test(
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo');
         // The identity is `{ kind }` alone, so a person's only
         // identity body is the head already stored: the PII
-        // facet is the person's identity write that lands.
+        // facet is the person's identity write that lands. Its
+        // address is the one seeded, since an address does not
+        // change here.
         await PUT(db, 'identities/XXZruirZyAOoRpNxaDnpSA/pii', {
             name: 'Demo Edited',
-            email: 'demo@example.com',
+            email: 'xxzruirzyaoorpnxadnpsa@example.com',
             phone: '',
             bio: '',
         }, DEV_TOKEN,
