@@ -2061,11 +2061,12 @@ measurement, and internal work.
   domain's reputation, which every tenant's mail
   shares, carries what one tenant sends. A cap per
   organization bounds the volume; bounce handling, by
-  the provider's webhook or by polling, waits on the
-  vendor, which the first sign-in design leaves the
-  operator's open decision
+  Postmark's webhook or by polling, is unbuilt; its
+  vendor, the operator's open decision in the first
+  sign-in design
   (`docs/superpowers/specs/first-sign-in-design.md`,
-  "The operator's decisions", item 1). Oracle: an
+  "The operator's decisions", item 1), is now Postmark,
+  the one the provider adapter speaks. Oracle: an
   organization past its hourly cap answers 429 for a
   new address, and a bounce the provider reports lands
   a delivery event the sent list shows.
@@ -2223,12 +2224,10 @@ measurement, and internal work.
   in its fenced request body — so the brainstorm
   settles whether erasure reaches them. One more copy
   is outside the ledger and outside our reach: the mail
-  provider's record of each message it sent, kept for
-  the vendor `FA_MAIL_TRANSPORT` names. Postmark keeps
-  message content and metadata 45 days by default (7
-  to 365 with an add-on), Resend 30 days, and SendGrid
-  no message content and its email logs up to 30 days
-  (ARCHITECTURE.md, the provider adapter).
+  provider's record of each message it sent: Postmark
+  keeps message content and metadata 45 days by
+  default (7 to 365 with an add-on) (ARCHITECTURE.md,
+  the provider adapter).
   Oracle: `tests/api-pii-tombstone.test.ts`
   'deleted PII remains in superseded pairs; login is 401'
   inverted for the erased pairs, and each erased
