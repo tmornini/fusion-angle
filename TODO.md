@@ -74,6 +74,12 @@ key, with `## Sequencing` as its dependencies. An
 item's title, the bold lead of its bullet, is its
 name: specs, plans, and code comments cite it.
 
+The operator overrode the key's order for the last two
+entries, "Two processes" then "Operable", and placed them
+at the bottom of this section by preference. Their ranks
+stand, and `## Sequencing` still names "Operable → Two
+processes" as a dependency.
+
 - **Assigned workbox pool** — Available lists only
   unclaimed or released work whose current node lists
   this user. Today's workbox ships the org pool: every
