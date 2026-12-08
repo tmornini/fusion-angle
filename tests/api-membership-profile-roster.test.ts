@@ -287,27 +287,17 @@ Deno.test('profiles add no part to the roster', async () => {
     assertStrictEquals((await rosterOf(db, stark)).length, before);
 });
 
-// The identity still carries the statement's title until
-// its four keys go; the search reads the profile alone.
+// A person joins only by invitation, so the seat lands
+// accepted below the gate and its profile through its
+// route. The search reads the profile's head alone: the
+// title it replaced no longer matches.
 Deno.test('the search matches the profile, not the identity',
 async () => {
     const { db, stark } = await world();
     const id = 'SearchSeatXxxxxxxxxxxA';
     const seat = membershipNameOf(STARK, id);
-    const created = await send(db, 'POST', MEMBERSHIPS, stark, {
-        id,
-        kind: 'human',
-        membership: { type: 'member', at: AT },
-        profile: { ...ANALYST, title: 'Old Title' },
-        pii: {
-            name: 'Search Seat',
-            email: 'search@example.com',
-            phone: '',
-            bio: '',
-        },
-    });
-    assertStrictEquals(created.status, 201);
-    await created.body?.cancel();
+    await seedSeat(db, STARK, id, 'member', AT);
+    await written(db, stark, seat, { ...ANALYST, title: 'Old Title' });
     const read = await send(db, 'GET', profileUrl(seat), stark);
     assertStrictEquals(read.status, 200);
     await read.body?.cancel();
