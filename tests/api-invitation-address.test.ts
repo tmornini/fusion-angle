@@ -646,11 +646,15 @@ async () => {
             assert(!column.includes(token), 'a row holds the token');
         }
     }
-    assertEquals(fx.bells.slice(rung), [{
+    // Each statement rings the membership's organization, its
+    // invitee, and the actor: the invitation's, then the
+    // delivery event's.
+    const ring: NotificationEvent = {
         kind: 'scoped',
         organizationIds: [fx.organization],
-        identityIds: [identityId],
-    }]);
+        identityIds: [identityId, ADMIN],
+    };
+    assertEquals(fx.bells.slice(rung), [ring, ring]);
     assertEquals(lines, []);
 });
 
@@ -1151,10 +1155,11 @@ Deno.test('a sender that throws is a 500 whose words reach no'
         ),
         [],
     );
+    // The invitation's statement rings; no event's does.
     assertEquals(fx.bells.slice(rung), [{
         kind: 'scoped',
         organizationIds: [fx.organization],
-        identityIds: [identityId],
+        identityIds: [identityId, ADMIN],
     }]);
 });
 

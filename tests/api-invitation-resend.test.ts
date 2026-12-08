@@ -699,11 +699,15 @@ Deno.test('Resend to a new address mints a ticket and lands an'
         (await invitationRead(fx.db, door, fx, name)).latest_delivery,
         delivered,
     );
-    assertEquals(fx.bells.slice(rung), [{
+    // Each statement rings the membership's organization, its
+    // invitee, and the actor: the ticket's, then the delivery
+    // event's.
+    const ring: NotificationEvent = {
         kind: 'scoped',
         organizationIds: [fx.organization],
-        identityIds: [identityId],
-    }]);
+        identityIds: [identityId, ADMIN],
+    };
+    assertEquals(fx.bells.slice(rung), [ring, ring]);
     assertEquals(lines, []);
     // The first link still sets a password.
     const { result: redeemed } = await logged(
@@ -1220,10 +1224,11 @@ Deno.test('a sender that throws is a 500 whose words reach no'
     // event says the Resend's mail went.
     assertStrictEquals((await ticketsOf(fx.db)).length, 2);
     assertStrictEquals((await deliveryEventsOf(fx.db, name)).length, 1);
+    // The ticket's statement rings; no event's does.
     assertEquals(fx.bells.slice(rung), [{
         kind: 'scoped',
         organizationIds: [fx.organization],
-        identityIds: [membership.identity_id],
+        identityIds: [membership.identity_id, ADMIN],
     }]);
 });
 
