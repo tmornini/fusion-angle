@@ -14,6 +14,7 @@ import { seedSeat } from './root-admin-fixture.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 
 // An identity's kind does not change: a PUT naming a kind
 // other than the stored one is refused and lands nothing. A
@@ -27,6 +28,12 @@ const AT = '2026-01-01T00:00:00.000000Z';
 const KIND_FROZEN = 'the kind cannot be changed';
 const NOT_A_SERVICE =
     'client registration requires a kind-\'service\' identity';
+const NOT_AN_IDENTITY_KEY =
+    'unexpected key "title" for IdentityEntity';
+const SERVICE_SEAT =
+    'a profile is for a human seat; an AI or a service'
+    + ' member has its own document';
+const CREATE = { 'If-None-Match': '*' };
 const REGISTRATION = {
     grant_types: 'client_credentials',
     redirect_uris: '',
@@ -37,6 +44,7 @@ const REGISTRATION = {
 
 type World = {
     readonly db: MemoryDbAdapter;
+    readonly organization: string;
     readonly person: string;
     readonly service: string;
     readonly adminToken: string;
@@ -62,7 +70,7 @@ async function world(): Promise<World> {
     await seedSeat(db, organization, person, 'member', AT);
     await seedSeat(db, organization, service, 'member', AT);
     return {
-        db, person, service,
+        db, organization, person, service,
         adminToken: await organizationToken(ADMIN, organization),
     };
 }
@@ -96,13 +104,30 @@ async function kindOf(fx: World, id: string): Promise<string> {
     return (await got.json() as { kind: string }).kind;
 }
 
-// A person's identity document with its profile, `title`
-// telling one version from another.
-function profiledPerson(title: string): Record<string, unknown> {
+// A profile, `title` telling one version from another. It is
+// the seat's own document, never a part of the identity.
+function profile(title: string): Record<string, unknown> {
     return {
-        kind: 'person', title, department: 'R&D',
+        title, department: 'R&D',
         strengths: [], team_dimensions: {},
     };
+}
+
+function profilePath(fx: World, id: string): string {
+    return '/organizations/' + fx.organization + '/invitations/'
+        + membershipNameOf(fx.organization, id) + '/profile';
+}
+
+// The identity's current tag, as a GET serves it.
+async function headTagOf(fx: World, id: string): Promise<string> {
+    const got = await handleRequest(fx.db, apiRequest({
+        method: 'GET', path: '/identities/' + id,
+        token: fx.adminToken,
+    }));
+    assertStrictEquals(got.status, 200);
+    const tag = '"' + pairIdOf(got) + '"';
+    await got.body?.cancel();
+    return tag;
 }
 
 async function pairCount(db: MemoryDbAdapter): Promise<number> {
@@ -148,9 +173,20 @@ Deno.test('a service cannot be made a person with a profile'
 + ' either', async () => {
     const fx = await world();
     const before = await pairCount(fx.db);
-    await assertFrozen(await put(
-        fx, '/identities/' + fx.service, profiledPerson('Engineer'),
-    ));
+    const onIdentity = await put(
+        fx, '/identities/' + fx.service,
+        { kind: 'person', ...profile('Engineer') },
+    );
+    assertStrictEquals(onIdentity.status, 400);
+    assertEquals(
+        await onIdentity.json(), { error: NOT_AN_IDENTITY_KEY },
+    );
+    const onSeat = await putWith(
+        fx, profilePath(fx, fx.service), fx.adminToken,
+        profile('Engineer'), CREATE,
+    );
+    assertStrictEquals(onSeat.status, 409);
+    assertEquals(await onSeat.json(), { error: SERVICE_SEAT });
     assertStrictEquals(await kindOf(fx, fx.service), 'service');
     assertStrictEquals(await pairCount(fx.db), before);
 });
@@ -191,15 +227,20 @@ Deno.test('a person\'s profile still lands under its kind',
 async () => {
     const fx = await world();
     const before = await pairCount(fx.db);
-    const profiled = await put(
-        fx, '/identities/' + fx.person, profiledPerson('Engineer'),
+    const profiled = await putWith(
+        fx, profilePath(fx, fx.person), fx.adminToken,
+        profile('Engineer'), CREATE,
     );
-    assertStrictEquals(profiled.status, 200);
+    assertStrictEquals(profiled.status, 201);
     assertEquals(
         await profiled.json(),
-        { id: fx.person, ...profiledPerson('Engineer') },
+        {
+            id: membershipNameOf(fx.organization, fx.person),
+            ...profile('Engineer'),
+        },
     );
     assertStrictEquals(await pairCount(fx.db), before + 1);
+    assertStrictEquals(await kindOf(fx, fx.person), 'person');
 });
 
 // A tag that names the current head passes the
@@ -208,12 +249,7 @@ async () => {
 Deno.test('a current If-Match with another kind answers 409'
 + ' and stores nothing', async () => {
     const fx = await world();
-    const first = await put(
-        fx, '/identities/' + fx.person, profiledPerson('First'),
-    );
-    assertStrictEquals(first.status, 200);
-    const currentTag = '"' + pairIdOf(first) + '"';
-    await first.body?.cancel();
+    const currentTag = await headTagOf(fx, fx.person);
     const before = await pairCount(fx.db);
     await assertFrozen(await putWith(
         fx, '/identities/' + fx.person, fx.adminToken,
@@ -225,32 +261,25 @@ Deno.test('a current If-Match with another kind answers 409'
 
 // Preconditions precede the content (RFC 9110 §13.2.2): a
 // tag the head refuses is the precondition's 412, whatever
-// kind the body names, and nothing is written.
+// kind the body names, and nothing is written. A person's
+// identity is `{ kind }` alone and its kind is frozen, so it
+// has one version and no tag of it goes stale: the refused
+// tag names no version of it.
 for (const [label, kind] of [
     ['another kind', 'service'],
     ['the same kind', 'person'],
 ] as const) {
-    Deno.test('a stale If-Match with ' + label + ' answers 412'
-    + ' and stores nothing', async () => {
+    Deno.test('an If-Match naming no current version with '
+    + label + ' answers 412 and stores nothing', async () => {
         const fx = await world();
-        const first = await put(
-            fx, '/identities/' + fx.person, profiledPerson('First'),
-        );
-        assertStrictEquals(first.status, 200);
-        const staleTag = '"' + pairIdOf(first) + '"';
-        await first.body?.cancel();
-        const second = await put(
-            fx, '/identities/' + fx.person, profiledPerson('Second'),
-        );
-        assertStrictEquals(second.status, 200);
-        await second.body?.cancel();
+        const refusedTag = '"' + generateIdentifier() + '"';
         const before = await pairCount(fx.db);
-        const stale = await putWith(
+        const refused = await putWith(
             fx, '/identities/' + fx.person, fx.adminToken,
-            { kind }, { 'If-Match': staleTag },
+            { kind }, { 'If-Match': refusedTag },
         );
-        assertStrictEquals(stale.status, 412);
-        assertEquals(await stale.json(), {
+        assertStrictEquals(refused.status, 412);
+        assertEquals(await refused.json(), {
             error: 'If-Match does not match the current'
                 + ' document at /identities/' + fx.person,
         });
