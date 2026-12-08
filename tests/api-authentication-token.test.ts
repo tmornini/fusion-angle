@@ -15,7 +15,7 @@ import { mailHandler } from './fixtures/mail-handler.ts';
 import { GET } from './in-page-facade.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import {
-    claimToken, devToken, reachableToken,
+    claimToken, devToken, FIXTURE_CREDENTIAL, reachableToken,
 } from './token-fixtures.ts';
 import {
     seededMockDb, testHashPassword,
@@ -645,12 +645,19 @@ async function refreshTokenSpanning(
     ttlSeconds: number,
 ): Promise<string> {
     const signIn = decodeAccessToken(signInRefreshToken);
+    // A person's session names the credential it was born
+    // from; a token that names none is refused for a person.
+    const credential = signIn.credential;
+    if (credential === undefined) {
+        throw new Error('a sign-in names no credential');
+    }
     return mintAccessToken({
         aud: TOKEN_AUDIENCE,
         sub: signIn.sub, roles: [], name: signIn.name,
         iat: nowEpochSeconds(),
         ttlSeconds,
         jti: signIn.jti,
+        credential,
     });
 }
 
@@ -844,12 +851,14 @@ Deno.test('an exchange never outlives its presented token',
 async () => {
     const db = await freshDb();
     await seedRootAdmin(db);
+    await seedFixtureCredential(db, SIGNED_IN);
     await onHeldClock(async (_at, start) => {
         const subject = await mintAccessToken({
             aud: TOKEN_AUDIENCE,
             sub: SIGNED_IN, roles: [], name: 'Demo',
             iat: start, ttlSeconds: 100,
             jti: generateIdentifier(),
+            credential: FIXTURE_CREDENTIAL,
         });
         const res = await handleRequest(db, exchangeRequest(subject));
         assertStrictEquals(res.status, 200);
