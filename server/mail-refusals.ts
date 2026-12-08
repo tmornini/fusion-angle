@@ -1,17 +1,16 @@
 // What boot says when it refuses its mail env. Each names
 // the variable and its rule, never its value, so boot may
-// print it whole. A leaf but for the vendors' names, which
+// print it whole. A leaf but for the vendor's name, which
 // the adapter alone holds, imported by both sides:
 // postgres-gate.ts allows these and mail-env.ts throws
 // them, and mail-env.ts already imports postgres-gate.ts.
 
-import { MAIL_VENDOR_NAMES } from './mail-provider.ts';
+import { MAIL_VENDOR_NAME } from './mail-provider.ts';
 
-// Every form FA_MAIL_TRANSPORT takes, each vendor by name,
+// Every form FA_MAIL_TRANSPORT takes, the vendor by name,
 // so each transport refusal tells the operator what to set.
-const ACCEPTED_TRANSPORTS = 'provider:<vendor>, <vendor> one of '
-    + MAIL_VENDOR_NAMES.join(', ')
-    + ', or outbox:<absolute directory>';
+const ACCEPTED_TRANSPORTS = 'provider:' + MAIL_VENDOR_NAME
+    + ' or outbox:<absolute directory>';
 
 export const MAIL_TRANSPORT_MALFORMED =
     'FA_MAIL_TRANSPORT must be ' + ACCEPTED_TRANSPORTS;

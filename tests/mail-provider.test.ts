@@ -2,7 +2,6 @@ import {
     assert,
     assertEquals,
     assertFalse,
-    assertNotStrictEquals,
     assertStrictEquals,
 } from '@std/assert';
 import type {
@@ -15,17 +14,16 @@ import {
     MAIL_ATTEMPTS,
     MAIL_BACKOFF_BASE_MS,
     MAIL_BACKOFF_CAP_MS,
+    MAIL_ENDPOINT,
     MAIL_USER_AGENT,
-    MAIL_VENDOR_ENDPOINTS,
-    MAIL_VENDOR_NAMES,
-    type MailVendorName,
+    MAIL_VENDOR_NAME,
     providerMailSender,
 } from '../server/mail-provider.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 
-// The provider adapter against a stub vendor on a loopback
-// port: no test ever reaches a vendor. Each request is
-// pinned as the vendor's documentation forms it, each
+// The provider adapter against a stub Postmark on a
+// loopback port: no test ever reaches Postmark. Each
+// request is pinned as its documentation forms it, each
 // answer mapped to an outcome with its attempts counted,
 // and the key, the address, and the text kept out of every
 // outcome and every console line.
@@ -156,19 +154,13 @@ async function withStub(
     }
 }
 
-// The vendor's sender aimed at the stub, at the documented
+// Postmark's sender aimed at the stub, at the documented
 // path; each backoff it asks for is recorded, never slept.
-function senderAt(
-    vendor: MailVendorName,
-    origin: string,
-    sleeps: number[],
-): MailSender {
+function senderAt(origin: string, sleeps: number[]): MailSender {
     return providerMailSender({
-        vendor,
         apiKey: KEY,
         from: FROM,
-        endpoint: origin
-            + new URL(MAIL_VENDOR_ENDPOINTS[vendor]).pathname,
+        endpoint: origin + new URL(MAIL_ENDPOINT).pathname,
         attempts: MAIL_ATTEMPTS,
         attemptTimeoutMs: TEST_ATTEMPT_TIMEOUT_MS,
         backoffCapMs: MAIL_BACKOFF_CAP_MS,
@@ -264,128 +256,39 @@ async function quietly<T>(body: () => Promise<T>): Promise<T> {
     return result;
 }
 
-// A vendor's refusal body echoes the address, as theirs do.
+// A refusal body echoes the address, as Postmark's do.
 const ECHO = 'Invalid recipient ' + TO;
 
-interface VendorCase {
-    readonly vendor: MailVendorName;
-    readonly endpoint: string;
-    readonly path: string;
-    readonly keyHeader: string;
-    readonly keyValue: string;
-    readonly body: unknown;
-    readonly accepted: () => Response;
-    readonly refused: () => Response;
-    readonly refusedStatus: number;
-    readonly transient: () => Response;
-    readonly transientStatus: number;
-}
-
-const SENDGRID_BODY = {
-    personalizations: [{ to: [{ email: TO }] }],
-    from: { email: FROM },
-    subject: MESSAGE.subject,
-    content: [{ type: 'text/plain', value: MESSAGE.text }],
+// Postmark's request as its documentation forms it, and
+// its answers.
+const PATH = '/email';
+const KEY_HEADER = 'x-postmark-server-token';
+const BODY = {
+    From: FROM,
+    To: TO,
+    Subject: MESSAGE.subject,
+    TextBody: MESSAGE.text,
 };
 
-const sendgridRefusal = (): Response => Response.json(
-    { errors: [{ message: ECHO, field: 'to', help: null }] },
-    { status: 400 },
+const accepted = (): Response => Response.json({
+    To: TO,
+    SubmittedAt: '2026-12-06T00:00:00Z',
+    MessageID: 'b7bc2f4a-e38e-4336-af7d-e6c392c2f817',
+    ErrorCode: 0,
+    Message: 'OK',
+});
+
+const refused = (): Response => Response.json(
+    { ErrorCode: 300, Message: ECHO }, { status: 422 },
 );
 
-const VENDOR_CASES: readonly VendorCase[] = [
-    {
-        vendor: 'postmark',
-        endpoint: 'https://api.postmarkapp.com/email',
-        path: '/email',
-        keyHeader: 'x-postmark-server-token',
-        keyValue: KEY,
-        body: {
-            From: FROM,
-            To: TO,
-            Subject: MESSAGE.subject,
-            TextBody: MESSAGE.text,
-        },
-        accepted: () => Response.json({
-            To: TO,
-            SubmittedAt: '2026-12-06T00:00:00Z',
-            MessageID: 'b7bc2f4a-e38e-4336-af7d-e6c392c2f817',
-            ErrorCode: 0,
-            Message: 'OK',
-        }),
-        refused: () => Response.json(
-            { ErrorCode: 300, Message: ECHO }, { status: 422 },
-        ),
-        refusedStatus: 422,
-        transient: () => new Response(null, { status: 503 }),
-        transientStatus: 503,
-    },
-    {
-        vendor: 'resend',
-        endpoint: 'https://api.resend.com/emails',
-        path: '/emails',
-        keyHeader: 'authorization',
-        keyValue: 'Bearer ' + KEY,
-        body: {
-            from: FROM,
-            to: TO,
-            subject: MESSAGE.subject,
-            text: MESSAGE.text,
-        },
-        accepted: () => Response.json({
-            id: '49a3999c-0ce1-4ea6-ab68-afcd6dc2e794',
-        }),
-        refused: () => Response.json({
-            statusCode: 422, name: 'validation_error', message: ECHO,
-        }, { status: 422 }),
-        refusedStatus: 422,
-        transient: () => Response.json({
-            statusCode: 503,
-            name: 'service_unavailable',
-            message: 'unavailable',
-        }, { status: 503 }),
-        transientStatus: 503,
-    },
-    {
-        vendor: 'sendgrid',
-        endpoint: 'https://api.sendgrid.com/v3/mail/send',
-        path: '/v3/mail/send',
-        keyHeader: 'authorization',
-        keyValue: 'Bearer ' + KEY,
-        body: SENDGRID_BODY,
-        accepted: () => new Response(null, { status: 202 }),
-        refused: sendgridRefusal,
-        refusedStatus: 400,
-        transient: () => new Response(null, { status: 500 }),
-        transientStatus: 500,
-    },
-    {
-        vendor: 'sendgrid-eu',
-        endpoint: 'https://api.eu.sendgrid.com/v3/mail/send',
-        path: '/v3/mail/send',
-        keyHeader: 'authorization',
-        keyValue: 'Bearer ' + KEY,
-        body: SENDGRID_BODY,
-        accepted: () => new Response(null, { status: 202 }),
-        refused: sendgridRefusal,
-        refusedStatus: 400,
-        transient: () => new Response(null, { status: 500 }),
-        transientStatus: 500,
-    },
-];
+const transient = (): Response => new Response(null, { status: 503 });
 
-Deno.test('the adapter knows these vendors at their endpoints',
-() => {
-    assertEquals(
-        [...MAIL_VENDOR_NAMES],
-        VENDOR_CASES.map((vendorCase) => vendorCase.vendor),
+Deno.test('the adapter sends to Postmark at its endpoint', () => {
+    assertStrictEquals(MAIL_VENDOR_NAME, 'postmark');
+    assertStrictEquals(
+        MAIL_ENDPOINT, 'https://api.postmarkapp.com/email',
     );
-    for (const vendorCase of VENDOR_CASES) {
-        assertStrictEquals(
-            MAIL_VENDOR_ENDPOINTS[vendorCase.vendor],
-            vendorCase.endpoint,
-        );
-    }
 });
 
 Deno.test('the adapter tries three times, each for ten seconds,'
@@ -407,204 +310,184 @@ Deno.test('the user agent names the product alone', () => {
     assertStrictEquals(MAIL_USER_AGENT, 'fusion-angle');
 });
 
-for (const vendorCase of VENDOR_CASES) {
-    const { vendor } = vendorCase;
+Deno.test('postmark: an accepted message is sent in one'
+    + ' attempt, formed as the vendor documents it',
+async () => {
+    await withStub(
+        answering([accepted]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            const outcome = await quietly(() =>
+                senderAt(origin, sleeps).postMailMessage(MESSAGE));
+            assertEquals(outcome, { kind: 'sent' });
+            assertStrictEquals(seen.length, 1);
+            assertEquals(sleeps, []);
+            const request = seen[0]!;
+            assertStrictEquals(request.method, 'POST');
+            assertStrictEquals(request.path, PATH);
+            assertStrictEquals(
+                request.headers.get('content-type'),
+                'application/json',
+            );
+            assertStrictEquals(
+                request.headers.get('accept'), 'application/json',
+            );
+            assertStrictEquals(
+                request.headers.get('user-agent'), MAIL_USER_AGENT,
+            );
+            assertStrictEquals(request.headers.get(KEY_HEADER), KEY);
+            assertEquals(JSON.parse(request.body), BODY);
+            // The key rides its one header and nothing else.
+            const carriers = [...request.headers]
+                .filter(([, value]) => value.includes(KEY))
+                .map(([name]) => name);
+            assertEquals(carriers, [KEY_HEADER]);
+            assertFalse(request.body.includes(KEY));
+        },
+    );
+});
 
-    Deno.test(vendor + ': an accepted message is sent in one'
-        + ' attempt, formed as the vendor documents it',
-    async () => {
-        await withStub(
-            answering([vendorCase.accepted]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await quietly(() =>
-                    senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE));
-                assertEquals(outcome, { kind: 'sent' });
-                assertStrictEquals(seen.length, 1);
-                assertEquals(sleeps, []);
-                const request = seen[0]!;
-                assertStrictEquals(request.method, 'POST');
-                assertStrictEquals(request.path, vendorCase.path);
-                assertStrictEquals(
-                    request.headers.get('content-type'),
-                    'application/json',
-                );
-                assertStrictEquals(
-                    request.headers.get('accept'), 'application/json',
-                );
-                assertStrictEquals(
-                    request.headers.get('user-agent'), MAIL_USER_AGENT,
-                );
-                assertStrictEquals(
-                    request.headers.get(vendorCase.keyHeader),
-                    vendorCase.keyValue,
-                );
-                assertEquals(JSON.parse(request.body), vendorCase.body);
-                // The key rides its one header and nothing else.
-                const carriers = [...request.headers]
-                    .filter(([, value]) => value.includes(KEY))
-                    .map(([name]) => name);
-                assertEquals(carriers, [vendorCase.keyHeader]);
-                assertFalse(request.body.includes(KEY));
-            },
-        );
-    });
-
-    Deno.test(vendor + ': a refusal is refused in one attempt',
-    async () => {
-        await withStub(
-            answering([vendorCase.refused]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await quietly(() =>
-                    senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE));
-                assertEquals(outcome, {
-                    kind: 'refused',
-                    reason: vendor + ' refused the message: '
-                        + vendorCase.refusedStatus
-                        + ' on attempt 1 of 3',
-                });
-                assertReasonHoldsNothing(outcome, [ECHO]);
-                assertStrictEquals(seen.length, 1);
-                assertEquals(sleeps, []);
-            },
-        );
-    });
-
-    for (const [what, stub] of [
-        ['an answer that never comes', holding],
-        ['a body that never ends', stalling],
-    ] as const) {
-        Deno.test(vendor + ': ' + what + ' is unreachable after'
-            + ' every attempt, each aborted',
-        async () => {
-            await withStub(stub(), async (origin, seen) => {
-                const sleeps: number[] = [];
-                const started = performance.now();
-                const outcome = await quietly(() => withinDeadline(
-                    senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE),
-                ));
-                const elapsed = performance.now() - started;
-                assertEquals(outcome, {
-                    kind: 'unreachable',
-                    reason: vendor
-                        + ' unreachable after 3 attempts: TimeoutError',
-                });
-                assertReasonHoldsNothing(outcome, []);
-                assertStrictEquals(seen.length, MAIL_ATTEMPTS);
-                assertStrictEquals(sleeps.length, MAIL_ATTEMPTS - 1);
-                assertBackoffs(sleeps);
-                // Each attempt was aborted by its own 50 ms
-                // bound, which covers the body as well as the
-                // headers, and whose fault is a TimeoutError.
-                assert(
-                    elapsed >= MAIL_ATTEMPTS * TEST_ATTEMPT_TIMEOUT_MS,
-                    'elapsed ' + elapsed,
-                );
-                assert(
-                    elapsed
-                        < MAIL_ATTEMPTS * TEST_ATTEMPT_TIMEOUT_MS * 4,
-                    'elapsed ' + elapsed,
-                );
+Deno.test('postmark: a refusal is refused in one attempt',
+async () => {
+    await withStub(
+        answering([refused]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            const outcome = await quietly(() =>
+                senderAt(origin, sleeps).postMailMessage(MESSAGE));
+            assertEquals(outcome, {
+                kind: 'refused',
+                reason: 'postmark refused the message: 422'
+                    + ' on attempt 1 of 3',
             });
+            assertReasonHoldsNothing(outcome, [ECHO]);
+            assertStrictEquals(seen.length, 1);
+            assertEquals(sleeps, []);
+        },
+    );
+});
+
+for (const [what, stub] of [
+    ['an answer that never comes', holding],
+    ['a body that never ends', stalling],
+] as const) {
+    Deno.test('postmark: ' + what + ' is unreachable after'
+        + ' every attempt, each aborted',
+    async () => {
+        await withStub(stub(), async (origin, seen) => {
+            const sleeps: number[] = [];
+            const started = performance.now();
+            const outcome = await quietly(() => withinDeadline(
+                senderAt(origin, sleeps).postMailMessage(MESSAGE),
+            ));
+            const elapsed = performance.now() - started;
+            assertEquals(outcome, {
+                kind: 'unreachable',
+                reason: 'postmark unreachable after 3 attempts:'
+                    + ' TimeoutError',
+            });
+            assertReasonHoldsNothing(outcome, []);
+            assertStrictEquals(seen.length, MAIL_ATTEMPTS);
+            assertStrictEquals(sleeps.length, MAIL_ATTEMPTS - 1);
+            assertBackoffs(sleeps);
+            // Each attempt was aborted by its own 50 ms
+            // bound, which covers the body as well as the
+            // headers, and whose fault is a TimeoutError.
+            assert(
+                elapsed >= MAIL_ATTEMPTS * TEST_ATTEMPT_TIMEOUT_MS,
+                'elapsed ' + elapsed,
+            );
+            assert(
+                elapsed < MAIL_ATTEMPTS * TEST_ATTEMPT_TIMEOUT_MS * 4,
+                'elapsed ' + elapsed,
+            );
         });
-    }
-
-    Deno.test(vendor + ': a vendor fault then an acceptance is'
-        + ' sent in two attempts',
-    async () => {
-        await withStub(
-            answering([vendorCase.transient, vendorCase.accepted]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await quietly(() =>
-                    senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE));
-                assertEquals(outcome, { kind: 'sent' });
-                assertStrictEquals(seen.length, 2);
-                assertStrictEquals(sleeps.length, 1);
-                assertBackoffs(sleeps);
-                assertStrictEquals(seen[1]!.body, seen[0]!.body);
-            },
-        );
-    });
-
-    Deno.test(vendor + ': a fault on every attempt is'
-        + ' unreachable, naming the last status',
-    async () => {
-        await withStub(
-            answering([
-                vendorCase.transient,
-                vendorCase.transient,
-                vendorCase.transient,
-            ]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await quietly(() =>
-                    senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE));
-                assertEquals(outcome, {
-                    kind: 'unreachable',
-                    reason: vendor + ' unreachable after 3 attempts: '
-                        + vendorCase.transientStatus,
-                });
-                assertStrictEquals(seen.length, MAIL_ATTEMPTS);
-                assertBackoffs(sleeps);
-            },
-        );
-    });
-
-    Deno.test(vendor + ': throttling is retried', async () => {
-        await withStub(
-            answering([
-                () => Response.json({
-                    statusCode: 429,
-                    name: 'rate_limit_exceeded',
-                    message: 'slow down',
-                }, { status: 429 }),
-                vendorCase.accepted,
-            ]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                assertEquals(
-                    await senderAt(vendor, origin, sleeps)
-                        .postMailMessage(MESSAGE),
-                    { kind: 'sent' },
-                );
-                assertStrictEquals(seen.length, 2);
-            },
-        );
-    });
-
-    // A redirect followed would carry the key to wherever the
-    // answer pointed. It is a refusal, and nothing follows it.
-    Deno.test(vendor + ': a redirect is refused, never followed',
-    async () => {
-        await withStub(
-            answering([
-                () => new Response(null, {
-                    status: 307,
-                    headers: { location: '/elsewhere' },
-                }),
-                vendorCase.accepted,
-            ]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await senderAt(vendor, origin, sleeps)
-                    .postMailMessage(MESSAGE);
-                assertEquals(outcome, {
-                    kind: 'refused',
-                    reason: vendor
-                        + ' refused the message: 307 on attempt 1 of 3',
-                });
-                assertStrictEquals(seen.length, 1);
-            },
-        );
     });
 }
+
+Deno.test('postmark: a vendor fault then an acceptance is'
+    + ' sent in two attempts',
+async () => {
+    await withStub(
+        answering([transient, accepted]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            const outcome = await quietly(() =>
+                senderAt(origin, sleeps).postMailMessage(MESSAGE));
+            assertEquals(outcome, { kind: 'sent' });
+            assertStrictEquals(seen.length, 2);
+            assertStrictEquals(sleeps.length, 1);
+            assertBackoffs(sleeps);
+            assertStrictEquals(seen[1]!.body, seen[0]!.body);
+        },
+    );
+});
+
+Deno.test('postmark: a fault on every attempt is'
+    + ' unreachable, naming the last status',
+async () => {
+    await withStub(
+        answering([transient, transient, transient]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            const outcome = await quietly(() =>
+                senderAt(origin, sleeps).postMailMessage(MESSAGE));
+            assertEquals(outcome, {
+                kind: 'unreachable',
+                reason: 'postmark unreachable after 3 attempts: 503',
+            });
+            assertStrictEquals(seen.length, MAIL_ATTEMPTS);
+            assertBackoffs(sleeps);
+        },
+    );
+});
+
+Deno.test('postmark: throttling is retried', async () => {
+    await withStub(
+        answering([
+            () => Response.json({
+                statusCode: 429,
+                name: 'rate_limit_exceeded',
+                message: 'slow down',
+            }, { status: 429 }),
+            accepted,
+        ]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            assertEquals(
+                await senderAt(origin, sleeps).postMailMessage(MESSAGE),
+                { kind: 'sent' },
+            );
+            assertStrictEquals(seen.length, 2);
+        },
+    );
+});
+
+// A redirect followed would carry the key to wherever the
+// answer pointed. It is a refusal, and nothing follows it.
+Deno.test('postmark: a redirect is refused, never followed',
+async () => {
+    await withStub(
+        answering([
+            () => new Response(null, {
+                status: 307,
+                headers: { location: '/elsewhere' },
+            }),
+            accepted,
+        ]),
+        async (origin, seen) => {
+            const sleeps: number[] = [];
+            const outcome = await senderAt(origin, sleeps)
+                .postMailMessage(MESSAGE);
+            assertEquals(outcome, {
+                kind: 'refused',
+                reason: 'postmark refused the message: 307'
+                    + ' on attempt 1 of 3',
+            });
+            assertStrictEquals(seen.length, 1);
+        },
+    );
+});
 
 // Nothing listens on the port: every attempt fails to
 // connect, and the reason names the fault's kind alone.
@@ -618,7 +501,7 @@ async () => {
     await server.shutdown();
     const sleeps: number[] = [];
     const outcome = await quietly(() =>
-        senderAt('postmark', origin, sleeps).postMailMessage(MESSAGE));
+        senderAt(origin, sleeps).postMailMessage(MESSAGE));
     assertStrictEquals(outcome.kind, 'unreachable');
     assertReasonHoldsNothing(outcome, [origin]);
     assert(
@@ -631,22 +514,20 @@ async () => {
     assertStrictEquals(sleeps.length, MAIL_ATTEMPTS - 1);
 });
 
-// Any 5xx is the vendor's own fault, and is retried, not
-// the 500 and 503 of the vendors' cases alone.
+// Any 5xx is Postmark's own fault, and is retried, not the
+// 503 of its transient answer alone.
 Deno.test('postmark: a 502 then an acceptance is sent in two'
     + ' attempts',
 async () => {
-    const postmark = VENDOR_CASES[0]!;
     await withStub(
         answering([
             () => new Response(null, { status: 502 }),
-            postmark.accepted,
+            accepted,
         ]),
         async (origin, seen) => {
             const sleeps: number[] = [];
             const outcome = await quietly(() =>
-                senderAt('postmark', origin, sleeps)
-                    .postMailMessage(MESSAGE));
+                senderAt(origin, sleeps).postMailMessage(MESSAGE));
             assertEquals(outcome, { kind: 'sent' });
             assertStrictEquals(seen.length, 2);
             assertStrictEquals(sleeps.length, 1);
@@ -668,7 +549,7 @@ for (const [what, answer] of [
     async () => {
         await withStub(answering([answer]), async (origin, seen) => {
             const sleeps: number[] = [];
-            const outcome = await senderAt('postmark', origin, sleeps)
+            const outcome = await senderAt(origin, sleeps)
                 .postMailMessage(MESSAGE);
             assertEquals(outcome, {
                 kind: 'refused',
@@ -681,133 +562,16 @@ for (const [what, answer] of [
     });
 }
 
-function resendError(status: number, name: string): () => Response {
-    return () => Response.json(
-        { statusCode: status, name, message: ECHO }, { status },
-    );
-}
-
-const resendAccepted = VENDOR_CASES[1]!.accepted;
-
-Deno.test('resend: a concurrent idempotent request is retried'
-    + ' under the same key',
-async () => {
-    await withStub(
-        answering([
-            resendError(409, 'concurrent_idempotent_requests'),
-            resendAccepted,
-        ]),
-        async (origin, seen) => {
-            const sleeps: number[] = [];
-            assertEquals(
-                await senderAt('resend', origin, sleeps)
-                    .postMailMessage(MESSAGE),
-                { kind: 'sent' },
-            );
-            assertStrictEquals(seen.length, 2);
-            assertStrictEquals(sleeps.length, 1);
-            assertStrictEquals(
-                seen[1]!.headers.get('idempotency-key'),
-                seen[0]!.headers.get('idempotency-key'),
-            );
-        },
-    );
-});
-
-Deno.test('resend: an invalid idempotent request is refused',
-async () => {
-    await withStub(
-        answering([resendError(409, 'invalid_idempotent_request')]),
-        async (origin, seen) => {
-            const sleeps: number[] = [];
-            const outcome = await senderAt('resend', origin, sleeps)
-                .postMailMessage(MESSAGE);
-            assertEquals(outcome, {
-                kind: 'refused',
-                reason: 'resend refused the message: 409'
-                    + ' on attempt 1 of 3',
-            });
-            assertStrictEquals(seen.length, 1);
-        },
-    );
-});
-
-// No backoff clears a spent quota: the outcome is at once.
-for (const quota of ['daily_quota_exceeded', 'monthly_quota_exceeded']) {
-    Deno.test('resend: ' + quota + ' is unreachable after one'
-        + ' attempt',
-    async () => {
-        await withStub(
-            answering([resendError(429, quota), resendAccepted]),
-            async (origin, seen) => {
-                const sleeps: number[] = [];
-                const outcome = await quietly(() =>
-                    senderAt('resend', origin, sleeps)
-                        .postMailMessage(MESSAGE));
-                assertEquals(outcome, {
-                    kind: 'unreachable',
-                    reason: 'resend answered 429 on attempt 1 of 3:'
-                        + ' its sending quota is spent',
-                });
-                assertReasonHoldsNothing(outcome, [ECHO, quota]);
-                assertStrictEquals(seen.length, 1);
-                assertEquals(sleeps, []);
-            },
-        );
-    });
-}
-
-// One key per message, the same on every attempt of it, so
-// Resend sends a message once however often it is asked.
-Deno.test('resend: every attempt of a message carries one'
-    + ' idempotency key, and the next message another',
-async () => {
-    const fault = VENDOR_CASES[1]!.transient;
-    await withStub(
-        answering([fault, fault, resendAccepted, resendAccepted]),
-        async (origin, seen) => {
-            const sleeps: number[] = [];
-            const sender = senderAt('resend', origin, sleeps);
-            assertEquals(
-                await sender.postMailMessage(MESSAGE),
-                { kind: 'sent' },
-            );
-            assertEquals(
-                await sender.postMailMessage(MESSAGE),
-                { kind: 'sent' },
-            );
-            assertStrictEquals(seen.length, 4);
-            const keys = seen.map((request) =>
-                request.headers.get('idempotency-key'));
-            const first = keys[0];
-            assert(
-                typeof first === 'string'
-                    && first.length >= 1 && first.length <= 256,
-                'an idempotency key of ' + first,
-            );
-            assertStrictEquals(keys[1], first);
-            assertStrictEquals(keys[2], first);
-            assertNotStrictEquals(keys[3], first);
-            assertFalse(first.includes(KEY));
-        },
-    );
-});
-
-// Only Resend offers idempotency; no other vendor is sent a
+// Postmark documents no idempotency key, and is sent no
 // header it does not document.
-for (const vendor of ['postmark', 'sendgrid', 'sendgrid-eu'] as const) {
-    Deno.test(vendor + ': no idempotency key is sent', async () => {
-        const vendorCase = VENDOR_CASES.find((each) =>
-            each.vendor === vendor)!;
-        await withStub(
-            answering([vendorCase.accepted]),
-            async (origin, seen) => {
-                await senderAt(vendor, origin, [])
-                    .postMailMessage(MESSAGE);
-                assertStrictEquals(
-                    seen[0]!.headers.get('idempotency-key'), null,
-                );
-            },
-        );
-    });
-}
+Deno.test('postmark: no idempotency key is sent', async () => {
+    await withStub(
+        answering([accepted]),
+        async (origin, seen) => {
+            await senderAt(origin, []).postMailMessage(MESSAGE);
+            assertStrictEquals(
+                seen[0]!.headers.get('idempotency-key'), null,
+            );
+        },
+    );
+});

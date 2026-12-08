@@ -11,12 +11,11 @@ import { isMailbox } from '../shared/mailbox.ts';
 import type { EnvReader } from './boot.ts';
 import {
     isMailApiKeyHeaderable,
-    isMailVendorName,
     MAIL_ATTEMPT_TIMEOUT_MS,
     MAIL_ATTEMPTS,
     MAIL_BACKOFF_CAP_MS,
-    MAIL_VENDOR_ENDPOINTS,
-    type MailVendorName,
+    MAIL_ENDPOINT,
+    MAIL_VENDOR_NAME,
     providerMailSender,
 } from './mail-provider.ts';
 import {
@@ -55,11 +54,7 @@ export {
 
 export type MailTransport =
     | { readonly kind: 'outbox'; readonly directory: string }
-    | {
-        readonly kind: 'provider';
-        readonly vendor: MailVendorName;
-        readonly apiKey: string;
-    };
+    | { readonly kind: 'provider'; readonly apiKey: string };
 
 export interface MailEnv {
     readonly transport: MailTransport;
@@ -99,9 +94,9 @@ function keepsItsFiles(found: Deno.FileInfo): boolean {
         && (found.mode & OUTBOX_LISTABLE_BITS) === 0;
 }
 
-// A provider names a vendor the adapter knows, judged before
-// its key, and the key is required with it, in a form that
-// vendor's header holds whole; the key is refused with an
+// A provider names the vendor the adapter knows, judged
+// before its key, and the key is required with it, in a
+// form its header holds whole; the key is refused with an
 // outbox, so a production env pointed at a disk by mistake
 // fails loudly. The outbox directory is kept as it was
 // given, never canonicalized: boot proves it by writing
@@ -117,14 +112,14 @@ function mailTransportOf(
     }
     if (transport.startsWith(PROVIDER_PREFIX)) {
         const vendor = transport.slice(PROVIDER_PREFIX.length);
-        if (!isMailVendorName(vendor)) {
+        if (vendor !== MAIL_VENDOR_NAME) {
             throw new Error(MAIL_VENDOR_UNKNOWN);
         }
         if (!keyGiven) throw new Error(MAIL_API_KEY_MISSING);
-        if (!isMailApiKeyHeaderable(vendor, apiKey)) {
+        if (!isMailApiKeyHeaderable(apiKey)) {
             throw new Error(MAIL_API_KEY_MALFORMED);
         }
-        return { kind: 'provider', vendor, apiKey };
+        return { kind: 'provider', apiKey };
     }
     if (!transport.startsWith(OUTBOX_PREFIX)) {
         throw new Error(MAIL_TRANSPORT_MALFORMED);
@@ -231,18 +226,16 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// The sender for a transport: a provider's is its vendor's
-// adapter at the vendor's endpoint, as FA_MAIL_FROM.
+// The sender for a transport: a provider's is the adapter
+// at Postmark's endpoint, as FA_MAIL_FROM.
 export function mailSenderFor(env: MailEnv): MailSender {
     if (env.transport.kind === 'outbox') {
         return outboxMailSender(env.transport.directory, env.from);
     }
-    const { vendor, apiKey } = env.transport;
     return providerMailSender({
-        vendor,
-        apiKey,
+        apiKey: env.transport.apiKey,
         from: env.from,
-        endpoint: MAIL_VENDOR_ENDPOINTS[vendor],
+        endpoint: MAIL_ENDPOINT,
         attempts: MAIL_ATTEMPTS,
         attemptTimeoutMs: MAIL_ATTEMPT_TIMEOUT_MS,
         backoffCapMs: MAIL_BACKOFF_CAP_MS,

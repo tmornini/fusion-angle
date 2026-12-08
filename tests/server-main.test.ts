@@ -15,7 +15,6 @@ import {
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
 } from '../server/mail-env.ts';
-import { MAIL_VENDOR_NAMES } from '../server/mail-provider.ts';
 import { USAGE, dispatch } from '../server/main.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 import { scratchDirectories } from
@@ -515,7 +514,7 @@ const MAIL_REFUSALS: readonly (readonly [
     ],
     [
         'provider without a key',
-        { FA_MAIL_TRANSPORT: 'provider:resend' },
+        { FA_MAIL_TRANSPORT: 'provider:postmark' },
         MAIL_API_KEY_MISSING,
     ],
     [
@@ -576,7 +575,7 @@ async () => {
         builtProgram(headLog(TEST_GIT_SHA, 'Build')),
         {
             FA_GIT_SHA: TEST_GIT_SHA,
-            FA_MAIL_TRANSPORT: 'provider:resend',
+            FA_MAIL_TRANSPORT: 'provider:postmark',
             FA_MAIL_API_KEY: MAIL_KEY + '\r\n' + MAIL_KEY_TAIL,
         },
     );
@@ -584,35 +583,50 @@ async () => {
     assertNotMatch(run.stderr, new RegExp(MAIL_KEY_TAIL));
 });
 
-// Each vendor the adapter knows, with its key, passes the
-// mail env; past it, the boot fails at the connection. No
-// line holds the key, and no outbox is made.
-Deno.test('serve takes each provider:<vendor> with a key',
+// Postmark, with its key, passes the mail env; past it, the
+// boot fails at the connection. No line holds the key, and
+// no outbox is made.
+Deno.test('serve takes provider:postmark with a key', async () => {
+    const ground = Deno.realPathSync(scratch());
+    const run = recordsOf(await serveOver(
+        ground,
+        builtProgram(headLog(TEST_GIT_SHA, 'Build')),
+        {
+            FA_GIT_SHA: TEST_GIT_SHA,
+            FA_MAIL_TRANSPORT: 'provider:postmark',
+            FA_MAIL_API_KEY: MAIL_KEY,
+        },
+    ));
+    assertStrictEquals(run.code, 1, run.stderr);
+    assertEquals(
+        run.records.map((record) => record['message']),
+        ['boot failed'],
+    );
+    assertNotMatch(run.stderr, new RegExp(MAIL_KEY));
+    assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
+    assertEquals(namesIn(ground), []);
+});
+
+// Postmark is the one vendor: each name the adapter once
+// knew is now a vendor this build does not know, refused
+// by name before anything listens, and no line holds the
+// key given with it.
+Deno.test('serve refuses each retired vendor as one it does'
+    + ' not know',
 async () => {
-    const runs = await Promise.all(MAIL_VENDOR_NAMES.map(
-        async (vendor) => {
-            const ground = Deno.realPathSync(scratch());
-            const run = recordsOf(await serveOver(
-                ground,
+    const runs = await Promise.all(
+        ['resend', 'sendgrid', 'sendgrid-eu'].map((vendor) =>
+            serveAlone(
                 builtProgram(headLog(TEST_GIT_SHA, 'Build')),
                 {
                     FA_GIT_SHA: TEST_GIT_SHA,
                     FA_MAIL_TRANSPORT: 'provider:' + vendor,
                     FA_MAIL_API_KEY: MAIL_KEY,
                 },
-            ));
-            return { run, ground };
-        },
-    ));
-    for (const { run, ground } of runs) {
-        assertStrictEquals(run.code, 1, run.stderr);
-        assertEquals(
-            run.records.map((record) => record['message']),
-            ['boot failed'],
-        );
-        assertNotMatch(run.stderr, new RegExp(MAIL_KEY));
-        assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
-        assertEquals(namesIn(ground), []);
+            )),
+    );
+    for (const run of runs) {
+        assertMailRefused(run, MAIL_VENDOR_UNKNOWN);
     }
 });
 

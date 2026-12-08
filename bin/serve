@@ -13,14 +13,13 @@ Usage: ./bin/serve dir/ port
   Requires dir/FA_GIT_SHA, the record ./bin/build writes.
   Requires the mail env, exported by the operator; serve
   sets none of it:
-    FA_MAIL_TRANSPORT  provider:<vendor>, a vendor the
-                       provider adapter knows, which boot
-                       names when it refuses one it does
-                       not; or an outbox, which for
-                       this binary is exactly
+    FA_MAIL_TRANSPORT  provider:postmark, the one vendor
+                       the provider adapter knows; or
+                       an outbox, which for this binary
+                       is exactly
                        outbox:$(cd dir/ && pwd -P)/fa-outbox,
                        the one directory it may write
-    FA_MAIL_API_KEY    the vendor's key; with an outbox,
+    FA_MAIL_API_KEY    Postmark's key; with an outbox,
                        unset or empty
     FA_MAIL_FROM       the sending address
     FA_PUBLIC_ORIGIN   the origin mailed links name:
