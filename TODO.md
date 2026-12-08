@@ -74,92 +74,6 @@ key, with `## Sequencing` as its dependencies. An
 item's title, the bold lead of its bullet, is its
 name: specs, plans, and code comments cite it.
 
-- **Operable** — what a pilot tenant's data needs before it
-  exists. A backup the operator has restored once:
-  Render's schedule, a written restore drill, its
-  measured duration, and the full check passing
-  afterward, which this item builds: one owner read, as
-  `fa_owner`, that changes nothing and names catalog
-  drift against an expected literal beside the DDL,
-  every successor whose predecessor is missing or
-  stamped no earlier, and every leaf and `pair_hash`
-  that no longer recomputes, with a `check` verb that
-  exits nonzero on drift; "Table migrations" reuses it.
-  The check also covers the rights boot's privilege
-  gate (`assertServingPrivileges`) does not measure:
-  TRUNCATE, REFERENCES, TRIGGER, and MAINTAIN on
-  `fa_message_pairs`; UPDATE and DELETE on
-  `fa_erasure_deletes`, a simple view without
-  `security_invoker`, so a write through it runs as
-  `fa_owner`, past every row policy; BYPASSRLS; CREATE
-  on the schema or the database; and a SET-only
-  membership in `fa_owner` (INHERIT FALSE), which the
-  privilege functions do not count and `SET ROLE`
-  still reaches.
-  `fa_archiver` adds a backup no host
-  owns (the ledger fence's principle,
-  `docs/superpowers/specs/ledger-fence-design.md`): it
-  holds SELECT on a view
-  without the two fenced secrets columns, cannot log in,
-  exports through `COPY`, and restores onto any Postgres
-  — `pg_dump` cannot serve it, because it locks the table
-  and dumps a view as a definition with no rows
-  (measured). A restore must fill the secrets columns,
-  which are NOT NULL, and zero bytes is the honest fill:
-  `pair_hash` still verifies on every pair, the secrets
-  leaves no longer do, and the api runs the same, since
-  it reads no credential back. A full copy for a host
-  move stays the owner's `pg_dump`. The brainstorm
-  settles whether the archiver's view also applies the
-  ledger fence's hiding rule, so an archive never holds
-  removed PII or a removed profile.
-  Cross-environment blocking, so
-  `./bin/deploy --render TOKEN --commit SHA --postgres
-  mock-data` can never wipe the tenant database from a
-  laptop. No connection reaches the database from
-  outside its host's private network: on Render that
-  is an empty `ipAllowList`, and the operator has
-  emptied it (shipped; external access is closed).
-  What remains is the brainstorm's confirmation that
-  an empty list refuses every outside address and
-  leaves the private network alone. Nothing of ours
-  needs the
-  outside door: on Render, seed and wipe already run as
-  one-off jobs inside it, on the owner service, a cron
-  job service that alone holds an `fa_owner` member's
-  URL (`run_owner_job`, `bin/postgres-lib`). The
-  ledger fence refuses a foreign login — one that
-  belongs to none of
-  our roles — and this keeps the port out of its
-  reach. Error logs as
-  one JSON object per line, as the request log already
-  is (`server/http-server.ts:664-703`):
-  `api/api.ts:318-325` ('fence read failed') and
-  `:1546-1553` ('request failed') print a label, an
-  object, and an
-  error as three values (the Office of Structured
-  Observability wants one document with level, message,
-  and request identity, and never a credential line:
-  the credential hoist is the store's rule, and the log
-  is a second writer). One request clock, read once
-  at arrival and carried in the context: the edge
-  stamps `performance.now()` at accept
-  (`server/http-server.ts:770`) while the api reads its
-  own after the body and mints `requestAt` there
-  (`api/request-context.ts:88-105`); latency must be
-  their difference, not a second clock. Every answer names
-  its request: the edge's 413 and the throttle's 429
-  are bare `jsonResponse`s with no `request-id`
-  (`server/http-server.ts:776-780`, `:854-858`), as is
-  the 500 for a throw that escapes `handleRequest`,
-  whose bare `catch` drops the error itself
-  (`server/http-server.ts:910-913`). An alert when
-  `/status` is not 200 or the error rate rises.
-  `FA_TRUSTED_PROXY_HOPS` set to Render's real hop
-  count. Closes KNOWN seam "Throttle is a global cap
-  if `FA_TRUSTED_PROXY_HOPS` is wrong; refresh/exchange
-  unlimited" (`tests/http-throttle.test.ts`).
-  Rank: 1L · I · C3
 - **Assigned workbox pool** — Available lists only
   unclaimed or released work whose current node lists
   this user. Today's workbox ships the org pool: every
@@ -204,33 +118,6 @@ name: specs, plans, and code comments cite it.
   reads "Stark Industries" and its inviter's name; an
   identity with no invitation reads neither.
   Rank: 2 · V · C2
-- **Two processes** — high availability for the app and
-  for Postgres on Render. The app's precondition is in
-  the tree: a claim decides expiry against its
-  request's stamp (`isClaimUnlapsedAt`,
-  `api/work-order-version.ts:113-118`, called with
-  `received.requestAt` at `api/routes.ts:1935` and
-  `:1967`), and that stamp is the receiving process's
-  `nowUtc()` (`api/request-context.ts:102`), so each
-  replica's clock decides the boundary; record the
-  expiry decision as its own event first. Then two
-  replicas
-  behind Render's balancer, each answering the
-  `/status` health probe (`e5a5d501f`); the bell is
-  already per process (each replica holds its own
-  LISTEN connection and its own hub, and the statement
-  rings every replica), but each also holds its own
-  `FA_NOTIFICATION_STREAMS_PER_PROCESS` and
-  `FA_NOTIFICATION_STREAMS_PER_IDENTITY`, so the caps
-  are named per replica or moved to the store; the
-  throttle's per-process counters
-  named as a known cost or moved to the store; a
-  Postgres plan with a standby and a rehearsed
-  failover. Closes KNOWN seam
-  "Single mint process" and retires ARCHITECTURE.md's
-  "do not run two replicas". Consumes the `/status`
-  health probe and "Operable".
-  Rank: 2L · I · C3
 - **Chats** — a conversation on any document at
   `/…/:collection/:id/chat/` with as little ceremony as
   the plane allows: a message is a POST pair at that
@@ -387,6 +274,119 @@ name: specs, plans, and code comments cite it.
   one chrome; and the members page, search, roster and
   seed pass unchanged at Layer 1 and Layer 2.
   Rank: 4 · III · C3
+- **Two processes** — high availability for the app and
+  for Postgres on Render. The app's precondition is in
+  the tree: a claim decides expiry against its
+  request's stamp (`isClaimUnlapsedAt`,
+  `api/work-order-version.ts:113-118`, called with
+  `received.requestAt` at `api/routes.ts:1935` and
+  `:1967`), and that stamp is the receiving process's
+  `nowUtc()` (`api/request-context.ts:102`), so each
+  replica's clock decides the boundary; record the
+  expiry decision as its own event first. Then two
+  replicas
+  behind Render's balancer, each answering the
+  `/status` health probe (`e5a5d501f`); the bell is
+  already per process (each replica holds its own
+  LISTEN connection and its own hub, and the statement
+  rings every replica), but each also holds its own
+  `FA_NOTIFICATION_STREAMS_PER_PROCESS` and
+  `FA_NOTIFICATION_STREAMS_PER_IDENTITY`, so the caps
+  are named per replica or moved to the store; the
+  throttle's per-process counters
+  named as a known cost or moved to the store; a
+  Postgres plan with a standby and a rehearsed
+  failover. Closes KNOWN seam
+  "Single mint process" and retires ARCHITECTURE.md's
+  "do not run two replicas". Consumes the `/status`
+  health probe and "Operable".
+  Rank: 2L · I · C3
+- **Operable** — what a pilot tenant's data needs before it
+  exists. A backup the operator has restored once:
+  Render's schedule, a written restore drill, its
+  measured duration, and the full check passing
+  afterward, which this item builds: one owner read, as
+  `fa_owner`, that changes nothing and names catalog
+  drift against an expected literal beside the DDL,
+  every successor whose predecessor is missing or
+  stamped no earlier, and every leaf and `pair_hash`
+  that no longer recomputes, with a `check` verb that
+  exits nonzero on drift; "Table migrations" reuses it.
+  The check also covers the rights boot's privilege
+  gate (`assertServingPrivileges`) does not measure:
+  TRUNCATE, REFERENCES, TRIGGER, and MAINTAIN on
+  `fa_message_pairs`; UPDATE and DELETE on
+  `fa_erasure_deletes`, a simple view without
+  `security_invoker`, so a write through it runs as
+  `fa_owner`, past every row policy; BYPASSRLS; CREATE
+  on the schema or the database; and a SET-only
+  membership in `fa_owner` (INHERIT FALSE), which the
+  privilege functions do not count and `SET ROLE`
+  still reaches.
+  `fa_archiver` adds a backup no host
+  owns (the ledger fence's principle,
+  `docs/superpowers/specs/ledger-fence-design.md`): it
+  holds SELECT on a view
+  without the two fenced secrets columns, cannot log in,
+  exports through `COPY`, and restores onto any Postgres
+  — `pg_dump` cannot serve it, because it locks the table
+  and dumps a view as a definition with no rows
+  (measured). A restore must fill the secrets columns,
+  which are NOT NULL, and zero bytes is the honest fill:
+  `pair_hash` still verifies on every pair, the secrets
+  leaves no longer do, and the api runs the same, since
+  it reads no credential back. A full copy for a host
+  move stays the owner's `pg_dump`. The brainstorm
+  settles whether the archiver's view also applies the
+  ledger fence's hiding rule, so an archive never holds
+  removed PII or a removed profile.
+  Cross-environment blocking, so
+  `./bin/deploy --render TOKEN --commit SHA --postgres
+  mock-data` can never wipe the tenant database from a
+  laptop. No connection reaches the database from
+  outside its host's private network: on Render that
+  is an empty `ipAllowList`, and the operator has
+  emptied it (shipped; external access is closed).
+  What remains is the brainstorm's confirmation that
+  an empty list refuses every outside address and
+  leaves the private network alone. Nothing of ours
+  needs the
+  outside door: on Render, seed and wipe already run as
+  one-off jobs inside it, on the owner service, a cron
+  job service that alone holds an `fa_owner` member's
+  URL (`run_owner_job`, `bin/postgres-lib`). The
+  ledger fence refuses a foreign login — one that
+  belongs to none of
+  our roles — and this keeps the port out of its
+  reach. Error logs as
+  one JSON object per line, as the request log already
+  is (`server/http-server.ts:664-703`):
+  `api/api.ts:318-325` ('fence read failed') and
+  `:1546-1553` ('request failed') print a label, an
+  object, and an
+  error as three values (the Office of Structured
+  Observability wants one document with level, message,
+  and request identity, and never a credential line:
+  the credential hoist is the store's rule, and the log
+  is a second writer). One request clock, read once
+  at arrival and carried in the context: the edge
+  stamps `performance.now()` at accept
+  (`server/http-server.ts:770`) while the api reads its
+  own after the body and mints `requestAt` there
+  (`api/request-context.ts:88-105`); latency must be
+  their difference, not a second clock. Every answer names
+  its request: the edge's 413 and the throttle's 429
+  are bare `jsonResponse`s with no `request-id`
+  (`server/http-server.ts:776-780`, `:854-858`), as is
+  the 500 for a throw that escapes `handleRequest`,
+  whose bare `catch` drops the error itself
+  (`server/http-server.ts:910-913`). An alert when
+  `/status` is not 200 or the error rate rises.
+  `FA_TRUSTED_PROXY_HOPS` set to Render's real hop
+  count. Closes KNOWN seam "Throttle is a global cap
+  if `FA_TRUSTED_PROXY_HOPS` is wrong; refresh/exchange
+  unlimited" (`tests/http-throttle.test.ts`).
+  Rank: 1L · I · C3
 
 ## Critical functionality path
 
