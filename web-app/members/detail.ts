@@ -62,6 +62,7 @@ import {
     getAdminSeatIds,
     postMembershipRemoval,
 } from '../../client/index.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import { sessionContext } from '../app/client.ts';
 import {
     HumanMember,
@@ -125,15 +126,6 @@ type PageState = HumanState | AIState | ServiceState;
 // A member as the page reads one: a human with its profile
 // latch, or an AI or service member.
 type MemberRead = HumanMemberDetail | AIMember | ServiceMember;
-
-// Each kind's change channel, by the variant the page holds.
-const memberChangesOf = {
-    human: subscribeHumanMemberChanges,
-    ai: subscribeAIMemberChanges,
-    service: subscribeServiceMemberChanges,
-} satisfies Record<
-    PageState['variant'], (fn: () => void) => () => void
->;
 
 let state: PageState | null = null;
 let pageContainer: HTMLElement | null = null;
@@ -285,13 +277,11 @@ export async function init(
                 .renderShell(container);
             bindStableListeners(container);
 
-            // A member's kind never changes, so the page
-            // hears its own kind's channel alone: a ring
-            // reaches every channel, and each more would
-            // be one more read of the same member.
-            memberChangesOf[state.variant](
-                () => void refresh(memberId),
-            );
+            subscribeToAny([
+                subscribeHumanMemberChanges,
+                subscribeAIMemberChanges,
+                subscribeServiceMemberChanges,
+            ], () => void refresh(memberId));
         },
     });
 }

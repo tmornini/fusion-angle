@@ -320,8 +320,9 @@ function isSeatsRead(request: PausedRequest): boolean {
 // The refreshes the profile's write starts before the
 // contact hop lands: one by the local send, and one when the
 // stream rings the writer's tab for that same write (bell
-// reaches the browser, Decision 11). The page hears its own
-// member's channel alone, so the ring is one refresh.
+// reaches the browser, Decision 11). The page hears every
+// member channel with one handler, so the ring, which
+// wakes them all at once, is one refresh.
 const REFRESHES_BEFORE_CONTACT_HOP = 2;
 
 // The profile's bell starts refreshes whose member reads
