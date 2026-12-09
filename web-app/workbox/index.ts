@@ -40,7 +40,11 @@ import {
     putWorkOrderClaim,
     getWorkOrder,
     type WorkOrder,
+    activeOrganization,
 } from '../../client/index.ts';
+import {
+    projectClaimRolesForOrganization,
+} from '../../api/authorization.ts';
 import { sessionContext } from '../app/client.ts';
 import { generateIdentifier } from
     '../../shared/identifier.ts';
@@ -176,8 +180,15 @@ export async function init(
     
     const memberId = (await getCurrentHumanMember(ctx)).id;
     currentMemberId = memberId;
+    // An organization admin releases any member's claim in
+    // the box. Switching organizations loads the page again.
+    const isAdmin = projectClaimRolesForOrganization(
+        ctx.identity.roles,
+        activeOrganization(ctx),
+    ).includes('admin');
     // The box's events reach the page it belongs to.
-    const workOrderBox = new WorkOrderBox(boxEl, boxContentEl, memberId, {
+    const workOrderBox = new WorkOrderBox(
+        boxEl, boxContentEl, memberId, isAdmin, {
         opened: (id, by) => {
             onWorkOrderOpened(page, id, by);
         },
