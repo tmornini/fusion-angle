@@ -151,6 +151,7 @@ import {
     ApiError,
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
+    HTTP_FORBIDDEN,
     HTTP_PRECONDITION_FAILED,
     HTTP_PRECONDITION_REQUIRED,
 } from '../shared/http-errors.ts';
@@ -265,6 +266,7 @@ import {
     claimedVersion,
     createdVersion,
     fieldsVersion,
+    isClaimUnlapsedAt,
     releasedVersion,
     transitionedVersion,
     type BirthBinding,
@@ -1921,6 +1923,8 @@ export async function postWorkOrderClaimOp(
 // operation on the work order, answering its state. The
 // release event takes the DELETE's own id and arrival. With
 // no live claim the version is the head, and nothing lands.
+// A live claim held by another member is released only by an
+// organization admin; any other member gets a 403.
 export async function deleteWorkOrderClaimOp(
     db: DbAdapter,
     workOrderId: Id,
@@ -1938,7 +1942,21 @@ export async function deleteWorkOrderClaimOp(
             at: received.requestAt,
             now: received.requestAt,
         }),
-        (head, release) => releasedVersion(head, release),
+        (head, release) => {
+            if (
+                head.claim !== undefined
+                && isClaimUnlapsedAt(head.claim, release.now)
+                && head.claim.member_id !== actor
+                && !roles.includes('admin')
+            ) {
+                throw new ApiError(
+                    'only the holder or an organization admin'
+                        + ' can release a claim',
+                    HTTP_FORBIDDEN,
+                );
+            }
+            return releasedVersion(head, release);
+        },
     );
 }
 

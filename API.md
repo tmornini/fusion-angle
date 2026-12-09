@@ -570,8 +570,10 @@ its state. A value-bearing transition also lands the
 bound instance's revision, and its If-Match names both
 heads, the work order's first. A live claim by another
 member and a rebind to another instance are 409 from
-the head. A resent claim, a release with no live claim,
-and the same binding again are no-ops. The document PUT
+the head. A live claim is released by its holder or an
+organization admin; any other member gets 403. A resent
+claim, a release with no live claim, and the same
+binding again are no-ops. The document PUT
 supersedes only; a work order is born by `POST
 …/work-orders/`. History is `…/work-orders/:id/versions/`.
 

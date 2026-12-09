@@ -232,8 +232,7 @@ Deno.test(
 );
 
 Deno.test(
-    'release of another member\'s live claim succeeds'
-    + ' (member-tier, today\'s open-release posture)',
+    'an organization admin releases another member\'s live claim',
     async () => {
         const db = await seededDb();
         await seedOrganizationMember(db, OTHER);
@@ -259,6 +258,57 @@ Deno.test(
         );
         assert(released !== undefined);
         assertStrictEquals(released!.member_id, 'XXZruirZyAOoRpNxaDnpSA');
+    },
+);
+
+Deno.test(
+    'a member cannot release another member\'s live claim',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            freshClaimBody(), DEV_TOKEN,
+            await latched(db));
+        const tag = await headTag(db);
+        const res = await handleRequest(db, req(
+            'DELETE',
+            '/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            await devToken(OTHER),
+            undefined, { 'If-Match': '"' + tag + '"' },
+        ));
+        assertStrictEquals(res.status, 403);
+        await res.body?.cancel();
+        assertStrictEquals(await headTag(db), tag);
+    },
+);
+
+Deno.test(
+    'a member releases their own live claim',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            freshClaimBody(), await devToken(OTHER),
+            await latched(db));
+        const res = await handleRequest(db, req(
+            'DELETE',
+            '/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            await devToken(OTHER),
+            undefined, await ifMatch(db),
+        ));
+        assertStrictEquals(res.status, 200);
+        await res.body?.cancel();
+        const released = (await claimEventsFor(db)).find(
+            (ev) => ev.state === 'claim_released',
+        );
+        assert(released !== undefined);
+        assertStrictEquals(released!.member_id, OTHER);
     },
 );
 
