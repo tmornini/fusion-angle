@@ -107,6 +107,7 @@ export interface WorkOrderBoxEvents {
 export class WorkOrderBox {
     readonly #el: HTMLElement;
     readonly #memberId: string;
+    readonly #isAdmin: boolean;
     readonly #events: WorkOrderBoxEvents;
     #openId: string | null = null;
     // The open work order's last read: the messages its
@@ -129,11 +130,13 @@ export class WorkOrderBox {
     constructor(
         el: HTMLElement,
         memberId: string,
+        isAdmin: boolean,
         events: WorkOrderBoxEvents,
         signal: AbortSignal,
     ) {
         this.#el = el;
         this.#memberId = memberId;
+        this.#isAdmin = isAdmin;
         this.#events = events;
         setHtml(el, buildWorkOrderBoxEmpty());
         el.addEventListener('click', (e) => {
@@ -378,6 +381,7 @@ export class WorkOrderBox {
             activeClaimOf(read.workOrder),
             read.memberMap,
             this.#memberId,
+            this.#isAdmin,
             read.attributeMap,
             read.instanceValues,
             read.binding,

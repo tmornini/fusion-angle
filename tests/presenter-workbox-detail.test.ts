@@ -238,6 +238,7 @@ function makePresenter(
         activeClaim?:
             { memberId: Id; at: string } | null;
         currentMemberId?: string;
+        isAdmin?: boolean;
         attributes?: RecordAttribute[];
         instanceValues?:
             ReadonlyMap<string, string> | null;
@@ -281,6 +282,7 @@ function makePresenter(
         args.activeClaim ?? null,
         MEMBER_MAP,
         args.currentMemberId ?? 'pjQzgITAPDQVyvCVpzpIfQ',
+        args.isAdmin ?? false,
         makeAttributeMap(attributes),
         instanceValues,
         binding,
@@ -1247,7 +1249,7 @@ Deno.test('my claim shows my name and Release', () => {
 });
 
 Deno.test(
-    'another member\'s claim names them with no button',
+    'a member sees another member\'s claim with no button',
     () => {
         const place = claimPlaceOf(makePresenter({
             activeClaim: {
@@ -1259,6 +1261,24 @@ Deno.test(
         assert(place !== null);
         assertStringIncludes(place, 'Claimed by Bo Park');
         assert(!place.includes('<button'));
+    },
+);
+
+Deno.test(
+    'an admin sees another member\'s claim with Release',
+    () => {
+        const place = claimPlaceOf(makePresenter({
+            activeClaim: {
+                memberId: 'pnKMhTzcIZVQQBIoQlyAfw',
+                at: nowUtc(),
+            },
+            currentMemberId: 'pjQzgITAPDQVyvCVpzpIfQ',
+            isAdmin: true,
+        }).buildPage('review').toString());
+        assert(place !== null);
+        assertStringIncludes(place, 'Claimed by Bo Park');
+        assertStringIncludes(place, 'data-claim="release"');
+        assertMatch(place, />Release<\/button>/);
     },
 );
 

@@ -500,7 +500,7 @@ Deno.test(
 );
 
 Deno.test(
-    'a claim another member took leaves no button',
+    'a claim another member took offers the admin Release',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             const sarah = memberOf(SECOND_EMAIL);
@@ -530,9 +530,8 @@ Deno.test(
                 + `?.textContent.includes(${
                     JSON.stringify('Claimed by ' + sarah.name)
                 }) === true`
-                + ` && document.getElementById(`
-                + `'work-order-claim-btn') === null`,
-                'the holder named, no button',
+                + ` && ${claimOffers('release')}`,
+                'the holder named, Release offered',
             ));
             await page.until(
                 `document.querySelector(${
@@ -541,6 +540,48 @@ Deno.test(
                 'the row gone from the admin\'s lists',
             );
             await untilBoxHolds(page, DATA_CAPTURE);
+        });
+    },
+);
+
+Deno.test(
+    'the admin releases another member\'s claim',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const ctx = await adminContext(origin);
+            const sarah = memberOf(SECOND_EMAIL);
+            const sarahCtx = inPageContext(
+                origin.db,
+                await organizationToken(
+                    sarah.id, STARK_ORGANIZATION,
+                ),
+            );
+            await putWorkOrderClaim(
+                sarahCtx,
+                await workOrderOf(sarahCtx, DATA_CAPTURE),
+            );
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'workbox', `id=${DATA_CAPTURE}`,
+            ));
+            await page.ready('workbox');
+            await untilBoxHolds(page, DATA_CAPTURE);
+            assert(await page.until<boolean>(
+                `document.getElementById('work-order-claim')`
+                + `?.textContent.includes(${
+                    JSON.stringify('Claimed by ' + sarah.name)
+                }) === true`
+                + ` && ${claimOffers('release')}`,
+                'Sarah named, Release offered',
+            ));
+            await page.click('#work-order-claim-btn');
+            await page.waitFor(
+                '#available-list ' + cardSelector(DATA_CAPTURE),
+            );
+            assert(await page.until<boolean>(
+                claimOffers('claim'), 'Claim offered',
+            ));
+            const released = await workOrderOf(ctx, DATA_CAPTURE);
+            assert(!isClaimedAndUnlapsed(released.claim));
         });
     },
 );

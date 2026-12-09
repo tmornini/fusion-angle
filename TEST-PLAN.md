@@ -5266,9 +5266,17 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        unclaimed shows disabled fields with values and
        disabled transitions'
 - [ ] **WB9** One claim button, "Claim" or "Release".
-  Pressing "Release" releases (WB13).
+  Pressing "Release" releases (WB13). Open a work order
+  another member holds, with `?id=`. PASS: an
+  organization admin sees their name and "Release", and
+  pressing it releases their claim; a member sees the
+  name with no button.
   Pin: tests/browser/workbox-box.test.ts 'the claim
-       button claims and releases'
+       button claims and releases';
+       tests/browser/workbox-box.test.ts 'the admin
+       releases another member's claim';
+       tests/presenter-workbox-detail.test.ts 'a member
+       sees another member's claim with no button'
 - [ ] **WB10** Open a work order. PASS: below the badges
   are "Review" and "History" tabs, Review showing the
   attributes and transitions (an archived work order
@@ -5367,7 +5375,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        tests/browser/workbox-box.test.ts 'typed values keep
        their work order through a search';
        tests/browser/workbox-box.test.ts 'a claim another
-       member took leaves no button';
+       member took offers the admin Release';
        tests/workbox-next.test.ts 'the first drawn row that
        opens is the box's';
        tests/workbox-next.test.ts 'a first row that was
@@ -5709,8 +5717,8 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   "Release", and it re-reads to the holder's name with
   no button: "Claimed by Member without PII" for Sarah, who
   may not read Tony's personal details (an organization
-  admin's box reads "Claimed by Tony Stark"); the row is
-  in neither of her lists.
+  admin's box reads "Claimed by Tony Stark" and offers
+  "Release", WB9); the row is in neither of her lists.
   (A claim the server refuses with 409 `work order is
   already claimed` toasts "Someone else holds that work
   order"; a box that read after Tony's claim shows no
@@ -5737,7 +5745,10 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        specific live drive is unlikely to trigger an
        actual expiry);
        tests/browser/workbox-box.test.ts 'a claim another
-       member took leaves no button'; exploratory —
+       member took offers the admin Release';
+       tests/presenter-workbox-detail.test.ts 'a member
+       sees another member's claim with no button';
+       exploratory —
        Sarah's live toast and lists
 
 ### Workbox — Personal inbox
