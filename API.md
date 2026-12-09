@@ -973,6 +973,8 @@ in `memberIds` or `agentIds`, or an organization admin
 who is a current member, where `memberIds` names no
 current member. At an archive step it admits no one. A
 claim answers 400, 404, 428, 403, 412, then 409. A
+live claim is released by its holder or an
+organization admin; any other member gets 403. A
 resent claim, a release with no live claim,
 and the same binding again are no-ops. The document PUT
 supersedes only; a work order is born by `POST
