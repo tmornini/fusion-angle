@@ -242,8 +242,7 @@ Deno.test(
 );
 
 Deno.test(
-    'release of another member\'s live claim succeeds'
-    + ' (member-tier, today\'s open-release posture)',
+    'an organization admin releases another member\'s live claim',
     async () => {
         const db = await seededDb();
         await seedOrganizationMember(db, OTHER);
@@ -273,8 +272,8 @@ Deno.test(
 );
 
 Deno.test(
-    'a member the step does not list releases another'
-    + ' member\'s live claim: release asks no claim rule',
+    'a member the step does not list cannot release'
+    + ' another member\'s live claim',
     async () => {
         const db = await seededDb();
         const unlisted = generateIdentifier();
@@ -284,18 +283,71 @@ Deno.test(
             db, CLAIM_PATH.slice(1), freshClaimBody(),
             await devToken(OTHER), await latched(db),
         );
+        const tag = await headTag(db);
         const res = await handleRequest(db, req(
             'DELETE', CLAIM_PATH, await devToken(unlisted),
+            undefined, { 'If-Match': '"' + tag + '"' },
+        ));
+        // Not the step's claim rule: release does not ask
+        // it. The refusal is that this member is not the
+        // holder.
+        assertStrictEquals(res.status, 403);
+        assertEquals(await res.json(), {
+            error: 'only the holder or an organization admin'
+                + ' can release a claim',
+        });
+        assertStrictEquals(await headTag(db), tag);
+    },
+);
+
+Deno.test(
+    'a member cannot release another member\'s live claim',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            freshClaimBody(), DEV_TOKEN,
+            await latched(db));
+        const tag = await headTag(db);
+        const res = await handleRequest(db, req(
+            'DELETE',
+            '/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            await devToken(OTHER),
+            undefined, { 'If-Match': '"' + tag + '"' },
+        ));
+        assertStrictEquals(res.status, 403);
+        await res.body?.cancel();
+        assertStrictEquals(await headTag(db), tag);
+    },
+);
+
+Deno.test(
+    'a member releases their own live claim',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            freshClaimBody(), await devToken(OTHER),
+            await latched(db));
+        const res = await handleRequest(db, req(
+            'DELETE',
+            '/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/' + WO_ID
+                + '/claim',
+            await devToken(OTHER),
             undefined, await ifMatch(db),
         ));
         assertStrictEquals(res.status, 200);
         await res.body?.cancel();
-        const events = await claimEventsFor(db);
-        const released = events.find(
+        const released = (await claimEventsFor(db)).find(
             (ev) => ev.state === 'claim_released',
         );
         assert(released !== undefined);
-        assertStrictEquals(released.member_id, unlisted);
+        assertStrictEquals(released!.member_id, OTHER);
     },
 );
 
