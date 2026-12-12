@@ -613,14 +613,14 @@ limit that note already names.
 | F. Tools | 76 |
 | F2. Workbox | 44 |
 | FS. Flow Statistics | 9 |
-| G. Admin Pages | 44 |
+| G. Admin Pages | 45 |
 | H. Reference & System | 2 |
 | I. Cross-Cutting Concerns | 26 |
 | K. Objectives & Scoring | 30 |
 | R. Records | 30 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **435** |
+| **Total** | **436** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -628,7 +628,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 435 distinct
+The per-section table above counts 436 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
