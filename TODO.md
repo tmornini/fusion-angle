@@ -4081,6 +4081,72 @@ measurement, and internal work.
     cookie mode is pinned at Layer 1
     (`tests/adapters-session-credentials.test.ts`)
   Rank: 4 · V · C3
+- Replace TEST-PLAN.md with Layer 2 browser tests. The
+  operator's idea: extend `tests/browser/` until the
+  document has nothing left to say. It waits on
+  "Unpinned but pinnable", whose covenants land first.
+  Estimated on 2026-12-11 at `8dc955c87`:
+  - The gap. TEST-PLAN.md holds 437 checkboxes. Pins
+    alone decide 47. The other 390 keep an
+    `exploratory` half: 100 beside a browser test, 218
+    beside a Layer 1 test, 72 with no test named.
+  - The least work is "Unpinned but pinnable": 109
+    covenants, 62 of them Layer 1, 38 Layer 2, and 9
+    either, so at most 47 browser tests. Most of the
+    gap is not Layer 2's. Outside AT, that list passes
+    over 17 cases that name no test: AA3, AA30, B3, B4, B12,
+    B13, B14, E10, F2, G22, G23, G23a, G38, G39, G42,
+    I27, and R6a.
+  - The most is a browser test for each `exploratory`
+    half outside A, AT, J, K8, and SV: 366.
+  - The price. `./bin/test browser` took a median 72 s
+    at 190 tests (2026-11-24) and 142 s at 380
+    (2026-12-08), about 0.4 s a test on four workers,
+    and the suite runs to about 55 lines a test. The
+    least adds about 20 s and 2,600 lines; the most,
+    about 145 s and 20,000 lines, each assuming one
+    test a covenant. More workers were not measured.
+  - Flakes become gate failures. Of the 107 SHAs in
+    the timer's ledger, 6 both failed and passed on one
+    clean tree; see "The Workbox flow-pill test fails
+    now and then".
+  - What Layer 2 cannot hold. Its origin is in-process
+    on the memory backend. A, J, K8, and SV prove the
+    built artifact, the compose stack, and Postgres.
+  - What no script finds. The walk of `2b31729b2`
+    scored 0 FAIL in 424 cases and still found two
+    product faults, each off its case's script: Space
+    dead after a node drag (F55, whose Layer 2 pin was
+    green) and an uncaught `InvalidStateError` on an
+    organization switch (D16). Tests written from the
+    cases would have passed over both.
+  - What it buys. Each covenant is checked before every
+    build and deploy, not once a walk, and the driver's
+    limits stop scoring: of the ten FAILs in the walk of
+    2026-09-02, one was a product defect
+    (`docs/superpowers/plans/2026-09-02-test-plan-walk-analysis.md`).
+
+  The estimate argues for shrinking the document, not
+  replacing it. First, `tests/browser/fixtures.ts` fails
+  any test whose page raises an uncaught exception or a
+  console error the test does not name; today three
+  files listen, each for itself. Then, section by
+  section, pin each `exploratory` half at the lowest
+  layer that can express it, or rule that it needs no
+  pin, and delete the case. The 47 that pins already
+  decide can go at once. What stays is a short walk of
+  A, J, K8, and SV, and a time-boxed pass with no
+  script. `bin/test`'s cited-path check,
+  `tests/test-plan-apple-menu.test.ts`,
+  `tests/fusion-angle-live-name.test.ts`, AGENTS.md,
+  README.md, and AUDIT-PLAN.md read or cite the document
+  and change with it. Owner call: shrink it, replace it
+  outright, or keep it. Oracle: each deleted case's
+  commit names the green test that decides it or the
+  ruling that none is needed; a page that throws turns
+  its browser test red; and no tracked file outside
+  `docs/` cites a deleted case.
+  Rank: 4 · V · C3
 - A pure-TypeScript scrypt would retire the last
   product-process `node:` import
   (`server/scrypt-hash.ts`). Measured at
