@@ -36,9 +36,10 @@ import {
 import { putIdentityDefaultOrganization } from
     './organization-requests.ts';
 import {
-    postOrganizationInvitation,
+    postSeedInvitation,
     putInvitationOnOrganizationNest,
 } from './invitations-domain.ts';
+import { putMembershipProfile } from './membership-profile.ts';
 import type {
     FlowCreationMessagePairs,
     RecordWriteMessagePairs,
@@ -57,7 +58,10 @@ import { generatePassword } from
 import { hashPassword } from '../shared/password-hash.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import type { MessagePair } from './message-pair.ts';
+import {
+    PROFILE_ROUTE_PATTERN,
+    type MessagePair,
+} from './message-pair.ts';
 import {
     humanMemberPoolsByOrganization,
     pickHumanMember,
@@ -67,7 +71,6 @@ import {
     MOCK_SEED_TIMESTAMP,
     STARK_ORGANIZATION,
     ORGANIZATION_TWO,
-    assignOrganization,
 } from './mock-data/seed-constants.ts';
 import { buildAiMembers } from './mock-data/ai-members.ts';
 import {
@@ -128,8 +131,9 @@ import {
     ORGANIZATION_TWO_OBJECTIVE,
     MEMBERSHIP_ITEM_ROUTE,
     membershipSeedBody,
+    membershipProfileSeedBody,
     identityPersonSeedBody,
-    bootstrapCurrentIdentityBody,
+    bootstrapCurrentProfileBody,
     humanMemberPiiSeedBody,
     bootstrapCurrentMemberPiiBody,
     identityCredentialSeedBody,
@@ -142,6 +146,7 @@ import {
     flowRecordOrganizationFor,
     defaultOrganizationSeedBody,
     memberPrimaryOrganization,
+    seatOrganizationsOf,
     seededOrganizationBody,
     formInvitationSeedInput,
 } from './mock-data/seed-message-pairs.ts';
@@ -601,11 +606,9 @@ async function postMockDataLoadIn(
 
     await Promise.all([
         ...members.flatMap((member, index) => {
-            // 'XXZruirZyAOoRpNxaDnpSA' (the admin) joins BOTH orgs; every
-            // other human is single-org via assignOrganization.
-            const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-                ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
-                : [assignOrganization(index)];
+            const organizations = seatOrganizationsOf(
+                member.id, index,
+            );
             return [
                 ...organizations.map((organization, n) => {
                     const type = member.id
@@ -639,7 +642,7 @@ async function postMockDataLoadIn(
                 postIdentityDocumentOp(
                     adapter,
                     member.id,
-                    identityPersonSeedBody(member),
+                    identityPersonSeedBody(),
                     SYSTEM_MEMBER_ID,
                     requireMessagePair(
                         messagePairs,
@@ -710,7 +713,7 @@ async function postMockDataLoadIn(
         postIdentityDocumentOp(
             adapter,
             unaffiliated.id,
-            identityPersonSeedBody(unaffiliated),
+            identityPersonSeedBody(),
             SYSTEM_MEMBER_ID,
             requireMessagePair(
                 messagePairs,
@@ -733,9 +736,38 @@ async function postMockDataLoadIn(
         ),
     ]);
 
-    // The default-organization and invitation handlers
-    // read the seats and PII wave 1 lands (Decision 8).
+    // The default-organization, invitation, and profile
+    // handlers read the seats, identities, and PII wave 1
+    // lands (Decision 8).
     await Promise.all([
+        ...members.flatMap((member, index) => {
+            const organizations = seatOrganizationsOf(
+                member.id, index,
+            );
+            return organizations.map((organization, n) => {
+                const messagePair = requireMessagePair(
+                    messagePairs,
+                    seedMessagePairKey(
+                        PROFILE_ROUTE_PATTERN,
+                        member.id + '-' + n,
+                    ),
+                );
+                return putMembershipProfile(
+                    adapter,
+                    [
+                        organization,
+                        membershipNameOf(organization, member.id),
+                    ],
+                    membershipProfileSeedBody(member, organization),
+                    SYSTEM_MEMBER_ID,
+                    messagePair,
+                    organization,
+                    ['admin'],
+                    messagePair.requestAt,
+                    messagePair.operationId,
+                );
+            });
+        }),
         ...members.map((member, index) =>
             putIdentityDefaultOrganization(
                 adapter,
@@ -754,7 +786,7 @@ async function postMockDataLoadIn(
                     ),
                 ),
             )),
-        postOrganizationInvitation(
+        postSeedInvitation(
             adapter,
             [input.invitation.organization],
             input.invitation.body,
@@ -1282,6 +1314,7 @@ export async function rehearseBootstrap(
                 bootstrap.identityMessagePair,
                 bootstrap.membershipMessagePair,
                 bootstrap.piiMessagePair,
+                bootstrap.profileMessagePair,
                 bootstrap.systemIdentityMessagePair,
                 bootstrap.defaultOrganizationMessagePair,
                 bootstrap.organizationMessagePair,
@@ -1313,6 +1346,7 @@ export async function postBootstrapIn(
     identityMessagePair: MessagePair,
     membershipMessagePair: MessagePair,
     piiMessagePair: MessagePair,
+    profileMessagePair: MessagePair,
     systemIdentityMessagePair: MessagePair,
     defaultOrganizationMessagePair: MessagePair,
     organizationMessagePair: MessagePair,
@@ -1337,7 +1371,7 @@ export async function postBootstrapIn(
         postIdentityDocumentOp(
             adapter,
             'XXZruirZyAOoRpNxaDnpSA',
-            bootstrapCurrentIdentityBody(),
+            identityPersonSeedBody(),
             SYSTEM_MEMBER_ID,
             identityMessagePair,
         ),
@@ -1369,6 +1403,23 @@ export async function postBootstrapIn(
             SYSTEM_MEMBER_ID, piiMessagePair,
         ),
     ]);
+    // The profile reads the seat and the identity above.
+    await putMembershipProfile(
+        adapter,
+        [
+            STARK_ORGANIZATION,
+            membershipNameOf(
+                STARK_ORGANIZATION, 'XXZruirZyAOoRpNxaDnpSA',
+            ),
+        ],
+        bootstrapCurrentProfileBody(),
+        SYSTEM_MEMBER_ID,
+        profileMessagePair,
+        STARK_ORGANIZATION,
+        ['admin'],
+        profileMessagePair.requestAt,
+        profileMessagePair.operationId,
+    );
     await putIdentityDefaultOrganization(
         adapter,
         ['XXZruirZyAOoRpNxaDnpSA'],

@@ -652,7 +652,6 @@ Deno.test('a flow PUT reads its agents in the transaction'
     const db = new BackedDbAdapter(
         hooked.backend,
         async () => {},
-        () => {},
     );
     await seedAdminSchema(db);
     const id = generateIdentifier();
@@ -773,7 +772,6 @@ Deno.test('a flow create reads its programs in the'
     const db = new BackedDbAdapter(
         hooked.backend,
         async () => {},
-        () => {},
     );
     await seedAdminSchema(db);
     const id = generateIdentifier();
@@ -833,7 +831,6 @@ async function flowLawFixture(): Promise<{
     const db = new BackedDbAdapter(
         hooked.backend,
         async () => {},
-        () => {},
     );
     await seedAdminSchema(db);
     const token = await organizationToken();

@@ -36,11 +36,11 @@
           ],
           [
             "content-length",
-            "828"
+            "798"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=910f90ef-a04c-4922-be66-147c3f05b8e8"
+            "multipart/mixed; boundary=642c7f89-bdd9-40f2-a6a1-56dff7e62e67"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "hm7uO7lm5DEgHFAbChlWAg"
+            "q8n_XI6SlRxsuER2yFFgyA"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "910f90ef-a04c-4922-be66-147c3f05b8e8",
+          "boundary": "642c7f89-bdd9-40f2-a6a1-56dff7e62e67",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "346"
+                  "316"
                 ],
                 [
                   "content-type",
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"BrWdRhiunPfXeawpHJlPdA\""
+                  "\"ph0gKWzVDXi8s6aWVGnzWg\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "6hFo_sDX8HZE2RTtGimwsQ"
+                  "1a9ViEIxTYhwqMni87E_Lw"
                 ],
                 [
                   "request-id",
-                  "hm7uO7lm5DEgHFAbChlWAg"
+                  "q8n_XI6SlRxsuER2yFFgyA"
                 ],
                 [
                   "requester-identity-id",
@@ -92,13 +92,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.628000Z"
+                  "2020-01-01T00:00:01.640000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"expires_at\":\"2020-12-31T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A\",\"identity_id\":\"_CgIO8a_dKa_WNNUSWlA2A\",\"identity_kind\":\"person\",\"invitee_email\":\"riley.okafor@example.net\",\"invitee_name\":\"Riley Okafor\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"pending\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"expires_at\":\"2020-12-31T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A\",\"identity_id\":\"_CgIO8a_dKa_WNNUSWlA2A\",\"identity_kind\":\"person\",\"invitee_email\":\"riley.okafor@example.net\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"pending\",\"type\":\"member\"}"
               }
             }
           ],

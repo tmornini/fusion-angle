@@ -2,10 +2,14 @@ import { $, createElement } from '../app/dom.ts';
 import { setHtml, type SafeHtml } from '../app/safe-html.ts';
 import { repaintPanel } from '../app/card-picker.ts';
 import { showToast } from '../app/toast.ts';
-import { reportFault } from '../app/error-helpers.ts';
+import {
+    readIsGone,
+    reportFault,
+} from '../app/error-helpers.ts';
 import {
     buildSkeleton,
     loadInto,
+    paintLoadFailure,
 } from '../app/loading-states.ts';
 import { navigateTo } from '../app/navigation.ts';
 import {
@@ -52,6 +56,7 @@ import type {
 import type {
     RecordAttribute,
     RecordInstance,
+    RequestContext,
 } from '../../client/index.ts';
 import {
     RequestError,
@@ -94,6 +99,8 @@ let loadedInstances: RecordInstance[] = [];
 let panelEl: HTMLElement | null = null;
 let host: HTMLElement | null = null;
 
+const REFRESH_FAILED = 'Record refresh failed';
+
 // The events are bound once, to the panel no repaint
 // replaces.
 export function initRecordPanel(
@@ -103,10 +110,16 @@ export function initRecordPanel(
     host = null;
     recordId = null;
     bindActions(panel, signal);
+    // A change repaints a painted record in place, so the
+    // panel keeps its height and whatever was scrolled into
+    // view; one not yet painted loads.
     subscribeRecordChanges(() => {
-        if (pageState.kind === 'reading' && host !== null) {
+        if (pageState.kind !== 'reading' || host === null) return;
+        if (currentView === null) {
             void load(host);
+            return;
         }
+        void reloadRecord(host);
     });
 }
 
@@ -215,6 +228,51 @@ function composeView(
     };
 }
 
+// Everything the panel paints of one record.
+async function readRecord(
+    ctx: RequestContext,
+    id: string,
+) {
+    const [
+        record,
+        attributes,
+        instances,
+        flows,
+    ] = await Promise.all([
+        getRecordModel(ctx, id),
+        getRecordAttributesByRecord(
+            ctx, id,
+        ),
+        getRecordInstances(ctx, id),
+        getFlowEntities(ctx),
+    ]);
+    const { summaries, workOrders } =
+        await loadRecordFlowJoins(
+            ctx, id, flows,
+        );
+    return {
+        record,
+        attributes,
+        flows: summaries,
+        workOrders,
+        instances,
+    };
+}
+
+type RecordRead = Awaited<ReturnType<typeof readRecord>>;
+
+function paintRead(root: HTMLElement, loaded: RecordRead): void {
+    loadedInstances = [...loaded.instances];
+    currentView = composeView({
+        record: loaded.record,
+        attributes: loaded.attributes,
+        boundFlows: loaded.flows,
+        workOrders: loaded.workOrders,
+        roles: heldRoles(),
+    });
+    render(root);
+}
+
 async function load(
     root: HTMLElement,
 ): Promise<void> {
@@ -223,47 +281,39 @@ async function load(
     await repaintPanel(requirePanel(), () => loadInto({
         container: root,
         skeleton: buildSkeleton('detail', 1),
-        fetch: async () => {
-            const ctx = sessionContext();
-            const [
-                record,
-                attributes,
-                instances,
-                flows,
-            ] = await Promise.all([
-                getRecordModel(ctx, id),
-                getRecordAttributesByRecord(
-                    ctx, id,
-                ),
-                getRecordInstances(ctx, id),
-                getFlowEntities(ctx),
-            ]);
-            const { summaries, workOrders } =
-                await loadRecordFlowJoins(
-                    ctx, id, flows,
-                );
-            return {
-                record,
-                attributes,
-                flows: summaries,
-                workOrders,
-                instances,
-            };
-        },
+        fetch: () => readRecord(sessionContext(), id),
         retry: () => load(root),
         onData: loaded => {
             if (root !== host) return;
-            loadedInstances = [...loaded.instances];
-            currentView = composeView({
-                record: loaded.record,
-                attributes: loaded.attributes,
-                boundFlows: loaded.flows,
-                workOrders: loaded.workOrders,
-                roles: heldRoles(),
-            });
-            render(root);
+            paintRead(root, loaded);
         },
     }));
+}
+
+// A painted record, read again and painted over in place,
+// unless another record opened or a form did meanwhile. A
+// record gone since reads as a first load of it would; any
+// other failed read keeps what is painted and says so.
+async function reloadRecord(root: HTMLElement): Promise<void> {
+    const id = recordId;
+    if (id === null) return;
+    const ctx = sessionContext();
+    let loaded: RecordRead;
+    try {
+        loaded = await readRecord(ctx, id);
+    } catch (err) {
+        if (root !== host) return;
+        if (readIsGone(err) && pageState.kind === 'reading') {
+            repaintPanel(requirePanel(), () => paintLoadFailure(
+                root, err, () => load(root),
+            ));
+            return;
+        }
+        reportFault(ctx, REFRESH_FAILED, err);
+        return;
+    }
+    if (root !== host || pageState.kind !== 'reading') return;
+    paintRead(root, loaded);
 }
 
 function render(root: HTMLElement): void {

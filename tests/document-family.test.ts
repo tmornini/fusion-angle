@@ -40,6 +40,7 @@ import {
 import {
     MESSAGE_PAIR_WIRED_ROUTE_PATTERNS,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     FAMILY_REGISTRY,
     type FamilyRegistration,
@@ -230,6 +231,7 @@ Deno.test('documentEntityRoute (simple arm) PUTs through the'
         pathSegments: ['ideas', 'gZsGVjTnvrgHQLzbKnQckg'],
         headerFields: [], body, requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT, organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody,
         operationId,
         requestId: generateIdentifier(),
@@ -709,6 +711,7 @@ Deno.test('required arm: two writers racing the SAME echo — the'
         headerFields: [], body: { v: 'genesis' },
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA', requestAt: AT,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: { v: 'genesis' },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -733,6 +736,7 @@ Deno.test('required arm: two writers racing the SAME echo — the'
         headerFields: [echo], body: { v: 'a' },
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA', requestAt: AT,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: { v: 'a' },
         latchedHeadMessagePairId: genesis.id,
         operationId: generateIdentifier(),
@@ -746,6 +750,7 @@ Deno.test('required arm: two writers racing the SAME echo — the'
         headerFields: [echo], body: { v: 'b' },
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA', requestAt: AT,
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: { v: 'b' },
         latchedHeadMessagePairId: genesis.id,
         operationId: generateIdentifier(),
@@ -884,6 +889,7 @@ async function putStatelessDocumentMessagePair(
         pathSegments: [STATELESS_FAMILY, id],
         headerFields: [], body, requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT, organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -908,6 +914,7 @@ async function deleteStatelessDocumentMessagePair(
         headerFields: [], body: {},
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT, organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

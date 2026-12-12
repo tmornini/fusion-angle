@@ -19,6 +19,17 @@ import {
     MALFORMED_GIT_SHA,
     MISSING_GIT_SHA,
 } from './git-sha.ts';
+import {
+    MAIL_API_KEY_MALFORMED,
+    MAIL_API_KEY_REFUSED,
+    MAIL_FROM_MALFORMED,
+    MAIL_TRANSPORT_MALFORMED,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
+    OUTBOX_NOT_PRIVATE,
+    OUTBOX_NOT_WRITABLE,
+    PUBLIC_ORIGIN_MALFORMED,
+} from './mail-refusals.ts';
 
 export const STATEMENT_TIMEOUT_MS = 30_000;
 export const POOL_ACQUIRE_TIMEOUT_MS = 5_000;
@@ -33,6 +44,23 @@ export const LEGACY_MESSAGE_TABLES =
     'legacy message tables present; wipe with '
     + './bin/postgres-wipe';
 export const SERVING_LOGIN_HOLDS = 'serving login holds ';
+// The notification limits' refusals name the variable and
+// never the value it held.
+export const STREAMS_PER_IDENTITY_MALFORMED =
+    'FA_NOTIFICATION_STREAMS_PER_IDENTITY must be an integer'
+    + ' of at least 1';
+export const STREAMS_PER_PROCESS_MALFORMED =
+    'FA_NOTIFICATION_STREAMS_PER_PROCESS must be an integer'
+    + ' of at least 1';
+export const HEARTBEAT_SECONDS_MALFORMED =
+    'FA_NOTIFICATION_HEARTBEAT_SECONDS must be an integer'
+    + ' of at least 1';
+export const STREAMS_PER_IDENTITY_ABOVE_PROCESS =
+    'FA_NOTIFICATION_STREAMS_PER_IDENTITY must not exceed'
+    + ' FA_NOTIFICATION_STREAMS_PER_PROCESS';
+export const HEARTBEAT_NOT_BELOW_ACCESS_TTL =
+    'FA_NOTIFICATION_HEARTBEAT_SECONDS must be less than the'
+    + " access token's lifetime";
 
 export function requiredEnvBy(
     name: string,
@@ -184,6 +212,22 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     MISSING_GIT_SHA,
     MALFORMED_GIT_SHA,
     BUILD_MISMATCH,
+    STREAMS_PER_IDENTITY_MALFORMED,
+    STREAMS_PER_PROCESS_MALFORMED,
+    HEARTBEAT_SECONDS_MALFORMED,
+    STREAMS_PER_IDENTITY_ABOVE_PROCESS,
+    HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    // The mail refusals: each a constant that names a
+    // variable and its rule and holds no value.
+    MAIL_TRANSPORT_MALFORMED,
+    MAIL_API_KEY_REFUSED,
+    MAIL_API_KEY_MALFORMED,
+    MAIL_FROM_MALFORMED,
+    PUBLIC_ORIGIN_MALFORMED,
+    OUTBOX_NOT_WRITABLE,
+    OUTBOX_NOT_PRIVATE,
+    MAIL_VENDOR_MISSING,
+    MAIL_VENDOR_UNKNOWN,
 ]);
 
 export function safeErrorMessage(

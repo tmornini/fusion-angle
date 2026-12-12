@@ -5,6 +5,8 @@ import {
 } from '@std/assert';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { DbAdapter } from '../api/db.ts';
 import type {
     Id,
@@ -34,6 +36,7 @@ import {
     assertPartsAreHeads,
     membershipJoinReader,
     pairIdOf,
+    seatProfileOf,
     partBodiesOf,
     partsOf,
     invitationLatched,
@@ -118,7 +121,9 @@ async function acceptedMemberships(
 }
 
 // The wire joins each seat's identity kind to the stored
-// membership; every seeded seat's identity has a document.
+// membership, and, for an organization admin, the seat's
+// profile head; every seeded seat's identity has a
+// document.
 async function withIdentityKind(
     db: DbAdapter,
     rows: readonly MembershipEntity[],
@@ -126,8 +131,14 @@ async function withIdentityKind(
     const ids = new Set(rows.map((row) => row.identity_id));
     const kinds = await deriveIdentityKindsOf(db, ids);
     const pii = await deriveIdentityPiiOf(db, ids);
+    const profiles = new Map<string, Record<string, unknown>>();
+    for (const row of rows) {
+        const profile = await seatProfileOf(db, row.id);
+        if (profile !== undefined) profiles.set(row.id, profile);
+    }
     return rows.map((row) => {
         const slot = pii.get(row.identity_id);
+        const profile = profiles.get(row.id);
         return {
             ...row,
             identity_kind: kinds.get(row.identity_id),
@@ -137,6 +148,7 @@ async function withIdentityKind(
             ...(slot !== undefined && slot.email !== ''
                 ? { invitee_email: slot.email }
                 : {}),
+            ...(profile !== undefined ? { profile } : {}),
         };
     });
 }
@@ -205,7 +217,7 @@ async () => {
     );
     const starkParts = await partsOf<MembershipEntity>(resStark);
     await assertPartsAreHeads(
-        db, starkParts, await membershipJoinReader(db, starkParts),
+        db, starkParts, await membershipJoinReader(db, starkParts, 'joined'),
     );
     assertEquals(
         sortById(starkParts.map((part) => part.body().toValue())),
@@ -239,7 +251,7 @@ async () => {
     );
     const twoParts = await partsOf<MembershipEntity>(resTwo);
     await assertPartsAreHeads(
-        db, twoParts, await membershipJoinReader(db, twoParts),
+        db, twoParts, await membershipJoinReader(db, twoParts, 'joined'),
     );
     assertEquals(
         sortById(twoParts.map((part) => part.body().toValue())),
@@ -426,13 +438,7 @@ async () => {
     const beforeHumanCreate = (await db.messagePairs.getAll()).length;
     const humanPath = '/identities/' + humanId;
     const humanCreated = await handleRequest(db, req(
-        'PUT', humanPath, token, {
-            kind: 'person',
-            title: 't',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', humanPath, token, { kind: 'person' },
     ));
     assertStrictEquals(humanCreated.status, 403);
     assertEquals(await humanCreated.json(), {
@@ -471,7 +477,7 @@ async () => {
     async function inviteTo(
         email: string, at: string,
     ): Promise<Response> {
-        return handleRequest(db, req(
+        return mailHandler(alwaysSent).handle(db, req(
             'POST',
             '/organizations/' + organization
                 + '/invitations/',
@@ -685,13 +691,7 @@ async () => {
 
     const humanPath = '/identities/' + humanId;
     const humanCreated = await handleRequest(db, req(
-        'PUT', humanPath, token, {
-            kind: 'person',
-            title: 't',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', humanPath, token, { kind: 'person' },
     ));
     assertStrictEquals(humanCreated.status, 403);
     assertEquals(await humanCreated.json(), {
@@ -802,13 +802,7 @@ async () => {
     const path = '/identities/' + memberId;
     const before = (await db.messagePairs.getAll()).length;
     const genesis = await handleRequest(db, req(
-        'PUT', path, token, {
-            kind: 'person',
-            title: 'first',
-            department: 'd',
-            strengths: [],
-            team_dimensions: {},
-        },
+        'PUT', path, token, { kind: 'person' },
     ));
     assertStrictEquals(genesis.status, 403);
     assertEquals(await genesis.json(), {

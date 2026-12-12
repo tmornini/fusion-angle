@@ -51,7 +51,7 @@ const INVITATION_VIEW_STATES:
     readonly InvitationState[] = [
         'pending', 'declined', 'revoked',
     ];
-const MEMBERSHIP_VIEW_STATES:
+export const MEMBERSHIP_VIEW_STATES:
     readonly InvitationState[] = [
         'accepted', 'removed',
     ];

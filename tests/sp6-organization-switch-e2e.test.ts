@@ -14,6 +14,7 @@ import {
     reachableToken,
 } from './token-fixtures.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { currentCredentialIdOf } from './identity-fixtures.ts';
 import { operationIdHeader } from './operation-id-header.ts';
 
 // End-to-end of the boot-scope + org-switch flow the browser
@@ -48,8 +49,11 @@ async () => {
 Deno.test('switching the active org re-scopes members and ideas',
 async () => {
     const db = await seeded();
+    // The exchange door honors a token for the credential it
+    // names: the seeded organization admin's own.
     const flat = await reachableToken('XXZruirZyAOoRpNxaDnpSA'
-        , ['AjdvjuECVZEgZoFajaIEkg', 'BBjWJsjYIDkTRKIIPrzWRw']);
+        , ['AjdvjuECVZEgZoFajaIEkg', 'BBjWJsjYIDkTRKIIPrzWRw']
+        , await currentCredentialIdOf(db, 'XXZruirZyAOoRpNxaDnpSA'));
     const ctx = inPageContext(db, flat);
     const tokA = await postOrganizationSessionExchange(ctx, flat
         , 'AjdvjuECVZEgZoFajaIEkg');
@@ -95,7 +99,10 @@ async () => {
 Deno.test('a flat boot token resolves to the default org view',
 async () => {
     const db = await seeded();
-    const flat = await devToken('XXZruirZyAOoRpNxaDnpSA');
+    const flat = await devToken(
+        'XXZruirZyAOoRpNxaDnpSA',
+        await currentCredentialIdOf(db, 'XXZruirZyAOoRpNxaDnpSA'),
+    );
     const flatIdeas = idsOf(
         (await GETCollection<{ id: string }>(db
             , 'organizations/AjdvjuECVZEgZoFajaIEkg/ideas/', flat,

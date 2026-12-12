@@ -21,13 +21,18 @@ import {
     type ClientFacadeAdapter,
 } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
-import type { NotificationEvent } from '../shared/notifications.ts';
+import {
+    recordingBackend,
+    rungOf,
+    type RecordedStatement,
+} from './fixtures/recording-backend.ts';
 import {
     validateInvitationEntity,
 } from '../api/validators.ts';
 import {
     HTTP_CONFLICT,
     HTTP_PRECONDITION_FAILED,
+    HTTP_TOO_MANY_REQUESTS,
     RequestError,
     UnauthorizedError,
 } from '../shared/http-errors.ts';
@@ -68,12 +73,13 @@ import {
     type SentInvitation,
 } from '../client/invitations.ts';
 import {
-    getHumanMemberProfile,
-    postHumanMemberCreation,
-    putHumanMember,
+    getHumanMember,
+    putMemberPii,
+    putMembershipProfile,
     subscribeHumanMemberChanges,
 } from '../client/members.ts';
-import { deleteBellSession } from '../client/channels.ts';
+import { deriveIdentityPiiRows } from
+    '../api/derive-identity-spine.ts';
 import { deriveInvitations } from
     '../api/derive-invitations.ts';
 import { deriveOrganizations } from
@@ -92,6 +98,7 @@ const AT = '2026-01-01T00:00:00.000000Z';
 const PAST_EXPIRES = '2026-01-02T00:00:00.000000Z';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
+const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 
 async function invitationOf(
     db: DbAdapter,
@@ -140,11 +147,9 @@ function freshStorage(): Partial<Storage> {
 // mirroring seedOrganizationDocument's own reasoning just below):
 // postInvitation's admin/membership checks derive from the
 // message plane once role_grants/memberships flip, so a raw row
-// here would go derivation-invisible — and, like
-// seedOrganizationDocument, these below-facade ops post no
-// notification, so seedWithNotify's counting spy stays clean.
-// Every id/field value stays IDENTICAL to the raw puts these
-// replace — only the write mechanism changes.
+// here would go derivation-invisible. Every id/field value
+// stays IDENTICAL to the raw puts these replace — only the
+// write mechanism changes.
 async function seedMembershipPair(
     db: DbAdapter,
     _id: string,
@@ -173,9 +178,7 @@ async function seedRows(
     // raw db.organizations.put would leave both orgs invisible
     // to it — seedOrganizationDocument's own comment (test-
     // fixtures.ts) on why this rides below the facade rather
-    // than a live PUT (this fixture also feeds seedWithNotify's
-    // counting spy, which a live PUT's own notification would
-    // pollute).
+    // than a live PUT.
     await seedOrganizationDocument(db, 'AjdvjuECVZEgZoFajaIEkg', 'Stark');
     await seedOrganizationDocument(db, 'BBjWJsjYIDkTRKIIPrzWRw', 'Wayne');
     for (const organization of ['AjdvjuECVZEgZoFajaIEkg'
@@ -209,19 +212,20 @@ async function seed(): Promise<{
     return { db, daveId };
 }
 
-// The same world, over a BackedDbAdapter constructed directly
-// so the notify hook (its 3rd ctor arg) can be a counting spy —
-// MemoryDbAdapter's preset always wires a no-op there.
-async function seedWithNotify(
-    notify: (event: NotificationEvent) => void,
-): Promise<{ db: BackedDbAdapter; daveId: string }> {
+// The same world over a recording backend: every ledger
+// statement the seed and each operation run, in order.
+async function seedRecorded(): Promise<{
+    db: BackedDbAdapter;
+    daveId: string;
+    statements(): readonly RecordedStatement[];
+}> {
+    const recording = recordingBackend(new MemoryStorageBackend());
     const db = new BackedDbAdapter(
-        new MemoryStorageBackend(),
+        recording.backend,
         async () => {},
-        notify,
     );
     const { daveId } = await seedRows(db);
-    return { db, daveId };
+    return { db, daveId, statements: recording.statements };
 }
 
 // identities stays a raw put — no GET /identities (or
@@ -483,12 +487,16 @@ Deno.test('grant by email appends a pending invitation',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    assertStrictEquals(
-        await postInvitation(ctx, 'sarah@x.com'), 'sent');
+    const granted = await postInvitation(ctx, 'sarah@x.com');
+    assertStrictEquals(granted.kind, 'granted');
     // Phase Final Task 2: invitations ROW half stripped.
     const rows = await deriveInvitations(db);
     assertStrictEquals(rows.length, 4);
     const grant = await invitationOf(db, WAYNE, SARAH);
+    // The outcome keeps the invitation the server answered.
+    assert(granted.kind === 'granted');
+    assertStrictEquals(
+        granted.invitation.body().toValue().id, grant.id);
     assertStrictEquals(grant.organization_id, WAYNE);
     assertStrictEquals(grant.identity_id, SARAH);
     assertStrictEquals(grant.state, 'pending');
@@ -506,13 +514,21 @@ Deno.test('grant stamps the org from the verified token',
     assertStrictEquals(grant.organization_id, WAYNE);
 }));
 
-Deno.test('grant by unknown email returns no-identity',
+Deno.test('grant by an address no identity holds is sent, to'
++ ' an identity it makes',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+    const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     assertStrictEquals(
-        await postInvitation(ctx, 'nobody@x.com'),
-        'no-identity');
+        (await postInvitation(ctx, 'nobody@x.com')).kind,
+        'granted');
+    const holders = (await deriveIdentityPiiRows(db))
+        .filter((person) => person.email === 'nobody@x.com');
+    assertStrictEquals(holders.length, 1);
+    const invitation = await invitationOf(
+        db, WAYNE, holders[0]!.id,
+    );
+    assertStrictEquals(invitation.state, 'pending');
 }));
 
 Deno.test('grant for an existing member returns already-member',
@@ -521,8 +537,46 @@ Deno.test('grant for an existing member returns already-member',
     const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'AjdvjuECVZEgZoFajaIEkg');
     assertStrictEquals(
-        await postInvitation(ctx, 'sarah@x.com'),
+        (await postInvitation(ctx, 'sarah@x.com')).kind,
         'already-member');
+}));
+
+// `ctx`, except that its POST is answered `status` and
+// `{ error }` without reaching the server: an answer the
+// in-page server gives only under a race or a flood.
+function postAnsweredWith(
+    ctx: RequestContext,
+    status: number,
+    error: string,
+): RequestContext {
+    return {
+        ...ctx,
+        POST: () => Promise.reject(new RequestError(
+            error, status, responseMessage({ error }, {}, status),
+        )),
+    };
+}
+
+Deno.test('a contended invitation is an outcome of its own, never'
++ ' already-member',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+        , 'BBjWJsjYIDkTRKIIPrzWRw');
+    const outcome = await postInvitation(postAnsweredWith(
+        ctx, HTTP_CONFLICT, 'the invitation contended; retry',
+    ), 'sarah@x.com');
+    assertStrictEquals(outcome.kind as string, 'contended');
+}));
+
+Deno.test('an invitation past its counter is an outcome of its own',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+        , 'BBjWJsjYIDkTRKIIPrzWRw');
+    const outcome = await postInvitation(postAnsweredWith(
+        ctx, HTTP_TOO_MANY_REQUESTS,
+        'too many invitations to that address',
+    ), 'sarah@x.com');
+    assertStrictEquals(outcome.kind as string, 'limited');
 }));
 
 Deno.test('a non-admin cannot grant',
@@ -855,7 +909,8 @@ Deno.test('re-inviting a declined invitee lands pending on the'
     );
 
     assertStrictEquals(
-        await postInvitation(tony, 'sarah@x.com'), 'sent');
+        (await postInvitation(tony, 'sarah@x.com')).kind,
+        'granted');
 
     const invs = await deriveInvitations(db);
     assertStrictEquals(invs.length, 4);
@@ -911,8 +966,11 @@ Deno.test('sent invitations list the active org pending only',
     assertStrictEquals(
         sent[0]!.identityId, 'toccYYkLEABmlbpHJalgtQ',
     );
-    assertStrictEquals(sent[0]!.inviteeName, 'Sarah');
+    // An invitation names its address, never its person
+    // (spec decision 7), and carries its latest delivery.
+    assert(!('inviteeName' in sent[0]!));
     assertStrictEquals(sent[0]!.inviteeEmail, 'sarah@x.com');
+    assertStrictEquals(sent[0]!.latestDelivery?.outcome, 'sent');
     assert(sent[0]!.expiresAt !== undefined);
     // Switched to Stark, the Wayne invitation is out of scope.
     const tonyStark = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
@@ -1089,28 +1147,51 @@ Deno.test('revoke: event author is server-derived',
     assertStrictEquals(ev.member_id, 'XXZruirZyAOoRpNxaDnpSA');
 }));
 
-// A notify fires only after a write commits — an idempotent
-// no-op writes nothing, so it must ring nothing.
+// A bell rides the rows a write inserts — an idempotent
+// no-op inserts nothing, so it must ring nothing. The seed
+// lands through the same recording backend, so each test
+// counts only the statements after its mark. A row that
+// lands rings its invitation's organization, its invitee,
+// and its actor: the invitee's own write is fenced under
+// another organization and still rings the invitation's.
 
-Deno.test('a repeated grant (existing pending) posts no notification',
+function scoped(
+    organizationIds: readonly string[],
+    identityIds: readonly string[],
+): string {
+    return JSON.stringify({
+        kind: 'scoped', organizationIds, identityIds,
+    });
+}
+
+Deno.test('a repeated invitation rings nobody',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const posted: NotificationEvent[] = [];
-    const { db } = await seedWithNotify(e => posted.push(e));
+    const { db, statements } = await seedRecorded();
+    const mark = statements().length;
     const tony = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'sarah@x.com');
-    assertStrictEquals(posted.length, 1);
+    assertEquals(
+        rungOf(statements().slice(mark)),
+        [scoped([WAYNE], [SARAH, TONY])],
+    );
+    const afterFirst = statements().length;
     await postInvitation(tony, 'sarah@x.com');
-    assertStrictEquals(posted.length, 1);
+    assertEquals(rungOf(statements().slice(afterFirst)), []);
 }));
 
-Deno.test('a repeated accept posts no notification',
+Deno.test('a repeated accept rings nobody',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const posted: NotificationEvent[] = [];
-    const { db } = await seedWithNotify(e => posted.push(e));
+    const { db, statements } = await seedRecorded();
+    const mark = statements().length;
     const tony = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'sarah@x.com');
+    const beforeFirst = statements().length;
+    assertEquals(
+        rungOf(statements().slice(mark, beforeFirst)),
+        [scoped([WAYNE], [SARAH, TONY])],
+    );
     const inv = await invitationOf(db, WAYNE, SARAH);
     const toccYYkLEABmlbpHJalgtQ = await ctxOn(db, 'toccYYkLEABmlbpHJalgtQ'
         , 'AjdvjuECVZEgZoFajaIEkg');
@@ -1122,7 +1203,11 @@ Deno.test('a repeated accept posts no notification',
     await postInvitationAcceptance(
         toccYYkLEABmlbpHJalgtQ, inviteeFrom(pending),
     );
-    assertStrictEquals(posted.length, 2);   // grant, accept
+    assertEquals(
+        rungOf(statements().slice(beforeFirst)),
+        [scoped([WAYNE], [SARAH])],
+    );
+    const afterFirst = statements().length;
     const err = await assertRejects(
         () => toccYYkLEABmlbpHJalgtQ.PUT(
             'identities/toccYYkLEABmlbpHJalgtQ/invitations/'
@@ -1136,24 +1221,31 @@ Deno.test('a repeated accept posts no notification',
     ) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_PRECONDITION_FAILED);
-    assertStrictEquals(posted.length, 2);
+    assertEquals(rungOf(statements().slice(afterFirst)), []);
 }));
 
-Deno.test('a repeated decline posts no notification',
+Deno.test('a repeated decline rings nobody',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const posted: NotificationEvent[] = [];
-    const { db, daveId } = await seedWithNotify(
-        e => posted.push(e),
-    );
+    const { db, daveId, statements } = await seedRecorded();
+    const mark = statements().length;
     const tony = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'dave@x.com');
+    const beforeFirst = statements().length;
+    assertEquals(
+        rungOf(statements().slice(mark, beforeFirst)),
+        [scoped([WAYNE], [daveId, TONY])],
+    );
     const inv = await invitationOf(db, WAYNE, daveId);
     const dave = await ctxOn(db, daveId, 'AjdvjuECVZEgZoFajaIEkg');
     await postInvitationDecline(
         dave, await heldInvitee(dave, inv.id),
     );
-    assertStrictEquals(posted.length, 2);   // grant, decline
+    assertEquals(
+        rungOf(statements().slice(beforeFirst)),
+        [scoped([WAYNE], [daveId])],
+    );
+    const afterFirst = statements().length;
     const err = await assertRejects(
         async () => postInvitationDecline(
             dave, await heldInvitee(dave, inv.id),
@@ -1161,21 +1253,30 @@ Deno.test('a repeated decline posts no notification',
     ) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
-    assertStrictEquals(posted.length, 2);
+    assertEquals(rungOf(statements().slice(afterFirst)), []);
 }));
 
-Deno.test('a repeated revoke posts no notification',
+Deno.test('a repeated revoke rings nobody',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const posted: NotificationEvent[] = [];
-    const { db } = await seedWithNotify(e => posted.push(e));
+    const { db, statements } = await seedRecorded();
+    const mark = statements().length;
     const tony = await ctxOn(db, 'XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'sarah@x.com');
+    const beforeFirst = statements().length;
+    assertEquals(
+        rungOf(statements().slice(mark, beforeFirst)),
+        [scoped([WAYNE], [SARAH, TONY])],
+    );
     const inv = await invitationOf(db, WAYNE, SARAH);
     await postInvitationRevocation(
         tony, await heldSent(tony, inv.id),
     );
-    assertStrictEquals(posted.length, 2);   // grant, revoke
+    assertEquals(
+        rungOf(statements().slice(beforeFirst)),
+        [scoped([WAYNE], [SARAH, TONY])],
+    );
+    const afterFirst = statements().length;
     const err = await assertRejects(
         async () => postInvitationRevocation(
             tony, await heldSent(tony, inv.id),
@@ -1183,7 +1284,7 @@ Deno.test('a repeated revoke posts no notification',
     ) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
-    assertStrictEquals(posted.length, 2);
+    assertEquals(rungOf(statements().slice(afterFirst)), []);
 }));
 
 Deno.test('cookie-session accept remints via refresh POST',
@@ -1511,9 +1612,11 @@ Deno.test('a stale held invitation answers 412'
 
 Deno.test('a membership write notifies both channels',
 () => withLocalStorageAsync(freshStorage(), async () => {
-    const { ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
+    const { db, ctx } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    deleteBellSession();
+    const id = generateIdentifier();
+    await seedPerson(db, id, 'New Member', 'new-member@example.com');
+    await seedSeat(db, WAYNE, id, 'member', AT);
     let invitations = 0;
     let humans = 0;
     const stopInvitations = subscribeInvitationChanges(
@@ -1527,26 +1630,18 @@ Deno.test('a membership write notifies both channels',
         },
     );
     try {
-        const id = generateIdentifier();
-        await postHumanMemberCreation(ctx, id, {
-            name: 'New Member',
-            email: 'new-member@example.com',
-            title: 'Engineer',
-            department: 'Product',
-            strengths: [],
-            team_dimensions: {},
-            phone: '',
-            bio: '',
-        });
+        assertStrictEquals(
+            (await postInvitation(ctx, 'invitee@example.com')).kind,
+            'granted',
+        );
         assertStrictEquals(invitations, 1);
         assertStrictEquals(humans, 1);
         invitations = 0;
         humans = 0;
-        const { read } = await getHumanMemberProfile(
-            ctx, id,
-        );
-        await putHumanMember(ctx, id, {
-            held: read,
+        const detail = await getHumanMember(ctx, id);
+        assert(detail !== null);
+        await putMembershipProfile(ctx, id, {
+            latch: detail.profileLatch,
             body: {
                 title: 'Lead',
                 department: 'Product',
@@ -1556,9 +1651,18 @@ Deno.test('a membership write notifies both channels',
         });
         assertStrictEquals(invitations, 0);
         assertStrictEquals(humans, 1);
+        await putMemberPii(ctx, id, {
+            current: detail.member.pii(),
+            body: {
+                name: 'Renamed Member',
+                phone: '',
+                bio: '',
+            },
+        });
+        assertStrictEquals(invitations, 0);
+        assertStrictEquals(humans, 2);
     } finally {
         stopInvitations();
         stopHumans();
-        deleteBellSession();
     }
 }));

@@ -28,7 +28,7 @@ import { bytesToBase64Url } from '../shared/base64url.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { operationIdHeader } from './operation-id-header.ts';
 
-const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
 // Below-facade pair formation (the member-fixtures.ts idiom):
 // postPasswordLogin's own gate-valid GET /members below depends
@@ -101,7 +101,7 @@ async () => {
     )).query('status').toNumber(), 204);
 });
 
-Deno.test('postPasswordLogin issues a 30-day refresh token',
+Deno.test('postPasswordLogin issues a 12-hour refresh token',
 async () => {
     const { ctx } = await passwordUserCtx();
     const creds = await postPasswordLogin(
@@ -109,7 +109,7 @@ async () => {
     assert(creds);
     const claims = decodeAccessToken(creds.refreshToken);
     assertStrictEquals(
-        claims.exp - claims.iat, REFRESH_TTL_SECONDS);
+        claims.exp - claims.iat, SESSION_TTL_SECONDS);
 });
 
 Deno.test('postPasswordLogin returns null on a wrong password',

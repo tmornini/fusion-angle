@@ -4,7 +4,10 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
-import { memoryDbAdapter } from '../api/db-memory.ts';
+import {
+    memoryDbAdapter,
+    type MemoryDbAdapter,
+} from '../api/db-memory.ts';
 import {
     inPageContext,
     recordedContext,
@@ -20,6 +23,10 @@ import {
 import { deriveCredentialsFor } from
     '../api/derive-identity-spine.ts';
 import { RequestError } from '../shared/http-errors.ts';
+import {
+    resetClock,
+    setClockForTest,
+} from '../shared/types.ts';
 
 const ORPHAN = 'pnXmXrxOWayANgDLdCjuBw';
 const SELF = 'XXZruirZyAOoRpNxaDnpSA';
@@ -28,6 +35,17 @@ function outside(method: string, path: string): string {
     return 'forbidden: ' + method + ' ' + path
         + ' names an identity outside this'
         + ' organization';
+}
+
+async function seedPassword(
+    db: MemoryDbAdapter,
+    cid: string,
+    status: 'set' | 'revoked',
+    at: string,
+): Promise<void> {
+    await seedIdentityCredential(db, SELF, cid, {
+        identity_id: SELF, kind: 'password', status, at,
+    });
 }
 
 async function setup() {
@@ -124,6 +142,44 @@ async () => {
     );
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
+    );
+});
+
+// The state ranks credentials by the order they landed, never
+// by the `at` their bodies name (design, Stage 0).
+Deno.test('a set landed after a revocation dated 2999 is'
+    + ' active',
+async () => {
+    const { db, ctx } = await setup();
+    await seedPassword(db, 'WeXjAaAxGSpLpamfEuvcww', 'revoked',
+        '2999-01-01T00:00:00.000000Z');
+    await seedPassword(db, 'CrCrCrCrCrCrCrCrCrCrCQ', 'set',
+        '2026-01-01T00:00:00.000000Z');
+    assertEquals(
+        await getIdentityCredentialState(ctx, SELF),
+        { active: ['password'] },
+    );
+});
+
+// Two writes in one millisecond, so in one Last-Modified
+// second: only the six-digit stamp tells which landed last.
+Deno.test('a set landed in the same second as a revocation'
+    + ' is active',
+async () => {
+    const { db, ctx } = await setup();
+    const instant = Date.now();
+    setClockForTest(() => instant);
+    try {
+        await seedPassword(db, 'WeXjAaAxGSpLpamfEuvcww',
+            'revoked', '2026-01-01T00:00:00.000000Z');
+        await seedPassword(db, 'CrCrCrCrCrCrCrCrCrCrCQ',
+            'set', '2026-01-01T00:00:00.000000Z');
+    } finally {
+        resetClock();
+    }
+    assertEquals(
+        await getIdentityCredentialState(ctx, SELF),
+        { active: ['password'] },
     );
 });
 

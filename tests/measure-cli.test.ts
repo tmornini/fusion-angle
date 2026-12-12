@@ -18,6 +18,7 @@ import {
     measureApiLoginArgs,
     measureSeedArgs,
     measureServerArgs,
+    measureServerEnv,
     needsLocalMeasureServer,
     parseMeasureArgv,
     passwordFromSeedReveal,
@@ -239,6 +240,7 @@ Deno.test(
         src,
         /sweep_env=FA_CHROME,FA_JWT_HMAC_SIGNING_KEY,FA_POSTGRES_API_URL/,
     );
+    assertMatch(src, /\n    sweep_env="\$sweep_env,FA_MAIL_FROM"\n/);
     assertNotMatch(
         src,
         /(FA_)?MEASURE_PASSWORD,FA_POSTGRES_API_URL/,
@@ -264,7 +266,8 @@ Deno.test('--base-url skips the local Node spawn', () => {
     assertStrictEquals(needsLocalMeasureServer(cli), false);
 });
 
-Deno.test('local serve requires Postgres and HMAC env', () => {
+Deno.test('local serve requires Postgres, HMAC, and sender env',
+() => {
     const missingUrl = readMeasureServeEnv({
         FA_JWT_HMAC_SIGNING_KEY: 'k',
     });
@@ -274,6 +277,7 @@ Deno.test('local serve requires Postgres and HMAC env', () => {
 
     const missingKey = readMeasureServeEnv({
         FA_POSTGRES_API_URL: 'postgres://x',
+        FA_MAIL_FROM: 'walk@localhost',
     });
     assertStrictEquals(missingKey.kind, 'error');
     if (missingKey.kind !== 'error') return;
@@ -288,14 +292,57 @@ Deno.test('local serve requires Postgres and HMAC env', () => {
     });
     assertStrictEquals(empty.kind, 'error');
 
+    // The sender is the wrapper's minted one, required as
+    // the logins are: the server refuses to boot without it.
+    for (const from of [undefined, '']) {
+        const missingFrom = readMeasureServeEnv({
+            FA_POSTGRES_API_URL: 'postgres://x',
+            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_MAIL_FROM: from,
+        });
+        assertStrictEquals(missingFrom.kind, 'error');
+        if (missingFrom.kind !== 'error') return;
+        assertMatch(missingFrom.message, /FA_MAIL_FROM/);
+    }
+
     const ok = readMeasureServeEnv({
         FA_POSTGRES_API_URL: 'postgres://x',
         FA_JWT_HMAC_SIGNING_KEY: 'k',
+        FA_MAIL_FROM: 'walk@localhost',
     });
     assertStrictEquals(ok.kind, 'ok');
     if (ok.kind !== 'ok') return;
     assertStrictEquals(ok.env.postgresUrl, 'postgres://x');
     assertStrictEquals(ok.env.jwtHmacSigningKey, 'k');
+    assertStrictEquals(ok.env.mailFrom, 'walk@localhost');
+});
+
+// The measured server is the compiled binary, launched from
+// its build directory, so its one writable outbox is
+// fa-outbox there, named by the directory's canonical path;
+// its links name the origin it serves. The key is never
+// set: an outbox refuses one.
+Deno.test('the measured server mails to fa-outbox where it runs',
+() => {
+    assertEquals(
+        measureServerEnv(
+            {
+                postgresUrl: 'postgres://x',
+                jwtHmacSigningKey: 'k',
+                mailFrom: 'walk@localhost',
+            },
+            '/private/var/build',
+            4321,
+        ),
+        {
+            FA_POSTGRES_API_URL: 'postgres://x',
+            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_PORT: '4321',
+            FA_MAIL_TRANSPORT: 'outbox:/private/var/build/fa-outbox',
+            FA_MAIL_FROM: 'walk@localhost',
+            FA_PUBLIC_ORIGIN: 'http://127.0.0.1:4321',
+        },
+    );
 });
 
 Deno.test('passwordFromSeedReveal reads tab lines', () => {

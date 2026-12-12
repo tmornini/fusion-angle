@@ -332,6 +332,21 @@ export const ORGANIZATION_ROW_FOR_SHARE_BODY =
 export const ORGANIZATION_ROW_FOR_UPDATE_BODY =
     ORGANIZATION_ROW_BODY + ' FOR UPDATE';
 
+// The ledger root, the lock a write that may mint an
+// identity for an address takes first: the one row every
+// ledger holds, so two such writes meet whatever they name
+// (first-sign-in design, "The uniqueness guard"). The root's
+// address is written in the statement, as
+// ORGANIZATION_ROW_BODY writes its path;
+// tests/schema-postgres.test.ts pins it to ROOT_PATH and
+// ROOT_NAME (ledger-root.ts). An imported constant cannot
+// stand here: the schema SVG reads a function's body from
+// this file alone.
+export const IDENTITY_CREATION_HOLD_BODY =
+    "SELECT id FROM fa_message_pairs"
+    + " WHERE path = '/migrations/' AND name = '0000-root'"
+    + ' FOR UPDATE';
+
 // Every function of ours, by signature: PUBLIC runs none of
 // them, and fa_api runs each.
 const FA_FUNCTIONS = [
@@ -343,6 +358,7 @@ const FA_FUNCTIONS = [
     'fa_request_id_of(bytea)',
     'fa_organization_row_for_share(text)',
     'fa_organization_row_for_update(text)',
+    'fa_identity_creation_hold()',
     'fa_credential_secrets(text, text)',
 ].join(',\n    ');
 
@@ -358,17 +374,17 @@ const FA_FUNCTIONS = [
 // body only reads or locks. A SQL function's bare `path`
 // binds to the column, so its parameters are qualified by
 // its name. The
-// select policy reads fa_pii_deletes as fa_api, which is
+// select policy reads fa_erasure_deletes as fa_api, which is
 // refused without SELECT on the view (measured: 42501).
 export const POSTGRES_FENCE = POSTGRES_SCHEMA_FENCE + '\n'
     + String.raw`ALTER TABLE fa_message_pairs ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE VIEW fa_pii_deletes AS
-SELECT path, response_at
+CREATE OR REPLACE VIEW fa_erasure_deletes AS
+SELECT path, name, response_at
 FROM fa_message_pairs
-WHERE name = 'pii'
-  AND method = 'DELETE'
-  AND left(path, 12) = '/identities/';
+WHERE method = 'DELETE'
+  AND ((name = 'pii' AND left(path, 12) = '/identities/')
+    OR (name = 'profile' AND left(path, 13) = '/invitations/'));
 
 CREATE OR REPLACE FUNCTION
     fa_organization_row_for_share(organization text)
@@ -383,6 +399,12 @@ RETURNS SETOF uuid
 LANGUAGE sql VOLATILE SECURITY DEFINER
 SET search_path FROM CURRENT
 AS $$ ${ORGANIZATION_ROW_FOR_UPDATE_BODY} $$;
+
+CREATE OR REPLACE FUNCTION fa_identity_creation_hold()
+RETURNS SETOF uuid
+LANGUAGE sql VOLATILE SECURITY DEFINER
+SET search_path FROM CURRENT
+AS $$ ${IDENTITY_CREATION_HOLD_BODY} $$;
 
 CREATE OR REPLACE FUNCTION
     fa_credential_secrets(path text, name text)
@@ -411,11 +433,13 @@ DROP POLICY IF EXISTS fa_api_select ON fa_message_pairs;
 CREATE POLICY fa_api_select ON fa_message_pairs
     FOR SELECT TO fa_api
     USING (NOT (
-        name = 'pii'
-        AND left(path, 12) = '/identities/'
+        ((name = 'pii' AND left(path, 12) = '/identities/')
+          OR (name = 'profile'
+              AND left(path, 13) = '/invitations/'))
         AND EXISTS (
-            SELECT 1 FROM fa_pii_deletes d
+            SELECT 1 FROM fa_erasure_deletes d
             WHERE d.path = fa_message_pairs.path
+              AND d.name = fa_message_pairs.name
               AND d.response_at > fa_message_pairs.response_at
         )
     ));
@@ -424,7 +448,7 @@ CREATE POLICY fa_api_insert ON fa_message_pairs
     FOR INSERT TO fa_api
     WITH CHECK (true);
 
-REVOKE ALL ON fa_message_pairs, fa_pii_deletes
+REVOKE ALL ON fa_message_pairs, fa_erasure_deletes
     FROM PUBLIC, fa_api;
 REVOKE ALL ON FUNCTION
     ${FA_FUNCTIONS}
@@ -433,7 +457,7 @@ REVOKE ALL ON FUNCTION
 GRANT INSERT ON fa_message_pairs TO fa_api;
 GRANT SELECT (${VISIBLE_PAIR_COLUMNS.join(', ')})
     ON fa_message_pairs TO fa_api;
-GRANT SELECT ON fa_pii_deletes TO fa_api;
+GRANT SELECT ON fa_erasure_deletes TO fa_api;
 GRANT EXECUTE ON FUNCTION
     ${FA_FUNCTIONS}
     TO fa_api;`;

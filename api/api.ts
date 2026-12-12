@@ -40,13 +40,8 @@ import {
     documentFamilyWiring,
 } from './document-family.ts';
 import { servedSelection } from './head-reads.ts';
-import {
-    ANONYMOUS_ID,
-    decodeAccessToken,
-} from './access-token.ts';
-import {
-    identityTargetsFor,
-} from '../shared/notifications.ts';
+import { ANONYMOUS_ID } from './access-token.ts';
+import { writeEventFor } from './write-events.ts';
 import {
     resolveGlobalOwner,
 } from './derive-states.ts';
@@ -74,13 +69,16 @@ import {
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
+    PASSWORD_TICKETS_ROUTE,
     authenticateRequest,
-    unauthorizedBearerResponse,
     fenceRequest,
     authorizeRequest,
     authorizeIdentityPii,
     parseObjectBody,
 } from './request-auth.ts';
+import {
+    unauthorizedBearerResponse,
+} from './bearer-challenge.ts';
 import {
     routes,
     matchRoute,
@@ -116,6 +114,8 @@ import {
 } from './system-status.ts';
 import type { RunningCommit } from
     '../shared/system-status.ts';
+import { NO_MAIL, type Mail } from './mail.ts';
+import { receivePasswordTicketRequest } from './forgot-password.ts';
 
 export {
     ApiError,
@@ -137,27 +137,6 @@ export {
 } from '../shared/http-errors.ts';
 
 const routeTable: readonly Route[] = routes;
-
-// The gate-side Decision 5 post: fired once per successful
-// write, AFTER the route handler's promise resolves — the
-// transaction has committed.
-// Every write posts the fenced organization, identity
-// targets the route/body name, and the actor so the
-// writer's other tabs refresh even when the session is a
-// flat (un-exchanged) token that cannot match on
-// organization.
-function invitationWriteOwnsNotification(
-    routePattern: string,
-): boolean {
-    return routePattern
-            === 'organizations/:id/invitations/'
-        || routePattern
-            === 'organizations/:id/invitations/'
-                + ':membership-id'
-        || routePattern
-            === 'identities/:id/invitations/'
-                + ':membership-id';
-}
 
 // Tenant-root document and its version reads. Path org
 // is the document id, not a nested product fence.
@@ -184,42 +163,17 @@ function requireWrite(
     return { ...written, response: wire };
 }
 
-function postWriteNotification(
-    adapter: DbAdapter,
-    routePattern: string,
-    params: readonly string[],
-    body: Record<string, unknown> | undefined,
-    organization: Id | undefined,
-    actor: Id,
-): void {
-    const identityIds = new Set(
-        identityTargetsFor(routePattern, params, body),
-    );
-    if (actor !== ANONYMOUS_ID) {
-        identityIds.add(actor);
-    }
-    adapter.postNotification({
-        kind: 'scoped',
-        organizationIds:
-            organization === undefined
-                ? [] : [organization],
-        identityIds: [...identityIds],
-    });
-}
-
 // Resolve a route pattern's WRITE_RESPONSE_SPECS entry for the
-// verb actually in flight. Every entry but two is a plain
-// WriteResponseSpec, applying regardless of which non-DELETE
-// verb hit it (no prior pattern wired both a PUT and a POST at
-// once). A PerVerbWriteResponseSpec — recognized by the absence
-// of `conditional` at its top level — supplies one spec per verb
-// instead; 'ai-members/:id' needs this because it wires a real
-// PUT alongside its composed-edit POST, and 'human-members/:id'
-// joins it (Phase 8 Task 4) for a DIFFERENT reason — its `put`
-// slot serves no live route at all, only the synthesized
-// detail-document bundle and the seed (see routes.ts). Task 10:
-// resolve put / patch / else post EXPLICITLY — never let PATCH
-// silently fall into the post branch.
+// verb actually in flight. A plain WriteResponseSpec applies
+// regardless of which non-DELETE verb hit it. A
+// PerVerbWriteResponseSpec — recognized by the absence of
+// `conditional` at its top level — supplies one spec per verb
+// instead, for a pattern whose verbs differ in what they
+// answer or in the conditional they take: the membership
+// profile requires one to PUT and takes one or none to
+// DELETE (see routes.ts). Task 10: resolve put / patch / else
+// post EXPLICITLY — never let PATCH silently fall into the
+// post branch.
 function writeResponseSpecFor(
     routePattern: string,
     method: string,
@@ -488,33 +442,39 @@ export type ApiRequestHandler = (
     request: Request,
 ) => Promise<Response>;
 
-// The API, handed the commit its status route reports. The
-// listener builds this handler as boot hands it the adapter:
-// api/ reads no commit of its own, and no module holds one.
+// The API, handed the commit its status route reports and
+// the mail its mail doors send through. The listener builds
+// this handler as boot hands it the adapter: api/ reads no
+// commit and no mail of its own, and no module holds one.
 export function requestHandlerFor(
     commit: RunningCommit | undefined,
+    mail: Mail | undefined,
 ): ApiRequestHandler {
     return async (adapter, request) => {
         const ctx = await incomingContext(adapter, request);
         const response = await dispatched(
-            ctx, request, commit,
+            ctx, request, commit, mail,
         );
         return finish(ctx, response);
     };
 }
 
-// The API handed no commit: its status route answers 500.
+// The API handed no commit and no mail: its status route
+// answers 500, and so does a door that needs mail.
 export async function handleRequest(
     adapter: DbAdapter,
     request: Request,
 ): Promise<Response> {
-    return requestHandlerFor(undefined)(adapter, request);
+    return requestHandlerFor(undefined, undefined)(
+        adapter, request,
+    );
 }
 
 async function dispatched(
     arrived: IncomingContext,
     request: Request,
     commit: RunningCommit | undefined,
+    mail: Mail | undefined,
 ): Promise<Response> {
     const framing = framingRefusal(
         request.headers, arrived.bodyBytes,
@@ -603,6 +563,10 @@ async function dispatched(
     // threaded to every handler (Task 10 reconciliation 5).
     // Empty for bearer-exempt routes (no fence ran).
     let roles: readonly string[] = [];
+    // The verified token's `exp`, the bound a notification
+    // stream ends at. Undefined for a bearer-exempt route,
+    // which verified no token.
+    let tokenExpiresAt: number | undefined;
     // AUTHENTICATION_ROUTES stay bearer-exempt.
     // An unmatched path can never be exempt —
     // bearerExempt requires a defined route
@@ -615,6 +579,7 @@ async function dispatched(
         if (typeof authed === 'string') {
             return unauthorizedBearerResponse(authed);
         }
+        tokenExpiresAt = authed.tokenExpiresAt;
         // Auth first; only then admit an unmatched path as
         // 404 (bytes unchanged for authenticated callers).
         if (match === null) {
@@ -651,7 +616,11 @@ async function dispatched(
                 // PUT is the same class: a zero-membership
                 // identity must still revoke its refresh
                 // cookie. GET of revocations stays fenced
-                // (admin-only via authorizeRequest).
+                // (admin-only via authorizeRequest). The
+                // notification stream is of that class too:
+                // an invitee with no seat hears its
+                // invitation, on a stream that hears its
+                // identity alone.
                 if (
                     fencePattern
                         !== 'identities/:id/'
@@ -673,6 +642,9 @@ async function dispatched(
                         !== 'identities/:id/'
                             + 'invitations/:membership-id'
                             + '/versions/:etag'
+                    && fencePattern
+                        !== 'identities/:id/'
+                            + 'notifications'
                     && !(
                         method === 'PUT'
                         && fencePattern
@@ -799,6 +771,24 @@ async function dispatched(
     }
     const { route: matched, params } = match;
     const routePattern = matched.segments.join('/');
+
+    // Forgot password takes POST alone, and names it (RFC
+    // 9110 §15.5.6), right after the route match: framing,
+    // a carried Request-ID, and Operation-ID are judged
+    // before it, and nothing else is. The other doors'
+    // 405s carry no Allow.
+    if (routePattern === PASSWORD_TICKETS_ROUTE && method !== 'POST') {
+        return Response.json(
+            {
+                error: 'Method ' + method + ' not allowed on '
+                    + pathname,
+            },
+            {
+                status: HTTP_METHOD_NOT_ALLOWED,
+                headers: { Allow: 'POST' },
+            },
+        );
+    }
 
     const named = membershipNameGate(
         matched, params, pathname,
@@ -989,13 +979,15 @@ async function dispatched(
             // WRITE_RESPONSE_SPECS to key by (pattern, verb):
             // a route pattern can carry BOTH a PUT (200, its
             // written row) and a DELETE — the map's one
-            // entry per pattern serves the PUT/POST verb only.
-            // The rare pattern that wires BOTH a PUT and a POST
-            // with genuinely different shapes (ai-members/:id),
-            // or a synthesized-only PUT beside a live POST
-            // (human-members/:id, Phase 8 Task 4), supplies a
-            // PerVerbWriteResponseSpec instead — see
-            // writeResponseSpecFor.
+            // entry per pattern answers the PUT/POST verb's
+            // shape, and its conditional governs the DELETE
+            // too. A pattern whose verbs take different
+            // conditionals, or whose PUT and POST answer
+            // genuinely different shapes, supplies a
+            // PerVerbWriteResponseSpec instead, whose
+            // `delete` conditional is read per verb: the
+            // membership profile, record types, attributes,
+            // and instances. See writeResponseSpecFor.
             const spec = method === 'DELETE'
                 ? undefined
                 : writeResponseSpecFor(routePattern, method);
@@ -1045,6 +1037,9 @@ async function dispatched(
                 requesterIdentityId: actor,
                 requestAt: ctx.requestAt,
                 organization,
+                event: writeEventFor(
+                    routePattern, params, organization, actor,
+                ),
                 operationId: ctx.operationId,
                 requestId: ctx.requestId,
                 ...(requestHeaderOf(
@@ -1077,6 +1072,26 @@ async function dispatched(
         };
         switch (method) {
             case 'GET': {
+                if (matched.stream !== undefined) {
+                    // No stream route is bearer-exempt, so
+                    // the gate verified a token on the way
+                    // here.
+                    if (tokenExpiresAt === undefined) {
+                        throw new Error(
+                            'stream route verified no token: '
+                            + routePattern,
+                        );
+                    }
+                    // The base adapter, which holds the
+                    // hub, and the fence's organization or
+                    // none. The handler's own response is
+                    // returned: the stream's end is found by
+                    // that object.
+                    return await matched.stream(
+                        adapter, params, actor,
+                        organization, tokenExpiresAt,
+                    );
+                }
                 if (matched.select !== undefined) {
                     return servedSelection(
                         await matched.select(
@@ -1179,12 +1194,6 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     if (
                         written.outcome === 'stale'
                         || written.outcome === 'refused'
@@ -1208,14 +1217,6 @@ async function dispatched(
                         );
                     }
                     return written.response;
-                }
-                if (!invitationWriteOwnsNotification(
-                    routePattern,
-                )) {
-                    postWriteNotification(
-                        adapter, routePattern, params,
-                        body, organization, actor,
-                    );
                 }
                 if (result === undefined) {
                     return new Response(null, {
@@ -1258,18 +1259,8 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
                 }
-                postWriteNotification(
-                    adapter, routePattern, params,
-                    body, organization, actor,
-                );
                 if (result === undefined) {
                     return new Response(null, {
                         status: HTTP_NO_CONTENT,
@@ -1303,23 +1294,36 @@ async function dispatched(
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
                 }
-                postWriteNotification(
-                    adapter, routePattern, params,
-                    body, organization, actor,
-                );
                 return new Response(null, {
                     status: HTTP_NO_CONTENT,
                 });
             }
             case 'POST': {
+                // Forgot password's arm: bearerExempt, so no
+                // pair formed above. The door answers before
+                // any read and leaves its work supervised.
+                if (routePattern === PASSWORD_TICKETS_ROUTE) {
+                    if (mail === undefined) throw new Error(NO_MAIL);
+                    return receivePasswordTicketRequest(
+                        effective,
+                        mail,
+                        body ?? {},
+                        {
+                            requestAt: ctx.requestAt,
+                            headerFields: received.headerFields,
+                            bodyBytes: received.bodyBytes,
+                            method,
+                            pathname: received.target,
+                            routePattern,
+                            routeSegments: matched.segments,
+                            pathSegments,
+                            operationId: ctx.operationId,
+                            requestId: received.requestId,
+                        },
+                    );
+                }
                 // The dedicated authentication arm (Task 3, C1
                 // discharge): both grant routes are bearerExempt,
                 // so the generic pair block above never fires
@@ -1426,27 +1430,6 @@ async function dispatched(
                             + ' wire: ' + routePattern,
                         );
                     }
-                    // authentication/authorize mints an
-                    // authorization code, not a session — no UI
-                    // subscribes to it, so it posts nothing.
-                    // authentication/token mints the session
-                    // itself: decode the live response claims so
-                    // the identity-tokens page refreshes
-                    // cross-tab.
-                    if (routePattern === 'authentication/token') {
-                        const claims = decodeAccessToken(
-                            (dispatched.response as {
-                                access_token: string;
-                            }).access_token,
-                        );
-                        adapter.postNotification({
-                            kind: 'scoped',
-                            identityIds: [claims.sub],
-                            organizationIds: [
-                                ...(claims.organizations ?? []),
-                            ],
-                        });
-                    }
                     return dispatched.wire;
                 }
                 if (!matched.post) {
@@ -1475,26 +1458,13 @@ async function dispatched(
                         REQUEST_HEADERS.operationId,
                     ) ?? '',
                     received,
+                    mail,
                 );
                 if (messagePair !== undefined) {
                     const written = requireWrite(
                         messagePair, routePattern,
                     );
-                    if (written.outcome === 'land') {
-                        postWriteNotification(
-                            adapter, routePattern, params,
-                            body, organization, actor,
-                        );
-                    }
                     return written.response;
-                }
-                if (!invitationWriteOwnsNotification(
-                    routePattern,
-                )) {
-                    postWriteNotification(
-                        adapter, routePattern, params,
-                        body, organization, actor,
-                    );
                 }
                 if (result === undefined) {
                     return new Response(null, {

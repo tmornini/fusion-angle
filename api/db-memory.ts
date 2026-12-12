@@ -1,6 +1,12 @@
-import { BackedDbAdapter } from './db-backed.ts';
+import {
+    BackedDbAdapter,
+    type ServedDbAdapter,
+    servedDbAdapter,
+} from './db-backed.ts';
 import { MemoryStorageBackend }
     from './backend-memory.ts';
+import type { NotificationLimits } from
+    './notification-hub.ts';
 
 // In-memory adapter for tests and the automated suite: a
 // synchronous backend and no latency. A construction
@@ -23,7 +29,20 @@ export function memoryDbAdapterOver(
     return new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
+    );
+}
+
+// The same preset, served: the backend is its own bell, so
+// a write to it rings the adapter's streams.
+export function servedMemoryDbAdapterOver(
+    backend: MemoryStorageBackend,
+    limits: NotificationLimits,
+): ServedDbAdapter {
+    return servedDbAdapter(
+        backend,
+        async () => {},
+        limits,
+        backend,
     );
 }
 

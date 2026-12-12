@@ -1,6 +1,8 @@
 import { assertStrictEquals } from '@std/assert';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { membershipOf } from '../api/memberships.ts';
 import { ORGANIZATION_TWO } from '../api/mock-data/seed-constants.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -89,7 +91,7 @@ Deno.test('membershipOf: pre-tx vs in-tx agree before and'
     );
 
     const name = membershipNameOf(ORGANIZATION_TWO, inviteeId);
-    const grant = await handleRequest(db, req(
+    const grant = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
             email: 'sarah.chen@company.com',

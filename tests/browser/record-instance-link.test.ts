@@ -3,8 +3,15 @@ import {
     SEED_INSTANCE_ID,
     SEED_RECORD_TYPE_ID,
 } from '../../api/mock-data/seed-message-pairs.ts';
+import { getRecord, putRecord } from '../../client/index.ts';
+import { documentFieldsOf } from '../../shared/types.ts';
+import { inPageContext } from '../in-page-facade.ts';
 import {
-    useBrowser, withAdminPage, type Page,
+    adminToken,
+    useBrowser,
+    withAdminPage,
+    type Origin,
+    type Page,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
@@ -29,6 +36,37 @@ function rowTopFromViewport(page: Page): Promise<number> {
         `document.querySelector(${JSON.stringify(ROW)})`
         + `.getBoundingClientRect().top`,
     );
+}
+
+// A short viewport puts the row well below the fold, so
+// scrolling it into view is something a repaint can undo.
+async function shortViewport(page: Page): Promise<number> {
+    await page.setViewport(1280, 400, false);
+    return page.evaluate<number>('innerHeight');
+}
+
+async function assertRowInView(
+    page: Page, viewportHeight: number,
+): Promise<void> {
+    const top = await rowTopFromViewport(page);
+    assert(
+        top >= 0 && top < viewportHeight,
+        `the linked row is in view (${top} vs ${viewportHeight})`,
+    );
+}
+
+const RENAMED = 'Renamed behind the page';
+
+// The record renamed behind the page, as another tab or
+// another organization admin would: the page hears it only
+// by its ring. Only an organization admin writes a record
+// type, and the seed's Stark has one.
+async function renameBehindThePage(origin: Origin): Promise<void> {
+    const ctx = inPageContext(origin.db, await adminToken());
+    const held = await getRecord(ctx, SEED_RECORD_TYPE_ID);
+    await putRecord(ctx, held, {
+        ...documentFieldsOf(held), name: RENAMED,
+    });
 }
 
 Deno.test(
@@ -71,6 +109,33 @@ Deno.test(
                     + ` (${linkedTop} vs`
                     + ` ${viewportHeight})`,
                 );
+            },
+        );
+    },
+);
+
+Deno.test(
+    'a write behind the page keeps the linked row in view',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const viewportHeight = await shortViewport(page);
+                await openRecordDetail(
+                    page, origin.baseUrl,
+                    'id=' + SEED_RECORD_TYPE_ID
+                    + '&instance=' + SEED_INSTANCE_ID,
+                );
+                await assertRowInView(page, viewportHeight);
+                await renameBehindThePage(origin);
+                await page.until(
+                    `document.querySelector('#record-panel h2')`
+                    + `?.textContent.trim() === ${
+                        JSON.stringify(RENAMED)
+                    }`,
+                    'the panel repainted with the new name',
+                );
+                await assertRowInView(page, viewportHeight);
             },
         );
     },

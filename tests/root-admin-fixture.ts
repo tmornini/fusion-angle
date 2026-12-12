@@ -18,6 +18,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { deriveOrganizations } from '../api/derive-organizations.ts';
 import { deriveIdentityKind } from
     '../api/derive-identity-spine.ts';
@@ -96,6 +97,7 @@ export async function seedOrganizationDocument(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], body, SYSTEM_MEMBER_ID, undefined,
         ),

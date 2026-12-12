@@ -9,6 +9,8 @@ import {
 } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken, reachableToken } from
     './token-fixtures.ts';
 import { seedOrganizationDocument } from
@@ -159,7 +161,7 @@ async function inviteWayne(
     db: DbAdapter,
     email: string,
 ): Promise<Response> {
-    return handleRequest(db, req(
+    return mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA'

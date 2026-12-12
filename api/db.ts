@@ -2,10 +2,6 @@ import type {
     MessagePairEntity,
 } from '../shared/types.ts';
 import type {
-    NotificationEvent,
-    NotificationPost,
-} from '../shared/notifications.ts';
-import type {
     Attempt,
     StatementAnswer,
     StatementBind,
@@ -246,10 +242,14 @@ export interface Tx {
     // lands before the hold or after the commit. Throws when
     // the organization has no document; a writer refuses it.
     holdOrganization(organizationId: string): Promise<void>;
-    // In-transaction notify. A read handle omits it.
-    // The statement is the api's bell; this stays for a
-    // caller that already holds the client.
-    notify?(event: NotificationEvent): Promise<void>;
+    // Hold identity creation still for this transaction, on
+    // the ledger root (ledger-root.ts): a write that may mint
+    // an identity for an address takes it before it reads
+    // PII, so two such writes decide one after the other.
+    // Postgres locks the root FOR UPDATE through the owner's
+    // function; memory transactions are serial, so its twin
+    // only asserts a writable transaction.
+    holdIdentityCreation(): Promise<void>;
     // The open memory buffer, when this handle is one.
     ledgerBuffer?(): { id: string }[];
 }
@@ -289,6 +289,75 @@ export interface StorageBackend {
     // Reachability, read only. It answers a state and
     // never rejects.
     probe(): Promise<ComponentState>;
+}
+
+// What hears the bell: each payload a commit's rows named,
+// after that commit and never before it. `ring` and `lost`
+// are synchronous and return no promise: the bell awaits
+// neither, so a promise's rejection would be handled by
+// nobody.
+export interface BellHearer {
+    ring(payload: string): void;
+    // The process stopped hearing.
+    lost(): void;
+}
+
+// The bell seam. A face of its own, apart from
+// StorageBackend: what answers it need not be a backend,
+// and a backend need not answer it.
+export interface Bell {
+    // Resolves once this process hears the bell; the
+    // release stops this hearer. Rejects with
+    // BellUnavailable when the one attempt fails.
+    subscribeBell(hearer: BellHearer): Promise<() => void>;
+}
+
+export class BellUnavailable extends Error {
+    constructor() {
+        super('The bell is unavailable');
+        this.name = 'BellUnavailable';
+    }
+}
+
+// Names a failure by its class, never by its message, which
+// may hold a secret: a log carries this, not `error.message`.
+export function errorClassOf(error: unknown): string {
+    return error instanceof Error ? error.name : typeof error;
+}
+
+// Rings every hearer, each in a `try` of its own: the write
+// committed before any hearer ran, so a hearer that throws
+// fails no write and silences no later hearer. The log
+// names the error's class, never its message, which can
+// carry the payload.
+export function ringEach(
+    hearers: Iterable<BellHearer>,
+    payload: string,
+): void {
+    for (const hearer of hearers) {
+        try {
+            hearer.ring(payload);
+        } catch (error) {
+            console.error('bell hearer failed', {
+                error: errorClassOf(error),
+            });
+        }
+    }
+}
+
+// Tells every hearer the bell is lost, each in a `try` of
+// its own, as `ringEach` rings: a hearer that throws keeps
+// the loss from no later hearer, and is logged the same.
+export function lostEach(hearers: Iterable<BellHearer>): void {
+    for (const hearer of hearers) {
+        try {
+            hearer.lost();
+        } catch (error) {
+            console.error('bell hearer failed', {
+                error: errorClassOf(error),
+            });
+        }
+    }
 }
 
 // How a store reaches storage. Standalone, a store opens a
@@ -338,10 +407,6 @@ export interface DbLifecycle {
         rows: readonly StatementBind[],
         now?: string,
     ): Promise<StatementAnswer[]>;
-    // Fired AFTER a write commits, so cross-tab (and future
-    // cross-process) subscribers are informed of state
-    // changes — never polled.
-    postNotification: NotificationPost;
     probe(): Promise<ComponentState>;
 }
 

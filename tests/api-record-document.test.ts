@@ -13,6 +13,7 @@ import { postRecordDocumentOp } from '../api/routes.ts';
 import { validateRecordDocumentBody } from '../api/validators.ts';
 import { ValidationError } from '../shared/types.ts';
 import { formWriteMessagePair } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     RECORD_TYPE_DETAIL_PATTERN,
 } from '../api/family-registry.ts';
@@ -166,6 +167,7 @@ async () => {
         headerFields: [], body,
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT, organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -208,6 +210,7 @@ Deno.test('postRecordDocumentOp with a new state writes a'
         headerFields: [], body: firstBody,
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: AT, organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: firstBody,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -232,6 +235,7 @@ Deno.test('postRecordDocumentOp with a new state writes a'
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-01-02T00:00:00.000000Z',
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: secondBody,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

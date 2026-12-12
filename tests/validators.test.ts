@@ -1,6 +1,6 @@
 import { assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import {
-    validateHumanMemberEntity,
+    validateMembershipProfileEntity,
     validateAIMemberEntity,
     validateIdeaEntity,
     validateProjectEntity,
@@ -46,7 +46,7 @@ const MEMBER_SARAH = generateIdentifier();
 const MEMBER_CLAUDE = generateIdentifier();
 const UNKNOWN_MODEL = generateIdentifier();
 
-// --- HumanMemberEntity ---
+// --- MembershipProfileEntity ---
 
 const validHumanMember = {
     title: 'Engineer',
@@ -56,9 +56,9 @@ const validHumanMember = {
 };
 
 Deno.test(
-    'validateHumanMemberEntity accepts valid payload',
+    'validateMembershipProfileEntity accepts valid payload',
     () => {
-        const result = validateHumanMemberEntity(
+        const result = validateMembershipProfileEntity(
             validHumanMember,
         );
         assertStrictEquals(result.title, 'Engineer');
@@ -66,11 +66,11 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects status key '
+    'validateMembershipProfileEntity rejects status key '
     + '(retired by Stage 10b+c)',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 ...validHumanMember,
                 status: 'active',
             }),
@@ -80,11 +80,11 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects contact PII'
+    'validateMembershipProfileEntity rejects contact PII'
     + ' (now in identity_pii)',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 ...validHumanMember,
                 email: 'ada@example.com',
             }),
@@ -94,10 +94,10 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects unexpected key',
+    'validateMembershipProfileEntity rejects unexpected key',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 ...validHumanMember,
                 admin: true,
             }),
@@ -107,7 +107,7 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects missing'
+    'validateMembershipProfileEntity rejects missing'
     + ' required key',
     () => {
         const body = { ...validHumanMember };
@@ -115,18 +115,18 @@ Deno.test(
             body as Record<string, unknown>
         )['department'];
         assertThrows(
-            () => validateHumanMemberEntity(body),
+            () => validateMembershipProfileEntity(body),
             Error, 'missing required key "department"',
         );
     },
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects non-string'
+    'validateMembershipProfileEntity rejects non-string'
     + ' strengths elements',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 ...validHumanMember,
                 strengths: [1, 2],
             }),
@@ -136,11 +136,11 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects non-number'
+    'validateMembershipProfileEntity rejects non-number'
     + ' team dimension values',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 ...validHumanMember,
                 team_dimensions: { driver: 'high' },
             }),
@@ -150,10 +150,10 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity accepts native'
+    'validateMembershipProfileEntity accepts native'
     + ' strengths and team_dimensions',
     () => {
-        const entity = validateHumanMemberEntity({
+        const entity = validateMembershipProfileEntity({
             title: 'Engineer',
             department: 'R&D',
             strengths: ['systems', 'mentoring'],
@@ -171,11 +171,11 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects a'
+    'validateMembershipProfileEntity rejects a'
     + ' JSON-encoded strengths string',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 title: 'Engineer',
                 department: 'R&D',
                 strengths: '["systems"]',
@@ -187,11 +187,11 @@ Deno.test(
 );
 
 Deno.test(
-    'validateHumanMemberEntity rejects a'
+    'validateMembershipProfileEntity rejects a'
     + ' JSON-encoded team_dimensions string',
     () => {
         assertThrows(
-            () => validateHumanMemberEntity({
+            () => validateMembershipProfileEntity({
                 title: 'Engineer',
                 department: 'R&D',
                 strengths: [],

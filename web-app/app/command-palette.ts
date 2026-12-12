@@ -33,6 +33,7 @@ import {
     MEMBER_WITHOUT_PII_NAME,
     type OrganizationMatches,
 } from '../../client/index.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import { getClient, sessionContext } from './client.ts';
 import {
     Idea,
@@ -983,7 +984,9 @@ posIndex === state.activeIndex
         state.allItems = [];
         if (state.isOpen) searchAndRender();
     }
-    subscribeIdeaChanges(invalidateSearchIndex);
-    subscribeProjectChanges(invalidateSearchIndex);
-    subscribeHumanMemberChanges(invalidateSearchIndex);
+    subscribeToAny([
+        subscribeIdeaChanges,
+        subscribeProjectChanges,
+        subscribeHumanMemberChanges,
+    ], invalidateSearchIndex);
 }

@@ -5,11 +5,14 @@ import {
     withAdminPage,
     type Origin,
     type Page,
+    type PausedRequest,
     type RequestHold,
     withHeldRequests,
+    writeBehindPages,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { sleep } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 
@@ -243,6 +246,97 @@ Deno.test(
                         false,
                     );
                 });
+            },
+        );
+    },
+);
+
+// The palette's index reads ideas, projects, and members,
+// and it hears all three channels with one handler, which
+// one ring wakes at once: one read of each.
+const BELL_READS = 1;
+// Long enough for a surplus read to be sent and held.
+const STAY_MS = 1500;
+
+// The palette open on the flows page, whose own reads on a
+// ring take no idea and no QUERY, with its index painted.
+async function openPaletteOnFlows(
+    page: Page, origin: Origin,
+): Promise<string> {
+    await page.navigate(registryUrl(origin.baseUrl, 'flows'));
+    await page.ready('flows');
+    await pressHotkey(page);
+    await page.until(
+        `document.querySelectorAll(`
+        + `'#command-palette-listbox .command-palette-item')`
+        + `.length > 0`,
+        "the palette's index",
+    );
+    return await page.evaluate<string>(ITEM_IDS);
+}
+
+// Holds what `holds` picks under the organization while one
+// ring lands, and counts it once a surplus would have come.
+async function readsOfOneRing(
+    page: Page,
+    origin: Origin,
+    holds: (request: PausedRequest) => boolean,
+): Promise<number> {
+    let held = 0;
+    await withHeldRequests(
+        page, '*/api/organizations/*', holds,
+        async (hold) => {
+            await writeBehindPages(origin);
+            await hold.heldAtLeast(BELL_READS);
+            // A surplus read would be held in this window
+            // too, and counted.
+            await sleep(STAY_MS);
+            hold.stopHolding();
+            held = hold.heldCount();
+            await hold.releaseHeld();
+        },
+    );
+    return held;
+}
+
+Deno.test(
+    'one ring reads the open palette\'s index once',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                await openPaletteOnFlows(page, origin);
+                assertStrictEquals(
+                    await readsOfOneRing(
+                        page, origin,
+                        (request) => request.method === 'GET'
+                            && new URL(request.url).pathname
+                                .endsWith('/ideas/'),
+                    ),
+                    BELL_READS,
+                );
+            },
+        );
+    },
+);
+
+Deno.test(
+    'one ring sends the open palette\'s QUERY once',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const today = await openPaletteOnFlows(
+                    page, origin,
+                );
+                await typeIdeaTypo(page, today);
+                assertStrictEquals(
+                    await readsOfOneRing(
+                        page, origin,
+                        (request) => request.method === 'QUERY',
+                    ),
+                    BELL_READS,
+                );
             },
         );
     },

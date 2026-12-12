@@ -45,8 +45,11 @@ import {
 } from '../../shared/http-errors.ts';
 import {
     getHumanMember,
-    getHumanMemberProfile,
-    putHumanMember,
+    putMemberPii,
+    putMembershipProfile,
+    seatedHumanParent,
+    type HumanMemberDetail,
+    type Latch,
     subscribeHumanMemberChanges,
     getAIMember,
     getAIMemberEntity,
@@ -59,28 +62,36 @@ import {
     getAdminSeatIds,
     postMembershipRemoval,
 } from '../../client/index.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import { sessionContext } from '../app/client.ts';
 import {
     HumanMember,
     AIMember,
     ServiceMember,
-    type SeatedMember,
     type MemberPii,
     type IdentityPiiEntity,
+    type MembershipProfileEntity,
 } from '../../shared/types.ts';
+import type { HttpMessage } from
+    '../../shared/http-message/http-message.ts';
 
 const { signal } = createPageAbort();
 
+// A human member holds the latch its profile save sends:
+// the read it was formed from, or the head the page's own
+// save last landed.
 type HumanState =
     | {
         kind: 'reading';
         variant: 'human';
         member: HumanMember;
+        profileLatch: Latch;
     }
     | {
         kind: 'editing';
         variant: 'human';
         member: HumanMember;
+        profileLatch: Latch;
         draft: HumanMemberDraftFields;
     };
 
@@ -112,9 +123,20 @@ type ServiceState =
 
 type PageState = HumanState | AIState | ServiceState;
 
+// A member as the page reads one: a human with its profile
+// latch, or an AI or service member.
+type MemberRead = HumanMemberDetail | AIMember | ServiceMember;
+
 let state: PageState | null = null;
 let pageContainer: HTMLElement | null = null;
 let removal: SeatRemoval | null = null;
+// Each read of the member takes a ticket as it is sent, and
+// lands only if no read sent after it has landed: a bell's
+// read sent before the page's own write never replaces the
+// save's reload, or a later bell's read. A refresh that edit
+// mode ignores lands nothing.
+let readsSent = 0;
+let readLanded = 0;
 
 function removalOf(): SeatRemoval {
     if (removal === null) {
@@ -185,7 +207,7 @@ export function isAbsentMember(err: unknown): boolean {
 
 async function loadMemberByEitherKind(
     memberId: string,
-): Promise<SeatedMember | null> {
+): Promise<MemberRead | null> {
     const ctx = sessionContext();
     try {
         const human = await getHumanMember(
@@ -255,27 +277,24 @@ export async function init(
                 .renderShell(container);
             bindStableListeners(container);
 
-            subscribeHumanMemberChanges(
-                () => void refresh(memberId),
-            );
-            subscribeAIMemberChanges(
-                () => void refresh(memberId),
-            );
-            subscribeServiceMemberChanges(
-                () => void refresh(memberId),
-            );
+            subscribeToAny([
+                subscribeHumanMemberChanges,
+                subscribeAIMemberChanges,
+                subscribeServiceMemberChanges,
+            ], () => void refresh(memberId));
         },
     });
 }
 
 export function reduceSave(
-    fresh: SeatedMember,
+    fresh: MemberRead,
 ): PageState {
-    if (fresh.kind === 'human') {
+    if ('profileLatch' in fresh) {
         return {
             kind: 'reading',
             variant: 'human',
-            member: fresh,
+            member: fresh.member,
+            profileLatch: fresh.profileLatch,
         };
     }
     if (fresh.kind === 'ai') {
@@ -294,11 +313,34 @@ export function reduceSave(
 
 export function reduceRefresh(
     current: PageState,
-    fresh: SeatedMember | null,
+    fresh: MemberRead | null,
 ): PageState {
     if (current.kind === 'editing') return current;
     if (fresh === null) return current;
     return reduceSave(fresh);
+}
+
+// A profile save that landed: the page holds the head it
+// wrote, in read mode or in edit mode, so the next save
+// replaces that head and Cancel shows what is stored. The
+// draft stays: the person may have typed since the save
+// was sent.
+export function reduceProfileSave(
+    current: PageState,
+    saved: HttpMessage<MembershipProfileEntity>,
+): PageState {
+    if (current.variant !== 'human') return current;
+    const { id: _id, ...profile } = saved.body().toValue();
+    return {
+        ...current,
+        member: new HumanMember(
+            seatedHumanParent(current.member.idForLink()),
+            { present: true, ...profile },
+            current.member.pii(),
+            current.member.membership,
+        ),
+        profileLatch: [saved],
+    };
 }
 
 async function refresh(
@@ -306,13 +348,18 @@ async function refresh(
 ): Promise<void> {
     if (!pageContainer || !state) return;
     const ctx = sessionContext();
+    const ticket = ++readsSent;
     const fresh = await loadMemberByEitherKind(
         memberId,
     );
     removal = seatRemovalOf(
         await getAdminSeatIds(ctx), memberId, ctx.identity.id,
     );
-    state = reduceRefresh(state, fresh);
+    if (ticket > readLanded) {
+        const next = reduceRefresh(state, fresh);
+        if (next !== state) readLanded = ticket;
+        state = next;
+    }
     rerender();
 }
 
@@ -410,6 +457,7 @@ function beginEdit(): void {
             kind: 'editing',
             variant: 'human',
             member: state.member,
+            profileLatch: state.profileLatch,
             draft: humanMemberDraftFromMember(
                 state.member,
             ),
@@ -440,7 +488,14 @@ function cancelEdit(): void {
     if (!state || state.kind !== 'editing') {
         return;
     }
-    state = reduceSave(state.member);
+    state = reduceSave(
+        state.variant === 'human'
+            ? {
+                member: state.member,
+                profileLatch: state.profileLatch,
+            }
+            : state.member,
+    );
     rerender();
 }
 
@@ -534,28 +589,26 @@ async function performRemove(): Promise<void> {
 }
 
 // The detail save's dirty check for the PII second hop (Phase
-// 10 Task 2, delta 4): compares the draft's four contact fields
-// — already normalized by the SAME trimStrings the save applies
-// — against the member's FETCHED pii. A deleted original has no
-// stored fields to compare, so it baselines against blank
-// strings — the SAME fallback humanMemberDraftFromMember uses to
-// seed the draft in the first place, so an untouched deleted
+// 10 Task 2, delta 4): compares the draft's three editable
+// contact fields — already normalized by the SAME trimStrings
+// the save applies — against the member's FETCHED pii. The
+// address is frozen, so no draft holds one and putHumanMember
+// sends back the held one. A deleted original has no stored
+// fields to compare, so it baselines against blank strings —
+// the SAME fallback humanMemberDraftFromMember uses to seed
+// the draft in the first place, so an untouched deleted
 // member never fires a spurious PUT. Returns the pii patch to
 // send, or undefined when nothing differs — the detail-only
 // save stays ONE hop.
 export function humanMemberPiiPatchIfDirty(
-    patch: {
-        name: string; email: string;
-        phone: string; bio: string;
-    },
+    patch: { name: string; phone: string; bio: string },
     original: MemberPii,
-): Omit<IdentityPiiEntity, 'id'> | undefined {
+): Omit<IdentityPiiEntity, 'id' | 'email'> | undefined {
     const baseline = original.deleted
-        ? { name: '', email: '', phone: '', bio: '' }
+        ? { name: '', phone: '', bio: '' }
         : original;
     const dirty =
         patch.name !== baseline.name
-        || patch.email !== baseline.email
         || patch.phone !== baseline.phone
         || patch.bio !== baseline.bio;
     return dirty ? { ...patch } : undefined;
@@ -569,24 +622,15 @@ async function saveHumanMember(
 ): Promise<void> {
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
-    let profile;
-    let read;
-    try {
-        ({ profile, read } = await getHumanMemberProfile(
-            ctx, memberId,
-        ));
-    } catch (err) {
-        reportFault(
-            ctx, 'Failed to save member', err,
-        );
-        return;
-    }
+    const profile = s.member.profile();
     const patch = trimStrings(
         humanMemberPatchFromDraft(s.draft),
     );
     const {
-        name, email, phone, bio, ...detailPatch
+        name, phone, bio, ...detailPatch
     } = patch;
+    // The form edits no dimensions: a replace keeps the ones
+    // its read carried, and a create starts with none.
     const nextDetail = {
         ...detailPatch,
         team_dimensions: profile.present
@@ -594,15 +638,13 @@ async function saveHumanMember(
             : {},
     };
     const piiPatch = humanMemberPiiPatchIfDirty(
-        { name, email, phone, bio }, s.member.pii(),
+        { name, phone, bio }, s.member.pii(),
     );
+    let saved;
     try {
-        await putHumanMember(
+        saved = await putMembershipProfile(
             ctx, memberId,
-            { held: read, body: nextDetail },
-            piiPatch === undefined
-                ? undefined
-                : { current: s.member.pii(), body: piiPatch },
+            { latch: s.profileLatch, body: nextDetail },
         );
     } catch (err) {
         reportFault(
@@ -610,7 +652,29 @@ async function saveHumanMember(
         );
         return;
     }
+    // The page holds the head it landed before the save
+    // goes on: a PII hop or a reload that fails leaves a
+    // retry its own head to replace.
+    if (state === null) {
+        throw new Error('state not initialized');
+    }
+    state = reduceProfileSave(state, saved);
+    rerender();
+    if (piiPatch !== undefined) {
+        try {
+            await putMemberPii(
+                ctx, memberId,
+                { current: s.member.pii(), body: piiPatch },
+            );
+        } catch (err) {
+            reportFault(
+                ctx, 'Failed to save member', err,
+            );
+            return;
+        }
+    }
     showToast('Member saved', 'success');
+    const ticket = ++readsSent;
     let fresh;
     try {
         fresh = await getHumanMember(ctx, memberId);
@@ -627,6 +691,10 @@ async function saveHumanMember(
         );
         return;
     }
+    // A later read has landed, which only a page in read
+    // mode takes: it is newer than this one.
+    if (ticket < readLanded) return;
+    readLanded = ticket;
     state = reduceSave(fresh);
     rerender();
 }

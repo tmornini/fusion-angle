@@ -14,6 +14,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { connectPostgres } from
     '../api/postgres-client.ts';
 import { nowUtc } from '../shared/types.ts';
@@ -132,6 +133,7 @@ async function plantDelete(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: nowUtc(),
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -159,7 +161,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
     const db = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
 
     Deno.test.beforeAll(async () => {

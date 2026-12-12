@@ -44,8 +44,10 @@ import {
 } from '../shared/http-errors.ts';
 import { OPERATION_ID_HEADER } from
     '../shared/message-id-fields.ts';
-import type { NotificationEvent } from
-    '../shared/notifications.ts';
+import {
+    EVENT_FOR_NOBODY,
+    type NotificationEvent,
+} from '../shared/notifications.ts';
 import { Octets } from
     '../shared/http-message/octets.ts';
 import {
@@ -129,6 +131,9 @@ export interface MessagePair {
     // The head pair id a handler read; this row latches it
     // and the statement judges the latch.
     readonly latchedHeadMessagePairId?: string;
+    // Who this write rings. Every row of its operation
+    // carries the same one, so the operation rings once.
+    readonly event: NotificationEvent;
 }
 
 // The gate's seed for the two /authentication/* grant routes
@@ -179,6 +184,9 @@ export interface WriteMessagePairInput {
     // canonical organization-nested prefix — see
     // canonicalPath.
     readonly organization: Id | undefined;
+    // Who this write rings, named by the operation that
+    // forms it. Required: a write that rings nobody says so.
+    readonly event: NotificationEvent;
     // Present only for the answering row: the body bytes the
     // gate read. A synthesized pair sets emptyRequest instead;
     // only the seed's formers build a request from `body`,
@@ -255,17 +263,35 @@ function headerFieldsWithOperationId(
 // The stored (path, name) of a write, in ONE place for the
 // gate (api.ts's head read, DELETE table, and locks) and the
 // former: the route splitter, then the canonical
-// organization prefix, then the two named overrides — a
+// organization prefix, then the named overrides — a
 // create-shaped collection POST names its created entity
-// (createdEntityName), and PII names its singleton. PII is
-// the one route whose literal last segment is a document
-// name, not an operation (spec 2026-09-15 exact-read folds
-// § 3): `path = /identities/<id>/`, `name = pii`, the same
-// pathname as its URL. pathAndNameOf keeps its literal-tail
-// rule — widening it would rename every operation
-// (transition, rotation, acceptance).
+// (createdEntityName), and PII and the membership profile
+// each name their singleton. Theirs are the two routes
+// whose literal last segment is a document name, not an
+// operation (spec 2026-09-15 exact-read folds § 3). PII:
+// `path = /identities/<id>/`, `name = pii`, the same
+// pathname as its URL. The profile: `path =
+// /invitations/<membership-name>/`, `name = profile`,
+// beside its membership and under no organization prefix,
+// so its URL's `organizations/<id>/` is no part of it.
+// pathAndNameOf keeps its literal-tail rule — widening it
+// would rename every operation (transition, rotation,
+// acceptance).
 const PII_ROUTE_PATTERN = 'identities/:id/pii';
 export const PII_DOCUMENT_NAME = 'pii';
+export const PROFILE_ROUTE_PATTERN =
+    'organizations/:id/invitations/:membership-id/profile';
+export const PROFILE_DOCUMENT_NAME = 'profile';
+// Where the membership name sits in the profile's path.
+const PROFILE_MEMBERSHIP_SEGMENT = 3;
+
+export function membershipProfilePathOf(
+    membershipName: string,
+): string {
+    return canonicalPath(
+        undefined, '/invitations/' + membershipName + '/',
+    );
+}
 
 export function storedPathAndNameOf(input: {
     readonly routePattern: string;
@@ -282,6 +308,19 @@ export function storedPathAndNameOf(input: {
                     + '/',
             ),
             name: PII_DOCUMENT_NAME,
+        };
+    }
+    if (input.routePattern === PROFILE_ROUTE_PATTERN) {
+        const membershipName =
+            input.pathSegments[PROFILE_MEMBERSHIP_SEGMENT];
+        if (membershipName === undefined) {
+            throw new Error(
+                'a profile path names no membership',
+            );
+        }
+        return {
+            path: membershipProfilePathOf(membershipName),
+            name: PROFILE_DOCUMENT_NAME,
         };
     }
     const pathAndName = pathAndNameOf(
@@ -422,6 +461,7 @@ export async function formWriteMessagePair(
         method: input.method,
         operationId: input.operationId,
         requestId: input.requestId,
+        event: input.event,
         ...(input.genesis !== undefined
             ? { genesis: input.genesis }
             : {}),
@@ -437,7 +477,9 @@ export async function formWriteMessagePair(
 // head-read. The two /authentication/* routes are the only
 // callers; each grant calls this pre-tx, once its own domain
 // read has resolved the requester identity and its response
-// body is fully known.
+// body is fully known. Its pair rings nobody: every page
+// boot and every refresh forms one, and none changes what a
+// page shows.
 export async function formAuthMessagePair(
     seed: AuthMessagePairSeed,
     body: Record<string, unknown>,
@@ -452,6 +494,7 @@ export async function formAuthMessagePair(
         body,
         requesterIdentityId,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody,
         operationId,
         requestId,
@@ -714,6 +757,7 @@ export type WriteRow = {
     readonly responseSalt?: Uint8Array,
     readonly responseSecrets: Uint8Array,
     readonly ifMatch: string | null,
+    readonly event: NotificationEvent,
 };
 
 export type WriteAnswer = {
@@ -754,6 +798,17 @@ export function attemptFor(
     return 'blind';
 }
 
+// A wired route forms its pair before dispatch; only a
+// below-facade caller could arrive without one.
+export function requirePair(
+    messagePair: MessagePair | undefined,
+): MessagePair {
+    if (messagePair === undefined) {
+        throw new Error('a wired route formed no pair');
+    }
+    return messagePair;
+}
+
 // The statement's own latch judgment, run ahead against a
 // head the write's transaction read: true when its lone
 // row would answer stale.
@@ -762,6 +817,32 @@ export function isStalePairLatch(
     head: Pick<Head, 'id' | 'method'> | null,
 ): boolean {
     return isStaleLatch(ifMatchOf(attemptFor([pair]), pair), head);
+}
+
+// The statement's stale answer, given ahead of it: for a
+// pair isStalePairLatch judged stale against the head its
+// handler read, the response the statement would give, kept
+// as the statement keeps it, and nothing runs. A
+// never-written latch's answer turns on the head the
+// statement states, so only the statement gives it.
+export function staleAnswerAhead(pair: MessagePair): WriteAnswer {
+    if (pair.neverWritten !== undefined) {
+        throw new Error(
+            'a never-written latch is the statement\'s to answer',
+        );
+    }
+    const answer: WriteAnswer = {
+        response: refusalOfRow(
+            pair, bindOf(attemptFor([pair]), pair), null,
+        ),
+        outcome: 'stale',
+        answeredId: null,
+        bells: [],
+        rows: [],
+    };
+    answers.set(pair, answer);
+    ownWires.set(pair, answer.response);
+    return answer;
 }
 
 export async function runWrite(
@@ -936,6 +1017,12 @@ export type ParentSibling = {
     readonly path: string,
     readonly name: string,
     readonly state: Record<string, unknown>,
+    // Lines formed onto the sibling's response before the
+    // split, as WriteMessagePairInput.responseFields reads:
+    // a credential's verifier rides here, into the
+    // sibling's own response secrets. Absent: the response
+    // carries no extra line.
+    readonly responseFields?: readonly FieldLine[],
     readonly condition: SiblingCondition,
 };
 
@@ -967,13 +1054,14 @@ export type StateAnswerKind =
     | { readonly kind: 'created', readonly location: string }
     | { readonly kind: 'received' };
 
-// The request, author, and stamp every sibling of one
+// The request, author, stamp, and bell every sibling of one
 // write shares.
 export type SiblingContext = {
     readonly operationId: string,
     readonly requestId: string,
     readonly requesterIdentityId: Id,
     readonly requestAt: string,
+    readonly event: NotificationEvent,
 };
 
 export type StateWrite =
@@ -1214,7 +1302,7 @@ async function siblingsAnswer(
         return {
             ...parentHeadAnswer(write, parent),
             outcome,
-            bells: bellsOf(rows, stated),
+            bells: bellsOf(binds, stated),
             rows: stated,
         };
     }
@@ -1235,7 +1323,7 @@ async function siblingsAnswer(
         )),
         outcome,
         answeredId: formed.parentId,
-        bells: bellsOf(rows, stated),
+        bells: bellsOf(binds, stated),
         rows: stated,
     };
 }
@@ -1261,7 +1349,7 @@ function parentHeadAnswer(
 
 // A sibling is synthesized: nothing was received for it,
 // so it stores an empty request (§8). Its state rides the
-// response.
+// response, beside any lines a PUT names.
 async function formSiblingPair(
     context: SiblingContext,
     sibling: StateSibling,
@@ -1279,7 +1367,10 @@ async function formSiblingPair(
         etag: id,
         operationId: context.operationId,
         requestId: context.requestId,
-        fields: [],
+        fields: sibling.method === 'PUT'
+            && sibling.responseFields !== undefined
+            ? sibling.responseFields
+            : [],
         body,
     });
     return {
@@ -1300,6 +1391,7 @@ async function formSiblingPair(
         method: sibling.method,
         operationId: context.operationId,
         requestId: context.requestId,
+        event: context.event,
         ...(sibling.condition.kind === 'in-order'
             ? {
                 latchedHeadMessagePairId:
@@ -1358,21 +1450,19 @@ function writeRowOf(pair: MessagePair): WriteRow {
         response: responseBytes(pair),
         responseSecrets: pair.responseSecrets,
         ifMatch: null,
+        event: pair.event,
     };
 }
 
+// The payload of each row the statement inserted.
 function bellsOf(
-    rows: readonly (WriteRow | MessagePair)[],
+    binds: readonly StatementBind[],
     stated: readonly StatementAnswer[],
 ): string[] {
     const bells: string[] = [];
     for (let i = 0; i < stated.length; i++) {
         if (!stated[i]!.inserted) continue;
-        const source = rows[i]!;
-        bells.push(notifyPayload(eventForMessagePair({
-            path: source.path,
-            requesterIdentityId: source.requesterIdentityId,
-        })));
+        bells.push(binds[i]!.notify);
     }
     return bells;
 }
@@ -1510,10 +1600,7 @@ function bindOf(
         responseSalt: saltOf(responseSaltOf(row)),
         responseSecrets: row.responseSecrets,
         ifMatch: ifMatchOf(attempt, row),
-        notify: notifyPayload(eventForMessagePair({
-            path: row.path,
-            requesterIdentityId: row.requesterIdentityId,
-        })),
+        notify: notifyPayload(row.event),
     };
 }
 
@@ -1586,7 +1673,7 @@ function answerOf(
         )),
         outcome,
         answeredId: row.id,
-        bells: bellsOf(rows, stated),
+        bells: bellsOf(binds, stated),
         rows: stated,
     };
 }
@@ -1727,27 +1814,6 @@ function latin1(bytes: Uint8Array): string {
     return Octets.fromBytes(bytes).toLatin1();
 }
 
-export function eventForMessagePair(
-    messagePair: {
-        readonly path: string,
-        readonly requesterIdentityId: string,
-    },
-): NotificationEvent {
-    const parts = messagePair.path
-        .split('/')
-        .filter((part) => part !== '');
-    const organizationIds =
-        parts[0] === 'organizations'
-            && parts[1] !== undefined
-            ? [parts[1]]
-            : [];
-    return {
-        kind: 'scoped',
-        organizationIds,
-        identityIds: [messagePair.requesterIdentityId],
-    };
-}
-
 // The create-document override table: which body field names
 // the created entity for create-shaped collection POSTs. A
 // registered family answers ONLY from its own
@@ -1852,6 +1918,7 @@ export const MESSAGE_PAIR_WIRED_ROUTE_PATTERNS: Set<string> = new Set([
     'identities/',
     'identities/:id',
     'identities/:id/pii',
+    PROFILE_ROUTE_PATTERN,
     'identities/:id/credentials/:cid',
     'identities/:id/registration',
     'identities/:id/default-organization',

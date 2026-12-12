@@ -20,6 +20,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest, UnauthorizedError } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import type { Client } from '../client/create-client.ts';
 import { createAppClient } from '../web-app/app/client.ts';
 import { inPageClient } from './in-page-facade.ts';
@@ -74,8 +76,6 @@ import {
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import { deleteNotificationChannel } from
-    '../client/broadcast-channel.ts';
 
 // Every client a test builds, so afterEach can release it.
 const clients: Client[] = [];
@@ -90,7 +90,6 @@ Deno.test.afterEach(() => {
     for (const client of clients.splice(0)) {
         client.deleteRefreshChannel();
     }
-    deleteNotificationChannel();
 });
 
 const ORGANIZATION_A = generateIdentifier();
@@ -508,7 +507,7 @@ Deno.test('a concurrent facade refresh and remint present'
         name: 'Tony', email: 'demo@example.com',
         phone: '', bio: '',
     });
-    const granted = await handleRequest(db, apiRequest({
+    const granted = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + ORGANIZATION_B
             + '/invitations/',
@@ -656,6 +655,7 @@ Deno.test(
                 PATCH: unused,
                 DELETE: unused,
                 POST: unused,
+                GETStream: unused,
                 POSTUnauthenticated: <T>(
                     _resource: string,
                     payload: Record<string, unknown>,

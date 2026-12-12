@@ -5,6 +5,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { mailOf } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { listenHttp, NO_STORE } from '../server/http-server.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -31,6 +33,7 @@ import {
     createArchiveDelta,
     createArchiveGraph,
 } from './fixtures/create-archive-graph.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 
 // A work-orders QUERY serves the collection GET's parts
@@ -728,6 +731,11 @@ async () => {
         host: '127.0.0.1',
         log: () => {},
         commit: TEST_COMMIT,
+        mail: mailOf(
+            new MemoryMailSender(alwaysSent),
+            MAIL_TEST_ORIGIN,
+            Date.now,
+        ),
     });
     try {
         const url = 'http://127.0.0.1:' + String(listener.port)

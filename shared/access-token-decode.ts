@@ -35,6 +35,12 @@ export interface Principal {
 // unscoped single-organization caller. `organizations`
 // is the reachable set — every organization the subject
 // is a member of, from the membership ledger at mint.
+// `credential` is the id of the password credential the
+// session was born from: the one a sign-in verified or a
+// set-password landed. A code exchange sets it, a refresh
+// and an exchange copy it, and both of those doors refuse
+// a token whose credential is no longer the subject's
+// current one. A service's token carries none.
 // This module decodes only — it does not mint or verify.
 export interface AccessTokenClaims {
     readonly sub: string;
@@ -45,6 +51,7 @@ export interface AccessTokenClaims {
     readonly act?: { readonly sub: string };
     readonly organization?: string;
     readonly organizations?: readonly string[];
+    readonly credential?: string;
     readonly iat: number;
     readonly nbf: number;
     readonly exp: number;
@@ -77,6 +84,11 @@ function hasClaimShape(
                 o => typeof o !== 'string')) {
             return false;
         }
+    }
+    if (c.credential !== undefined
+        && (typeof c.credential !== 'string'
+            || c.credential === '')) {
+        return false;
     }
     if (!Array.isArray(c.roles)
         || c.roles.some(r => typeof r !== 'string')) {

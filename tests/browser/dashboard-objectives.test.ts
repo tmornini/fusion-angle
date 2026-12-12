@@ -1,7 +1,13 @@
 import { assertStrictEquals } from '@std/assert';
-import { useBrowser, withAdminPage } from './fixtures.ts';
+import {
+    useBrowser,
+    withAdminPage,
+    withHeldRequests,
+    writeBehindPages,
+} from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { sleep } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 // A seeded approved, baseline-scored Stark project: its
@@ -66,6 +72,45 @@ Deno.test(
             );
             assertStrictEquals(
                 await page.evaluate<number>(DOTS), before + 1,
+            );
+        });
+    },
+);
+
+// One ring wakes the score, objective, and project channels
+// at once, and the Objectives box hears all three with one
+// handler: one read of the objectives.
+const BELL_READS = 1;
+// Long enough for a surplus read to be sent and held.
+const STAY_MS = 1500;
+
+Deno.test(
+    'one ring reads the dashboard Objectives box once',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await page.navigate(
+                registryUrl(origin.baseUrl, 'dashboard'),
+            );
+            await page.ready('dashboard');
+            await page.waitFor(`${ROW} .spark-dot`);
+            await withHeldRequests(
+                page,
+                '*/objectives/*',
+                (request) => request.method === 'GET'
+                    && new URL(request.url).pathname
+                        .endsWith('/objectives/'),
+                async (hold) => {
+                    await writeBehindPages(origin);
+                    await hold.heldAtLeast(BELL_READS);
+                    // A surplus read would be held in this
+                    // window too, and counted.
+                    await sleep(STAY_MS);
+                    hold.stopHolding();
+                    assertStrictEquals(
+                        hold.heldCount(), BELL_READS,
+                    );
+                    await hold.releaseHeld();
+                },
             );
         });
     },

@@ -93,6 +93,20 @@ export function refusedDoor(
     );
 }
 
+// The password was set, then the sign-in that follows it did
+// not finish: the token door refused or failed the code the
+// set answered. The link is spent, so the person signs in
+// to continue: with this password, or with a later one where
+// a second link was redeemed at once. The cause is the token
+// door's own error.
+export class SignInUnfinishedError extends Error {
+    constructor(cause: unknown) {
+        super('sign-in did not finish after the password was set',
+            { cause });
+        this.name = 'SignInUnfinishedError';
+    }
+}
+
 // The OAuth client id this web app authenticates as.
 const WEB_CLIENT_ID = 'web-app';
 
@@ -113,21 +127,43 @@ export async function postPasswordLogin(
     username: string,
     password: string,
 ): Promise<SessionCredentials | null> {
+    const authorized = await postAuthorizationCode(
+        ctx,
+        { method: 'password' },
+        basicAuthorization(username, password),
+    );
+    if (authorized === null) return null;
+    return await postCodeExchange(ctx, authorized);
+}
+
+// The code authorize answered, and the S256 verifier it is
+// bound to.
+type AuthorizedCode = {
+    readonly code: string;
+    readonly verifier: string;
+};
+
+// Authorize with the body fields that name a method, whose
+// credentials ride `authorization` alone, under a fresh S256
+// verifier. The code, or null on a 401; any other refusal
+// throws through refusedDoor.
+async function postAuthorizationCode(
+    ctx: RequestContext,
+    methodFields: Record<string, unknown>,
+    authorization: string,
+): Promise<AuthorizedCode | null> {
     const verifier = generateSecret();
     const challenge = bytesToBase64Url(
         await sha256Bytes(verifier),
     );
     const authorized = await ctx.POSTUnauthenticated(
         'authentication/authorize', {
-            method: 'password',
+            ...methodFields,
             client_id: WEB_CLIENT_ID,
             code_challenge: challenge,
             code_challenge_method: 'S256',
         },
-        [[
-            'authorization',
-            basicAuthorization(username, password),
-        ]],
+        [['authorization', authorization]],
     );
     const authorizeRefusal = refusedDoor(authorized);
     if (authorizeRefusal instanceof UnauthorizedError) {
@@ -140,6 +176,16 @@ export async function postPasswordLogin(
             'authentication-info lacks code',
         );
     }
+    return { code, verifier };
+}
+
+// Redeem an authorized code at the token door. The session,
+// or null on a 401; any other refusal throws through
+// refusedDoor.
+async function postCodeExchange(
+    ctx: RequestContext,
+    authorized: AuthorizedCode,
+): Promise<SessionCredentials | null> {
     const granted = await ctx.POSTUnauthenticated(
         'authentication/token', {
             grant_type: 'authorization_code',
@@ -147,7 +193,9 @@ export async function postPasswordLogin(
         },
         [[
             'authorization',
-            basicAuthorization(code, verifier),
+            basicAuthorization(
+                authorized.code, authorized.verifier,
+            ),
         ]],
     );
     const grantRefusal = refusedDoor(granted);
@@ -167,4 +215,67 @@ export async function postPasswordLogin(
             ? ''
             : refreshFromHeaders(granted),
     };
+}
+
+// Forgot password: ask the door to mail a link that sets the
+// password of the account at `email`. The door's message
+// answers, 202 whatever the address, so the answer says
+// nothing about whether an account uses it. A refusal (400,
+// a malformed address; 429, asked too often) throws through
+// refusedDoor.
+export async function postPasswordTicketRequest(
+    ctx: RequestContext,
+    email: string,
+): Promise<HttpMessage> {
+    const answered = await ctx.POSTUnauthenticated(
+        'authentication/password-tickets/', { email },
+    );
+    const refusal = refusedDoor(answered);
+    if (refusal !== null) throw refusal;
+    return answered;
+}
+
+// The holder of a set-password link: authorize with method
+// 'set-password', the link's token and the new password on
+// the authorization line alone, then the code grant, as
+// sign-in does. Null on a 401 at authorize: the link is no
+// longer valid. Any other refusal there throws RequestError,
+// whose status and words the page reads: 400 for the name
+// rules and the minimum, 409 when the redemption was
+// contended (the link stays live), 429 when throttled. Once
+// authorize answers, the password is set, so a refusal or a
+// fault at the token door throws SignInUnfinishedError.
+// `name` is sent only when it names someone: an absent or
+// empty name sends no `name` key, which the door reads as no
+// name given. The caller persists the session, as for
+// sign-in.
+export async function postPasswordSetting(
+    ctx: RequestContext,
+    token: string,
+    password: string,
+    name: string | undefined,
+): Promise<SessionCredentials | null> {
+    const authorized = await postAuthorizationCode(
+        ctx,
+        {
+            method: 'set-password',
+            ...(name === undefined || name === ''
+                ? {}
+                : { name }),
+        },
+        basicAuthorization(token, password),
+    );
+    if (authorized === null) return null;
+    let session: SessionCredentials | null;
+    try {
+        session = await postCodeExchange(ctx, authorized);
+    } catch (err) {
+        throw new SignInUnfinishedError(err);
+    }
+    if (session === null) {
+        throw new SignInUnfinishedError(
+            new Error('the token door refused the code'),
+        );
+    }
+    return session;
 }

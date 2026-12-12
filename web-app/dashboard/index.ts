@@ -19,6 +19,7 @@ import {
     subscribeProjectChanges,
     type DashboardScoringBundle,
 } from '../../client/index.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import { sessionContext } from '../app/client.ts';
 import {
     buildObjectiveAggregates,
@@ -241,15 +242,11 @@ export async function init(
                     html`${rendered}`,
                 );
 
-                subscribeProjectScoreChanges(
-                    renderObjectiveAggregates,
-                );
-                subscribeObjectiveChanges(
-                    renderObjectiveAggregates,
-                );
-                subscribeProjectChanges(
-                    renderObjectiveAggregates,
-                );
+                subscribeToAny([
+                    subscribeProjectScoreChanges,
+                    subscribeObjectiveChanges,
+                    subscribeProjectChanges,
+                ], renderObjectiveAggregates);
             },
         }),
         fillObjectiveAggregatesCard(

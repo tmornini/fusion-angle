@@ -6,29 +6,38 @@ import {
     postIdentityCredentialDocumentOp,
     postIdentityProviderDocumentOp,
     identityDocumentBodyOf,
+    withoutId,
     WRITE_RESPONSE_SPECS,
 } from '../api/routes.ts';
+import { validateIdentityCredentialEntity } from
+    '../api/validators.ts';
 import {
     runWrite,
     attemptFor,
     formWriteMessagePair,
     type MessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
     verifierLine,
     verifierOf,
 } from '../shared/http-message/credentials.ts';
-import { credentialsPrefixFor } from
-    '../api/derive-identity-spine.ts';
+import {
+    credentialsPrefixFor,
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
+} from '../api/derive-identity-spine.ts';
 import type { FieldLine } from '../shared/http-message/types.ts';
+import { FIXTURE_CREDENTIAL } from './token-fixtures.ts';
 
 // Below-facade pair formation for the seeded writes below
 // (Phase 10 Task 8's fixture budget, finding 18) — the SAME
 // mechanism tests/member-fixtures.ts uses: every write rides
 // the SAME exported api/routes.ts op a live PUT would, with a
-// pair formed from the SAME WRITE_RESPONSE_SPECS entry, so a
+// pair formed from the SAME WRITE_RESPONSE_SPECS entry (a
+// credential's from the state former, below), so a
 // message-derived read sees a fixture-seeded identity exactly
 // as it would a live-written one. Every id and field value
 // stays IDENTICAL to the raw puts these replace — only the
@@ -39,7 +48,7 @@ import type { FieldLine } from '../shared/http-message/types.ts';
 
 async function identityDocumentMessagePair(
     id: Id,
-    kind: 'person' | 'service',
+    body: Record<string, unknown>,
     requestAt: string,
 ): Promise<MessagePair> {
     const spec = WRITE_RESPONSE_SPECS['identities/:id'];
@@ -48,7 +57,6 @@ async function identityDocumentMessagePair(
             'no per-write response spec for identities/:id',
         );
     }
-    const body = identityDocumentBodyOf(kind);
     return formWriteMessagePair({
         method: 'PUT',
         pathname: `/identities/${id}`,
@@ -60,6 +68,7 @@ async function identityDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], body, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -91,6 +100,7 @@ async function identityPiiDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], pii, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -99,6 +109,9 @@ async function identityPiiDocumentMessagePair(
     });
 }
 
+// A set credential is server-formed (the wire gate admits a
+// revocation alone), so its state is formed by the state
+// former, as the sign-in rehash and the seed form it.
 async function identityCredentialDocumentMessagePair(
     id: Id,
     cid: Id,
@@ -106,14 +119,6 @@ async function identityCredentialDocumentMessagePair(
     responseFields: readonly FieldLine[],
     requestAt: string,
 ): Promise<MessagePair> {
-    const spec =
-        WRITE_RESPONSE_SPECS['identities/:id/credentials/:cid'];
-    if (spec === undefined || !('conditional' in spec)) {
-        throw new Error(
-            'no per-write response spec for'
-            + ' identities/:id/credentials/:cid',
-        );
-    }
     return formWriteMessagePair({
         method: 'PUT',
         pathname: `/identities/${id}/credentials/${cid}`,
@@ -127,9 +132,13 @@ async function identityCredentialDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
-        responseBody: spec.successBody?.(
-            [id, cid], fields, SYSTEM_MEMBER_ID, undefined,
-        ),
+        event: EVENT_FOR_NOBODY,
+        responseBody: {
+            id: cid,
+            ...validateIdentityCredentialEntity(
+                withoutId(fields),
+            ),
+        },
         responseFields,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -166,6 +175,7 @@ async function identityProviderDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [identityId, id], body, SYSTEM_MEMBER_ID,
             undefined,
@@ -236,6 +246,39 @@ export async function seedIdentityCredential(
     );
 }
 
+// The credential every fixture token names
+// (FIXTURE_CREDENTIAL), landed as `id`'s password
+// credential, a set: what a test lands before it takes a
+// fixture token to the refresh or exchange door. It holds
+// no verifier, so no password signs in with it.
+export async function seedFixtureCredential(
+    db: DbAdapter,
+    id: string,
+): Promise<void> {
+    await seedIdentityCredential(db, id, FIXTURE_CREDENTIAL, {
+        identity_id: id,
+        kind: 'password',
+        status: 'set',
+        at: nowUtc(),
+    });
+}
+
+// The id of `id`'s current password credential, for a
+// token that names a seeded person's own: the mock seed
+// gives each person one under an id of its making.
+export async function currentCredentialIdOf(
+    db: DbAdapter,
+    id: string,
+): Promise<string> {
+    const current = currentPasswordCredential(
+        await deriveCredentialHeadsFor(db, id),
+    );
+    if (current === null) {
+        throw new Error('no current password credential: ' + id);
+    }
+    return current.entity.id;
+}
+
 // A credential's verifier, read through its secrets line as
 // sign-in reads it (spec decision 6); null when it has none.
 export async function credentialVerifierOf(
@@ -256,10 +299,10 @@ export async function seedIdentityDocument(
     id: string,
     kind: 'person' | 'service',
 ): Promise<void> {
+    const body = identityDocumentBodyOf(kind);
     await postIdentityDocumentOp(
-        db, id, identityDocumentBodyOf(kind),
-        SYSTEM_MEMBER_ID,
-        await identityDocumentMessagePair(id, kind, nowUtc()),
+        db, id, body, SYSTEM_MEMBER_ID,
+        await identityDocumentMessagePair(id, body, nowUtc()),
     );
 }
 
@@ -310,6 +353,7 @@ async function clientRegistrationDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], fields, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -351,6 +395,7 @@ export async function seedClientRegistrationTombstone(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

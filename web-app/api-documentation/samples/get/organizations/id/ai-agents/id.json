@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "wUkEhqRIJPaecPaeCOKZUg",
+      "value": "BhdhBLQPyktOCbdJzGsggg",
       "source": "get/organizations/id/ai-agents"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/wUkEhqRIJPaecPaeCOKZUg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg",
         "headers": [
           [
             "authorization",
@@ -41,7 +41,7 @@
           ],
           [
             "content-length",
-            "222"
+            "188"
           ],
           [
             "content-type",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"T4jR3MPK21ZCHfTf7B7S1w\""
+            "\"UYAxOUw9Ty5f7j31pG4zVg\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "tf13QXVY4WbCDhTwpLJCSA"
+            "rhpP_8NAQJ-PBlV8bZEVTA"
           ],
           [
             "request-id",
-            "JgeeqfuAJEYm90oR0Q5sug"
+            "5tFpl8yu_QcejKr2yu4KQg"
           ],
           [
             "requester-identity-id",
@@ -73,16 +73,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"Anthropic flagship — long context, deep reasoning.\",\"id\":\"wUkEhqRIJPaecPaeCOKZUg\",\"model\":\"nqNVXnBkUBLoKlenbyPIZQ\",\"name\":\"Claude Opus 4.8\",\"skill_focus\":\"Long-context analysis and multi-step reasoning.\"}"
+          "text": "{\"description\":\"xAI heavy-compute model.\",\"id\":\"BhdhBLQPyktOCbdJzGsggg\",\"model\":\"HpWUIcbCpXjweboJAeQvpw\",\"name\":\"Grok 4.3\",\"skill_focus\":\"High-compute exploration of open-ended problems.\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/wUkEhqRIJPaecPaeCOKZUg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

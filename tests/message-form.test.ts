@@ -10,6 +10,7 @@ import {
     requestMessageHash,
 } from '../api/message-form.ts';
 import { formWriteMessagePair } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { HttpMessage } from '../shared/http-message/http-message.ts';
 import { parseWire } from '../shared/http-message/wire-codec.ts';
 import {
@@ -33,6 +34,7 @@ const validInput = {
     requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
     requestAt: AT,
     organization: 'AjdvjuECVZEgZoFajaIEkg',
+    event: EVENT_FOR_NOBODY,
     responseBody: undefined,
     operationId: generateIdentifier(),
     requestId: generateIdentifier(),

@@ -17,8 +17,10 @@ import {
     mintAccessToken,
     TOKEN_AUDIENCE,
 } from '../api/access-token.ts';
-import { nowUtc } from '../shared/types.ts';
-import { devToken } from './token-fixtures.ts';
+import { nowEpochSeconds, nowUtc } from '../shared/types.ts';
+import { SESSION_TTL_SECONDS } from '../api/token-lifetimes.ts';
+import { devToken, FIXTURE_CREDENTIAL } from './token-fixtures.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
@@ -49,6 +51,7 @@ async function tokenFor(sub: string): Promise<string> {
         sub, roles: [], name: 'X',
         iat: now, ttlSeconds: 900,
         jti: generateIdentifier(),
+        credential: FIXTURE_CREDENTIAL,
     });
 }
 
@@ -157,6 +160,9 @@ async function memberDb(): Promise<MemoryDbAdapter> {
         db, 'AjdvjuECVZEgZoFajaIEkg', USER_1, 'member',
         '2020-01-01T00:00:00.000000Z',
     );
+    // The credential USER_1's tokens name, so only a
+    // revocation refuses one here.
+    await seedFixtureCredential(db, USER_1);
     return db;
 }
 
@@ -189,16 +195,18 @@ async function seedLiveJti(
         operationIdHeader());
 }
 
-// The refresh grant on the cookie a jar holding `jti` sends.
+// The refresh grant on the cookie a jar holding `jti` sends:
+// a token signed a minute ago, to its session's end.
 async function refreshWith(
     db: MemoryDbAdapter,
     jti: string,
 ): Promise<TokenResult> {
-    const iat = Math.floor(Date.parse(LIVE_JTI_ISSUED_AT) / 1000);
     const token = await mintAccessToken({
         aud: TOKEN_AUDIENCE,
         sub: USER_1, roles: [], name: 'X',
-        iat, ttlSeconds: 10_000_000_000, jti,
+        iat: nowEpochSeconds() - 60,
+        ttlSeconds: SESSION_TTL_SECONDS, jti,
+        credential: FIXTURE_CREDENTIAL,
     });
     return postToken(db, {
         grant_type: 'refresh',

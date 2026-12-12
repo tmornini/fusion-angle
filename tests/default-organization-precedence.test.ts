@@ -12,6 +12,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { landMembership } from
@@ -74,6 +75,7 @@ async function seedDefaultOrganizationEvent(
         requesterIdentityId: identityId,
         requestAt: at,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id: identityId,
             organization_id: organizationId,

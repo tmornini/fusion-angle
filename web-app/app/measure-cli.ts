@@ -13,7 +13,40 @@ export const MEASURE_SEED_COMMAND = './bin/postgres-seed';
 export type MeasureServeEnv = {
     postgresUrl: string;
     jwtHmacSigningKey: string;
+    mailFrom: string;
 };
+
+// The one directory the compiled binary may write, which
+// deno resolves against the directory it is launched from.
+export const MEASURE_SERVER_OUTBOX = 'fa-outbox';
+
+// The origin the measured server serves, on a free port.
+export function measureOrigin(port: number): string {
+    return `http://127.0.0.1:${port}`;
+}
+
+// What the measured server is handed: the wrapper's minted
+// login, key, and sender; its port; links naming the
+// origin it serves; and the outbox where it is launched,
+// named by that directory's canonical path, the one
+// spelling its write permission admits. A named overlay, not a
+// spread: the child still inherits PATH and the operator's
+// PG* tuning.
+export function measureServerEnv(
+    serve: MeasureServeEnv,
+    canonicalLaunchDirectory: string,
+    port: number,
+): Record<string, string> {
+    return {
+        FA_POSTGRES_API_URL: serve.postgresUrl,
+        FA_JWT_HMAC_SIGNING_KEY: serve.jwtHmacSigningKey,
+        FA_PORT: String(port),
+        FA_MAIL_TRANSPORT: 'outbox:' + canonicalLaunchDirectory
+            + '/' + MEASURE_SERVER_OUTBOX,
+        FA_MAIL_FROM: serve.mailFrom,
+        FA_PUBLIC_ORIGIN: measureOrigin(port),
+    };
+}
 
 export function measureSeedArgs(): string[] {
     return ['--postgres', 'local', '--mock-data'];
@@ -88,9 +121,16 @@ export function readMeasureServeEnv(
                 + ' FA_JWT_HMAC_SIGNING_KEY',
         };
     }
+    const mailFrom = env.FA_MAIL_FROM;
+    if (mailFrom === undefined || mailFrom === '') {
+        return {
+            kind: 'error',
+            message: 'missing required env FA_MAIL_FROM',
+        };
+    }
     return {
         kind: 'ok',
-        env: { postgresUrl, jwtHmacSigningKey },
+        env: { postgresUrl, jwtHmacSigningKey, mailFrom },
     };
 }
 

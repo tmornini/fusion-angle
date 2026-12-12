@@ -162,6 +162,13 @@ const MEMBER_VERBS: Readonly<
     '/identities/:id/organizations': ['GET'],
     // Invitee (or admin) may read and answer.
     '/identities/:id/invitations': ['GET', 'PUT'],
+    // Self-only stays in the handler: an organization admin
+    // opens no co-member's stream. Every row matches as a
+    // prefix and the table has no exact row, so a route
+    // nested under this one would inherit member GET: one
+    // added there names its own policy, as the invitations
+    // carve-out in isPermitted does.
+    '/identities/:id/notifications': ['GET'],
     // Accepted and removed. Invitations stay admin.
     '/organizations/:id/memberships': ['GET'],
 };
@@ -211,6 +218,17 @@ export function isPermitted(
             entry.pathPrefix === '/organizations/:id'
             && pathSegs.length === 3
             && pathSegs[2] === 'invitations'
+        ) continue;
+        // Nor does it admit a member to a membership's
+        // profile: every verb there is the organization
+        // admin's, the person's own profile included.
+        // This names `profile` alone, so the membership
+        // and its versions stay a member's to read.
+        if (
+            entry.pathPrefix === '/organizations/:id'
+            && pathSegs.length === 5
+            && pathSegs[2] === 'invitations'
+            && pathSegs[4] === 'profile'
         ) continue;
         for (const role of entry.roles) {
             if (heldRoles.includes(role)) return true;

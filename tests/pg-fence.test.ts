@@ -59,7 +59,11 @@ import { statementText } from '../api/ledger-statement-sql.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
-import { DEV_TOKEN } from './token-fixtures.ts';
+import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
+import {
+    membershipProfilePathOf,
+    PROFILE_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
 import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
 
 // The fence's oracle, against compose's live Postgres. Group
@@ -74,6 +78,7 @@ import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
 // Group `reads`: the backend's eight reads, as the api
 // login, on that schema. Group `pii`: the row policy
 // through the product, as the api login, a schema a case.
+// Group `profile`: the same policy over a removed profile.
 // Skip when FA_POSTGRES_OWNER_URL, FA_POSTGRES_ROOT_URL, or
 // FA_POSTGRES_API_URL is unset so ./bin/test validate stays
 // Postgres-free.
@@ -192,7 +197,6 @@ async function seedBootstrap(sql: SqlClient): Promise<void> {
     const adapter = new BackedDbAdapter(
         new PostgresBackend(sql),
         async () => {},
-        () => {},
     );
     await seedPostgres(sql, adapter, 'bootstrap', {
         hashPassword: testHashPassword,
@@ -869,7 +873,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 new BackedDbAdapter(
                     new PostgresBackend(owner),
                     async () => {},
-                    () => {},
                 ),
                 'mock-data',
                 { hashPassword: testHashPassword, write: () => {} },
@@ -1555,6 +1558,145 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         await assertLockOutlivesCall(ORGANIZATION_ROW_FOR_UPDATE_SQL);
     });
 
+    // The identity-creation hold, as the api login calls it,
+    // and the boot gate's read of the row it locks.
+    const CREATION_HOLD_SQL =
+        'SELECT id FROM fa_identity_creation_hold() AS id';
+    const ROOT_ROW_SQL = 'SELECT id FROM fa_message_pairs'
+        + " WHERE path = '/migrations/' AND name = '0000-root'";
+    const rootUuid = uuidTextOfIdentifier(NIL_IDENTIFIER);
+
+    // One api transaction that waits 200 ms at most on a
+    // lock: a wait on a held lock ends as 55P03, and a
+    // statement the hold does not block never meets it.
+    function impatiently<R>(
+        api: SqlClient,
+        body: (tx: SqlClient) => Promise<R>,
+    ): Promise<R> {
+        return api.begin(async (tx) => {
+            await tx.unsafe("SET LOCAL lock_timeout = '200ms'");
+            return body(tx);
+        });
+    }
+
+    // How a case takes the hold: on `api`, in a transaction
+    // it keeps open until `released`, calling `taken` once
+    // the hold is its own.
+    type CreationHolder = (
+        api: SqlClient,
+        taken: () => void,
+        released: Promise<void>,
+    ) => Promise<void>;
+
+    // The hold is the root row's FOR UPDATE, the caller's
+    // until its transaction ends. While it is held a second
+    // holder waits, and here runs out its lock timeout. The
+    // root row still reads and a pair still lands: the hold
+    // is one row lock, which no read and no insert takes.
+    // Once the holder has committed, the second holds.
+    async function assertCreationHoldOutlivesCall(
+        take: CreationHolder,
+    ): Promise<void> {
+        const holder = connectOracleApi();
+        const other = connectOracleApi();
+        const hold = (): Promise<unknown[]> => impatiently(
+            other,
+            async (tx) => [...await tx.unsafe(CREATION_HOLD_SQL)],
+        );
+        const taken = Promise.withResolvers<void>();
+        const released = Promise.withResolvers<void>();
+        const holding = take(
+            holder, () => taken.resolve(), released.promise,
+        );
+        try {
+            // The holder's own refusal ends the wait, too.
+            await Promise.race([taken.promise, holding]);
+            const error = await assertRejects(hold);
+            assertStrictEquals(errorCodeOf(error), '55P03');
+            assertEquals(
+                await impatiently(
+                    other,
+                    async (tx) => [...await tx.unsafe(ROOT_ROW_SQL)],
+                ),
+                [{ id: rootUuid }],
+            );
+            const bind = oracleBind({
+                path: '/flows/', name: generateIdentifier(),
+                method: 'PUT', body: '{}',
+                secrets: new Uint8Array(0),
+            });
+            const answers = await impatiently(
+                other,
+                (tx) => tx.unsafe<{ outcome: string }>(
+                    statementText(1),
+                    statementParametersOf('blind', [bind]),
+                ),
+            );
+            assertEquals(
+                answers.map((answer) => answer.outcome), ['land'],
+            );
+            released.resolve();
+            await holding;
+            assertEquals(await hold(), [{ id: rootUuid }]);
+        } finally {
+            released.resolve();
+            await Promise.allSettled([holding]);
+            await other.end();
+            await holder.end();
+        }
+    }
+
+    Deno.test('oracle: the creation hold blocks a second holder'
+    + ' until commit', async () => {
+        await assertCreationHoldOutlivesCall(
+            (api, taken, released) => api.begin(async (tx) => {
+                const rows = await tx.unsafe(CREATION_HOLD_SQL);
+                assertEquals([...rows], [{ id: rootUuid }]);
+                taken();
+                await released;
+            }),
+        );
+    });
+
+    // The product's own hold, through its backend, is that
+    // lock, held as long as the backend's transaction.
+    Deno.test('oracle: the backend holds identity creation',
+    async () => {
+        await assertCreationHoldOutlivesCall(
+            (api, taken, released) => new PostgresBackend(api)
+                .transaction('readwrite', async (tx) => {
+                    await tx.holdIdentityCreation();
+                    taken();
+                    await released;
+                }),
+        );
+    });
+
+    // A read handle opens no transaction, so a lock taken on
+    // it would end with its own statement: the hold is
+    // refused there, as the organization hold is.
+    Deno.test('oracle: the backend refuses the hold on a read',
+    async () => {
+        const api = connectOracleApi();
+        const backend = new PostgresBackend(api);
+        try {
+            const organizationRefusal = await assertRejects(
+                () => backend.read(
+                    (tx) => tx.holdOrganization(organization),
+                ),
+                Error,
+                'readonly transaction',
+            );
+            await assertRejects(
+                () => backend.read((tx) => tx.holdIdentityCreation()),
+                Error,
+                organizationRefusal.message,
+            );
+        } finally {
+            await api.end();
+        }
+    });
+
     Deno.test('oracle: api reads only a live credential secret',
     async () => {
         const api = connectOracleApi();
@@ -1590,10 +1732,10 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         }
     });
 
-    // The SELECT policy reads fa_pii_deletes as the api
+    // The SELECT policy reads fa_erasure_deletes as the api
     // login: the DELETE stays, the PUT before it is hidden.
     // The read needs SELECT on the view, which shows the api
-    // login a path and a stamp, nothing more.
+    // login a path, a name, and a stamp, nothing more.
     Deno.test('oracle: the policy reads its view', async () => {
         const api = connectOracleApi();
         try {
@@ -1601,11 +1743,11 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 SELECT id FROM fa_message_pairs WHERE name = 'pii'
             `], [{ id: piiDeleteUuid }]);
             const deletes = await api.query<Record<string, unknown>>`
-                SELECT * FROM fa_pii_deletes
+                SELECT * FROM fa_erasure_deletes
             `;
             assertEquals(
                 deletes.map((row) => Object.keys(row).sort()),
-                [['path', 'response_at']],
+                [['name', 'path', 'response_at']],
             );
             assertStrictEquals(
                 deletes[0]?.path, '/identities/' + identity + '/',
@@ -1641,6 +1783,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 row.name, row.public, row.api,
             ]), [
                 ['fa_credential_secrets', false, true],
+                ['fa_identity_creation_hold', false, true],
                 ['fa_imf_fixdate', false, true],
                 ['fa_message_body_bytes', false, true],
                 ['fa_message_body_json', false, true],
@@ -1648,6 +1791,60 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 ['fa_organization_row_for_update', false, true],
                 ['fa_pair_root', false, true],
                 ['fa_request_id_of', false, true],
+            ]);
+        } finally {
+            await owner.end();
+        }
+    });
+
+    // The three lock functions are declared alike: fa_owner's,
+    // run with its rights, VOLATILE so every call locks,
+    // LANGUAGE sql, and their search path fixed to the schema
+    // they were created in.
+    Deno.test('oracle: the lock functions are declared alike',
+    async () => {
+        const owner = connectPostgres(
+            urlWithSearchPath(ownerUrl, oracleSchema),
+        );
+        const declared = {
+            owner: 'fa_owner',
+            definer: true,
+            volatility: 'v',
+            language: 'sql',
+            config: 'search_path=' + oracleSchema,
+        };
+        try {
+            const rows = await owner.query<{
+                name: string;
+                owner: string;
+                definer: boolean;
+                volatility: string;
+                language: string;
+                config: string;
+            }>`
+                SELECT p.proname AS name,
+                    pg_get_userbyid(p.proowner) AS owner,
+                    p.prosecdef AS definer,
+                    p.provolatile AS volatility,
+                    l.lanname AS language,
+                    array_to_string(p.proconfig, ',') AS config
+                FROM pg_proc AS p
+                JOIN pg_language AS l ON l.oid = p.prolang
+                WHERE p.pronamespace = current_schema()::regnamespace
+                  AND p.proname IN (
+                      'fa_identity_creation_hold',
+                      'fa_organization_row_for_share',
+                      'fa_organization_row_for_update'
+                  )
+                ORDER BY p.proname COLLATE "C"
+            `;
+            assertEquals(rows.map((row) => ({ ...row })), [
+                { name: 'fa_identity_creation_hold', ...declared },
+                { name: 'fa_organization_row_for_share', ...declared },
+                {
+                    name: 'fa_organization_row_for_update',
+                    ...declared,
+                },
             ]);
         } finally {
             await owner.end();
@@ -1663,7 +1860,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         const rows = await owner.query<{ held: string }>`
             SELECT o.relation || ' ' || p.privilege AS held
             FROM unnest(ARRAY[
-                'fa_message_pairs', 'fa_pii_deletes'
+                'fa_message_pairs', 'fa_erasure_deletes'
             ]) AS o(relation)
             CROSS JOIN unnest(ARRAY[
                 'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
@@ -1696,9 +1893,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         );
         try {
             assertEquals(await relationRights(owner, 'fa_api'), [
+                'fa_erasure_deletes SELECT',
                 'fa_message_pairs INSERT',
                 'fa_message_pairs SELECT',
-                'fa_pii_deletes SELECT',
             ]);
             assertEquals(await relationRights(owner, 'public'), []);
         } finally {
@@ -1808,14 +2005,12 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             await seedAdminSchema(new BackedDbAdapter(
                 ownerBackend,
                 async () => {},
-                () => {},
             ));
             await body({
                 schema,
                 db: new BackedDbAdapter(
                     new PostgresBackend(api),
                     async () => {},
-                    () => {},
                 ),
                 api,
                 owner,
@@ -1843,6 +2038,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         return response.status;
     }
 
+    // The slot starts empty, and an empty slot takes only an
+    // empty address (the address freeze): each PUT keeps the
+    // '' it read.
     async function putPii(
         db: BackedDbAdapter,
         name: string,
@@ -1852,12 +2050,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             method: 'PUT',
             path: PII_PATH + 'pii',
             token: DEV_TOKEN,
-            body: {
-                name,
-                email: name.toLowerCase() + '@example.com',
-                phone: '',
-                bio: '',
-            },
+            body: { name, email: '', phone: '', bio: '' },
             ...(headers !== undefined ? { headers } : {}),
         }));
     }
@@ -2086,6 +2279,232 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 ['avatar', 'PUT'],
                 ['pii', 'DELETE'],
             ]);
+        });
+    });
+
+    // Group `profile`. Spec decision 7 through the product: a
+    // removed profile's history hides from the api login as
+    // removed pii does, on the pii group's fenced schema,
+    // where the token's identity is an organization admin.
+    const STARK = 'AjdvjuECVZEgZoFajaIEkg';
+    const PROFILE_PATH = membershipProfilePathOf(
+        membershipNameOf(STARK, SELF),
+    );
+    const PROFILE_URL = '/organizations/' + STARK
+        + '/invitations/' + membershipNameOf(STARK, SELF)
+        + '/profile';
+    const CREATE = { 'If-None-Match': '*' };
+
+    async function putProfile(
+        db: BackedDbAdapter,
+        title: string,
+        headers: Readonly<Record<string, string>>,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: PROFILE_URL,
+            token: await organizationToken(),
+            body: {
+                title,
+                department: 'Product',
+                strengths: ['Strategic Planning'],
+                team_dimensions: { drive: 80 },
+            },
+            headers,
+        }));
+    }
+
+    async function deleteProfile(
+        db: BackedDbAdapter,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'DELETE',
+            path: PROFILE_URL,
+            token: await organizationToken(),
+        }));
+    }
+
+    function etagOf(response: Response): string {
+        const etag = response.headers.get('ETag');
+        assert(etag !== null, 'the PUT answered no ETag');
+        return etag;
+    }
+
+    async function profileMethodsAsApi(
+        api: SqlClient,
+    ): Promise<string[]> {
+        const rows = await api.query<{ method: string }>`
+            SELECT method FROM fa_message_pairs
+            WHERE path = ${PROFILE_PATH}
+              AND name = ${PROFILE_DOCUMENT_NAME}
+            ORDER BY response_at
+        `;
+        return rows.map((row) => row.method);
+    }
+
+    Deno.test('profile: api sees the DELETE and the PUT after it',
+    async () => {
+        await withPiiFence('profile_history', async ({
+            db, api, owner,
+        }) => {
+            const one = await putProfile(db, 'One', CREATE);
+            assertStrictEquals(await statusOf(one), 201);
+            assertStrictEquals(await statusOf(
+                await putProfile(db, 'Two', { 'If-Match': etagOf(one) }),
+            ), 200);
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'Three', CREATE)),
+                201,
+            );
+            assertEquals(
+                await profileMethodsAsApi(api), ['DELETE', 'PUT'],
+            );
+            assertEquals(
+                (await ownerPairRowsOf(
+                    owner, PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+                )).map((pair) => pair.method),
+                ['PUT', 'PUT', 'DELETE', 'PUT'],
+            );
+        });
+    });
+
+    Deno.test('profile: an If-Match naming a hidden profile answers 412',
+    async () => {
+        await withPiiFence('profile_stale', async ({ db, owner }) => {
+            const first = await putProfile(db, 'One', CREATE);
+            assertStrictEquals(await statusOf(first), 201);
+            const etag = etagOf(first);
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            const before = await ownerPairRowsOf(owner, PROFILE_PATH);
+            assertStrictEquals(
+                await statusOf(
+                    await putProfile(db, 'Two', { 'If-Match': etag }),
+                ),
+                412,
+            );
+            assertEquals(
+                await ownerPairRowsOf(owner, PROFILE_PATH), before,
+            );
+        });
+    });
+
+    // Each membership transition is stored at the profile's
+    // path under its state's name: a profile DELETE hides
+    // none of them.
+    Deno.test('profile: a transition pair at its path stays',
+    async () => {
+        await withPiiFence('profile_transition', async ({
+            api, owner,
+        }) => {
+            const path = membershipProfilePathOf(
+                membershipNameOf(STARK, generateIdentifier()),
+            );
+            for (const name of ['accepted', 'removed']) {
+                await land(owner, oracleBind({
+                    path, name, method: 'PUT', body: '{}',
+                    secrets: new Uint8Array(0),
+                }));
+            }
+            await landErased(owner, path, PROFILE_DOCUMENT_NAME);
+            assertEquals([...await api.query<{
+                name: string;
+                method: string;
+            }>`
+                SELECT name, method FROM fa_message_pairs
+                WHERE path = ${path}
+                  AND name <> ${PROFILE_DOCUMENT_NAME}
+                ORDER BY response_at
+            `].map((row) => [row.name, row.method]), [
+                ['accepted', 'PUT'],
+                ['removed', 'PUT'],
+            ]);
+        });
+    });
+
+    // The policy's path clause: a pair named profile outside
+    // /invitations/ is no membership's profile, so its DELETE
+    // hides nothing.
+    Deno.test('profile: a profile pair outside /invitations/ stays',
+    async () => {
+        await withPiiFence('profile_outside', async ({
+            api, owner,
+        }) => {
+            const path = '/identities/' + generateIdentifier() + '/';
+            await landErased(owner, path, PROFILE_DOCUMENT_NAME);
+            assertEquals([...await api.query<{ method: string }>`
+                SELECT method FROM fa_message_pairs
+                WHERE path = ${path}
+                  AND name = ${PROFILE_DOCUMENT_NAME}
+                ORDER BY response_at
+            `].map((row) => row.method), ['PUT', 'DELETE']);
+        });
+    });
+
+    // The pii group's plan pin, over the profile's case of
+    // the policy.
+    Deno.test('profile: the head read walks the document index',
+    async () => {
+        await withPiiFence('profile_explain', async ({
+            schema, db, owner,
+        }) => {
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'One', CREATE)),
+                201,
+            );
+            assertStrictEquals(await statusOf(await deleteProfile(db)), 204);
+            assertStrictEquals(
+                await statusOf(await putProfile(db, 'Two', CREATE)),
+                201,
+            );
+            const neighbors = Array.from(
+                { length: EXPLAIN_NEIGHBORS },
+                () => oracleBind({
+                    path: PROFILE_PATH, name: generateIdentifier(),
+                    method: 'PUT', body: '{}',
+                    secrets: new Uint8Array(0),
+                }),
+            );
+            const landed = await new PostgresBackend(owner)
+                .executeLedger('blind', neighbors, undefined, undefined);
+            assert(
+                landed.every((answer) => answer.inserted),
+                'a neighbor did not land',
+            );
+            await owner.unsafe('ANALYZE fa_message_pairs');
+            const sent: {
+                readonly query: string;
+                readonly parameters: readonly unknown[];
+            }[] = [];
+            const recorded = connectPostgres(
+                urlWithSearchPath(apiUrl, schema),
+                {
+                    debug: (_connection, query, parameters) => {
+                        sent.push({ query, parameters });
+                    },
+                },
+            );
+            try {
+                const head = await new PostgresBackend(recorded)
+                    .read((tx) => tx.getHeadPair(
+                        PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+                    ));
+                assertStrictEquals(head?.method, 'PUT');
+                const reads = sent.filter(
+                    ({ query }) => /FROM fa_message_pairs/.test(query),
+                );
+                assertStrictEquals(reads.length, 1);
+                const plans = await recorded.unsafe<
+                    Record<string, unknown>
+                >('EXPLAIN ' + reads[0]!.query, reads[0]!.parameters);
+                assertMatch(
+                    plans.map((row) => String(row['QUERY PLAN']))
+                        .join('\n'),
+                    /Index Scan Backward using fa_message_pairs_document/,
+                );
+            } finally {
+                await recorded.end();
+            }
         });
     });
 }

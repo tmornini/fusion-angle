@@ -1,5 +1,10 @@
 import { log } from './logger.ts';
 import { showToast } from './toast.ts';
+import {
+    HTTP_GONE,
+    HTTP_NOT_FOUND,
+    RequestError,
+} from '../../shared/http-errors.ts';
 import type {
     RequestContext,
 } from '../../client/request-context.ts';
@@ -15,6 +20,14 @@ export function extractErrorMessage(
 ): string {
     if (err instanceof Error) return err.message;
     return fallback ?? String(err);
+}
+
+// A read refused because what it reads is not there: never
+// was, or was deleted. Reading it again finds the same.
+export function readIsGone(err: unknown): boolean {
+    return err instanceof RequestError
+        && (err.status === HTTP_NOT_FOUND
+            || err.status === HTTP_GONE);
 }
 
 // Navigation abort is teardown, not a fault. Name,

@@ -27,6 +27,16 @@ compose_postgres_url() {
 # HEAD, the build every binary service and host verb runs:
 # an ambient one is never read, and the callers' clean
 # trees make HEAD exact.
+# The server mails to an outbox: FA_MAIL_OUTBOX_DIRECTORY,
+# a directory minted here and bound at /srv/fa-outbox, the
+# one directory the compiled binary may write. It is 0733:
+# the image's user, another uid, makes and removes files
+# there, and only the host's user may list them. Its path
+# is canonical, the spelling docker binds. FA_MAIL_FROM
+# and FA_PUBLIC_ORIGIN are the stack's sender and the
+# origin its links name. compose_down_once removes the
+# directory with the stack.
+MINTED_OUTBOX_DIRECTORY=''
 mint_compose_env() {
     FA_POSTGRES_ROOT_PASSWORD="$(openssl rand -hex 16)"
     FA_POSTGRES_OWNER_PASSWORD="$(openssl rand -hex 16)"
@@ -39,13 +49,25 @@ mint_compose_env() {
     FA_PORT="$1"
     FA_COMMIT_LOG_BASE64="$(host_commit_log_base64 .)"
     FA_GIT_SHA="$(git rev-parse HEAD)"
+    FA_MAIL_FROM='walk@localhost'
+    FA_PUBLIC_ORIGIN="http://localhost:$1"
+    # Last, so a failure above leaves no directory behind.
+    MINTED_OUTBOX_DIRECTORY="$(mktemp -d \
+        "${TMPDIR:-/tmp}/fusion-outbox.XXXXXX")"
+    chmod 0733 "$MINTED_OUTBOX_DIRECTORY"
+    MINTED_OUTBOX_DIRECTORY="$(cd "$MINTED_OUTBOX_DIRECTORY" \
+        && pwd -P)"
+    FA_MAIL_OUTBOX_DIRECTORY="$MINTED_OUTBOX_DIRECTORY"
     export FA_POSTGRES_ROOT_PASSWORD FA_POSTGRES_OWNER_PASSWORD
     export FA_POSTGRES_API_PASSWORD FA_JWT_HMAC_SIGNING_KEY
     export FA_POSTGRES_OWNER_URL FA_POSTGRES_API_URL
     export FA_PORT FA_COMMIT_LOG_BASE64 FA_GIT_SHA
+    export FA_MAIL_FROM FA_PUBLIC_ORIGIN FA_MAIL_OUTBOX_DIRECTORY
 }
 
-# Take the stack down once, however many traps fire.
+# Take the stack down once, however many traps fire, and
+# then the outbox this shell minted, whose files hold live
+# links: one named by the environment alone is not ours.
 COMPOSE_DOWN_DONE=''
 compose_down_once() {
     if [ -n "$COMPOSE_DOWN_DONE" ]; then
@@ -53,6 +75,9 @@ compose_down_once() {
     fi
     COMPOSE_DOWN_DONE=1
     docker compose down --remove-orphans || true
+    if [ -n "$MINTED_OUTBOX_DIRECTORY" ]; then
+        rm -rf "$MINTED_OUTBOX_DIRECTORY"
+    fi
 }
 
 # Create fa_api_compose, an fa_api member, once a seed

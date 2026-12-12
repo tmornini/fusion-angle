@@ -306,7 +306,6 @@ export async function rehearse(
     const db = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
     await db.ensureTable();
     await scratch.transaction(

@@ -1,7 +1,12 @@
-import {
-    handleRequest,
-    type ClientFacadeAdapter,
+import type {
+    ApiRequestHandler,
+    ClientFacadeAdapter,
 } from '../api/api.ts';
+import type { Mail } from '../api/mail.ts';
+import {
+    alwaysSent,
+    type MemoryMailSender,
+} from '../api/mail-memory.ts';
 import {
     createHttpFacade,
     type HeaderFields,
@@ -12,6 +17,7 @@ import {
 import type { Client } from '../client/create-client.ts';
 import type { RequestContext } from '../client/request-context.ts';
 import { createAppClient } from '../web-app/app/client.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     recordingFetch,
     type SentRequest,
@@ -19,19 +25,20 @@ import {
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 
 // Test wrap: the real transport over a fetch that reaches
-// handleRequest in-process. Product boot uses the browser's
-// fetch; this stays off the server-core graph.
+// the API's handler in-process. Product boot uses the
+// browser's fetch; this stays off the server-core graph.
 
 export const IN_PROCESS_ORIGIN = 'http://localhost';
 const API_MOUNT = '/api';
 
-// What the server and the browser would do around
-// handleRequest: the adapter's simulated latency, once per
+// What the server and the browser would do around the API's
+// handler: the adapter's simulated latency, once per
 // request; the /api mount stripped
-// (server/http-server.ts:111-117); and the body framed with
+// (server/http-server.ts:151-158); and the body framed with
 // the content-length a browser sends.
-export function inProcessFetch(
+function inProcessFetchOver(
     adapter: ClientFacadeAdapter,
+    handle: ApiRequestHandler,
 ): typeof fetch {
     return async (input, init) => {
         await adapter.simulateLatency();
@@ -48,7 +55,7 @@ export function inProcessFetch(
         if (bytes.byteLength > 0) {
             headers.set('content-length', String(bytes.byteLength));
         }
-        return handleRequest(adapter, new Request(
+        return handle(adapter, new Request(
             IN_PROCESS_ORIGIN
                 + url.pathname.slice(API_MOUNT.length)
                 + url.search,
@@ -59,6 +66,17 @@ export function inProcessFetch(
             },
         ));
     };
+}
+
+// A fetch over a handler with a mail of its own, one per
+// call, whose every message is sent. A test that reads the
+// mail takes inPageMailClient.
+export function inProcessFetch(
+    adapter: ClientFacadeAdapter,
+): typeof fetch {
+    return inProcessFetchOver(
+        adapter, mailHandler(alwaysSent).handle,
+    );
 }
 
 export function wrapInPageAdapter(
@@ -75,6 +93,29 @@ export function inPageClient(
     adapter: ClientFacadeAdapter,
 ): Client {
     return createAppClient(wrapInPageAdapter(adapter));
+}
+
+// A client over an in-process handler whose mail the test
+// holds, for a test that reaches a mail door. Await
+// mail.supervisor.settled() before reading the sender or
+// the ledger.
+export function inPageMailClient(
+    adapter: ClientFacadeAdapter,
+): {
+    readonly client: Client;
+    readonly sender: MemoryMailSender;
+    readonly mail: Mail;
+} {
+    const { handle, mail, sender } = mailHandler(alwaysSent);
+    return {
+        client: createAppClient(createHttpFacade(
+            IN_PROCESS_ORIGIN,
+            inProcessFetchOver(adapter, handle),
+            TEST_GIT_SHA,
+        )),
+        sender,
+        mail,
+    };
 }
 
 // A context over the in-process handler, for a test that

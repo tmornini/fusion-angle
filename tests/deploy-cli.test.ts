@@ -11,6 +11,7 @@ import {
 } from './fixtures/fail-closed-tools.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
+import { existsSync } from '@std/fs';
 import { join } from '@std/path';
 
 type DeployResult = ToolRun & {
@@ -256,6 +257,7 @@ Deno.test('deploy source owns the local stack', () => {
         './bin/postgres-seed --postgres local "$MODE"',
         'compose_api_login',
         'docker compose up -d --wait server',
+        'echo "Outbox: $FA_MAIL_OUTBOX_DIRECTORY"',
     ].map((step) => src.indexOf(step));
     for (const [at, step] of order.entries()) {
         assert(step >= 0, `step ${at} missing`);
@@ -345,6 +347,13 @@ async () => {
                 'docker compose down --remove-orphans',
             ],
         );
+        // The served stack mails to the outbox compose-lib
+        // minted, its path printed once the server is up,
+        // and the teardown takes it with the stack.
+        const printed = /^Outbox: (\/\S+)$/m.exec(result.stdout);
+        assert(printed !== null, result.stdout);
+        assertMatch(printed[1]!, /\/fusion-outbox\.[^/]+$/);
+        assertStrictEquals(existsSync(printed[1]!), false);
     });
 });
 

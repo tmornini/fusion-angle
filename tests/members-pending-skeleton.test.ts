@@ -92,7 +92,6 @@ Deno.test(
             const db = new BackedDbAdapter(
                 new MemoryStorageBackend(),
                 () => gate.held,
-                () => {},
             );
             await seedAdminSchema(db);
             await seedHumanMember(db, MEMBER_ID, MEMBER_NAME);
@@ -131,11 +130,6 @@ Deno.test(
             );
         } finally {
             release();
-            const { deleteNotificationChannel } =
-                await import(
-                    '../client/broadcast-channel.ts'
-                );
-            deleteNotificationChannel();
             delete g['window'];
             delete g['MutationObserver'];
             delete g['document'];

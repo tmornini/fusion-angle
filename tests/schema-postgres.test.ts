@@ -6,11 +6,13 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
+    IDENTITY_CREATION_HOLD_BODY,
     ORGANIZATION_ROW_FOR_SHARE_BODY,
     ORGANIZATION_ROW_FOR_UPDATE_BODY,
     POSTGRES_FENCE,
     POSTGRES_MESSAGE_PAIRS_TABLE,
 } from '../api/schema-postgres.ts';
+import { ROOT_NAME, ROOT_PATH } from '../api/ledger-root.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import { sha256Hex } from '../shared/digest.ts';
 
@@ -96,4 +98,13 @@ Deno.test('the organization row functions read ORGANIZATIONS_PATH',
     ]) {
         assert(body.includes(path), body);
     }
+});
+
+// The hold writes the root's address as literals too, and
+// takes the row whole: a share would let two holders in.
+Deno.test('the creation hold reads the ledger root', () => {
+    const body = IDENTITY_CREATION_HOLD_BODY;
+    assert(body.includes("path = '" + ROOT_PATH + "'"), body);
+    assert(body.includes("name = '" + ROOT_NAME + "'"), body);
+    assert(body.endsWith(' FOR UPDATE'), body);
 });

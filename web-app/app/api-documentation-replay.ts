@@ -8,13 +8,19 @@
 //
 // Every replay runs on its own copy of the base state,
 // taken after the sign-ins, so a sample depends only on
-// the seeded rows and those sign-ins (plan D4).
+// the seeded rows and those sign-ins (plan D4). Each state
+// holds an API handler over a mail of its own, so no sample
+// spends another's mail caps, and work a request leaves
+// running settles before the next request is sent.
 //
 // Nothing here reads the environment or sets a timer. The
 // generator runs this under pins that leave a fake clock
 // installed, where a timer would never fire.
 
-import { requestHandlerFor } from '../../api/api.ts';
+import {
+    requestHandlerFor,
+    type ApiRequestHandler,
+} from '../../api/api.ts';
 import { isSystemStatusPath } from '../../api/system-status.ts';
 import { EXAMPLE_COMMIT } from
     '../../api/http-status-documents.ts';
@@ -24,6 +30,11 @@ import { MemoryStorageBackend } from
 import type { BackedDbAdapter } from '../../api/db-backed.ts';
 import { memoryDbAdapterOver } from '../../api/db-memory.ts';
 import { postSeedLanding } from '../../api/ledger-seed.ts';
+import { mailOf, type Mail } from '../../api/mail.ts';
+import {
+    alwaysSent,
+    MemoryMailSender,
+} from '../../api/mail-memory.ts';
 import {
     rehearseMockData,
     type SeededCredentials,
@@ -82,6 +93,9 @@ export interface RecordedExchange {
 
 export interface ReplayState {
     readonly adapter: BackedDbAdapter;
+    // The API over this state's own mail.
+    readonly handle: ApiRequestHandler;
+    readonly mail: Mail;
 }
 
 export interface SignedIn {
@@ -120,6 +134,7 @@ export interface ReplayStage {
 const API_MOUNT = '/api';
 // The gate reads a request's path and query, never its
 // origin; a Request needs an absolute URL to carry them.
+// A replayed mail's link names it too; no sample shows one.
 const REPLAY_ORIGIN = 'http://localhost';
 export const AUTHORIZE_TARGET = API_MOUNT + '/authentication/authorize';
 export const TOKEN_TARGET = API_MOUNT + '/authentication/token';
@@ -156,16 +171,29 @@ export async function openReplayStage(): Promise<ReplayStage> {
     await postSeedLanding(backend, seed.rehearsal);
     return {
         credentials: seed.credentials,
-        base: { adapter: memoryDbAdapterOver(backend) },
-        copy: () => ({
-            adapter: memoryDbAdapterOver(backend.copy()),
-        }),
+        base: replayStateOver(backend),
+        copy: () => replayStateOver(backend.copy()),
         send,
         signIn,
     };
 }
 
-const apiHandler = requestHandlerFor(EXAMPLE_COMMIT);
+// A state over `backend`, with a handler and a mail of its
+// own: the memory sender takes every message.
+function replayStateOver(
+    backend: MemoryStorageBackend,
+): ReplayState {
+    const mail = mailOf(
+        new MemoryMailSender(alwaysSent),
+        REPLAY_ORIGIN,
+        Date.now,
+    );
+    return {
+        adapter: memoryDbAdapterOver(backend),
+        handle: requestHandlerFor(EXAMPLE_COMMIT, mail),
+        mail,
+    };
+}
 
 // What the server and a client do around the API's handler:
 // the /api mount stripped, the body framed with its
@@ -198,7 +226,7 @@ async function send(
     for (const [name, value] of sent) {
         headers.append(name, value);
     }
-    const answered = withApiResponseDefaults(await apiHandler(
+    const answered = withApiResponseDefaults(await on.handle(
         on.adapter,
         new Request(
             url,
@@ -209,6 +237,9 @@ async function send(
             },
         ),
     ));
+    // Work the request left running ends with its exchange,
+    // never inside the next one.
+    await on.mail.supervisor.settled();
     return {
         request: {
             method: request.method,

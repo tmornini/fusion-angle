@@ -3,6 +3,8 @@ import {
     memoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { decodeAccessToken } from '../api/access-token.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { membershipOf } from '../api/memberships.ts';
@@ -23,6 +25,7 @@ import {
 import { landMembership } from
     './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { seedFixtureCredential } from './identity-fixtures.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { generateIdentifier } from
@@ -76,7 +79,7 @@ Deno.test('accept writes the seat at the invitation'
     const db = await seededMockDb();
     const admin = await organizationToken(
         TONY, ORGANIZATION_TWO);
-    const grant = await handleRequest(db, req(
+    const grant = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
             email: 'sarah.chen@company.com',
@@ -135,6 +138,7 @@ Deno.test('mint bakes claim roles from a seat, not a'
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
     await seedSeat(db, STARK, TONY, 'admin', AT);
+    await seedFixtureCredential(db, TONY);
 
     const bearer = await devToken(TONY);
     const tokenRequest = framedRequest(

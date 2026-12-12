@@ -66,7 +66,15 @@ every request (`incomingContext`), then `dispatched`:
    is in `AUTHENTICATION_ROUTES`.
    `authenticateRequest` answers 401
    `{ error: 'invalid_token' }` even on an unknown
-   path (never a route-topology oracle). Then
+   path (never a route-topology oracle), with
+   `WWW-Authenticate: Bearer realm="api"` where no
+   bearer was sent and `Bearer realm="api",
+   error="invalid_token"` where one was refused, and
+   no more (RFC 6750 §3, §3.1;
+   `unauthorizedBearerResponse`,
+   `api/bearer-challenge.ts`). The scheme matches
+   `Bearer` by case (TODO.md files the match RFC
+   9110 §11.1 asks for). Then
    unmatched 404, identifier params, `fenceRequest`,
    nested org must equal fenced org (mismatch 403,
    fixed body, no auto-exchange), `authorizeRequest`.
@@ -81,6 +89,10 @@ every request (`incomingContext`), then `dispatched`:
    Absent, orphan, and foreign are that same 403,
    not 404. `POST identities/` is not this fence; it
    creates a person only, and `kind: 'service'` is 400.
+   `PUT identities/:id` never changes a kind: a body
+   naming a kind other than the live head's is 409
+   `the kind cannot be changed`, after the conditional
+   and before anything lands (`putIdentityDocument`).
    `GET identities/` is the accepted-membership
    roster: it lists co-members of the claim
    organization, AI and service members included.
@@ -112,17 +124,37 @@ every request (`incomingContext`), then `dispatched`:
     runs after the fence and throws a document's miss
     (403 for a foreign owner, 404 otherwise); the gate
     then answers a deleted head 410 and serves a live
-    one (`servedSelection`). Auth grants intercept into
+    one (`servedSelection`). A stream route answers its
+    handler's own response instead: see The
+    notification stream. Auth grants intercept into
     `postToken` / `postAuthorize`. Missing verb → 405.
+    `authentication/password-tickets/` is the POST
+    arm that answers forgot password (`api/api.ts`,
+    `api/forgot-password.ts`): any other verb is 405
+    with `Allow: POST`, judged right after the route
+    match. Framing, a carried `Request-ID`, and
+    `Operation-ID` (steps 1, 2, and 4) are judged before
+    it; the route is bearer-exempt, so nothing else is. A
+    well-formed body is answered 202 `{}` before any
+    read, and its work runs after the answer. A body that
+    is not exactly `{ "email": <address> }`, the address
+    a mailbox (`shared/mailbox.ts`), is 400. An address
+    asked for more than three times in the hour is 429
+    (the forgot counter, `api/mail.ts`), and so is a
+    client address past the edge's five a minute, a limit
+    this door shares with authorize and with the token
+    door's `authorization_code` and `client_credentials`
+    grants (`server/throttle.ts`).
     The `status` row offers GET for the catalog alone:
     Status answered it, and its `select` never runs.
 
 ## Bearer-exempt set
 
 Pointer: `AUTHENTICATION_ROUTES` in `api/request-auth.ts`.
-The set is `authentication/token` and
-`authentication/authorize`. Nothing else. An unmatched
-path is never exempt.
+The set is `authentication/token`,
+`authentication/authorize`, and
+`authentication/password-tickets/` (forgot password).
+Nothing else. An unmatched path is never exempt.
 
 `STATUS_ROUTE` (`status`, in the same file) is not a
 member. The gate answers it at Status, before the bearer
@@ -341,7 +373,7 @@ keep the GET's order.
 | Route | Searched fields |
 |---|---|
 | `organizations/:id/work-orders/` | id; the flow graph's name; the creating flow's id and name; state; the current node's name and task instructions; the transition's member id and name; the live claim holder's id and name; the bound record type id and instance id; the bound instance's values the caller's roles may read; every uncleared event field value. The organization's own id is not a field |
-| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; the invitee's name and email while the GET serves them (removed PII is not searched); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, only for an organization admin and only on accepted seats |
+| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; the invitee's name and email while the GET serves them (removed PII is not searched); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, read from the profile document the organization admin's read joins, so only for an organization admin |
 | `organizations/:id` | ideas, projects, and members, below |
 
 The memberships QUERY takes `?state=accepted|removed`,
@@ -374,9 +406,9 @@ through E are the write shapes the spec audits
 
 | Conditional | Takes | Routes |
 |---|---|---|
-| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release |
-| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id` |
-| `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, and the identity-nest membership PUTs (accept and decline) |
+| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release, the membership profile's included |
+| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile` |
+| `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, the identity-nest membership PUTs (accept and decline), and Resend, `organizations/:id/invitations/:membership-id/deliveries/`, whose If-Match names the invitation's head and holds when any tag of its list names it (RFC 9110 §13.1.1) |
 | `none` | no conditional | class D POST creates; class E operations: the invitation POST, token rotation and revocation |
 
 The instance PATCH does two writes: If-None-Match: *
@@ -489,24 +521,115 @@ the invitation item
 `POST organizations/:id/invitations/` →
 `postOrganizationInvitation`
 (`api/invitations-domain.ts`). Conditional `none`.
-The body is `{ email, at, expiresAt }`. A name never
-written, or a declined, revoked, or removed head,
-lands `pending` as the handler's genesis or in order
-on the head. A pending invitation sent again stores
-nothing and answers that head. An accepted membership
-answers 409. One email under one organization names
-one document, `<organization-id>:<identity-id>`.
-`expiresAt` is required and strictly after `at`.
+The body is `{ email, at, expiresAt }`, the address
+trimmed, lowercased, and judged a mailbox; `expiresAt`
+is required and strictly after `at`. Any address may be
+invited. The handler reads which identity's live PII
+holds it and, where none does, mints a new identity id;
+it reads the membership head and the person's credential
+heads either way. A name never written, or a declined,
+revoked, or removed head, lands `pending` as the
+handler's genesis or in order on the head. One
+statement, in a transaction that first takes the
+identity-creation hold (`holdIdentityCreation`; SCHEMA.md
+`## The fence`) and reads the address's holder again:
+the received POST, at `/invitations/<name>/` named
+`pending`; the pending membership, the parent; for a new
+address, `PUT /identities/<id>` `{ id, kind: 'person' }`
+and its PII `{ name: '', email, phone: '', bio: '' }`,
+each a handler genesis; and, where the person holds no
+live password, a password ticket that expires with the
+invitation or fourteen days after the request, whichever
+is earlier (`invitationTicketExpiry`,
+`api/password-tickets.ts`); the invitation keeps the
+lifetime its client chose. A holder that changed between the two reads,
+or a statement that finds the membership head moved since
+its read (stale or refused), lands nothing and the attempt
+starts again, so a double submit is served the first
+one's invitation, never a 409 or a 412. After the
+commit the mail goes: a set-password link where a ticket
+rode, else a notice with the sign-in link. Then the
+delivery event lands, in a second statement under the
+POST's operation id (Resend, below, says where). One
+email under one organization names one document,
+`<organization-id>:<identity-id>`.
+
+| Answer | When |
+|---|---|
+| 201 | landed: the pending membership, `Location` the invitation item |
+| 200 | a pending invitation sent again, a double submit's second among them: its head, served; nothing stored, sent, or counted |
+| 400 | a body fault, as above; any conditional |
+| 403 | a member token, or a foreign organization path, before any read |
+| 409 | an accepted membership here (`no transition from accepted to pending for the admin`, `ALREADY_MEMBER_REFUSAL`, `shared/membership-refusal.ts`, which the client tells apart); three attempts whose holder or membership head moved under them (`the invitation contended; retry`) |
+| 429 | the invitation counter, five an hour per organization and address (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), asked once the membership is judged and before any statement: nothing lands and nothing is sent |
+| 500 | a handler built with no mail; a sender that throws, after the statement landed, with no delivery event |
+
+An address that names no identity is not an error: the
+404 it once answered is gone. The 201, the 429, the
+invitations views, the delivery event, and Resend's 201
+say the same of a new address as of a person with a
+password, but for ids and stamps
+(`tests/invitation-surfaces.test.ts`). Only a person
+already accepted here meets the 409 a new address never
+does, which tells only this organization's own roster.
+The mock seed lands its one pending invitation through
+`postSeedInvitation` (`api/invitations-domain.ts`,
+called from `api/mock-data.ts`), the same membership
+former without the hold, a ticket, a send, or a
+delivery event: the seed has no sender, and an event
+for a mail never sent would be false, so that
+invitation reads as not delivered.
+
+**Resend.**
+`POST organizations/:id/invitations/:membership-id/deliveries/`
+→ `postInvitationDelivery` (`api/invitations-domain.ts`),
+an organization admin's. Conditional `in-order`. The
+body is `{ at }`. It mints a ticket that expires with
+the invitation or fourteen days after the Resend,
+whichever is earlier, where the invitee holds no live
+password, landed alone before the send so the mailed
+link is live, else it sends the notice; earlier tickets
+stay valid to their own expiry, and the invitation's
+head does not move. Then one statement: the received POST, at
+`/invitations/<name>/` named `deliveries`, and its
+delivery event, the parent the 201 answers.
+
+| Answer | When |
+|---|---|
+| 201 | sent or not, the event landed: the event's state, `{ at, outcome }`, `Location` the event's id, a relative reference that resolves under the Resend's own target, `/api/organizations/<organization-id>/invitations/<membership-id>/deliveries/<id>`, which no GET serves yet |
+| 400 | a body other than `{ at }`; a malformed If-Match; an If-None-Match without one (`requires If-Match`) |
+| 403 | a member token; a foreign organization path; a membership name whose organization half is not the path's |
+| 404 | no invitation of that name here |
+| 409 | the invitation is not pending, or has expired by the request's moment, or the invitee's live PII holds no address |
+| 412 | an If-Match none of whose tags names the invitation's head; If-Match and If-None-Match together, at the gate (`cannot both hold`) |
+| 428 | no If-Match |
+| 429 | the Resend counter, three an hour per invitation (`RESEND_MAIL_LIMIT`, `api/mail.ts`), asked after every judgment above: nothing is minted, sent, or landed |
+| 500 | a handler built with no mail; a sender that throws, with any ticket it minted landed and no event |
+
+The 403s come at the gate, before any read of an
+identity, and so do the 400s and 428 of the headers and
+the 412 of both headers together. The 404 and the 409s
+answer before the 412 of a stale If-Match, as RFC 9110
+§13.2.1 has a server ignore a precondition then.
+A delivery event, the invitation POST's or Resend's,
+rests at `/invitations/<membership-name>/deliveries/`
+under a name the handler mints, a handler genesis whose
+state is `{ at, outcome }`, `at` the request's moment
+and `outcome` `sent`, `refused`, or `unreachable`; it
+holds no address and no token. A pending row of the
+invitations views, and the item GET of a pending
+invitation, join the latest as `latest_delivery`.
 
 **Membership statement.**
 `POST organizations/:id/memberships/` →
 `postOrganizationMembership`. The body carries a
-required `kind`: `human`, `ai`, or `service`. A missing
-or unknown kind is 400. One statement, three
+required `kind`: `ai` or `service`. A missing or unknown
+kind is 400, `human` among them (`invalid member kind
+"human" on MembershipCreate`): a person joins by
+invitation alone, and the profile PUT below writes a
+profile once the seat is accepted. One statement, three
 handler-declared geneses, and the kind picks the last
 two:
-- human: the accepted membership at `/invitations/`, the
-  `person` identity, and its PII
 - ai: the accepted membership, a `service` identity, and
   the `organizations/<organization-id>/ai-agents/<id>`
   document
@@ -515,9 +638,46 @@ two:
   `organizations/<organization-id>/services/<id>`
   document
 
-201 the membership. Location the invitation item. A
-resend is 409. A member token is 403. An `ai` or
-`service` body with `type: 'admin'` is 400.
+201 the membership. Location the invitation item. An
+accepted invitation lands no profile: that seat has none
+until an organization admin writes one. A resend is 409.
+A member token is 403. An `ai` or `service` body with
+`type: 'admin'` is 400.
+
+**Membership profile.**
+`organizations/:id/invitations/:membership-id/profile`:
+what one organization says about the person in one seat,
+the organization's own document beside the membership.
+The body is `{ title, department, strengths,
+team_dimensions }`, all four required, and a GET serves
+it with `id`, the membership name. It is stored at
+`('/invitations/<organization-id>:<identity-id>/',
+'profile')`, as PII is stored at
+`('/identities/<id>/', 'pii')`. The identity document is
+`{ kind }` alone, and the gate refuses the four profile
+keys on it. GET is 200, 404 for a profile never written,
+and 410 after a removal. PUT is `required`:
+If-None-Match: * creates and answers 201, If-Match
+replaces and answers 200, neither is 428, and a stale or
+never-written If-Match is 412. DELETE lands a tombstone
+and answers 204; its conditional is `optional`, so a
+stale If-Match on a live profile is 412, a profile
+already removed is 204 and stores nothing, and a profile
+never written is 404. A removed profile is written again
+with If-None-Match: *. Every verb needs the `admin`
+role: an organization admin alone reads, writes, and
+removes, and a member, the person themselves included,
+is 403. A membership name whose organization half is not
+the path's is 403, and so is a foreign path. A PUT
+needs an accepted membership on a human seat: a name
+never written is 404, a pending, declined, revoked, or
+removed membership is 409, and a `service` identity's
+seat is 409. A GET and a DELETE need only the profile,
+so an organization admin reads and removes a former
+member's. The profile outlives the membership's removal
+and the removal of the identity's PII. Removing it hides
+its earlier pairs from the `fa_api` login (SCHEMA.md
+`## The fence`); `fa_owner` reads them all.
 
 **Organization member documents.**
 `organizations/:id/ai-agents/` and
@@ -598,15 +758,26 @@ A read of the organization nest (`memberships/`,
 serves the stored body plus `identity_kind`, `'person'`
 or `'service'`, derived from the seat's identity
 document in the transaction that read the seat and
-never stored, plus `invitee_name` and `invitee_email`
-from live PII when that slot exists (a removed PII
-omits them). A member is human if and only if its
-`identity_kind` is `'person'`. The item PUT genesis
-(`If-None-Match: *`) on
+never stored, plus from live PII `invitee_email` when
+the slot holds an address and `invitee_name` when the
+name is not empty and the row is `accepted` or
+`removed` (a removed PII omits both). Each row is judged
+by its own state, so a `pending`, `declined`, or
+`revoked` row carries no name on any of the three reads,
+and a `pending` row carries `latest_delivery` when an
+event landed (Resend, above). A member is human if and
+only if its `identity_kind` is `'person'`. The item PUT
+genesis (`If-None-Match: *`) on
 `organizations/:id/invitations/:membership-id` naming
 an identity with no identity document answers 404, and a
 read of a seat with no identity document answers 500,
-which signals a store bug. Every member kind, human, AI,
+which signals a store bug. A caller holding the `admin`
+role also reads `profile: { title, department,
+strengths, team_dimensions }` joined onto a seat that has
+one, only a human seat can, on those three reads and in
+the organization QUERY's people parts; no other caller's
+read carries the key, and a seat with no profile
+carries none. Every member kind, human, AI,
 and service, uses a seat on the organization's Seats
 bar. The organization page's Active People stat counts
 person seats only.
@@ -634,14 +805,71 @@ names. `…/versions/` serves every PUT pair,
 `multipart/mixed`, oldest first. A tag that names no
 PUT pair is 404.
 
+**The notification stream.**
+`GET identities/:id/notifications` answers
+`text/event-stream` with `Cache-Control: no-store,
+no-transform`, and holds the response open
+(`api/notification-hub.ts`). A stream is its token's
+own identity's: another identity's `:id` is 403, at the
+identity fence for one outside the organization and at
+the route for a co-member, an organization admin's
+included. An identity with no organization reaches it,
+as it reaches its invitations. A stream hears its
+identity and the one organization the request fence
+resolved for its token, so a flat login token hears its
+default organization and an identity with no
+organization hears its identity alone. An event too
+large for one NOTIFY names everybody and rings every
+stream: past 8000 bytes, `notifyPayload`
+(`api/advisory-lock.ts`) mints `{"kind":"full"}` in its
+place. No product event reaches that bound: an event
+names one organization and a few identities, and a
+body's `identity_id` names none of them, which `a
+9000-byte body identity_id names no bell`
+(`tests/operation-bell.test.ts`) pins. No bearer, or
+one refused, is the bearer gate's 401 with its
+challenge (step 5), and so is an open whose token
+expired while it waited.
+
+The hub, one per served adapter, subscribes to the bell
+on the first open that needs it; over Postgres that is
+the process's one LISTEN connection. An open awaits the
+bell, then judges two caps,
+`FA_NOTIFICATION_STREAMS_PER_IDENTITY` and
+`FA_NOTIFICATION_STREAMS_PER_PROCESS`: over either is
+429. A bell that cannot be heard, or a hub released at
+shutdown, is 503. Each 429 and 503 carries `Retry-After`,
+the heartbeat's seconds. It never answers 404.
+
+The frames are `shared/notification-frames.ts`'s: open
+(`event: open\ndata: open\n\n`) first, then a ring
+(`event: ring\ndata: ring\n\n`) for each write whose
+event the stream hears, and a heartbeat
+(`: heartbeat\n\n`) every
+`FA_NOTIFICATION_HEARTBEAT_SECONDS` between them, unless
+a frame waits untaken. No frame carries `id:` or
+`retry:`. A ring names nothing: the reader reads again.
+The hub holds one ring, and no queue, for a stream whose
+writer has not taken the last; the server's writer takes
+each frame as it is enqueued, so a reader may find
+several rings waiting, and reads once for them. A stream
+ends at the earlier of its token's `exp` and one access
+lifetime (15 minutes) after it opened, when the bell is
+lost, when the hub is released at shutdown, or when the
+client goes away. Its request is logged as it opens,
+and `notification stream ended` names its `durationMs`
+and `reason` (`expired`, `bell-lost`, `drained`, or
+`client`). The API documentation lists the route with
+no sample, since a replay would never end.
+
 **Token grant dispatch.**
 `POST authentication/token` → `postToken`
 (`api/authentication.ts`). `POST
 authentication/authorize` → `postAuthorize`.
 grant_type: authorization_code, refresh,
 token-exchange, client_credentials. Authorize
-method: password. passkey, provider, and oidc
-answer 501. A grant keeps OAuth's response on its
+methods: password and set-password. passkey,
+provider, and oidc answer 501. A grant keeps OAuth's response on its
 received pair; its token events land beside it as
 siblings (class E, no client latch). An issued jti is
 the handler's genesis; a later event of a jti lands in
@@ -660,8 +888,22 @@ body. The code grant's 401 wire body is
 that from `invalid or used authorization code`, maps
 a client_credentials replay of `invalid_grant` to
 the same body, maps `missing refresh token` to the
-same body, and maps a failure that starts with
-`invalid client_assertion` to `invalid_client`. An
+same body, maps `refresh token outlives its session`
+(a refresh token signed for longer than its 12-hour
+session) to the same body, maps `refresh token is not
+an exchange subject` (a refresh token presented as the
+exchange's Bearer) to `invalid_request` (RFC 8693
+§2.2.2), and maps a failure that starts with
+`invalid client_assertion` to `invalid_client`. A
+code whose `credential_id` no longer names the
+identity's current password credential is that same
+`invalid or used authorization code`. A person's
+tokens carry the claim `credential` (ARCHITECTURE.md
+`## Tenancy`), and `wireGrantError` maps a refresh or
+exchange refused by it, `token credential is not
+current` or `token names no credential`, to
+`token chain revoked`: the answer is a revoked
+chain's, whole, and the reason is the log's. An
 absent refresh cookie is that missing-token grant,
 and the token door does not log it. The token
 door's other 401 strings pass through:
@@ -675,11 +917,44 @@ and `invalid refresh token: ` plus one of
 `wrong audience`, `not yet valid`, or `expired`.
 `invalid_token` is the protected-route bearer
 failure (`unauthorizedBearerResponse`).
-`authentication/token` and
-`authentication/authorize` are bearer-exempt and do
-not emit it. Authorize's 401 is `invalid_grant`
-(`invalid credentials`). PKCE: authorize without
+The three bearer-exempt doors (`AUTHENTICATION_ROUTES`)
+never emit it. `authentication/token` answers 401 with
+the bodies above. Authorize's 401 is `invalid_grant`,
+for `invalid credentials` and for every refusal of a
+set-password ticket. `authentication/password-tickets/`
+answers no 401: a well-formed ask is 202 whoever the
+address names. PKCE: authorize without
 S256 is 400; redeem verifies S256.
+
+`set-password` redeems a mailed ticket: the credential is
+`Authorization: Basic <token>:<new password>`, the first
+colon ending the token, and the answer is a code as the
+password method's is. It is judged in this order. A
+credential key in the body is 400, and so is no S256
+challenge, and then a `client_id` that is absent or not a
+string. A header that is absent, not Basic, or holds no
+colon or a password under 15 characters is 400 `a new
+password is at least 15 characters`. Then the ticket:
+every refusal of it (unknown, spent, expired, superseded,
+or no address) is sign-in's 401
+`{"error":"invalid_grant"}`, byte for byte, with its kind in
+the log alone. A live ticket whose person has no name needs
+one: 400 `a name is required`; and a named person who sends
+a `name` key is 400 `the name is already set`; each leaves
+the ticket live. A statement that goes stale starts again
+from the verdict, and the third stale attempt is 409
+`set-password contended`, with the link alive. Only the PII
+of a person with no name, written under three attempts in a
+row, goes stale that often: a ticket spent meanwhile is the
+401 at the next verdict. On success one statement lands
+four rows, or five: the received pair, the credential, the
+code, which names that credential, the ticket's DELETE,
+and the PII successor where the name was blank. It writes
+no token document and reads none, so no session of the
+person can refuse it or grow it. The person's other
+sessions end by the credential they name (ARCHITECTURE.md
+`## Tenancy`), each at its next refresh or exchange; the
+session this code mints names the new one.
 
 ## Why composition is store-level
 
@@ -696,8 +971,8 @@ HTTP nest. Validators, crypto, hash, and
 
 ## Seed pair formation
 
-Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2553`, root
-included; bootstrap eight, root included. Pinned by
+Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2565`, root
+included; bootstrap nine, root included. Pinned by
 `tests/mock-data-pairs.test.ts`. A pair's request holds
 what was received, or nothing. A seeded row was never
 received, so every seeded row stores an empty request,

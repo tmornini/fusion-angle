@@ -32,6 +32,10 @@ Request log: a file beside the site. Its
 path prints at startup. The site directory
 is $TMPDIR/fusion-develop
 (FA_DEVELOP_DIR overrides it).
+
+Outbox: a directory beside the site that
+holds each mail the server sends, one file
+apiece. Its path prints with the sign-ins.
 USAGE
 }
 
@@ -72,8 +76,16 @@ ALLOW_ENV="$ALLOW_ENV,FA_JWT_HMAC_SIGNING_KEY,FA_PORT"
 ALLOW_ENV="$ALLOW_ENV,FA_TRUSTED_PROXY_HOPS"
 ALLOW_ENV="$ALLOW_ENV,FA_GIT_COMMIT_LOG"
 ALLOW_ENV="$ALLOW_ENV,FA_GIT_SHA"
+ALLOW_ENV="$ALLOW_ENV,FA_NOTIFICATION_STREAMS_PER_IDENTITY"
+ALLOW_ENV="$ALLOW_ENV,FA_NOTIFICATION_STREAMS_PER_PROCESS"
+ALLOW_ENV="$ALLOW_ENV,FA_NOTIFICATION_HEARTBEAT_SECONDS"
 # Each child is granted its own login's URL and no other.
+# The server reads the four mail names, the key under
+# every transport, where an ungranted read is NotCapable.
 SERVE_ALLOW_ENV="FA_POSTGRES_API_URL,$ALLOW_ENV"
+SERVE_ALLOW_ENV="$SERVE_ALLOW_ENV,FA_MAIL_TRANSPORT"
+SERVE_ALLOW_ENV="$SERVE_ALLOW_ENV,FA_MAIL_API_KEY"
+SERVE_ALLOW_ENV="$SERVE_ALLOW_ENV,FA_MAIL_FROM,FA_PUBLIC_ORIGIN"
 SEED_ALLOW_ENV="FA_POSTGRES_OWNER_URL,$ALLOW_ENV"
 
 CLEANED=''
@@ -89,6 +101,13 @@ session_paths() {
     mkdir -p "$SESSION_ROOT"
     SESSION_ROOT="$(cd "$SESSION_ROOT" && pwd)"
     SITE="$SESSION_ROOT/site"
+    # The server's outbox: its owner's alone, as boot
+    # requires, and named canonically, the one spelling
+    # its write grant admits.
+    OUTBOX="$SESSION_ROOT/outbox"
+    mkdir -p "$OUTBOX"
+    chmod 0700 "$OUTBOX"
+    OUTBOX="$(cd "$OUTBOX" && pwd -P)"
 }
 
 cleanup() {
@@ -146,7 +165,8 @@ start_server() {
     # two reads of git cannot split them.
     export FA_GIT_SHA="${FA_GIT_COMMIT_LOG%% *}"
     deno run --frozen --no-prompt --allow-net \
-        --allow-read="$SITE" \
+        --allow-read="$SITE,$OUTBOX" \
+        --allow-write="$OUTBOX" \
         --allow-env="$SERVE_ALLOW_ENV" \
         server/develop-main.ts "${SITE}/" \
         >> "$REQUEST_LOG" &
@@ -272,9 +292,16 @@ fi
 
 export COMPOSE_PROJECT_NAME=fa-develop
 export FA_PORT="$PORT_ARG"
+export FA_NOTIFICATION_STREAMS_PER_IDENTITY=16
+export FA_NOTIFICATION_STREAMS_PER_PROCESS=1024
+export FA_NOTIFICATION_HEARTBEAT_SECONDS=20
 mint_compose_env "$PORT_ARG"
 session_paths
 trap cleanup EXIT
+# The server's mail env, minted for it as its logins are.
+export FA_MAIL_TRANSPORT="outbox:$OUTBOX"
+export FA_MAIL_FROM=develop@localhost
+export FA_PUBLIC_ORIGIN="http://localhost:$PORT_ARG"
 trap 'exit 130' INT
 trap 'exit 143' TERM
 docker compose down --remove-orphans
@@ -303,6 +330,7 @@ if [ -n "$SEED_TEXT" ]; then
     echo
     printf '%s\n' "$SEED_TEXT"
 fi
+echo "Outbox: $OUTBOX"
 echo "Press Return to redeploy."
 echo "Request log: $REQUEST_LOG"
 run_server

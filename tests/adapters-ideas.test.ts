@@ -633,7 +633,7 @@ async () => {
     );
     const leaver = await getHumanMember(ctx, leaverId);
     assert(leaver !== null);
-    await postMembershipRemoval(ctx, leaver);
+    await postMembershipRemoval(ctx, leaver.member);
     const rows = await getIdeas(ctx);
     assertStrictEquals(rows.length, 1);
     assertStrictEquals(rows[0]!.idForLink(), ideaId);
@@ -662,7 +662,7 @@ Deno.test(
             ctx, 'RPzLGrWcstxLaHoBcViPLQ',
         );
         assert(leaver !== null);
-        await postMembershipRemoval(ctx, leaver);
+        await postMembershipRemoval(ctx, leaver.member);
         const rows = await getIdeas(ctx);
         assertStrictEquals(rows.length, 6);
         const submissions = await Promise.all(

@@ -220,6 +220,9 @@ if [ -n "$LOCAL_PORT" ]; then
     ./bin/postgres-seed --postgres local "$MODE"
     compose_api_login
     docker compose up -d --wait server
+    # Below the sign-ins the seed printed: where the
+    # server's mail lands, one file apiece.
+    echo "Outbox: $FA_MAIL_OUTBOX_DIRECTORY"
 
     # Park until interrupt; the trap downs compose.
     while true; do

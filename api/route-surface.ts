@@ -8,6 +8,8 @@ export type HttpVerb = (typeof HTTP_VERBS)[number];
 
 // A row's `query` key is the GET's query-string judge, not
 // the QUERY method: a QUERY is offered by `selectMatching`.
+// A GET is offered by `select`, or by `stream`, whose
+// answer does not end.
 export function offeredVerbs(
     row: Route,
 ): readonly HttpVerb[] {
@@ -15,6 +17,7 @@ export function offeredVerbs(
         (key) =>
             key !== 'segments'
             && key !== 'select'
+            && key !== 'stream'
             && key !== 'selectMatching'
             && key !== 'query'
             && !(HTTP_VERBS as readonly string[])
@@ -32,6 +35,7 @@ export function offeredVerbs(
     return HTTP_VERBS.filter((verb) =>
         verb === 'get'
             ? row.select !== undefined
+                || row.stream !== undefined
             : verb === 'query'
                 ? row.selectMatching !== undefined
                 : row[verb] !== undefined);

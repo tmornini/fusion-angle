@@ -58,6 +58,10 @@ const NAMED_EXEMPT_ROUTE_PATTERNS:
         'organizations/:id/memberships/',
         'organizations/:id/invitations/:membership-id',
         'identities/:id/invitations/:membership-id',
+        // Resend forms its own pairs too: the received
+        // request and its delivery event, after the send.
+        'organizations/:id/invitations/:membership-id'
+            + '/deliveries/',
     ]);
 
 Deno.test('every write-verb route is pair-wired or named exempt',

@@ -1,4 +1,4 @@
-import { assert } from '@std/assert';
+import { assert, assertStrictEquals } from '@std/assert';
 import { buildMembers } from
     '../../api/mock-data/members.ts';
 import {
@@ -16,9 +16,11 @@ import {
     type Page,
     type RequestHold,
     withHeldRequests,
+    writeBehindPages,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { sleep } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 
@@ -28,9 +30,12 @@ const TYPO = 'Rodrigez';
 // A service member the seed does not carry, written after
 // the page painted its roster.
 const NEWCOMER = 'Quillfeather';
-// One cross-tab event rings the human, AI, and service
-// bells, and each re-reads the roster.
-const BELLS = 3;
+// One ring wakes the human, AI, and service channels at
+// once, and the page hears all three with one handler: one
+// read of the roster.
+const BELL_READS = 1;
+// Long enough for a surplus read to be sent and held.
+const STAY_MS = 1500;
 
 function seededId(name: string): string {
     const member = buildMembers().find((m) => m.name === name);
@@ -172,15 +177,6 @@ function holdRosterReads(
     );
 }
 
-// Another tab's write, as this tab hears it.
-async function ringBells(page: Page): Promise<void> {
-    await page.evaluate(`(() => {
-        const bus = new BroadcastChannel('fusion-angle:data');
-        bus.postMessage({ kind: 'full' });
-        bus.close();
-    })()`);
-}
-
 function hasRow(id: string): string {
     return `JSON.parse(${ROW_IDS}).includes(${
         JSON.stringify(id)
@@ -199,19 +195,28 @@ Deno.test(
                     origin.db, await adminToken(),
                 );
                 const newcomer = generateIdentifier();
-                await postServiceMemberCreation(ctx, newcomer, {
-                    name: NEWCOMER + ' relay',
-                    description: 'Relays the nightly build.',
-                });
+                // The painted roster stays stale until the
+                // write below: this one rings no page.
+                await origin.withBellMuted(() =>
+                    postServiceMemberCreation(ctx, newcomer, {
+                        name: NEWCOMER + ' relay',
+                        description: 'Relays the nightly build.',
+                    }));
                 assert(
                     (await answerIds(origin, NEWCOMER))
                         .has(newcomer),
                     'the QUERY names the newcomer',
                 );
                 await holdRosterReads(page, async (hold) => {
-                    await ringBells(page);
-                    await hold.heldAtLeast(BELLS);
+                    await writeBehindPages(origin);
+                    await hold.heldAtLeast(BELL_READS);
+                    // A surplus read would be held in this
+                    // window too, and counted.
+                    await sleep(STAY_MS);
                     hold.stopHolding();
+                    assertStrictEquals(
+                        hold.heldCount(), BELL_READS,
+                    );
                     await typeInBox(page, NEWCOMER);
                     await page.until(
                         hasRow(newcomer),

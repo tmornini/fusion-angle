@@ -8,6 +8,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
@@ -199,7 +201,7 @@ async function person(
 async function inviteSarahToWayne(
     db: MemoryDbAdapter,
 ): Promise<string> {
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA'
             , 'BBjWJsjYIDkTRKIIPrzWRw'),
@@ -250,7 +252,7 @@ async () => {
 
 Deno.test('a non-admin is forbidden from granting', async () => {
     const db = await seed();
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/',
         await organizationToken('toccYYkLEABmlbpHJalgtQ'
             , 'AjdvjuECVZEgZoFajaIEkg'),
@@ -398,12 +400,13 @@ async () => {
     const tok = await organizationToken('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     const operationId = generateIdentifier();
-    const r1 = await handleRequest(
+    const { handle } = mailHandler(alwaysSent);
+    const r1 = await handle(
         db, req('POST', '/organizations/' + WAYNE + '/invitations/',
             tok, body, operationId));
     assertStrictEquals(r1.status, 201);
     await r1.body?.cancel();
-    const r2 = await handleRequest(
+    const r2 = await handle(
         db, req('POST', '/organizations/' + WAYNE + '/invitations/',
             tok, body, operationId));
     assertStrictEquals(r2.status, 200);
@@ -429,7 +432,7 @@ async () => {
     const db = await seed();
     const tok = await organizationToken('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    const granted = await handleRequest(db, req(
+    const granted = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/', tok, {
         email: 'sarah@x.com',
         at: GRANT_AT,
@@ -477,7 +480,7 @@ async () => {
     const db = await seed();
     const tok = await organizationToken('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    const granted = await handleRequest(db, req(
+    const granted = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/', tok, {
         email: 'sarah@x.com',
         at: GRANT_AT,
@@ -521,7 +524,7 @@ async () => {
     const db = await seed();
     const tok = await organizationToken('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
-    const granted = await handleRequest(db, req(
+    const granted = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/', tok, {
         email: 'sarah@x.com',
         at: GRANT_AT,
@@ -562,7 +565,7 @@ async () => {
 
 Deno.test('grant: empty email is rejected (400)', async () => {
     const db = await seed();
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA', WAYNE),
         {
@@ -576,7 +579,7 @@ Deno.test('grant: empty email is rejected (400)', async () => {
 
 Deno.test('invite: empty at is rejected (400)', async () => {
     const db = await seed();
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA', WAYNE),
         {
@@ -623,7 +626,7 @@ Deno.test('revoke: empty state is rejected (400)', async () => {
 
 Deno.test('grant: missing email is rejected (400)', async () => {
     const db = await seed();
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA', WAYNE),
         { at: AT }));
@@ -633,7 +636,7 @@ Deno.test('grant: missing email is rejected (400)', async () => {
 
 Deno.test('invite: non-string at is rejected (400)', async () => {
     const db = await seed();
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + WAYNE + '/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA', WAYNE),
         {

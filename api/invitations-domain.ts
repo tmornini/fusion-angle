@@ -1,11 +1,13 @@
 import type { DbAdapter, VisiblePair } from './db.ts';
 import { EntityNotFoundError } from './db.ts';
+import { backedWrite } from './db-backed.ts';
 import {
     ApiError,
     HTTP_FORBIDDEN,
     HTTP_CONFLICT,
-    HTTP_NOT_FOUND,
+    HTTP_TOO_MANY_REQUESTS,
 } from '../shared/http-errors.ts';
+import { generateIdentifier } from '../shared/identifier.ts';
 import {
     SYSTEM_MEMBER_ID,
     ValidationError,
@@ -13,29 +15,56 @@ import {
     type Id,
     type IdentityKind,
     type IdentityPiiEntity,
+    type InvitationDelivery,
     type InvitationState,
     type MembershipEntity,
+    type MembershipProfileEntity,
 } from '../shared/types.ts';
 import {
     assertOnlyKeys,
+    assertStorableAddress,
     type MembershipCreate,
+    normalizedEmail,
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
+    validateIdentityPiiEntity,
     validateMembershipCreateBody,
+    validateMembershipProfileEntity,
+    validateEnumField,
     validateMembershipRequest,
     validateTimestampField,
 } from './validators.ts';
 import {
     attemptFor,
     canonicalPath,
+    formStateWrite,
     formWriteMessagePair,
     httpDateOf,
+    membershipProfilePathOf,
+    landStateWrite,
     parseEntityTags,
     PII_DOCUMENT_NAME,
+    PROFILE_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
     staleIfMatchRefusal,
 } from './message-pair.ts';
+import { membershipEventFor } from './write-events.ts';
+import type { NotificationEvent } from
+    '../shared/notifications.ts';
+import { NO_MAIL, type Mail, type MailOutcome } from './mail.ts';
+import {
+    invitationMessage,
+    invitationNoticeMessage,
+    setPasswordLinkOf,
+    signInLinkOf,
+} from './mail-messages.ts';
+import {
+    invitationTicketExpiry,
+    mintPasswordTicket,
+    passwordTicketSibling,
+    type PasswordTicket,
+} from './password-tickets.ts';
 import { ORGANIZATIONS_PATH } from './organization-hold.ts';
 import {
     REQUEST_HEADERS,
@@ -43,23 +72,30 @@ import {
 } from './request-header-names.ts';
 import type {
     MessagePair,
+    ParentSibling,
     ReceivedRequest,
     SiblingCondition,
     StateAnswerKind,
     StateSibling,
+    StateWrite,
     WriteAnswer,
 } from './message-pair.ts';
 import { bodyOf } from './derive-documents.ts';
 import {
+    currentPasswordCredential,
+    deriveCredentialHeadsFor,
     deriveIdentityKind,
     deriveIdentityKindsOf,
+    deriveIdentityPiiOf,
     deriveIdentityPiiRows,
     identityPiiFromHistories,
     identityPiiHistories,
     identityPrefixFor,
+    type CredentialHead,
 } from './derive-identity-spine.ts';
-import { param } from './document-family.ts';
+import { param, withoutId } from './document-family.ts';
 import {
+    isDeletedHead,
     selectVersionAt,
     selectVersionsAt,
     wholeCollectionSelection,
@@ -67,6 +103,7 @@ import {
     type HeadSelection,
 } from './head-reads.ts';
 import {
+    MEMBERSHIP_VIEW_STATES,
     memberSeesState,
     type ViewQuery,
 } from './membership-gate.ts';
@@ -305,18 +342,6 @@ function servedHead(
     ));
 }
 
-function notify(
-    db: DbAdapter,
-    organizationId: Id,
-    identityId: Id,
-): void {
-    db.postNotification({
-        kind: 'scoped',
-        organizationIds: [organizationId],
-        identityIds: [identityId],
-    });
-}
-
 // The column is the verb that was received. Succession
 // is unique only for PUT and DELETE, so a later POST
 // named pending does not conflict.
@@ -329,6 +354,7 @@ async function operationPair(
     body: Record<string, unknown>,
     name: string,
     state: string,
+    event: NotificationEvent,
 ): Promise<MessagePair> {
     const formed = await formWriteMessagePair({
         method,
@@ -342,6 +368,7 @@ async function operationPair(
         requesterIdentityId: actor,
         requestAt,
         organization: undefined,
+        event,
         responseBody: undefined,
         operationId,
         requestId: received.requestId,
@@ -362,10 +389,11 @@ async function landMembership(
     parentState: Record<string, unknown>,
     condition: SiblingCondition,
     answer: StateAnswerKind,
+    event: NotificationEvent,
 ): Promise<WriteAnswer> {
     const receivedPair = await operationPair(
         method, actor, requestAt, operationId, received,
-        body, name, stateName,
+        body, name, stateName, event,
     );
     const parent = {
         method: 'PUT' as const,
@@ -490,16 +518,40 @@ export async function getInvitationOnIdentityNest(
     );
 }
 
+// Whether a membership read joins each seat's profile. The
+// gate has judged the caller's roles; the readers trust it.
+export type ProfileJoin = 'joined' | 'omitted';
+
+// The profile is the organization admin's to read
+// (spec decision 4), so only that role's read joins it.
+export function profileJoinFor(
+    roles: readonly string[],
+): ProfileJoin {
+    return roles.includes('admin') ? 'joined' : 'omitted';
+}
+
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
-// sorts members by, and the live PII name and email when
-// the slot exists. Every seat's identity has a document
-// (memberGeneses and postBootstrapIn write both), so a
-// seat without one is the store's bug, never served bare.
+// sorts members by, and the live PII address when the slot
+// holds one. A seat of the memberships view (accepted,
+// removed) joins its person's live name too. An invitation
+// (pending, declined, revoked) joins no name: a new address
+// has none, so a name on an invitation would tell the
+// organization admin that the address already had an
+// account (spec decision 7). A pending invitation joins its
+// latest delivery, when one landed, and a seat its profile,
+// when it has one. Every seat's identity has a document
+// (memberGeneses, the invitation, and postBootstrapIn write
+// both), so a seat without one is the store's bug, never
+// served bare.
 function identityKindJoin(
     heads: readonly VisiblePair[],
     kinds: ReadonlyMap<Id, IdentityKind>,
     pii: ReadonlyMap<Id, IdentityPiiEntity>,
+    profiles: ReadonlyMap<
+        string, Omit<MembershipProfileEntity, 'id'>
+    >,
+    deliveries: ReadonlyMap<string, InvitationDelivery>,
 ): Reader {
     return {
         sees: 'joined',
@@ -517,12 +569,25 @@ function identityKindJoin(
             };
             const slot = pii.get(membership.identity_id);
             if (slot !== undefined) {
-                if (slot.name !== '') {
+                if (
+                    slot.name !== ''
+                    && MEMBERSHIP_VIEW_STATES.includes(
+                        membership.state,
+                    )
+                ) {
                     extra.invitee_name = slot.name;
                 }
                 if (slot.email !== '') {
                     extra.invitee_email = slot.email;
                 }
+            }
+            const profile = profiles.get(membership.id);
+            if (profile !== undefined) {
+                extra.profile = profile;
+            }
+            const delivery = deliveries.get(membership.id);
+            if (delivery !== undefined) {
+                extra.latest_delivery = delivery;
             }
             return [membership.id, extra];
         })),
@@ -556,17 +621,115 @@ function seatedIdentityPiiHistories(
     ));
 }
 
+// The seats' profile heads, read in the caller's
+// transaction: one head read per seat at the profile's
+// name, never a collection read of its path, where the
+// seat's transition pairs would read as heads. 'omitted'
+// reads none.
+async function seatedProfileHeads(
+    view: DbAdapter,
+    heads: readonly VisiblePair[],
+    profileJoin: ProfileJoin,
+): Promise<[string, VisiblePair | null][]> {
+    if (profileJoin === 'omitted') return [];
+    const read: [string, VisiblePair | null][] = [];
+    for (const head of heads) {
+        read.push([
+            head.name,
+            await view.messagePairs.getHeadPair(
+                membershipProfilePathOf(head.name),
+                PROFILE_DOCUMENT_NAME,
+            ),
+        ]);
+    }
+    return read;
+}
+
+// Decoded and validated after the transaction returns. A
+// seat never written a profile, or one whose profile was
+// removed, has none.
+function profilesOf(
+    read: readonly (readonly [string, VisiblePair | null])[],
+): ReadonlyMap<string, Omit<MembershipProfileEntity, 'id'>> {
+    const profiles = new Map<
+        string, Omit<MembershipProfileEntity, 'id'>
+    >();
+    for (const [name, head] of read) {
+        if (head === null || isDeletedHead(head, 'stateless')) {
+            continue;
+        }
+        profiles.set(name, validateMembershipProfileEntity(
+            withoutId(bodyOf(head.response)),
+        ));
+    }
+    return profiles;
+}
+
+// The delivery events of each pending invitation among the
+// heads, read in the caller's transaction by one statement
+// for them all; none is read when no head is pending.
+// Decode runs after that transaction returns.
+async function pendingDeliveryEvents(
+    view: DbAdapter,
+    heads: readonly VisiblePair[],
+): Promise<[string, VisiblePair[]][]> {
+    const names = heads.map(membershipOfHead)
+        .filter((membership) => membership.state === 'pending')
+        .map((membership) => membership.id);
+    if (names.length === 0) return [];
+    const events = await view.messagePairs.getCollectionHeadPairsBatch(
+        names.map((name) => ({ path: deliveriesPathOf(name) })),
+    );
+    return names.map((name, index) => [name, events[index]!]);
+}
+
+const DELIVERY_KEYS: readonly string[] = ['at', 'outcome'];
+const DELIVERY_OUTCOMES: readonly InvitationDelivery['outcome'][] = [
+    'sent', 'refused', 'unreachable',
+];
+
+// One delivery event's body, as deliveryEventSibling forms
+// it, judged as it leaves the store.
+function deliveryOf(
+    body: Record<string, unknown>,
+): InvitationDelivery {
+    assertOnlyKeys(body, DELIVERY_KEYS, 'InvitationDelivery');
+    return {
+        at: validateTimestampField(body, 'at', 'InvitationDelivery'),
+        outcome: validateEnumField(
+            body, 'outcome', DELIVERY_OUTCOMES,
+            'delivery outcome', 'InvitationDelivery',
+        ),
+    };
+}
+
+// Each invitation's latest delivery: its last event in the
+// store's (response_at, id) order. An invitation with none
+// is absent, read as not delivered.
+function latestDeliveriesOf(
+    events: readonly (readonly [string, readonly VisiblePair[]])[],
+): ReadonlyMap<string, InvitationDelivery> {
+    const latest = new Map<string, InvitationDelivery>();
+    for (const [name, landed] of events) {
+        const last = landed.at(-1);
+        if (last === undefined) continue;
+        latest.set(name, deliveryOf(bodyOf(last.response)));
+    }
+    return latest;
+}
+
 // GET /organizations/:id/invitations/
 export async function getOrganizationInvitations(
     db: DbAdapter,
     params: string[],
     _actor: Id,
     _organization: Id | undefined,
-    _roles: readonly string[],
+    roles: readonly string[],
     query?: ViewQuery,
 ): Promise<HeadSelection> {
     return await selectOrganizationMemberships(
         db, param(params, 0), askedQuery(query),
+        profileJoinFor(roles),
     );
 }
 
@@ -576,8 +739,9 @@ export async function selectOrganizationMemberships(
     db: DbAdapter,
     organization: Id,
     query: ViewQuery,
+    profileJoin: ProfileJoin,
 ): Promise<HeadSelection> {
-    const { heads, kinds, histories } =
+    const { heads, kinds, histories, profiles, events } =
         await db.readTransaction(async (view) => {
             const heads = await organizationMembershipHeads(
                 view, organization, query,
@@ -588,6 +752,10 @@ export async function selectOrganizationMemberships(
                 histories: await seatedIdentityPiiHistories(
                     view, heads,
                 ),
+                profiles: await seatedProfileHeads(
+                    view, heads, profileJoin,
+                ),
+                events: await pendingDeliveryEvents(view, heads),
             };
         });
     return {
@@ -596,6 +764,8 @@ export async function selectOrganizationMemberships(
             heads,
             kinds,
             identityPiiFromHistories(histories),
+            profilesOf(profiles),
+            latestDeliveriesOf(events),
         ),
     };
 }
@@ -609,7 +779,7 @@ export async function getInvitationOnOrganizationNest(
     roles: readonly string[],
 ): Promise<HeadSelection> {
     const name = membershipName(params);
-    const { head, kinds, histories } =
+    const { head, kinds, histories, profiles, events } =
         await db.readTransaction(async (view) => {
             const head = await visibleHead(
                 view, name, roles, 'organization',
@@ -622,6 +792,12 @@ export async function getInvitationOnOrganizationNest(
                 histories: await seatedIdentityPiiHistories(
                     view, [head],
                 ),
+                profiles: await seatedProfileHeads(
+                    view, [head], profileJoinFor(roles),
+                ),
+                events: await pendingDeliveryEvents(
+                    view, [head],
+                ),
             };
         });
     return {
@@ -632,6 +808,8 @@ export async function getInvitationOnOrganizationNest(
             [head],
             kinds,
             identityPiiFromHistories(histories),
+            profilesOf(profiles),
+            latestDeliveriesOf(events),
         ),
     };
 }
@@ -718,12 +896,16 @@ export async function getInvitationVersionOnOrganizationNest(
 function invitationFields(
     body: Record<string, unknown>,
 ): { email: string; at: string; expiresAt: string } {
-    const email = body['email'];
-    if (typeof email !== 'string' || email === '') {
+    const raw = body['email'];
+    const email = typeof raw === 'string'
+        ? normalizedEmail(raw)
+        : undefined;
+    if (email === undefined || email === '') {
         throw new ValidationError(
             'an "email" is required',
         );
     }
+    assertStorableAddress(email);
     assertOnlyKeys(
         body, ['email', 'at', 'expiresAt'], 'Invitation',
     );
@@ -741,8 +923,90 @@ function invitationFields(
     return { email, at, expiresAt };
 }
 
-// POST /organizations/:id/invitations/ — invite pending.
-export async function postOrganizationInvitation(
+// What an invitation of `name` comes to against the head
+// read there: that head again, a refusal, or the pending
+// membership its statement lands, latched on what was read.
+type InvitationParent =
+    | { readonly kind: 'unchanged'; readonly head: VisiblePair }
+    | { readonly kind: 'refused'; readonly error: string }
+    | { readonly kind: 'lands'; readonly parent: ParentSibling };
+
+function invitationParentOf(
+    name: string,
+    head: VisiblePair | null,
+    at: string,
+    expiresAt: string,
+): InvitationParent {
+    const request: MembershipRequest = {
+        state: 'pending', type: 'member', at,
+    };
+    const outcome = membershipTransition(
+        'admin',
+        parsedName(name),
+        head === null ? null : membershipOfHead(head),
+        request,
+    );
+    if (outcome.kind === 'unchanged') {
+        if (head === null) {
+            throw new Error('an unchanged grant has no head');
+        }
+        return { kind: 'unchanged', head };
+    }
+    if (outcome.kind === 'refused') return outcome;
+    return {
+        kind: 'lands',
+        parent: {
+            method: 'PUT',
+            path: MEMBERSHIPS_PATH,
+            name,
+            state: storedMembership(
+                pendingMembership(outcome.next, expiresAt),
+            ),
+            condition: head === null
+                ? { kind: 'genesis', declarer: 'handler' }
+                : { kind: 'in-order', head: head.id },
+        },
+    };
+}
+
+// The identity whose live PII holds `email`: the first in id
+// order, the one sign-in matches by that address.
+function holderOf(
+    rows: readonly IdentityPiiEntity[],
+    email: string,
+): IdentityPiiEntity | undefined {
+    return rows.find((person) => person.email === email);
+}
+
+// An invitation's statement: the received request and its
+// siblings, the pending membership first, answered 201 with
+// the invitation's Location.
+function invitationWriteOf(
+    received: MessagePair,
+    organizationId: Id,
+    name: string,
+    siblings: readonly [ParentSibling, ...StateSibling[]],
+): StateWrite {
+    return {
+        kind: 'siblings',
+        received,
+        siblings,
+        reader: { sees: 'whole' },
+        answer: {
+            kind: 'created',
+            location: '/organizations/' + organizationId
+                + '/invitations/' + name,
+        },
+    };
+}
+
+// The seed's door: the invitation of an address a seeded
+// identity holds, and nothing else. No hold, since the
+// rehearsal's transaction is the ledger's only writer; no
+// ticket, no mail, and no delivery event, since a seed has
+// no sender. An address no identity holds is the seed's
+// own fault.
+export async function postSeedInvitation(
     db: DbAdapter,
     params: string[],
     payload: Record<string, unknown>,
@@ -752,7 +1016,7 @@ export async function postOrganizationInvitation(
     roles: readonly string[],
     requestAt: string,
     operationId: string,
-    received?: ReceivedRequest,
+    received: ReceivedRequest | undefined,
 ): Promise<unknown> {
     requireWriteStamp(requestAt, operationId);
     requireAdmin(roles, ADMIN_WRITE);
@@ -763,58 +1027,481 @@ export async function postOrganizationInvitation(
     const { email, at, expiresAt } = invitationFields(
         payload,
     );
-    const match = (await deriveIdentityPiiRows(db))
-        .find((person) => person.email === email);
-    if (match === undefined) {
-        throw new ApiError(
-            'no identity with that email', HTTP_NOT_FOUND,
+    const holder = holderOf(await deriveIdentityPiiRows(db), email);
+    if (holder === undefined) {
+        throw new Error(
+            'a seeded invitation names a seeded identity',
         );
     }
-    const name = membershipNameOf(organizationId, match.id);
-    const parsed = parsedName(name);
-    const request: MembershipRequest = {
-        state: 'pending', type: 'member', at,
-    };
-    const head = await readHead(db, name);
-    const from = head === null
-        ? null
-        : membershipOfHead(head);
-    const outcome = membershipTransition(
-        'admin', parsed, from, request,
+    const name = membershipNameOf(organizationId, holder.id);
+    const judged = invitationParentOf(
+        name, await readHead(db, name), at, expiresAt,
     );
-    if (outcome.kind === 'unchanged') {
-        if (head === null) {
-            throw new Error('an unchanged grant has no head');
-        }
-        return servedHead(head, received.requestId);
+    if (judged.kind === 'unchanged') {
+        return servedHead(judged.head, received.requestId);
     }
-    if (outcome.kind === 'refused') {
-        throw new ApiError(outcome.error, HTTP_CONFLICT);
+    if (judged.kind === 'refused') {
+        throw new ApiError(judged.error, HTTP_CONFLICT);
     }
-    const condition: SiblingCondition = head === null
-        ? { kind: 'genesis', declarer: 'handler' }
-        : { kind: 'in-order', head: head.id };
-    const answer = await landMembership(
-        db, 'POST', actor, requestAt, operationId,
-        received, payload, name, 'pending',
-        storedMembership(
-            pendingMembership(outcome.next, expiresAt),
-        ), condition,
+    const answer = await runStateWrite(db, invitationWriteOf(
+        await operationPair(
+            'POST', actor, requestAt, operationId, received,
+            payload, name, 'pending',
+            membershipEventFor(organizationId, holder.id, actor),
+        ),
+        organizationId, name, [judged.parent],
+    ));
+    return answer.response;
+}
+
+// Whether the set-password page should ask for a name: the
+// person is new, or their PII holds none.
+function lacksName(holder: IdentityPiiEntity | undefined): boolean {
+    if (holder === undefined) return true;
+    const { name } = holder;
+    return name === '';
+}
+
+// An invitation's attempts, as a token write's
+// (api/authentication.ts): each starts again from its reads.
+const MAX_INVITATION_ATTEMPTS = 3;
+
+const INVITATION_CAP_REFUSAL = 'too many invitations to that address';
+const INVITATION_CONTENDED = 'the invitation contended; retry';
+
+// Whether a person signs in with a password today: their
+// current password credential's status is `set`, the rule
+// a session's credential is judged by
+// (isCurrentCredential, api/authentication.ts). No
+// password head, a latest one revoked, and a latest one
+// of any other status each mean no: the code exchange
+// honors none of them. Such a person is mailed a link
+// that sets a password, never a notice to sign in.
+function holdsLivePassword(
+    heads: readonly CredentialHead[],
+): boolean {
+    const current = currentPasswordCredential(heads);
+    return current !== null && current.entity.status === 'set';
+}
+
+// The identity an invitation mints for an address no
+// identity holds: a person, and a PII of that address and
+// the house's absence markers. The person replaces the name
+// when they set a password. `email` is invitationFields',
+// which has put it through the address gate.
+function newPersonSiblings(
+    identityId: Id,
+    email: string,
+): StateSibling[] {
+    const genesis: SiblingCondition = {
+        kind: 'genesis',
+        declarer: 'handler',
+    };
+    return [
         {
-            kind: 'created',
-            location: '/organizations/' + organizationId
-                + '/invitations/' + name,
+            method: 'PUT',
+            path: canonicalPath(undefined, '/identities/'),
+            name: identityId,
+            state: { id: identityId, kind: 'person' },
+            condition: genesis,
+        },
+        {
+            method: 'PUT',
+            path: identityPrefixFor(identityId),
+            name: PII_DOCUMENT_NAME,
+            state: {
+                ...validateIdentityPiiEntity({
+                    name: '', email, phone: '', bio: '',
+                }),
+            },
+            condition: genesis,
+        },
+    ];
+}
+
+export const DELIVERIES_SEGMENT = 'deliveries';
+
+// '/invitations/<membership-name>/deliveries/': where an
+// invitation's delivery events rest, one document a send.
+export function deliveriesPathOf(name: string): string {
+    return MEMBERSHIPS_PATH + name + '/' + DELIVERIES_SEGMENT + '/';
+}
+
+// One send's outcome: PUT <deliveriesPathOf(name)><id>, a
+// handler genesis under an id minted here, { at, outcome }.
+// It holds no address, no token, and nothing that says
+// whether a ticket rode the mail: a notice goes only to a
+// person with a password, so the kind of mail would tell an
+// organization admin that an account exists.
+export function deliveryEventSibling(
+    name: string,
+    at: string,
+    outcome: MailOutcome['kind'],
+): ParentSibling {
+    return {
+        method: 'PUT',
+        path: deliveriesPathOf(name),
+        name: generateIdentifier(),
+        state: { at, outcome },
+        condition: { kind: 'genesis', declarer: 'handler' },
+    };
+}
+
+// The mail an invitation sends, and its outcome as a
+// delivery event in a statement of its own, after whatever
+// the request landed first and outside any transaction. A
+// ticket rides a set-password link; without one the mail is
+// a notice with the sign-in link. `recorded` forms the
+// statement that lands the event of the outcome: the event
+// alone after an invitation, the received request beside it
+// after a Resend. A sender that throws fails the request
+// here: no event lands, which reads as not delivered. The
+// event's statement rings as the received pair it carries
+// names: the membership's organization, its invitee, and
+// the actor.
+async function deliverInvitation(
+    db: DbAdapter,
+    mail: Mail,
+    email: string,
+    ticket: PasswordTicket | undefined,
+    nameBlank: boolean,
+    recorded: (outcome: MailOutcome['kind']) => StateWrite,
+): Promise<WriteAnswer> {
+    const outcome = await mail.sender.postMailMessage(
+        ticket === undefined
+            ? invitationNoticeMessage(
+                email, signInLinkOf(mail.publicOrigin),
+            )
+            : invitationMessage(email, setPasswordLinkOf(
+                mail.publicOrigin, ticket.token, nameBlank,
+            )),
+    );
+    const delivered = await runStateWrite(
+        db, recorded(outcome.kind),
+    );
+    if (delivered.outcome !== 'land') {
+        throw new Error(
+            'an invitation delivery event did not land',
+        );
+    }
+    return delivered;
+}
+
+// POST /organizations/:id/invitations/ — invite an address,
+// { email, at, expiresAt }. An organization admin's.
+//
+// The gate comes first, on the request alone and before any
+// read: the tier, then the body, whose address is
+// normalized and must be a mailbox (400).
+//
+// Each attempt then reads who holds the address, and where
+// no identity does, mints the id of a new one. Either way
+// it reads the same things next. The membership is judged
+// as it always was: a pending one is served again (no
+// statement, no mail, no count) and a refused transition
+// is 409. A ticket rides where the person has no live
+// password, as a new one has none.
+//
+// The counter is asked once, by the first attempt that
+// reaches it, for the path organization and the address:
+// past it the answer is 429, with nothing landed.
+//
+// ONE statement lands, in a transaction that first takes
+// the identity-creation hold and reads again who holds the
+// address:
+//   the received pair, asked for by the organization admin;
+//   the pending membership, the parent the 201 answers;
+//   for a new address, the identity and its PII, each a
+//     handler genesis;
+//   the ticket, where one rides, which expires with the
+//     invitation or fourteen days after the request,
+//     whichever is earlier (invitationTicketExpiry).
+// An attempt whose second read differs from its first lands
+// nothing and starts again, as does one whose statement
+// finds the membership head moved since its read: three
+// attempts, then 409. So two invitations of one new address
+// make one identity, and the second attaches to it; and a
+// double submit is served the first one's invitation on
+// every path.
+//
+// The mail goes after the commit (deliverInvitation). The
+// answer is the statement's, the same whichever way the
+// address was read.
+export async function postOrganizationInvitation(
+    db: DbAdapter,
+    params: string[],
+    payload: Record<string, unknown>,
+    actor: Id,
+    _messagePair: MessagePair | undefined,
+    _organization: Id | undefined,
+    roles: readonly string[],
+    requestAt: string,
+    operationId: string,
+    received: ReceivedRequest | undefined,
+    mail: Mail | undefined,
+): Promise<unknown> {
+    requireWriteStamp(requestAt, operationId);
+    requireAdmin(roles, ADMIN_WRITE);
+    if (received === undefined) {
+        throw new Error('requestId is required');
+    }
+    const organizationId = param(params, 0);
+    const { email, at, expiresAt } = invitationFields(
+        payload,
+    );
+    if (mail === undefined) throw new Error(NO_MAIL);
+    const backed = backedWrite(db);
+    let counted = false;
+    for (
+        let attempt = 0;
+        attempt < MAX_INVITATION_ATTEMPTS;
+        attempt++
+    ) {
+        const holder = holderOf(
+            await deriveIdentityPiiRows(db), email,
+        );
+        // An address no identity holds names a new one, read
+        // as any other: no membership and no credential.
+        const identityId = holder === undefined
+            ? generateIdentifier()
+            : holder.id;
+        const name = membershipNameOf(organizationId, identityId);
+        const judged = invitationParentOf(
+            name, await readHead(db, name), at, expiresAt,
+        );
+        if (judged.kind === 'unchanged') {
+            return servedHead(judged.head, received.requestId);
+        }
+        if (judged.kind === 'refused') {
+            throw new ApiError(judged.error, HTTP_CONFLICT);
+        }
+        const ticketRides = !holdsLivePassword(
+            await deriveCredentialHeadsFor(db, identityId),
+        );
+        if (!counted) {
+            if (!mail.caps.invitation.admits(
+                organizationId + ' ' + email,
+            )) {
+                throw new ApiError(
+                    INVITATION_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
+                );
+            }
+            counted = true;
+        }
+        const ticket = ticketRides
+            ? await mintPasswordTicket()
+            : undefined;
+        const receivedPair = await operationPair(
+            'POST', actor, requestAt, operationId, received,
+            payload, name, 'pending',
+            membershipEventFor(organizationId, identityId, actor),
+        );
+        const formed = await formStateWrite(invitationWriteOf(
+            receivedPair, organizationId, name, [
+                judged.parent,
+                ...(holder === undefined
+                    ? newPersonSiblings(identityId, email)
+                    : []),
+                ...(ticket === undefined
+                    ? []
+                    : [passwordTicketSibling(
+                        ticket.name,
+                        identityId,
+                        invitationTicketExpiry(expiresAt, requestAt),
+                    )]),
+            ],
+        ));
+        const answer = await backed.backend.transaction(
+            'readwrite',
+            async (tx) => {
+                await tx.holdIdentityCreation();
+                const view = backed.clientOn(tx);
+                const held = holderOf(
+                    await deriveIdentityPiiRows(view), email,
+                );
+                if (held?.id !== holder?.id) return 'diverged';
+                return landStateWrite(view, formed);
+            },
+        );
+        // A stale or refused statement met a membership head
+        // that moved since the read; its other rows are
+        // geneses at ids minted here. So it diverged too: the
+        // next attempt reads that head and is served it, or
+        // answers its transition's refusal.
+        if (
+            answer === 'diverged'
+            || answer.outcome === 'stale'
+            || answer.outcome === 'refused'
+        ) {
+            continue;
+        }
+        if (answer.outcome === 'land') {
+            await deliverInvitation(
+                db, mail, email, ticket, lacksName(holder),
+                (outcome) => ({
+                    kind: 'events',
+                    context: receivedPair,
+                    siblings: [deliveryEventSibling(
+                        name, requestAt, outcome,
+                    )],
+                }),
+            );
+        }
+        return answer.response;
+    }
+    throw new ApiError(INVITATION_CONTENDED, HTTP_CONFLICT);
+}
+
+const RESEND_KEYS: readonly string[] = ['at'];
+const RESEND_CAP_REFUSAL = 'too many resends of that invitation';
+const RESEND_NO_ADDRESS = 'the invitee holds no address to send to';
+
+// The Resend body: its moment, and nothing else.
+function validateResendBody(body: Record<string, unknown>): void {
+    assertOnlyKeys(body, RESEND_KEYS, 'Resend');
+    validateTimestampField(body, 'at', 'Resend');
+}
+
+// Whether the If-Match names the head read: a list holds when
+// any tag it names is that head's (RFC 9110 §13.1.1). The
+// route's conditional is in-order, so the gate has answered
+// 428 for none and 400 for a malformed one.
+function latchHolds(
+    received: ReceivedRequest,
+    head: VisiblePair,
+): boolean {
+    const tags = matchTags(received);
+    if (tags === undefined) {
+        throw new Error('the gate admitted a Resend with no If-Match');
+    }
+    return tags.includes(head.id);
+}
+
+// POST /organizations/:id/invitations/:membership-id/deliveries/
+// — Resend, { at }. An organization admin's.
+//
+// The tier and the body come first, before any read; the
+// gate has fenced the path and its membership name. Then
+// the invitation: none here is 404; one not pending, or
+// expired by the request's moment, is 409; an invitee whose
+// live PII holds no address (removed, or '') is 409, since
+// there is nowhere to send. An If-Match naming another head
+// is 412; the 404 and the 409s answer first, as RFC 9110
+// §13.2.1 has a server ignore a precondition then.
+//
+// The invitee's credential heads are read next, on every
+// path, and decide the mail: no live password, a ticket that
+// expires with the invitation or fourteen days after the
+// Resend, whichever is earlier; one, the sign-in notice. Then
+// the counter, keyed by the invitation, is asked once:
+// past it the answer is 429. Nothing before it spends it.
+//
+// A ticket lands alone, in a statement before the send, so
+// the link mailed is live; earlier tickets stand to their
+// own expiry. Then the send (deliverInvitation), then ONE
+// statement: the received request and its delivery event,
+// the parent the 201 answers. Its Location is the event's
+// id, which resolves against the Resend's own target; no
+// GET serves that URL yet.
+export async function postInvitationDelivery(
+    db: DbAdapter,
+    params: string[],
+    payload: Record<string, unknown>,
+    actor: Id,
+    _messagePair: MessagePair | undefined,
+    _organization: Id | undefined,
+    roles: readonly string[],
+    requestAt: string,
+    operationId: string,
+    received: ReceivedRequest | undefined,
+    mail: Mail | undefined,
+): Promise<unknown> {
+    requireWriteStamp(requestAt, operationId);
+    requireAdmin(roles, ADMIN_WRITE);
+    if (received === undefined) {
+        throw new Error('requestId is required');
+    }
+    validateResendBody(payload);
+    if (mail === undefined) throw new Error(NO_MAIL);
+    const name = membershipName(params);
+    const { organizationId, identityId } = parsedName(name);
+    const head = await readHead(db, name);
+    if (head === null) miss(name);
+    const invitation = membershipOfHead(head);
+    if (invitation.state !== 'pending') {
+        throw new ApiError(
+            'the invitation is ' + invitation.state + ', not pending',
+            HTTP_CONFLICT,
+        );
+    }
+    if (invitation.expires_at <= requestAt) {
+        throw new ApiError(
+            'the invitation expired at ' + invitation.expires_at,
+            HTTP_CONFLICT,
+        );
+    }
+    const holder = (await deriveIdentityPiiOf(
+        db, new Set([identityId]),
+    )).get(identityId);
+    if (holder === undefined || holder.email === '') {
+        throw new ApiError(RESEND_NO_ADDRESS, HTTP_CONFLICT);
+    }
+    if (!latchHolds(received, head)) {
+        return staleIfMatchRefusal(MEMBERSHIPS_PATH + name);
+    }
+    const ticketRides = !holdsLivePassword(
+        await deriveCredentialHeadsFor(db, identityId),
+    );
+    if (!mail.caps.resend.admits(name)) {
+        throw new ApiError(
+            RESEND_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
+        );
+    }
+    const receivedPair = await operationPair(
+        'POST', actor, requestAt, operationId, received,
+        payload, name, DELIVERIES_SEGMENT,
+        membershipEventFor(organizationId, identityId, actor),
+    );
+    const ticket = ticketRides
+        ? await mintPasswordTicket()
+        : undefined;
+    if (ticket !== undefined) {
+        const minted = await runStateWrite(db, {
+            kind: 'events',
+            context: receivedPair,
+            siblings: [passwordTicketSibling(
+                ticket.name,
+                identityId,
+                invitationTicketExpiry(
+                    invitation.expires_at, requestAt,
+                ),
+            )],
+        });
+        if (minted.outcome !== 'land') {
+            throw new Error('a resent invitation\'s ticket did not land');
+        }
+    }
+    const answer = await deliverInvitation(
+        db, mail, holder.email, ticket, lacksName(holder),
+        (outcome) => {
+            const event = deliveryEventSibling(
+                name, requestAt, outcome,
+            );
+            return {
+                kind: 'siblings',
+                received: receivedPair,
+                siblings: [event],
+                reader: { sees: 'whole' },
+                answer: { kind: 'created', location: event.name },
+            };
         },
     );
-    if (answer.outcome === 'land') {
-        notify(db, organizationId, match.id);
-    }
     return answer.response;
 }
 
 // POST /organizations/:id/memberships/ — one accepted
-// member of any kind; the handler declares the three
-// geneses.
+// member of any kind; the handler declares the membership
+// and its member's geneses in one statement.
 export async function postOrganizationMembership(
     db: DbAdapter,
     params: string[],
@@ -860,6 +1547,9 @@ export async function postOrganizationMembership(
         requesterIdentityId: actor,
         requestAt,
         organization: undefined,
+        event: membershipEventFor(
+            organizationId, created.id, actor,
+        ),
         responseBody: undefined,
         operationId,
         requestId: received.requestId,
@@ -895,16 +1585,13 @@ export async function postOrganizationMembership(
                 + '/invitations/' + name,
         },
     });
-    if (answer.outcome === 'land') {
-        notify(db, organizationId, created.id);
-    }
     return answer.response;
 }
 
 // The identity and the member document: the two geneses
-// beside the membership, one pair per kind. A human's
-// document is its PII; an AI's or a service's is the
-// organization-scoped document its family's PUT edits.
+// beside the membership, one pair per kind. An AI's or a
+// service's document is the organization-scoped document
+// its family's PUT edits. A person joins by invitation.
 function memberGeneses(
     organizationId: Id,
     created: MembershipCreate,
@@ -917,32 +1604,6 @@ function memberGeneses(
         undefined, '/identities/',
     );
     switch (created.kind) {
-        case 'human':
-            return [
-                {
-                    method: 'PUT',
-                    path: identities,
-                    name: created.id,
-                    state: {
-                        id: created.id,
-                        kind: 'person',
-                        ...created.identity,
-                    },
-                    condition: genesis,
-                },
-                {
-                    method: 'PUT',
-                    path: identityPrefixFor(created.id),
-                    name: PII_DOCUMENT_NAME,
-                    state: {
-                        name: created.pii.name,
-                        email: created.pii.email,
-                        phone: created.pii.phone,
-                        bio: created.pii.bio,
-                    },
-                    condition: genesis,
-                },
-            ];
         case 'ai':
             return [
                 {
@@ -1009,6 +1670,9 @@ async function putMembership(
     if (received === undefined) {
         throw new Error('requestId is required');
     }
+    const event = membershipEventFor(
+        parsed.organizationId, parsed.identityId, actor,
+    );
     const head = await readHead(db, name);
     // A tag that names another head stores nothing.
     // The statement answers 412 before any actor rule.
@@ -1031,6 +1695,7 @@ async function putMembership(
                 : bodyOf(head.response),
             staleCondition(received, head),
             { kind: 'parent' },
+            event,
         );
         return stale.response;
     }
@@ -1095,11 +1760,12 @@ async function putMembership(
         throw new ApiError(SYSTEM_SEAT_REFUSAL, HTTP_CONFLICT);
     }
     // One identity read serves two refusals. A seat names
-    // an identity with its document (memberGeneses and
-    // postBootstrapIn write both), so a genesis naming an
-    // unknown identity is absent (RFC 9110 §15.5.5); and an
-    // identity that signs in by client credentials is never
-    // an organization admin (spec decision 11).
+    // an identity with its document (memberGeneses, the
+    // invitation, and postBootstrapIn write both), so a
+    // genesis naming an unknown identity is absent (RFC
+    // 9110 §15.5.5); and an identity that signs in by
+    // client credentials is never an organization admin
+    // (spec decision 11).
     const identityKind = await deriveIdentityKind(
         db, parsed.identityId,
     );
@@ -1122,10 +1788,8 @@ async function putMembership(
         received, payload, name, request.state,
         storedMembership(next), condition,
         { kind: 'parent' },
+        event,
     );
-    if (answer.outcome === 'land') {
-        notify(db, parsed.organizationId, parsed.identityId);
-    }
     return answer.response;
 }
 

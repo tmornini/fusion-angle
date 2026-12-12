@@ -6,7 +6,10 @@ import {
     buildSkeleton,
     loadInto,
 } from '../app/loading-states.ts';
-import { subscribeOnce } from '../../client/channels.ts';
+import {
+    subscribeOnce,
+    subscribeToAny,
+} from '../../client/channels.ts';
 import { handlePageLoadError } from '../app/page-loader.ts';
 import { ICON_SIZE, iconFolderKanban } from '../app/icons.ts';
 import { getHref, putAddress } from
@@ -181,9 +184,13 @@ function onProjectsLoaded(
         );
     }
 
-    subscribeProjectChanges(() => void refresh());
-    subscribeProjectScoreChanges(() => void refreshScores());
-    subscribeObjectiveChanges(() => void refreshScores());
+    // A project, a score, or an objective changed: the
+    // list, its impact column, and the open project follow.
+    subscribeToAny([
+        subscribeProjectChanges,
+        subscribeProjectScoreChanges,
+        subscribeObjectiveChanges,
+    ], () => void refresh());
 
     initDragReorder(
         listEl,
@@ -253,14 +260,6 @@ async function refresh(): Promise<void> {
     const opened = openProject(first);
     picker!.markOpen();
     await opened;
-}
-
-// A score or an objective changed: the cards' impact and the
-// open project's objectives follow.
-async function refreshScores(): Promise<void> {
-    scoreMap = await loadScoreMap(sessionContext());
-    rerenderProjects();
-    await reloadProject();
 }
 
 function rerenderProjects(): void {

@@ -99,6 +99,23 @@ Deno.test('serve --help exits 0', async () => {
     assertMatch(result.stdout, /Usage: \.\/bin\/serve/);
 });
 
+// The hatch mints no mail env: the operator exports it,
+// and --help says what, and the one outbox the binary may
+// write, by its canonical path.
+Deno.test('serve --help names the mail env to export', async () => {
+    const result = await runServe(['--help']);
+    assertStrictEquals(result.status, 0);
+    for (const name of [
+        'FA_MAIL_TRANSPORT', 'FA_MAIL_API_KEY', 'FA_MAIL_FROM',
+        'FA_PUBLIC_ORIGIN',
+    ]) {
+        assertStringIncludes(result.stdout, name);
+    }
+    assertStringIncludes(
+        result.stdout, 'outbox:$(cd dir/ && pwd -P)/fa-outbox',
+    );
+});
+
 Deno.test('serve missing FA_POSTGRES_API_URL exits 1',
 async () => {
     const result = await runServe(['bundle/', '8080']);
@@ -151,7 +168,10 @@ async function withBundle(
     try {
         await Deno.writeTextFile(
             join(dir, 'fusion-angle'),
-            '#!/bin/sh\nprintf \'build %s\\n\' "$FA_GIT_SHA"\n',
+            '#!/bin/sh\nprintf \'build %s\\n\' "$FA_GIT_SHA"\n'
+                + 'printf \'mail [%s] [%s] [%s] [%s]\\n\''
+                + ' "${FA_MAIL_TRANSPORT-}" "${FA_MAIL_API_KEY-}"'
+                + ' "${FA_MAIL_FROM-}" "${FA_PUBLIC_ORIGIN-}"\n',
             { mode: 0o755 },
         );
         if (record !== undefined) {
@@ -204,5 +224,36 @@ async () => {
         assertStringIncludes(
             result.stdout, `build ${TEST_GIT_SHA}\n`,
         );
+    });
+});
+
+// Whatever the operator exports reaches the binary as it
+// was given, and nothing else: serve sets no mail name.
+Deno.test('serve hands the mail env to the binary unchanged',
+async () => {
+    await withBundle(TEST_GIT_SHA + '\n', async (dir) => {
+        const exported = await runServe([dir, '8080'], {
+            ...SECRETS,
+            FA_MAIL_TRANSPORT: 'outbox:/operator/fa-outbox',
+            FA_MAIL_API_KEY: '',
+            FA_MAIL_FROM: 'operator@example.com',
+            FA_PUBLIC_ORIGIN: 'https://operator.example',
+        });
+        assertStrictEquals(exported.status, 0);
+        assertStringIncludes(
+            exported.stdout,
+            'mail [outbox:/operator/fa-outbox] []'
+                + ' [operator@example.com]'
+                + ' [https://operator.example]\n',
+        );
+        const unset = await runServe([dir, '8080'], {
+            ...SECRETS,
+            FA_MAIL_TRANSPORT: '',
+            FA_MAIL_API_KEY: '',
+            FA_MAIL_FROM: '',
+            FA_PUBLIC_ORIGIN: '',
+        });
+        assertStrictEquals(unset.status, 0);
+        assertStringIncludes(unset.stdout, 'mail [] [] [] []\n');
     });
 });

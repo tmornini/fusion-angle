@@ -27,11 +27,14 @@ import { basicAuthorization } from '../api/authentication.ts';
 import { postMockDataLoad } from '../api/mock-data.ts';
 import {
     attemptFor,
+    membershipProfilePathOf,
     ownWireOf,
+    PROFILE_DOCUMENT_NAME,
     runWrite,
     writeAnswerOf,
     type MessagePair,
 } from '../api/message-pair.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import { setPasswordHasher } from '../shared/password-hash.ts';
 import { verifierOf } from '../shared/http-message/credentials.ts';
 import { scryptHash } from '../server/scrypt-hash.ts';
@@ -219,13 +222,11 @@ const SELF = 'XXZruirZyAOoRpNxaDnpSA';
 const PII_PATH = '/identities/' + SELF + '/';
 const PII_URL = PII_PATH + 'pii';
 
+// The slot starts empty, and an empty slot takes only an
+// empty address (the address freeze): each PUT keeps the ''
+// it read.
 function piiOf(name: string) {
-    return {
-        name,
-        email: name.toLowerCase() + '@example.com',
-        phone: '',
-        bio: '',
-    };
+    return { name, email: '', phone: '', bio: '' };
 }
 
 async function seeded(): Promise<MemoryDbAdapter> {
@@ -480,6 +481,195 @@ Deno.test(
                 .map((pair) => [pair.name, pair.method]),
             [['avatar', 'PUT'], ['pii', 'DELETE']],
         );
+    },
+);
+
+// Spec decision 7, as memory applies it: a profile pair
+// under /invitations/ with a later profile DELETE at its
+// path is hidden from every product read, as removed pii
+// is. The transitions stored at that path stay.
+
+const STARK = 'AjdvjuECVZEgZoFajaIEkg';
+const PROFILE_PATH = membershipProfilePathOf(
+    membershipNameOf(STARK, SELF),
+);
+const PROFILE_URL = '/organizations/' + STARK + '/invitations/'
+    + membershipNameOf(STARK, SELF) + '/profile';
+const CREATE = { 'If-None-Match': '*' };
+
+function profileBody(title: string) {
+    return {
+        title,
+        department: 'Product',
+        strengths: ['Strategic Planning'],
+        team_dimensions: { drive: 80 },
+    };
+}
+
+async function putProfile(
+    db: MemoryDbAdapter,
+    title: string,
+    headers: Readonly<Record<string, string>>,
+): Promise<Response> {
+    return handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: PROFILE_URL,
+        token: await organizationToken(),
+        body: profileBody(title),
+        headers,
+    }));
+}
+
+async function deleteProfile(db: MemoryDbAdapter): Promise<Response> {
+    return handleRequest(db, apiRequest({
+        method: 'DELETE',
+        path: PROFILE_URL,
+        token: await organizationToken(),
+    }));
+}
+
+function etagOf(response: Response): string {
+    const etag = response.headers.get('ETag');
+    assert(etag !== null, 'the PUT answered no ETag');
+    return etag;
+}
+
+async function ownedProfile(db: MemoryDbAdapter) {
+    return (await ownerPairsOf(db)).filter(
+        (pair) => pair.path === PROFILE_PATH
+            && pair.name === PROFILE_DOCUMENT_NAME,
+    );
+}
+
+Deno.test(
+    'a profile history shows the latest DELETE and later PUTs',
+    async () => {
+        const db = await seeded();
+        const one = await putProfile(db, 'One', CREATE);
+        assertStrictEquals(one.status, 201);
+        const two = await putProfile(db, 'Two', {
+            'If-Match': etagOf(one),
+        });
+        assertStrictEquals(two.status, 200);
+        assertStrictEquals((await deleteProfile(db)).status, 204);
+        assertStrictEquals(
+            (await putProfile(db, 'Three', CREATE)).status, 201,
+        );
+        assertEquals(
+            (await db.messagePairs.getDocumentHistory(
+                PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+            )).map((pair) => pair.method),
+            ['DELETE', 'PUT'],
+        );
+        assertEquals(
+            (await ownedProfile(db)).map((pair) => pair.method),
+            ['PUT', 'PUT', 'DELETE', 'PUT'],
+        );
+    },
+);
+
+Deno.test(
+    'an If-Match naming a removed profile is 412 and lands nothing',
+    async () => {
+        const db = await seeded();
+        const first = await putProfile(db, 'One', CREATE);
+        assertStrictEquals(first.status, 201);
+        const etag = etagOf(first);
+        assertStrictEquals((await deleteProfile(db)).status, 204);
+        const before = (await ownerPairsOf(db)).length;
+        const stale = await putProfile(db, 'Two', {
+            'If-Match': etag,
+        });
+        assertStrictEquals(stale.status, 412);
+        await stale.body?.cancel();
+        assertStrictEquals(
+            (await ownerPairsOf(db)).length, before,
+        );
+    },
+);
+
+// A profile PUT and the profile DELETE after it, at `path`.
+async function erasedProfileAt(
+    db: MemoryDbAdapter,
+    path: string,
+): Promise<void> {
+    const put = await appendPair(db, {
+        path, name: PROFILE_DOCUMENT_NAME, method: 'PUT',
+        at: '2026-01-01T00:00:00.000004Z',
+    });
+    await appendPair(db, {
+        path, name: PROFILE_DOCUMENT_NAME, method: 'DELETE',
+        at: '2026-01-01T00:00:00.000005Z', supersedes: put,
+    });
+}
+
+// The pairs at the profile's path other than the profile,
+// as the product reads them: what its DELETE leaves alone.
+async function besideProfile(
+    db: MemoryDbAdapter,
+): Promise<string[][]> {
+    return (await db.messagePairs.getCollectionPairs(PROFILE_PATH))
+        .filter((pair) => pair.name !== PROFILE_DOCUMENT_NAME)
+        .map((pair) => [pair.name, pair.method]);
+}
+
+Deno.test(
+    'a profile DELETE hides no transition pair at its path',
+    async () => {
+        const db = memoryDbAdapter();
+        await db.postSchemaCreation();
+        await appendPair(db, {
+            path: PROFILE_PATH, name: 'accepted', method: 'PUT',
+            at: '2026-01-01T00:00:00.000001Z',
+        });
+        await appendPair(db, {
+            path: PROFILE_PATH, name: 'removed', method: 'PUT',
+            at: '2026-01-01T00:00:00.000002Z',
+        });
+        await erasedProfileAt(db, PROFILE_PATH);
+        assertEquals(await besideProfile(db), [
+            ['accepted', 'PUT'],
+            ['removed', 'PUT'],
+        ]);
+    },
+);
+
+Deno.test(
+    'a profile pair outside /invitations/ outlives its DELETE',
+    async () => {
+        const db = memoryDbAdapter();
+        await db.postSchemaCreation();
+        await erasedProfileAt(db, PII_PATH);
+        assertEquals(
+            (await db.messagePairs.getDocumentHistory(
+                PII_PATH, PROFILE_DOCUMENT_NAME,
+            )).map((pair) => pair.method),
+            ['PUT', 'DELETE'],
+        );
+    },
+);
+
+// The other name has a DELETE of its own, so a rule that
+// joined the DELETE on its name but skipped the name
+// condition would hide that name's PUT.
+Deno.test(
+    'another name under /invitations/ outlives a profile DELETE',
+    async () => {
+        const db = memoryDbAdapter();
+        await db.postSchemaCreation();
+        const put = await appendPair(db, {
+            path: PROFILE_PATH, name: 'avatar', method: 'PUT',
+            at: '2026-01-01T00:00:00.000001Z',
+        });
+        await appendPair(db, {
+            path: PROFILE_PATH, name: 'avatar', method: 'DELETE',
+            at: '2026-01-01T00:00:00.000002Z', supersedes: put,
+        });
+        await erasedProfileAt(db, PROFILE_PATH);
+        assertEquals(await besideProfile(db), [
+            ['avatar', 'PUT'],
+            ['avatar', 'DELETE'],
+        ]);
     },
 );
 

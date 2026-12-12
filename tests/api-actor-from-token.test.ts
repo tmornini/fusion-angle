@@ -23,21 +23,25 @@ Deno.test(
         const db = memoryDbAdapter();
         await seedAdminSchema(db);
         await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo');
-        await PUT(db, 'identities/XXZruirZyAOoRpNxaDnpSA', {
-            kind: 'person',
-            title: 'Admin',
-            department: 'Product',
-            strengths: [],
-            team_dimensions: {},
+        // The identity is `{ kind }` alone, so a person's only
+        // identity body is the head already stored: the PII
+        // facet is the person's identity write that lands. Its
+        // address is the one seeded, since an address does not
+        // change here.
+        await PUT(db, 'identities/XXZruirZyAOoRpNxaDnpSA/pii', {
+            name: 'Demo Edited',
+            email: 'xxzruirzyaoorpnxadnpsa@example.com',
+            phone: '',
+            bio: '',
         }, DEV_TOKEN,
             operationIdHeader());
         const requests = await db.messagePairs.getAll();
         const row = requests.find(r =>
-            r.path === '/identities/'
-            && r.name === 'XXZruirZyAOoRpNxaDnpSA'
+            r.path === '/identities/XXZruirZyAOoRpNxaDnpSA/'
+            && r.name === 'pii'
             && r.requester_identity_id === 'XXZruirZyAOoRpNxaDnpSA',
         );
-        assert(row, 'identity PUT pair missing');
+        assert(row, 'identity PII PUT pair missing');
     },
 );
 

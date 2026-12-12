@@ -270,7 +270,7 @@ Deno.test('a failed landing prints no credential',
 async () => {
     const backend = new MemoryStorageBackend();
     const db = new BackedDbAdapter(
-        backend, async () => {}, () => {},
+        backend, async () => {},
     );
     const empty = fakeClient([{ message_pairs: false }]);
     backend.refuseNextSuccessions(1);
@@ -372,7 +372,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
     const adapter = new BackedDbAdapter(
         backend,
         async () => {},
-        () => {},
     );
 
     Deno.test.beforeAll(async () => {

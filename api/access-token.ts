@@ -124,6 +124,9 @@ export interface MintInput {
     readonly act?: { readonly sub: Id };
     readonly organization?: Id;
     readonly organizations?: readonly Id[];
+    // The password credential the session was born from.
+    // A service's token carries none.
+    readonly credential?: Id;
 }
 
 export async function mintAccessToken(
@@ -143,6 +146,9 @@ export async function mintAccessToken(
         ...(input.organizations
             ? { organizations: input.organizations }
             : {}),
+        ...(input.credential === undefined
+            ? {}
+            : { credential: input.credential }),
     };
     const head =
         base64UrlEncode(JSON.stringify(HEADER));

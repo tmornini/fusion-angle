@@ -22,6 +22,7 @@ import {
     formWriteMessagePair,
     type MessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { handleRequest } from '../api/api.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -155,6 +156,7 @@ async function identityDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], body, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -186,6 +188,7 @@ async function identityPiiDocumentMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
             [id], pii, SYSTEM_MEMBER_ID, undefined,
         ),
@@ -200,10 +203,7 @@ export async function seedHumanMember(
     name: string,
 ): Promise<void> {
     const requestAt = nowUtc();
-    const detail = humanDetail();
-    const identityBody = identityDocumentBodyOf(
-        'person', detail,
-    );
+    const identityBody = identityDocumentBodyOf('person');
     const pii = {
         name,
         email: `${id}@example.com`.toLowerCase(),
@@ -221,6 +221,23 @@ export async function seedHumanMember(
         await identityPiiDocumentMessagePair(id, pii, requestAt),
     );
     await seedSeat(db, MEMBER_ORGANIZATION, id, 'member');
+    const profile = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: '/organizations/' + MEMBER_ORGANIZATION
+            + '/invitations/'
+            + membershipNameOf(MEMBER_ORGANIZATION, id)
+            + '/profile',
+        token: await organizationToken(),
+        body: humanDetail(),
+        headers: { 'If-None-Match': '*' },
+    }));
+    if (profile.status !== 201) {
+        throw new Error(
+            'seedHumanMember: ' + profile.status + ' '
+            + await profile.text(),
+        );
+    }
+    await profile.body?.cancel();
 }
 
 // An AI lands through the statement, as Tony would seat

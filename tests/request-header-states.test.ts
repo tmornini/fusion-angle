@@ -59,11 +59,17 @@ import {
     parseBasic,
     type GrantType,
 } from '../api/authentication.ts';
+import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
+    servedMemoryDbAdapterOver,
 } from '../api/db-memory.ts';
-import { AUTHENTICATION_ROUTES } from '../api/request-auth.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import {
+    AUTHENTICATION_ROUTES,
+    PASSWORD_TICKETS_ROUTE,
+} from '../api/request-auth.ts';
 import { REQUEST_HEADERS } from '../api/request-header-names.ts';
 import {
     REQUEST_HEADER_DECLARATIONS,
@@ -89,9 +95,14 @@ import {
     makeAssertionSigner,
 } from './client-assertion-fixtures.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import {
+    TEST_NOTIFICATION_LIMITS,
+} from './fixtures/notification-stream.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { refreshTokenFromSetCookie } from './http-fixtures.ts';
 import {
     seedClientRegistration,
+    seedFixtureCredential,
     seedIdentityCredential,
     seedPersonIdentity,
 } from './identity-fixtures.ts';
@@ -102,8 +113,13 @@ import { devToken, organizationToken } from './token-fixtures.ts';
 const BASE = 'http://localhost';
 
 // handleRequest's gate, handed a commit: with none the status
-// route answers 500, which agrees with no check.
-const handle = requestHandlerFor({ sha: 'a'.repeat(40) });
+// route answers 500, which agrees with no check. It holds no
+// mail, so forgot password, the one route here that sends
+// any, is sent through a mail of each request's own
+// (responseTo): one mail for the file would share its caps.
+const handle = requestHandlerFor(
+    { sha: 'a'.repeat(40) }, undefined,
+);
 
 const TOKEN_ROUTE = 'authentication/token';
 const AUTHORIZE_ROUTE = 'authentication/authorize';
@@ -219,6 +235,22 @@ async function emptyDb(): Promise<MemoryDbAdapter> {
     return db;
 }
 
+// The routes whose GET answers a stream. A stream opens on
+// a served adapter alone: an unserved one holds no hub, and
+// the gate would answer 500.
+const STREAM_ROUTES: ReadonlySet<string> = new Set(
+    routes.filter((row) => row.stream !== undefined)
+        .map(routePatternOf),
+);
+
+async function emptyServedDb(): Promise<MemoryDbAdapter> {
+    const db = servedMemoryDbAdapterOver(
+        new MemoryStorageBackend(), TEST_NOTIFICATION_LIMITS,
+    );
+    await db.postSchemaCreation();
+    return db;
+}
+
 function unreadCookie(): string {
     return 'refresh_token=' + generateIdentifier();
 }
@@ -226,9 +258,9 @@ function unreadCookie(): string {
 // seedRootAdmin's world, and the caller every ordinary kind is
 // sent as: the seated identity, in its organization.
 async function seatedWorld(
+    db: MemoryDbAdapter,
     body: Record<string, unknown>,
 ): Promise<World> {
-    const db = await emptyDb();
     await seedRootAdmin(db);
     return {
         db,
@@ -272,8 +304,26 @@ async function authorizeWorld(): Promise<World> {
     };
 }
 
+// A person forgot password finds, so a request runs the
+// whole of the door's work.
+async function forgotWorld(): Promise<World> {
+    const db = await emptyDb();
+    await seedPersonIdentity(db, IDENTITY, {
+        name: 'Demo',
+        email: EMAIL,
+        phone: '555-0100',
+        bio: 'demo user',
+    });
+    return {
+        db,
+        body: { email: EMAIL },
+        authorization: 'Bearer ' + await organizationToken(),
+        cookie: unreadCookie(),
+    };
+}
+
 async function authorizationCodeWorld(): Promise<World> {
-    const world = await seatedWorld({
+    const world = await seatedWorld(await emptyDb(), {
         grant_type: 'authorization_code',
         client_id: WEB_CLIENT,
     });
@@ -314,9 +364,15 @@ async function refreshWorld(
     };
 }
 
+// The exchange door honors the bearer for the credential it
+// names, so the world holds it.
 async function tokenExchangeWorld(): Promise<World> {
+    const world = await seatedWorld(
+        await emptyDb(), { grant_type: 'token-exchange' },
+    );
+    await seedFixtureCredential(world.db, IDENTITY);
     return {
-        ...await seatedWorld({ grant_type: 'token-exchange' }),
+        ...world,
         authorization: 'Bearer ' + await devToken(),
     };
 }
@@ -359,17 +415,22 @@ const TOKEN_WORLDS: Readonly<Record<
     client_credentials: clientCredentialsWorld,
 };
 
-function worldOf(
+async function worldOf(
     kind: RequestKind,
     sent: SentCredential[],
 ): Promise<World> {
     if (kind.routePattern === AUTHORIZE_ROUTE) {
         return authorizeWorld();
     }
+    if (kind.routePattern === PASSWORD_TICKETS_ROUTE) {
+        return forgotWorld();
+    }
     if (kind.routePattern === TOKEN_ROUTE) {
         // A grant_type the token route does not take.
         if (kind.grantType === undefined) {
-            return seatedWorld({ grant_type: 'password' });
+            return seatedWorld(
+                await emptyDb(), { grant_type: 'password' },
+            );
         }
         return TOKEN_WORLDS[kind.grantType](sent);
     }
@@ -378,7 +439,12 @@ function worldOf(
     if (AUTHENTICATION_ROUTES.has(kind.routePattern)) {
         throw new Error('no world stated for ' + kind.routePattern);
     }
-    return seatedWorld({});
+    // The stream's caller is the seated one, on an adapter
+    // that holds a hub.
+    if (STREAM_ROUTES.has(kind.routePattern)) {
+        return seatedWorld(await emptyServedDb(), {});
+    }
+    return seatedWorld(await emptyDb(), {});
 }
 
 // A refusal the gate answers: its status and, where the status
@@ -693,19 +759,33 @@ async function responseTo(
             sent.push({ header: name, kind: labelOf(kind), value });
         }
     }
-    return handle(world.db, new Request(
+    const request = new Request(
         BASE + '/' + pathOf(kind.routePattern),
         {
             method: kind.method,
             headers,
             ...(kind.bodySent ? { body: bytes } : {}),
         },
-    ));
+    );
+    if (kind.routePattern !== PASSWORD_TICKETS_ROUTE) {
+        return handle(world.db, request);
+    }
+    // The door's work settles before its answer is read, so
+    // none outlives the check.
+    const mailed = mailHandler(alwaysSent);
+    const response = await mailed.handle(world.db, request);
+    await mailed.mail.supervisor.settled();
+    return response;
 }
 
-// A refusal's body is JSON that carries an `error` text.
+// A refusal's body is JSON that carries an `error` text. A
+// 200's body is cancelled, unread: a stream's cancel is what
+// ends its timers.
 async function answerOf(response: Response): Promise<Answer> {
-    if (response.ok) return { status: response.status };
+    if (response.ok) {
+        await response.body?.cancel();
+        return { status: response.status };
+    }
     const body: unknown = await response.json();
     return typeof body === 'object' && body !== null
         && 'error' in body && typeof body.error === 'string'
@@ -808,10 +888,10 @@ for (const declaration of DRIVEN) {
     );
 }
 
-// worldOf states a world for these two sign-in routes alone,
-// so the kinds on a bearer-exempt route are exactly theirs:
-// the authorize route once, and the token route once per grant
-// type and once with none.
+// worldOf states a world for these three bearer-exempt routes
+// alone, so the kinds on a bearer-exempt route are exactly
+// theirs: the authorize route and forgot password once each,
+// and the token route once per grant type and once with none.
 Deno.test('each sign-in kind is one this test drives', () => {
     const signInRoutes = [...new Set(
         KINDS.map((kind) => kind.routePattern),
@@ -822,9 +902,10 @@ Deno.test('each sign-in kind is one this test drives', () => {
             .map((kind) => kind.grantType);
     assertEquals(
         signInRoutes.sort(),
-        [AUTHORIZE_ROUTE, TOKEN_ROUTE].sort(),
+        [AUTHORIZE_ROUTE, PASSWORD_TICKETS_ROUTE, TOKEN_ROUTE].sort(),
     );
     assertEquals(grantTypesOf(AUTHORIZE_ROUTE), [undefined]);
+    assertEquals(grantTypesOf(PASSWORD_TICKETS_ROUTE), [undefined]);
     assertEquals(
         grantTypesOf(TOKEN_ROUTE),
         [...GRANT_TYPES, undefined],

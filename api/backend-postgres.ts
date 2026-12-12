@@ -27,12 +27,6 @@ import { probePostgres } from './postgres-probe.ts';
 import type { ComponentState } from
     '../shared/system-status.ts';
 import { Octets } from '../shared/http-message/octets.ts';
-import type { NotificationEvent } from
-    '../shared/notifications.ts';
-import {
-    FA_EVENTS_CHANNEL,
-    notifyPayload,
-} from './advisory-lock.ts';
 import {
     identifierOfUuidText,
     uuidTextOfIdentifier,
@@ -175,6 +169,12 @@ export const ORGANIZATION_ROW_FOR_SHARE_SQL =
 export const ORGANIZATION_ROW_FOR_UPDATE_SQL =
     'SELECT id FROM fa_organization_row_for_update($1) AS id';
 
+// The ledger root, locked FOR UPDATE through the owner's
+// function, as the organization's row is: the hold a write
+// that may mint an identity for an address takes first.
+export const IDENTITY_CREATION_HOLD_SQL =
+    'SELECT id FROM fa_identity_creation_hold() AS id';
+
 // The owner's function reads the one fenced column the api
 // role needs (spec decision 6): one row, the bytea or null.
 const CREDENTIAL_SECRETS_SQL =
@@ -189,7 +189,6 @@ export interface PostgresTx extends Tx {
         readonly id: string;
         readonly method: string;
     } | null>;
-    notify(event: NotificationEvent): Promise<void>;
 }
 
 export class PostgresBackend implements StorageBackend {
@@ -204,7 +203,7 @@ export class PostgresBackend implements StorageBackend {
     ): Promise<R> {
         try {
             return await fn(
-                postgresTx(this.#sql, 'readonly', false),
+                postgresTx(this.#sql, 'readonly'),
             );
         } catch (error) {
             throw mapPostgresError(error);
@@ -218,7 +217,7 @@ export class PostgresBackend implements StorageBackend {
         try {
             return await this.#sql.begin(
                 (sql) => fn(
-                    postgresTx(sql, mode, true),
+                    postgresTx(sql, mode),
                 ),
             );
         } catch (error) {
@@ -235,7 +234,7 @@ export class PostgresBackend implements StorageBackend {
             await postDatabaseReduction(sql);
             await sql.unsafe(POSTGRES_SCHEMA);
             await postFence(sql);
-            return fn(postgresTx(sql, 'readwrite', true));
+            return fn(postgresTx(sql, 'readwrite'));
         });
     }
 
@@ -351,7 +350,6 @@ function clientOf(tx: Tx): SqlClient {
 function postgresTx(
     sql: SqlClient,
     mode: TxMode,
-    coordination: boolean,
 ): Tx {
     const assertWritable = (): void => {
         if (mode === 'readonly') {
@@ -457,21 +455,6 @@ function postgresTx(
             );
             return insertPair(sql, written);
         },
-        ...(coordination
-            ? {
-                async notify(
-                    event: NotificationEvent,
-                ): Promise<void> {
-                    const payload = notifyPayload(event);
-                    await sql.query`
-                        SELECT pg_notify(
-                            ${FA_EVENTS_CHANNEL},
-                            ${payload}
-                        )
-                    `;
-                },
-            }
-            : {}),
         async getHead(
             path: string,
             name: string,
@@ -499,6 +482,13 @@ function postgresTx(
             if (rows.length === 0) {
                 throw noOrganizationDocument(organizationId);
             }
+        },
+        // No answer is judged here, where an organization's
+        // is: boot listens only on a ledger that holds its
+        // root (assertLedgerRoot), so the row is there.
+        async holdIdentityCreation(): Promise<void> {
+            assertWritable();
+            await sql.unsafe(IDENTITY_CREATION_HOLD_SQL);
         },
     };
     clients.set(tx, sql);

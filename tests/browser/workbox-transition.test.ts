@@ -24,6 +24,7 @@ import {
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { pollUntil } from '../../web-app/app/cdp-client.ts';
 
 const browser = useBrowser();
 const ONBOARDING_FLOW_ID =
@@ -44,6 +45,9 @@ const REVIEWER_NOTES_ID =
 // available to the admin, its last move long past.
 const DATA_CAPTURE = 'gButmqAicxcpsNuiTYQNKA';
 const EMPTY_BOX = 'No work order is open';
+const RETRY_BUTTON = '#work-order-box [data-retry-btn]';
+// How long the box's re-reads are failed for Try Again.
+const RETRY_TIMEOUT_MS = 10_000;
 
 async function adminContext(
     origin: Origin,
@@ -648,19 +652,32 @@ Deno.test(
                 async (hold) => {
                     await clickEdge(page, REVISION_EDGE_ID);
                     await untilToast(page, 'Transition complete');
-                    await hold.fail(await hold.next());
-                    await page.waitFor(
-                        '#work-order-box [data-retry-btn]',
+                    // The box's own read, and the read the
+                    // transition's echo starts where it lands
+                    // after the answer, which supersedes the
+                    // first: fail each until Try Again shows.
+                    await pollUntil(
+                        'Try Again', RETRY_TIMEOUT_MS,
+                        async () => {
+                            while (hold.heldCount() > 0) {
+                                await hold.fail(await hold.next());
+                            }
+                            return page.evaluate<boolean>(
+                                `document.querySelector(${
+                                    JSON.stringify(RETRY_BUTTON)
+                                }) !== null`,
+                            );
+                        },
                     );
                     hold.stopHolding();
                 },
             );
             await page.evaluate(
-                `document.querySelector(`
-                + `'#work-order-box [data-retry-btn]')`
-                + `.scrollIntoView({ block: 'center' })`,
+                `document.querySelector(${
+                    JSON.stringify(RETRY_BUTTON)
+                }).scrollIntoView({ block: 'center' })`,
             );
-            await page.click('#work-order-box [data-retry-btn]');
+            await page.click(RETRY_BUTTON);
             assert(await page.until<boolean>(
                 `document.querySelector(`
                 + `'#work-order-header .badge-info')`

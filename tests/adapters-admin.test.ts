@@ -309,7 +309,7 @@ Deno.test(
         );
         const leaver = await getHumanMember(ctx, leaverId);
         assert(leaver !== null);
-        await postMembershipRemoval(ctx, leaver);
+        await postMembershipRemoval(ctx, leaver.member);
         const stats = await getOrganizationStats(ctx);
         assertStrictEquals(stats.ideasCurrent, 1);
         assertStrictEquals(stats.activePeopleCount, 1);

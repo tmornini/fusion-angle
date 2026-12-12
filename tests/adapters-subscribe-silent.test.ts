@@ -53,10 +53,6 @@ Deno.test(
                 assertEquals(errors, [], name + ' errored');
             }
         } finally {
-            const { deleteNotificationChannel } = await import(
-                '../client/broadcast-channel.ts'
-            );
-            deleteNotificationChannel();
             delete g['window'];
             delete g['document'];
         }

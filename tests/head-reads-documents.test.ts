@@ -6,6 +6,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { seededMockDb } from './mock-seed.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -24,6 +26,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { withoutId } from '../api/document-family.ts';
 import { parseWire } from
     '../shared/http-message/wire-codec.ts';
@@ -228,7 +231,7 @@ Deno.test('a grant\'s 201 carries its own pair\'s three'
     const token = await organizationToken(
         ME, ORGANIZATION_TWO,
     );
-    const grant = await handleRequest(db, apiRequest({
+    const grant = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + ORGANIZATION_TWO
             + '/invitations/',
@@ -389,6 +392,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: STARK,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: objective.id, ...deletedBody },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -429,6 +433,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: STARK,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...stateless },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

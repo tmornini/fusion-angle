@@ -60,6 +60,20 @@ const OWNER_URL = 'postgres://fa_owner_compose:'
 const API_URL = 'postgres://fa_api_compose:'
     + '${FA_POSTGRES_API_PASSWORD:?required}@postgres/fa_ledger';
 
+Deno.test('compose server is handed the ruled notification limits',
+() => {
+    const lines = serviceLines('server');
+    for (
+        const entry of [
+            "FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16'",
+            "FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024'",
+            "FA_NOTIFICATION_HEARTBEAT_SECONDS: '20'",
+        ]
+    ) {
+        assert(lines.includes(entry), entry);
+    }
+});
+
 Deno.test(
     'compose server healthcheck fetches /status',
     async () => {

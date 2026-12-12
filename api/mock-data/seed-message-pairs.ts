@@ -32,6 +32,7 @@ import type {
     FlowWorkOrderEntity,
     FlowRecordEntity,
     IdentityCredentialKind,
+    MembershipProfileEntity,
     OrganizationEntity,
 } from '../../shared/types.ts';
 import {
@@ -43,9 +44,11 @@ import {
     formWriteMessagePair,
     IF_MATCH_HEADER,
     IF_NONE_MATCH_HEADER,
+    PROFILE_ROUTE_PATTERN,
     strongEtagOf,
 } from '../message-pair.ts';
 import { OPERATION_ID_HEADER } from '../../shared/message-id-fields.ts';
+import { EVENT_FOR_NOBODY } from '../../shared/notifications.ts';
 import { verifierLine } from '../../shared/http-message/credentials.ts';
 import type { FieldLine } from '../../shared/http-message/types.ts';
 import type {
@@ -71,6 +74,7 @@ import {
 } from '../routes.ts';
 import {
     validateFlowCreateBody,
+    validateIdentityCredentialEntity,
     validateRecordWriteBody,
     validateObjectiveCreateBody,
 } from '../validators.ts';
@@ -102,6 +106,7 @@ import {
 import {
     buildMembers,
     buildUnaffiliatedIdentity,
+    organizationAdminTitleAt,
 } from './members.ts';
 import type { SeedHumanMember } from './members.ts';
 import { buildIdeas, buildIdeaSubmissions } from './ideas.ts';
@@ -1038,20 +1043,35 @@ export function seatSeedBody(
     return { type, at };
 }
 
-export function identityPersonSeedBody(
+export function identityPersonSeedBody():
+    Record<string, unknown> {
+    return identityDocumentBodyOf('person');
+}
+
+// A human seat's profile: its member's four values, but
+// for the organization admin's title, which differs at
+// each of its organizations (spec decision 13). The one
+// construction pass 1 forms the pair from and pass 2
+// writes.
+export function membershipProfileSeedBody(
     member: SeedHumanMember,
-): Record<string, unknown> {
-    return identityDocumentBodyOf('person', {
-        title: member.title,
+    organization: Id,
+): Omit<MembershipProfileEntity, 'id'> {
+    return {
+        title: member.id === 'XXZruirZyAOoRpNxaDnpSA'
+            ? organizationAdminTitleAt(organization)
+            : member.title,
         department: member.department,
         strengths: member.strengths,
         team_dimensions: member.team_dimensions,
-    });
+    };
 }
 
-export function bootstrapCurrentIdentityBody():
-    Record<string, unknown> {
-    return identityDocumentBodyOf('person', {
+// The bootstrap seat's profile: the bootstrap keeps the
+// title 'Admin'.
+export function bootstrapCurrentProfileBody():
+    Omit<MembershipProfileEntity, 'id'> {
+    return {
         title: 'Admin',
         department: 'Product',
         strengths: [
@@ -1065,15 +1085,16 @@ export function bootstrapCurrentIdentityBody():
             expressive: 80,
             amiable: 80,
         },
-    });
+    };
 }
 
-// The wire body a live PUT identities/:id/credentials/:cid would
-// carry for this SAME write: {identity_id, kind, status, at} —
-// the ONE shape every seeded credential (12 human passwords,
-// both mock-data and bootstrap) shares. The body holds no
-// secret: the verifier rides the pair's secrets line (spec
-// decision 6).
+// The seeded credential's state body: {identity_id, kind,
+// status, at}, status `set`. The wire PUT refuses it, since a
+// set credential is server-formed; the seed forms it as the
+// sign-in rehash does. It is the ONE shape every seeded
+// credential (12 human passwords, both mock-data and
+// bootstrap) shares. The body holds no secret: the verifier
+// rides the pair's secrets line (spec decision 6).
 // Hoisted (Phase 10 Task 6) so
 // formSeedCredentialMessagePairs (this file) and
 // postSeedCredentialsIn (mock-data.ts) share the SAME
@@ -1179,19 +1200,33 @@ export const ORGANIZATION_TWO_OBJECTIVE: ObjectiveSeed = {
     description: 'Second-org demo objective.',
 };
 
-// Every member's PRIMARY organization: 'XXZruirZyAOoRpNxaDnpSA' orders Stark
-// first (alongside org Two, in postMockDataLoadIn's own
-// membership loop); every other human has exactly one, via
-// assignOrganization. The identity_default_organizations seed
-// (Task 8) needs this SAME "first org" value the membership
-// loop's own `organizations[0]` already resolves to — hoisted so
-// neither site can silently drift from the other.
+// The organizations a seeded human holds a seat at, its
+// primary first: 'XXZruirZyAOoRpNxaDnpSA' (the organization
+// admin) at Stark and at org Two; every other human at the
+// one assignOrganization names for its place in
+// buildMembers(). Pass 1's memberships and profiles and
+// pass 2's two waves (mock-data.ts) all read it, so no site
+// can silently drift from another.
+export function seatOrganizationsOf(
+    memberId: Id, index: number,
+): readonly Id[] {
+    return memberId === 'XXZruirZyAOoRpNxaDnpSA'
+        ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
+        : [assignOrganization(index)];
+}
+
+// Every member's PRIMARY organization: its first seat. The
+// identity_default_organizations seed (Task 8) needs this
+// SAME "first org" value the membership loop's own
+// `organizations[0]` resolves to.
 export function memberPrimaryOrganization(
     memberId: Id, index: number,
 ): Id {
-    return memberId === 'XXZruirZyAOoRpNxaDnpSA'
-        ? STARK_ORGANIZATION
-        : assignOrganization(index);
+    const [primary] = seatOrganizationsOf(memberId, index);
+    if (primary === undefined) {
+        throw new Error('a seeded member holds no seat');
+    }
+    return primary;
 }
 
 // The bootstrap XeNICvLNKhXddnTKnszfpQ's PII facet, split into its own
@@ -1249,10 +1284,11 @@ interface MockDataInvocation {
 }
 
 // Dependency-ordered (matches postMockDataLoadIn's write order):
-// memberships + human-members, ideas, organizations (Phase 12
-// Task 3), idea-submissions, projects, flows, work-order
-// creates, the work-order historical traces from each third
-// event as
+// each membership, then its seat's profile, + human-members
+// (the rehearsal lands each profile a wave after its seat
+// and identity), ideas, organizations (Phase 12 Task 3), idea-submissions,
+// projects, flows, work-order creates, the work-order
+// historical traces from each third event as
 // work-orders/:id/transition ops (states-document retirement
 // Task 12; field values fold into those bodies), memberships
 // + ai-members, the system member's own document, records,
@@ -1311,10 +1347,9 @@ export function buildMockDataInvocations():
         // land before the member they join is created). Each
         // AI member's accepted Stark membership is formed the
         // same way, beside its organization document below.
-        const organizations = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-            ? [STARK_ORGANIZATION, ORGANIZATION_TWO]
-            : [assignOrganization(index)];
-        organizations.forEach((organization, n) => {
+        seatOrganizationsOf(member.id, index).forEach((
+            organization, n,
+        ) => {
             const type = member.id === 'XXZruirZyAOoRpNxaDnpSA'
                 ? 'admin' as const
                 : 'member' as const;
@@ -1338,6 +1373,27 @@ export function buildMockDataInvocations():
                 ),
                 operation: membershipKey,
             });
+            // The seat's profile, beside its membership.
+            const profileKey = seedMessagePairKey(
+                PROFILE_ROUTE_PATTERN,
+                member.id + '-' + n,
+            );
+            invocations.push({
+                key: profileKey,
+                routePattern: PROFILE_ROUTE_PATTERN,
+                idParams: [
+                    organization,
+                    membershipNameOf(
+                        organization, member.id,
+                    ),
+                ],
+                organization,
+                requesterIdentityId: SYSTEM_MEMBER_ID,
+                body: membershipProfileSeedBody(
+                    member, organization,
+                ),
+                operation: profileKey,
+            });
         });
         const identityKey = seedMessagePairKey(
             'identities/:id', member.id,
@@ -1348,7 +1404,7 @@ export function buildMockDataInvocations():
             idParams: [member.id],
             organization: undefined,
             requesterIdentityId: SYSTEM_MEMBER_ID,
-            body: identityPersonSeedBody(member),
+            body: identityPersonSeedBody(),
             operation: identityKey,
         });
         // Phase 10 Task 2: the PII facet's own document
@@ -1381,11 +1437,11 @@ export function buildMockDataInvocations():
     // B25–B29). Its credential is hashed first, in
     // hashSeedCredentials, before pass 1, like every
     // human's.
-    // Its invitation is granted through the live
-    // postOrganizationInvitation in pass 2
-    // (mock-data.ts) — the invitations side channel has
-    // no WRITE_RESPONSE_SPECS entry, so it cannot ride
-    // formSeedMessagePair.
+    // Its invitation is granted through
+    // postSeedInvitation, the live statement without its
+    // mail, in pass 2 (mock-data.ts) — the invitations
+    // side channel has no WRITE_RESPONSE_SPECS entry, so
+    // it cannot ride formSeedMessagePair.
     const unaffiliated = buildUnaffiliatedIdentity();
     const unaffiliatedIdentityKey = seedMessagePairKey(
         'identities/:id', unaffiliated.id,
@@ -1396,7 +1452,7 @@ export function buildMockDataInvocations():
         idParams: [unaffiliated.id],
         organization: undefined,
         requesterIdentityId: SYSTEM_MEMBER_ID,
-        body: identityPersonSeedBody(unaffiliated),
+        body: identityPersonSeedBody(),
         operation: unaffiliatedIdentityKey,
     });
     const unaffiliatedPiiKey = seedMessagePairKey(
@@ -2014,6 +2070,7 @@ async function formMembershipItemSeedPair(
         requesterIdentityId: inv.requesterIdentityId,
         requestAt,
         organization: inv.organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: inv.body,
         operationId,
         requestId: operationId,
@@ -2076,6 +2133,7 @@ export async function formSeedMessagePair(
         requesterIdentityId: inv.requesterIdentityId,
         requestAt,
         organization: inv.organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: response.body,
         ...(inv.responseFields !== undefined
             ? { responseFields: inv.responseFields }
@@ -2095,10 +2153,10 @@ export async function formSeedMessagePair(
 // route segment, in order. Every document-class invocation here
 // forms a PUT (formSeedMessagePair's own method === 'PUT' when idParams
 // is defined and op is not set), so a PerVerbWriteResponseSpec
-// entry (Task 4: ai-members/:id, human-members/:id) resolves
-// through its OWN `put` slot — the writeResponseSpecFor
-// precedent (api/api.ts), narrowed to the one verb this
-// function ever sees.
+// entry (a record type's, an attribute's, the membership
+// profile's) resolves through its OWN `put` slot — the
+// writeResponseSpecFor precedent (api/api.ts), narrowed to
+// the one verb this function ever sees.
 function documentSeedResponse(
     inv: MockDataInvocation,
     routeSegments: readonly string[],
@@ -2157,6 +2215,7 @@ export async function formDefaultOrganizationSeedMessagePair(
         requesterIdentityId: identityId,
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id: identityId,
             organization_id: organizationId,
@@ -2268,6 +2327,7 @@ export async function formInstanceChainSeedInput(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         genesis: 'client',
         operationId: createOperationId,
@@ -2327,6 +2387,7 @@ export async function formInstanceBindingSeedPair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId,
         requestId: operationId,
@@ -2355,6 +2416,7 @@ export async function formInstanceTransitionSeedPair(
         requesterIdentityId: input.event.member_id,
         requestAt,
         organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: input.operationId,
         requestId: input.operationId,
@@ -2412,12 +2474,12 @@ export async function formMockDataMessagePairs(
 // here, beside formMockDataMessagePairs /
 // formBootstrapMessagePair, not inside either.
 // `requestAt` is the seed's shared arrival moment, minted
-// once by the caller — the SAME
-// pattern every other pass 1 shares. Calls the SAME formSeedMessagePair
-// every other family here does — untouched — so a seeded
-// credential pair can never drift from the shape the live PUT
-// identities/:id/credentials/:cid would have formed for an
-// identical request.
+// once by the caller — the SAME pattern every other pass 1
+// shares. A set credential is server-formed: the wire gate
+// (validateCredentialRevocationBody) admits a revocation
+// alone, so the state is formed here by the state former,
+// as the sign-in rehash forms it, with the inputs
+// formSeedMessagePair would pass for the same request.
 export async function formSeedCredentialMessagePairs(
     planned: readonly {
         readonly id: Id;
@@ -2426,27 +2488,43 @@ export async function formSeedCredentialMessagePairs(
     }[],
     requestAt: string,
 ): Promise<ReadonlyMap<string, MessagePair>> {
+    const routePattern = 'identities/:id/credentials/:cid';
+    const routeSegments = routePattern.split('/');
     const messagePairs = new Map<string, MessagePair>();
     for (const cred of planned) {
-        const key = seedMessagePairKey(
-            'identities/:id/credentials/:cid', cred.id,
+        const key = seedMessagePairKey(routePattern, cred.id);
+        const pathSegments = [
+            'identities', cred.identityId, 'credentials', cred.id,
+        ];
+        const body = identityCredentialSeedBody(
+            cred.identityId, 'password',
         );
-        messagePairs.set(key, await formSeedMessagePair(
-            {
-                key,
-                routePattern: 'identities/:id/credentials/:cid',
-                idParams: [cred.identityId, cred.id],
-                organization: undefined,
-                requesterIdentityId: SYSTEM_MEMBER_ID,
-                body: identityCredentialSeedBody(
-                    cred.identityId, 'password',
-                ),
-                responseFields: [verifierLine(cred.secret)],
-                operation: key,
-            },
+        const operationId = generateIdentifier();
+        messagePairs.set(key, await formWriteMessagePair({
+            method: 'PUT',
+            pathname: '/' + pathSegments.join('/'),
+            routePattern,
+            routeSegments,
+            pathSegments,
+            headerFields: [
+                {
+                    name: OPERATION_ID_HEADER,
+                    value: operationId,
+                },
+            ],
+            body,
+            requesterIdentityId: SYSTEM_MEMBER_ID,
             requestAt,
-            generateIdentifier(),
-        ));
+            organization: undefined,
+            event: EVENT_FOR_NOBODY,
+            responseBody: {
+                id: cred.id,
+                ...validateIdentityCredentialEntity(body),
+            },
+            responseFields: [verifierLine(cred.secret)],
+            operationId,
+            requestId: operationId,
+        }));
     }
     return messagePairs;
 }
@@ -2461,7 +2539,8 @@ export async function formSeedCredentialMessagePairs(
 // 'XXZruirZyAOoRpNxaDnpSA' membership). Phase 10 Task 2: ALSO
 // forms the current member's PII document message pair
 // (identities/:id/pii), the SAME facet-split every other
-// seeded human now carries. Phase 10 Task 5: the
+// seeded human now carries. ALSO forms its seat's profile,
+// as every seeded human seat has one. Phase 10 Task 5: the
 // human-member bundle grows from 1+1+1 to 1+1+1+1 — the
 // current member's own identities/:id document message pair,
 // the SAME fourth invocation the mock-data seed's own
@@ -2477,6 +2556,7 @@ export async function formBootstrapMessagePair(
     readonly identityMessagePair: MessagePair;
     readonly membershipMessagePair: MessagePair;
     readonly piiMessagePair: MessagePair;
+    readonly profileMessagePair: MessagePair;
     readonly systemIdentityMessagePair: MessagePair;
     readonly defaultOrganizationMessagePair: MessagePair;
     readonly organizationMessagePair: MessagePair;
@@ -2492,7 +2572,7 @@ export async function formBootstrapMessagePair(
             idParams: ['XXZruirZyAOoRpNxaDnpSA'],
             organization: undefined,
             requesterIdentityId: SYSTEM_MEMBER_ID,
-            body: bootstrapCurrentIdentityBody(),
+            body: identityPersonSeedBody(),
             operation: identityKey,
         },
         requestAt,
@@ -2542,6 +2622,28 @@ export async function formBootstrapMessagePair(
         requestAt,
         generateIdentifier(),
     );
+    const profileKey = seedMessagePairKey(
+        PROFILE_ROUTE_PATTERN, 'current-0',
+    );
+    const profileMessagePair = await formSeedMessagePair(
+        {
+            key: profileKey,
+            routePattern: PROFILE_ROUTE_PATTERN,
+            idParams: [
+                STARK_ORGANIZATION,
+                membershipNameOf(
+                    STARK_ORGANIZATION,
+                    'XXZruirZyAOoRpNxaDnpSA',
+                ),
+            ],
+            organization: STARK_ORGANIZATION,
+            requesterIdentityId: SYSTEM_MEMBER_ID,
+            body: bootstrapCurrentProfileBody(),
+            operation: profileKey,
+        },
+        requestAt,
+        generateIdentifier(),
+    );
     const systemIdentityKey = seedMessagePairKey(
         'identities/:id', SYSTEM_MEMBER_ID,
     );
@@ -2583,6 +2685,7 @@ export async function formBootstrapMessagePair(
         identityMessagePair,
         membershipMessagePair,
         piiMessagePair,
+        profileMessagePair,
         systemIdentityMessagePair,
         defaultOrganizationMessagePair,
         organizationMessagePair,

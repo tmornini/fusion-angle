@@ -22,6 +22,7 @@ export const STATUS_DOCUMENTS: readonly
     StatusDocument[] = [
     { code: 200, body: null },
     { code: 201, body: null },
+    { code: 202, body: null },
     { code: 204, body: null },
     {
         code: 400,

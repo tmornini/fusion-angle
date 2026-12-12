@@ -8,6 +8,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     revisionValuesOf,
     mergeInstanceValues,
@@ -77,6 +78,7 @@ async function appendInstancePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt,
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: method === 'DELETE'
             ? undefined
             : body,

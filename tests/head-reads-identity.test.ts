@@ -23,6 +23,7 @@ import {
     formWriteMessagePair,
     runWrite,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { CREDENTIAL_DETAIL_PATTERN } from
     '../api/family-registry.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
@@ -199,6 +200,7 @@ Deno.test('a provider at the retired flat prefix is not served'
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: eid, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -249,6 +251,7 @@ async () => {
         requesterIdentityId: ME,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id: cid, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -265,32 +268,6 @@ async () => {
     assertStrictEquals(got.status, 200);
     assertEquals(await got.json(), { id: cid, ...body });
     assertStrictEquals(calls.length, 0);
-});
-
-// The path identity is the caller. The selector returns the
-// stored document. It does not walk the body's identity_id.
-Deno.test('a credential naming an identity seated elsewhere'
-    + ' reads as the stored document', async () => {
-    const db = await seededMockDb();
-    const elsewhere = await seedSeatedIdentity(db, ORGANIZATION_TWO);
-    const cid = generateIdentifier();
-    const path = '/identities/' + ME + '/credentials/' + cid;
-    const put = await handleRequest(db, apiRequest({
-        method: 'PUT', path, token: DEV_TOKEN,
-        body: {
-            identity_id: elsewhere, kind: 'password', status: 'set',
-            at: AT,
-        },
-    }));
-    assertStrictEquals(put.status, 201);
-    await put.body?.cancel();
-    const got = await handleRequest(db, apiRequest({
-        method: 'GET', path, token: await organizationToken(),
-    }));
-    assertStrictEquals(got.status, 200);
-    const served = await got.json() as Record<string, unknown>;
-    assertStrictEquals(served['identity_id'], elsewhere);
-    assertEquals('secret' in served, false);
 });
 
 // The fence precedes the head read: an absent foreign PII is

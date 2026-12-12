@@ -15,31 +15,68 @@ import {
 } from '../app/icons.ts';
 import { navigateTo } from '../app/navigation.ts';
 import { log } from '../app/logger.ts';
-import { getClient } from '../app/client.ts';
+import { getClient, signedOutContext } from '../app/client.ts';
 import {
     postPasswordLogin,
+    postPasswordTicketRequest,
 } from '../../client/authentication.ts';
 import type {
     SessionCredentials,
 } from '../../client/session-credentials.ts';
-import { decodeReturnTarget } from '../app/auth-redirect.ts';
+import {
+    AUTH_MODE_PARAM,
+    FORGOT_MODE,
+    decodeReturnTarget,
+} from '../app/auth-redirect.ts';
 import { getUrlParam } from '../app/adapters/url-params.ts';
+import { isMailbox } from '../../shared/mailbox.ts';
+import {
+    RequestError,
+    HTTP_BAD_REQUEST,
+    HTTP_TOO_MANY_REQUESTS,
+} from '../../shared/http-errors.ts';
 
-function validateEmail(
+// Sign in, sign up (SP-6: not yet), or ask for a link that
+// sets a forgotten password.
+type AuthMode = 'sign-in' | 'sign-up' | 'forgot';
+
+// The design's words (Pages): the same whatever the address,
+// so the page says nothing of whether an account uses it.
+const FORGOT_NOTICE = 'If an account uses that address, a link'
+    + ' to set a password is on its way.';
+const INVALID_EMAIL = 'Please enter a valid email address';
+
+// Forgot mode's address check, and sign-up's: the shape
+// forgot's door judges once it has trimmed the address
+// (shared/mailbox.ts), so the page refuses only what the
+// door would. Sign-up has no door yet; the PII write it
+// will make judges the same shape.
+function validateMailbox(
     email: string,
 ): string | null {
-    if (!email.trim()) {
+    const trimmed = email.trim();
+    if (!trimmed) {
         return 'Email is required';
     }
-    if (
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-            email.trim(),
-        )
-    ) {
-        return 'Please enter a valid'
-            + ' email address';
+    return isMailbox(trimmed) ? null : INVALID_EMAIL;
+}
+
+// Sign-in's address check. Its door judges no shape: it
+// finds a person by the address stored, and an address
+// stored before the mailbox shape may hold a mark the shape
+// refuses. So at sign-in the page refuses only what it
+// refused before that shape, less the dot it asked of a
+// domain.
+const SIGN_IN_ADDRESS = /^[^\s@]+@[^\s@]+$/;
+
+function validateSignInAddress(
+    email: string,
+): string | null {
+    const trimmed = email.trim();
+    if (!trimmed) {
+        return 'Email is required';
     }
-    return null;
+    return SIGN_IN_ADDRESS.test(trimmed) ? null : INVALID_EMAIL;
 }
 
 function validatePassword(
@@ -54,6 +91,38 @@ function validatePassword(
     }
     return null;
 }
+
+// What each mode says, in the order a person reads it.
+const MODE_WORDS: Readonly<Record<AuthMode, {
+    readonly title: string;
+    readonly subtitle: string;
+    readonly prompt: string;
+    readonly toggle: string;
+    readonly submit: string;
+}>> = {
+    'sign-in': {
+        title: 'Welcome back',
+        subtitle: 'Sign in to your account to continue',
+        prompt: "Don't have an account?",
+        toggle: 'Sign up',
+        submit: 'Sign in',
+    },
+    'sign-up': {
+        title: 'Get started',
+        subtitle: 'Create your account and start your journey',
+        prompt: 'Already have an account?',
+        toggle: 'Sign in',
+        submit: 'Create account',
+    },
+    forgot: {
+        title: 'Forgot your password?',
+        subtitle: 'Enter your email to get a link that sets'
+            + ' a new one.',
+        prompt: 'Remembered it?',
+        toggle: 'Sign in',
+        submit: 'Send link',
+    },
+};
 
 export async function init(): Promise<void> {
     const root = $required(
@@ -183,6 +252,14 @@ export async function init(): Promise<void> {
                         + ' seeded.'
                     }</p>
 
+                    <p class="auth-notice"
+                        id="forgot-notice"
+                        role="status"></p>
+
+                    <p class="auth-form-alert mb-5"
+                        id="forgot-alert"
+                        role="alert"></p>
+
                     <form id="auth-form"
                         class="${
                             'flex flex-col '
@@ -219,7 +296,9 @@ export async function init(): Promise<void> {
                             }" role="alert"></p>
                         </div>
 
-                        <div>
+                        <div id="${
+                            'password-field'
+                        }">
                             <label class="${
                                 'label mb-2 '
                                 + 'block'
@@ -250,6 +329,20 @@ export async function init(): Promise<void> {
                             }" id="${
                                 'password-error'
                             }" role="alert"></p>
+                            <div class="${
+                                'flex justify-end mt-2'
+                            }">
+                                <button type="button"
+                                    class="${
+                                        'text-primary'
+                                        + ' text-sm'
+                                        + ' font-medium'
+                                        + ' btn-link'
+                                    }"
+                                    id="forgot-mode">${
+                                        'Forgot password?'
+                                }</button>
+                            </div>
                         </div>
 
                         <div id="${
@@ -342,7 +435,10 @@ export async function init(): Promise<void> {
         </div>
     </div>`);
 
-    let isLogin = true;
+    let mode: AuthMode =
+        getUrlParam(AUTH_MODE_PARAM) === FORGOT_MODE
+            ? 'forgot'
+            : 'sign-in';
 
     const form = $('#auth-form', document);
     const emailInput = $input('#email', document);
@@ -351,17 +447,24 @@ export async function init(): Promise<void> {
     const emailError = $('#email-error', document);
     const passwordError =
         $('#password-error', document);
+    const passwordField =
+        $('#password-field', document);
     const companyField =
         $('#company-field', document);
     const toggleMode = $('#toggle-mode', document);
     const togglePrompt =
         $('#toggle-prompt', document);
+    const forgotToggle = $('#forgot-mode', document);
     const authTitle = $('#auth-title', document);
     const authSubtitle =
         $('#auth-subtitle', document);
     const submitBtn = $('#submit-btn', document);
     const signupNotice =
         $('#signup-notice', document);
+    const forgotNotice =
+        $('#forgot-notice', document);
+    const forgotAlert =
+        $('#forgot-alert', document);
 
     if (
         !form
@@ -369,93 +472,181 @@ export async function init(): Promise<void> {
         || !passwordInput
         || !emailError
         || !passwordError
+        || !passwordField
         || !companyField
         || !toggleMode
         || !togglePrompt
+        || !forgotToggle
         || !authTitle
         || !authSubtitle
         || !submitBtn
         || !signupNotice
+        || !forgotNotice
+        || !forgotAlert
     ) {
         return;
     }
 
     const updateMode = (): void => {
-        authTitle.textContent = isLogin
-            ? 'Welcome back'
-            : 'Get started';
-        authSubtitle.textContent = isLogin
-            ? 'Sign in to your account'
-                + ' to continue'
-            : 'Create your account and'
-                + ' start your journey';
+        const words = MODE_WORDS[mode];
+        authTitle.textContent = words.title;
+        authSubtitle.textContent = words.subtitle;
         companyField.classList.toggle(
             'hidden',
-            isLogin,
+            mode !== 'sign-up',
         );
         signupNotice.classList.toggle(
             'hidden',
-            isLogin,
+            mode !== 'sign-up',
         );
-        togglePrompt.textContent = isLogin
-            ? "Don't have an account?"
-            : 'Already have an account?';
-        toggleMode.textContent = isLogin
-            ? 'Sign up'
-            : 'Sign in';
+        passwordField.classList.toggle(
+            'hidden',
+            mode === 'forgot',
+        );
+        togglePrompt.textContent = words.prompt;
+        toggleMode.textContent = words.toggle;
         setHtml(
             submitBtn,
-            html`${
-                isLogin
-                    ? 'Sign in'
-                    : 'Create account'
-            } ${iconArrowRight(ICON_SIZE.xl, '')}`,
+            html`${words.submit} ${
+                iconArrowRight(ICON_SIZE.xl, '')
+            }`,
         );
         emailInput.setAttribute(
             'autocomplete',
-            isLogin ? 'username' : 'email',
+            mode === 'sign-in' ? 'username' : 'email',
         );
         passwordInput.setAttribute(
             'autocomplete',
-            isLogin
-                ? 'current-password'
-                : 'new-password',
+            mode === 'sign-up'
+                ? 'new-password'
+                : 'current-password',
         );
+    };
+
+    const enterMode = (next: AuthMode): void => {
+        mode = next;
+        if (form instanceof HTMLFormElement) {
+            form.reset();
+        }
+        emailInput.classList.remove(
+            'input-error',
+        );
+        passwordInput.classList.remove(
+            'input-error',
+        );
+        emailInput.removeAttribute(
+            'aria-invalid',
+        );
+        passwordInput.removeAttribute(
+            'aria-invalid',
+        );
+        emailError.textContent = '';
+        emailError.classList.add(
+            'hidden',
+        );
+        passwordError.textContent = '';
+        passwordError.classList.add(
+            'hidden',
+        );
+        forgotNotice.textContent = '';
+        forgotAlert.textContent = '';
+        updateMode();
     };
 
     toggleMode.addEventListener(
         'click',
-        () => {
-            isLogin = !isLogin;
-            if (form instanceof HTMLFormElement) {
-                form.reset();
-            }
-            emailInput.classList.remove(
-                'input-error',
-            );
-            passwordInput.classList.remove(
-                'input-error',
-            );
-            emailInput.removeAttribute(
-                'aria-invalid',
-            );
-            passwordInput.removeAttribute(
-                'aria-invalid',
-            );
-            emailError.textContent = '';
-            emailError.classList.add(
-                'hidden',
-            );
-            passwordError.textContent = '';
-            passwordError.classList.add(
-                'hidden',
-            );
-            updateMode();
-        },
+        () => enterMode(
+            mode === 'sign-in' ? 'sign-up' : 'sign-in',
+        ),
     );
+
+    // An address typed before the person asked is the one
+    // they mean: forgot mode keeps it.
+    forgotToggle.addEventListener('click', () => {
+        const typed = emailInput.value;
+        enterMode('forgot');
+        emailInput.value = typed;
+        emailInput.focus();
+    });
+
+    updateMode();
+
+    const refuseEmail = (message: string): void => {
+        emailError.textContent = message;
+        emailError.classList.remove('hidden');
+        emailInput.classList.add('input-error');
+        emailInput.setAttribute('aria-invalid', 'true');
+    };
+
+    // Forgot password: the door answers 202 whatever the
+    // address, and the page then shows the one notice.
+    const askForLink = async (): Promise<void> => {
+        forgotNotice.textContent = '';
+        forgotAlert.textContent = '';
+        emailError.textContent = '';
+        emailError.classList.add('hidden');
+        emailInput.classList.remove('input-error');
+        emailInput.removeAttribute('aria-invalid');
+        const email = emailInput.value;
+        const emailErr = validateMailbox(email);
+        if (emailErr) {
+            refuseEmail(emailErr);
+            return;
+        }
+        const savedBtn = submitBtn.innerHTML;
+        setHtml(
+            submitBtn,
+            iconLoader(ICON_SIZE.xl, 'animate-spin-slow'),
+        );
+        submitBtn.setAttribute('disabled', '');
+        try {
+            await postPasswordTicketRequest(
+                signedOutContext(), email,
+            );
+        } catch (err) {
+            setHtml(submitBtn, trusted(savedBtn));
+            submitBtn.removeAttribute('disabled');
+            answerLinkRefusal(err);
+            return;
+        }
+        setHtml(submitBtn, trusted(savedBtn));
+        submitBtn.removeAttribute('disabled');
+        forgotNotice.textContent = FORGOT_NOTICE;
+    };
+
+    // A refusal names no account: a 429 counts requests
+    // whatever the address, and a 400 judges only its form.
+    const answerLinkRefusal = (err: unknown): void => {
+        // The form's alert, not the address's: nothing is
+        // wrong with what was typed.
+        if (err instanceof RequestError
+            && err.status === HTTP_TOO_MANY_REQUESTS) {
+            forgotAlert.textContent = 'Too many requests. Wait a'
+                + ' while, then try again.';
+            return;
+        }
+        if (err instanceof RequestError
+            && err.status === HTTP_BAD_REQUEST) {
+            refuseEmail(INVALID_EMAIL);
+            return;
+        }
+        // Logged by kind alone: the address is the asker's.
+        log.error('link request failed', 'auth', {
+            fault: err instanceof Error ? err.name : typeof err,
+        });
+        showToast(
+            'Something went wrong asking for a link.'
+            + ' Please try again.',
+            'error',
+        );
+    };
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (mode === 'forgot') {
+            await askForLink();
+            return;
+        }
         emailError.classList.add('hidden');
         passwordError.classList.add(
             'hidden',
@@ -465,8 +656,9 @@ export async function init(): Promise<void> {
         const password =
             passwordInput.value;
 
-        const emailErr =
-            validateEmail(email);
+        const emailErr = mode === 'sign-in'
+            ? validateSignInAddress(email)
+            : validateMailbox(email);
         const passErr =
             validatePassword(password);
 
@@ -527,19 +719,14 @@ export async function init(): Promise<void> {
             '',
         );
 
-        if (isLogin) {
+        if (mode === 'sign-in') {
             // A recovery-free context: login establishes a
             // NEW session and must not refresh-recover the
             // OLD one on a 401 (a wrong password).
             let creds: SessionCredentials | null;
             try {
                 creds = await postPasswordLogin(
-                    getClient().requestContext(
-                        getClient().sessionTokenIsSeeded()
-                            ? getClient().getSessionToken()
-                            : '',
-                    ),
-                    email, password,
+                    signedOutContext(), email, password,
                 );
             } catch (err) {
                 // A THROWN login is a fault (DB/crypto), not
@@ -603,7 +790,7 @@ export async function init(): Promise<void> {
             + ' seeded account.',
             'info',
         );
-        isLogin = true;
+        mode = 'sign-in';
         updateMode();
     });
 }

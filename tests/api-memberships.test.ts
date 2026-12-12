@@ -8,6 +8,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { seedOrganizationDocument } from
     './test-fixtures.ts';
@@ -20,6 +22,7 @@ import { organizationToken } from './token-fixtures.ts';
 import {
     apiRequest,
     assertPartsAreHeads,
+    deliveryEventsOf,
     membershipJoinReader,
     invitationLatched,
     partBodiesOf,
@@ -30,6 +33,7 @@ import { generateIdentifier } from
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import type {
+    InvitationDelivery,
     MembershipEntity,
     MembershipReadEntity,
 } from '../shared/types.ts';
@@ -169,12 +173,22 @@ async function invite(
     at: string,
     organization = ORG,
 ): Promise<Response> {
-    return handleRequest(db, req(
+    return mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + organization + '/invitations/',
         admin,
         { email, at, expiresAt: EXPIRES_AT },
     ));
+}
+
+// The one delivery event an invitation's POST landed.
+async function soleDeliveryOf(
+    db: MemoryDbAdapter,
+    name: string,
+): Promise<InvitationDelivery> {
+    const events = await deliveryEventsOf(db, name);
+    assertStrictEquals(events.length, 1, name);
+    return events[0]!;
 }
 
 async function putState(
@@ -390,7 +404,6 @@ Deno.test('an admin pending PUT on a declined head'
         {
             ...expected(invitee.id, 'declined', declineAt),
             identity_kind: 'person',
-            invitee_name: invitee.email,
             invitee_email: invitee.email,
         },
     );
@@ -1219,7 +1232,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, pendingParts,
-        await membershipJoinReader(db, pendingParts),
+        await membershipJoinReader(db, pendingParts, 'joined'),
     );
     assertEquals(
         pendingParts.map(
@@ -1236,7 +1249,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, acceptedParts,
-        await membershipJoinReader(db, acceptedParts),
+        await membershipJoinReader(db, acceptedParts, 'joined'),
     );
     assertEquals(
         acceptedParts.map(
@@ -1472,8 +1485,8 @@ Deno.test('a member reads accepted and removed, and a'
                 '2026-04-01T00:00:01.000000Z',
             ),
             identity_kind: 'person',
-            invitee_name: pending.email,
             invitee_email: pending.email,
+            latest_delivery: await soleDeliveryOf(db, pendingName),
         },
     );
 });
@@ -1498,6 +1511,12 @@ Deno.test('re-invite after decline is one pending document'
     const at = '2026-04-02T00:00:00.000000Z';
     const again = await invite(db, admin, invitee.email, at);
     assertStrictEquals(again.status, 201);
+    // One delivery an invitation; the view joins the latest
+    // by (response_at, id).
+    const delivered = await deliveryEventsOf(db, name);
+    assertStrictEquals(delivered.length, 2);
+    const latest = delivered.at(-1);
+    assert(latest !== undefined);
     assertEquals(
         await membershipOf(again),
         expected(invitee.id, 'pending', at),
@@ -1517,8 +1536,8 @@ Deno.test('re-invite after decline is one pending document'
         {
             ...expected(invitee.id, 'pending', at),
             identity_kind: 'person',
-            invitee_name: invitee.email,
             invitee_email: invitee.email,
+            latest_delivery: latest,
         },
     ]);
     const identityView = await partBodiesOf<

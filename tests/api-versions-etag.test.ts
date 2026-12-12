@@ -14,6 +14,8 @@ import {
 } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     claimToken,
     organizationToken,
@@ -46,6 +48,7 @@ import { generateIdentifier } from
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { httpDateOf } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import type {
@@ -242,7 +245,7 @@ async function seedInviteeWorld(): Promise<DbAdapter> {
 }
 
 async function inviteDave(db: DbAdapter): Promise<string> {
-    const res = await handleRequest(db, req(
+    const res = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/BBjWJsjYIDkTRKIIPrzWRw/invitations/',
         await organizationToken('XXZruirZyAOoRpNxaDnpSA'
@@ -549,7 +552,41 @@ async function deleteIdentityDocument(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-08-01T00:00:00.000000Z',
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
+        operationId: generateIdentifier(),
+        requestId: generateIdentifier(),
+    });
+    await runWrite(
+        db,
+        attemptFor([messagePair]),
+        [messagePair],
+    );
+}
+
+// A second identity version, written below the gate. The
+// gate now refuses it: an identity body is its kind alone
+// and a kind is frozen, so a restatement lands nothing.
+// The versions routes still serve a history that holds
+// two, so the pair is written the way the ledger holds one.
+async function putIdentityBelowGate(
+    db: DbAdapter,
+    id: string,
+    body: Record<string, unknown>,
+): Promise<void> {
+    const messagePair = await formWriteMessagePair({
+        method: 'PUT',
+        pathname: '/identities/' + id,
+        routePattern: 'identities/:id',
+        routeSegments: ['identities', ':id'],
+        pathSegments: ['identities', id],
+        headerFields: [],
+        body,
+        requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
+        requestAt: '2026-08-01T00:00:00.000000Z',
+        organization: undefined,
+        event: EVENT_FOR_NOBODY,
+        responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
     });
@@ -609,12 +646,16 @@ Deno.test(
         const token = await organizationToken();
         const id = await seatCoMember(db);
         const path = '/identities/' + id;
-        // The seat's own person document is the first PUT.
-        const second = await handleRequest(db, req(
-            'PUT', path, token, { kind: 'service' },
-        ));
-        assertStrictEquals(second.status, 200);
-        await second.body?.cancel();
+        // The seat's own person document is the first version;
+        // the second gives the person a profile, as the ledger
+        // held one before an identity body became its kind alone.
+        const profile = {
+            title: 'Engineer', department: 'R&D',
+            strengths: ['focus'], team_dimensions: { drive: 3 },
+        };
+        await putIdentityBelowGate(
+            db, id, { kind: 'person', ...profile },
+        );
         const list = await handleRequest(db, req(
             'GET', path + '/versions/', token,
         ));
@@ -628,7 +669,7 @@ Deno.test(
             id, kind: 'person',
         });
         assertEquals(versions[1]!.body().toValue(), {
-            id, kind: 'service',
+            id, kind: 'person', ...profile,
         });
         for (const part of versions) {
             const tag = part.query('header.etag').toText()
@@ -679,6 +720,7 @@ async function deleteAiAgentDocument(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-08-01T00:00:00.000000Z',
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

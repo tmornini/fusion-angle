@@ -28,7 +28,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"47OK_xhkJpeKcAwvhGCxgg\",\"kind\":\"person\"}"
+          "text": "{\"id\":\"H3zNfrhjkPirIARow-I3bg\",\"kind\":\"person\"}"
         }
       },
       "response": {
@@ -52,7 +52,7 @@
           ],
           [
             "etag",
-            "\"6M_654uN9X4Jz9Unc6KgWA\""
+            "\"gl5L7y_F8BclcvHlH0gDvQ\""
           ],
           [
             "last-modified",
@@ -60,7 +60,7 @@
           ],
           [
             "location",
-            "47OK_xhkJpeKcAwvhGCxgg"
+            "H3zNfrhjkPirIARow-I3bg"
           ],
           [
             "operation-id",
@@ -68,7 +68,7 @@
           ],
           [
             "request-id",
-            "YIHNrZB90KGBfidiOhcUMw"
+            "ceKDVPcUdzFjPdqu2BKzxw"
           ],
           [
             "requester-identity-id",
@@ -76,16 +76,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.092000Z"
+            "2020-01-01T00:00:02.114000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"47OK_xhkJpeKcAwvhGCxgg\",\"kind\":\"person\"}"
+          "text": "{\"id\":\"H3zNfrhjkPirIARow-I3bg\",\"kind\":\"person\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/identities/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"47OK_xhkJpeKcAwvhGCxgg\",\"kind\":\"person\"}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/identities/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"H3zNfrhjkPirIARow-I3bg\",\"kind\":\"person\"}'"
     }
   ]
 }

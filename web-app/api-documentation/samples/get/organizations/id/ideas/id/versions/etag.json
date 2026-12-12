@@ -8,12 +8,12 @@
     },
     {
       "name": ":id",
-      "value": "eizcntIrQMWrajcGkQZvUA",
+      "value": "MmMKBsQBLxNfbMAOlAaKkQ",
       "source": "get/organizations/id/ideas"
     },
     {
       "name": ":etag",
-      "value": "AgNpqsbGKcv-mN6NXoTvhg",
+      "value": "BEN-6-uDxEBX_YjHhlls3A",
       "source": "get/organizations/id/ideas/id/versions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/eizcntIrQMWrajcGkQZvUA/versions/AgNpqsbGKcv-mN6NXoTvhg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/BEN-6-uDxEBX_YjHhlls3A",
         "headers": [
           [
             "authorization",
@@ -46,7 +46,7 @@
           ],
           [
             "content-length",
-            "558"
+            "657"
           ],
           [
             "content-type",
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"AgNpqsbGKcv-mN6NXoTvhg\""
+            "\"BEN-6-uDxEBX_YjHhlls3A\""
           ],
           [
             "last-modified",
@@ -66,28 +66,28 @@
           ],
           [
             "operation-id",
-            "BCrMWQJMFE1IpxlWMFDiPA"
+            "rYs3VIxYDQ3C-41luAFPhA"
           ],
           [
             "request-id",
-            "ceEHTMW1GrWU5u6XSiK0LA"
+            "bwZ7GLScbW5pO5ViNUv3eg"
           ],
           [
             "requester-identity-id",
-            "CJrglMsNBxOWWfbihHQSeg"
+            "MQFcPtrZPIGjMCRAXtZUnA"
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"expected_outcome\":\"Achieve 15% reduction in energy costs and meet annual ESG reporting requirements.\",\"id\":\"eizcntIrQMWrajcGkQZvUA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":9,\"problem_statement\":\"No centralized view of energy, water, and waste metrics across facilities.\",\"proposed_solution\":\"Build a dashboard that aggregates utility data and tracks ESG goals in real time.\",\"state\":\"in_review\",\"success_metrics\":\"15% energy cost reduction, ESG report delivery on schedule\",\"target_users\":\"\",\"title\":\"Sustainability Dashboard for Operations\"}"
+          "text": "{\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"id\":\"MmMKBsQBLxNfbMAOlAaKkQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"state\":\"in_review\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"target_users\":\"Customer support team, customers, support operations manager\",\"title\":\"AI-Powered Customer Support Chatbot\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/eizcntIrQMWrajcGkQZvUA/versions/AgNpqsbGKcv-mN6NXoTvhg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/BEN-6-uDxEBX_YjHhlls3A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "eizcntIrQMWrajcGkQZvUA",
+      "value": "MmMKBsQBLxNfbMAOlAaKkQ",
       "source": "get/organizations/id/ideas"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/eizcntIrQMWrajcGkQZvUA",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ",
         "headers": [
           [
             "authorization",
@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"AgNpqsbGKcv-mN6NXoTvhg\""
+            "\"BEN-6-uDxEBX_YjHhlls3A\""
           ],
           [
             "operation-id",
@@ -37,13 +37,13 @@
           ],
           [
             "content-length",
-            "528"
+            "627"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"title\":\"Sustainability Dashboard for Operations\",\"position\":9,\"problem_statement\":\"No centralized view of energy, water, and waste metrics across facilities.\",\"target_users\":\"\",\"proposed_solution\":\"Build a dashboard that aggregates utility data and tracks ESG goals in real time.\",\"expected_outcome\":\"Achieve 15% reduction in energy costs and meet annual ESG reporting requirements.\",\"success_metrics\":\"15% energy cost reduction, ESG report delivery on schedule\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"in_review\"}"
+          "text": "{\"title\":\"AI-Powered Customer Support Chatbot\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"target_users\":\"Customer support team, customers, support operations manager\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"in_review\"}"
         }
       },
       "response": {
@@ -55,7 +55,7 @@
           ],
           [
             "content-length",
-            "558"
+            "657"
           ],
           [
             "content-type",
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"AgNpqsbGKcv-mN6NXoTvhg\""
+            "\"BEN-6-uDxEBX_YjHhlls3A\""
           ],
           [
             "last-modified",
@@ -75,28 +75,28 @@
           ],
           [
             "operation-id",
-            "BCrMWQJMFE1IpxlWMFDiPA"
+            "rYs3VIxYDQ3C-41luAFPhA"
           ],
           [
             "request-id",
-            "ExaPcpX46pnJRv8ZGtXl1Q"
+            "kKBQipEZH1bnA4EQuYhCLw"
           ],
           [
             "requester-identity-id",
-            "CJrglMsNBxOWWfbihHQSeg"
+            "MQFcPtrZPIGjMCRAXtZUnA"
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"expected_outcome\":\"Achieve 15% reduction in energy costs and meet annual ESG reporting requirements.\",\"id\":\"eizcntIrQMWrajcGkQZvUA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":9,\"problem_statement\":\"No centralized view of energy, water, and waste metrics across facilities.\",\"proposed_solution\":\"Build a dashboard that aggregates utility data and tracks ESG goals in real time.\",\"state\":\"in_review\",\"success_metrics\":\"15% energy cost reduction, ESG report delivery on schedule\",\"target_users\":\"\",\"title\":\"Sustainability Dashboard for Operations\"}"
+          "text": "{\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"id\":\"MmMKBsQBLxNfbMAOlAaKkQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"state\":\"in_review\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"target_users\":\"Customer support team, customers, support operations manager\",\"title\":\"AI-Powered Customer Support Chatbot\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/eizcntIrQMWrajcGkQZvUA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"title\":\"Sustainability Dashboard for Operations\",\"position\":9,\"problem_statement\":\"No centralized view of energy, water, and waste metrics across facilities.\",\"target_users\":\"\",\"proposed_solution\":\"Build a dashboard that aggregates utility data and tracks ESG goals in real time.\",\"expected_outcome\":\"Achieve 15% reduction in energy costs and meet annual ESG reporting requirements.\",\"success_metrics\":\"15% energy cost reduction, ESG report delivery on schedule\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"in_review\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"title\":\"AI-Powered Customer Support Chatbot\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"target_users\":\"Customer support team, customers, support operations manager\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"in_review\"}'"
     }
   ]
 }

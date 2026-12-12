@@ -48,6 +48,7 @@ import {
 } from '../api/message-pair.ts';
 import type { MessagePair } from
     '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     DEFAULT_ATTRIBUTE_ACL_ROLES,
     DEFAULT_LOCK_TIMEOUT,
@@ -144,6 +145,7 @@ async function plantDelete(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: nowUtc(),
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -1283,6 +1285,7 @@ Deno.test(
                 requestId,
                 requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
                 requestAt: '2026-01-01T00:00:00.000000Z',
+                event: EVENT_FOR_NOBODY,
             },
             siblings: [{
                 method: 'PUT',
@@ -1346,6 +1349,7 @@ function probeWrite(name: string) {
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: nowUtc(),
         organization: 'AjdvjuECVZEgZoFajaIEkg',
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -2665,6 +2669,7 @@ Deno.test(
             requesterIdentityId: DOOR_IDENTITY,
             requestAt: nowUtc(),
             organization: undefined,
+            event: EVENT_FOR_NOBODY,
             responseBody: undefined,
             operationId: generateIdentifier(),
             requestId: generateIdentifier(),

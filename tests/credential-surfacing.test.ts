@@ -51,8 +51,9 @@ async () => {
     assertStrictEquals(reveal.username, 'demo@example.com');
     assertSeedPassword(reveal.password);
     const verifier = await adminVerifier(db);
-    // the line holds a hash, never the surfaced plaintext
-    assertMatch(verifier, /^\$pbkdf2-sha256\$/);
+    // the line holds a hash, the suite's hasher's, never the
+    // surfaced plaintext
+    assertMatch(verifier, /^\$scrypt\$/);
     assertNotStrictEquals(verifier, reveal.password);
     // and the surfaced plaintext verifies against that hash
     assertStrictEquals(

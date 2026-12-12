@@ -1,6 +1,8 @@
 import { assertMatch, assertStrictEquals } from '@std/assert';
 import { join } from '@std/path';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import { mailOf } from '../api/mail.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
     HTTP_NOT_FOUND,
     HTTP_UNAUTHORIZED,
@@ -14,6 +16,7 @@ import { fetchDiscardingBody } from
     './fixtures/fetch-discarding-body.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 
 async function withServer(
@@ -47,6 +50,11 @@ async function withServer(
             },
             ...(handle !== undefined ? { handle } : {}),
             commit: TEST_COMMIT,
+            mail: mailOf(
+                new MemoryMailSender(alwaysSent),
+                MAIL_TEST_ORIGIN,
+                Date.now,
+            ),
         };
         listener = await listenHttp(options);
         await run(

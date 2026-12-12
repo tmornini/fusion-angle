@@ -1,8 +1,15 @@
-import { assertMatch, assertNotMatch } from '@std/assert';
 import {
+    assertMatch,
+    assertNotMatch,
+    assertStrictEquals,
+} from '@std/assert';
+import {
+    buildInviteReport,
     InvitationListPresenter,
+    invitationDeliverySentence,
     SentInvitationsPresenter,
 } from '../web-app/app/presenters/invitation-list.ts';
+import type { SentInvitation } from '../client/index.ts';
 import type { MembershipEntity } from '../shared/types.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
@@ -151,23 +158,27 @@ Deno.test('a sent invitation shows the absence marker'
     assertMatch(out, /data-invitation-action="revoke"/);
 });
 
-Deno.test('a sent invitation shows the invitee name and email',
+// The view joins no name on an invitation (spec decision
+// 7): the address is the row's title, and appears once.
+Deno.test('a sent invitation shows the invitee address',
 () => {
     const rec = record();
     new SentInvitationsPresenter([{
-        id: 'inv-named',
+        id: 'inv-addressed',
         organizationId: 'BBjWJsjYIDkTRKIIPrzWRw',
         identityId: 'toccYYkLEABmlbpHJalgtQ',
         invitedAt: '2026-01-01T00:00:00.000000Z',
         state: 'pending' as const,
-        inviteeName: 'Riley Okafor',
         inviteeEmail: 'riley.okafor@example.net',
         expiresAt: '2099-12-31T00:00:00.000000Z',
-        message: heldMessage('inv-named'),
+        message: heldMessage('inv-addressed'),
     }], 'pending').render(rec.container);
     const out = rec.html();
-    assertMatch(out, /Riley Okafor/);
-    assertMatch(out, /riley\.okafor@example\.net/);
+    assertMatch(out, new RegExp(
+        '<p class="font-medium break-anywhere">\\s*'
+            + 'riley\\.okafor@example\\.net\\s*</p>',
+    ));
+    assertStrictEquals(out.split('riley.okafor@example.net').length, 2);
     assertMatch(out, /Invited Jan 1, 2026/);
     assertMatch(out, /expires in \d+ days/);
     assertNotMatch(out, /Expires Dec 31/);
@@ -184,13 +195,12 @@ Deno.test('an expired sent pending invitation does not show',
         invitedAt: '2026-01-01T00:00:00.000000Z',
         expiresAt: '2020-01-01T00:00:00.000000Z',
         state: 'pending' as const,
-        inviteeName: 'Riley Okafor',
         inviteeEmail: 'riley.okafor@example.net',
         message: heldMessage('inv-expired'),
     }], 'pending').render(rec.container);
     const out = rec.html();
     assertMatch(out, /No pending invitations\./);
-    assertNotMatch(out, /Riley Okafor/);
+    assertNotMatch(out, /riley\.okafor@example\.net/);
     assertNotMatch(out, /data-invitation-action="revoke"/);
 });
 
@@ -225,6 +235,8 @@ Deno.test('a declined sent invitation shows its badge'
     assertMatch(out, /Declined/);
     assertNotMatch(out,
         /data-invitation-action="revoke"/);
+    assertNotMatch(out, /data-invitation-action="resend"/);
+    assertNotMatch(out, /data-delivery=/);
 });
 
 Deno.test('a revoked sent invitation shows its badge'
@@ -244,6 +256,8 @@ Deno.test('a revoked sent invitation shows its badge'
     assertMatch(out, /Revoked/);
     assertNotMatch(out,
         /data-invitation-action="revoke"/);
+    assertNotMatch(out, /data-invitation-action="resend"/);
+    assertNotMatch(out, /data-delivery=/);
 });
 
 Deno.test('an empty sent list shows the empty state', () => {
@@ -292,3 +306,119 @@ Deno.test('an empty revoked sent list names revoked', () => {
         .render(rec.container);
     assertMatch(rec.html(), /No revoked invitations\./);
 });
+
+const DELIVERED_AT = '2026-01-02T03:04:05.000000Z';
+
+function pendingSent(
+    latestDelivery: SentInvitation['latestDelivery'],
+): SentInvitation {
+    const row: SentInvitation = {
+        id: 'inv-delivery',
+        organizationId: 'BBjWJsjYIDkTRKIIPrzWRw',
+        identityId: 'toccYYkLEABmlbpHJalgtQ',
+        invitedAt: '2026-01-01T00:00:00.000000Z',
+        expiresAt: '2099-12-31T00:00:00.000000Z',
+        state: 'pending' as const,
+        inviteeEmail: 'riley.okafor@example.net',
+        message: heldMessage('inv-delivery'),
+    };
+    return latestDelivery === undefined
+        ? row
+        : { ...row, latestDelivery };
+}
+
+function deliveryLineOf(out: string): string {
+    const line = /<p [^>]*data-delivery="([a-z]+)"[^>]*>([^<]*)<\/p>/
+        .exec(out);
+    if (line === null) throw new Error('no delivery line');
+    return line[1] + ': ' + line[2];
+}
+
+// The latest delivery in the provider's words, its moment
+// beside it; no event yet reads as not delivered.
+const DELIVERY_LINES: readonly (readonly [
+    SentInvitation['latestDelivery'], string,
+])[] = [
+    [
+        { at: DELIVERED_AT, outcome: 'sent' },
+        'sent: Sent · Jan 2, 2026, 3:04 AM',
+    ],
+    [
+        { at: DELIVERED_AT, outcome: 'refused' },
+        'refused: Refused by the mail provider · Jan 2, 2026,'
+            + ' 3:04 AM',
+    ],
+    [
+        { at: DELIVERED_AT, outcome: 'unreachable' },
+        'unreachable: Could not reach the mail provider · Jan 2,'
+            + ' 2026, 3:04 AM',
+    ],
+    [undefined, 'none: Not delivered'],
+];
+
+Deno.test('a pending sent invitation shows its latest delivery'
+    + ' and Resend beside Revoke', () => {
+    for (const [delivery, line] of DELIVERY_LINES) {
+        const rec = record();
+        new SentInvitationsPresenter(
+            [pendingSent(delivery)], 'pending',
+        ).render(rec.container);
+        const out = rec.html();
+        assertStrictEquals(deliveryLineOf(out), line);
+        assertMatch(out, /data-invitation-action="resend"/);
+        assertMatch(out, /data-invitation-action="revoke"/);
+        assertStrictEquals(
+            out.split('riley.okafor@example.net').length, 2,
+        );
+    }
+});
+
+Deno.test('the sent list can take focus', () => {
+    const rec = record();
+    new SentInvitationsPresenter([], 'pending')
+        .render(rec.container);
+    assertMatch(
+        rec.html(), /id="sent-invitations-list"[^>]*tabindex="-1"/,
+    );
+});
+
+const ORGANIZATION_LINK =
+    /<a href="\.\.\/organization\/index\.html">Organization page<\/a>/;
+
+Deno.test('the invite report says the delivery and, unless sent,'
+    + ' where to resend', () => {
+    const reports: readonly (readonly [
+        SentInvitation['latestDelivery'], string,
+    ])[] = [
+        [{ at: DELIVERED_AT, outcome: 'sent' },
+            'The invitation is sent.'],
+        [{ at: DELIVERED_AT, outcome: 'refused' },
+            'The invitation is refused by the mail provider.'],
+        [{ at: DELIVERED_AT, outcome: 'unreachable' },
+            'The invitation could not reach the mail provider.'],
+        [undefined, 'The invitation is not delivered yet.'],
+    ];
+    for (const [delivery, sentence] of reports) {
+        assertStrictEquals(
+            invitationDeliverySentence(delivery), sentence,
+        );
+        const out = buildInviteReport(pendingSent(delivery))
+            .toString();
+        assertMatch(out, new RegExp(
+            '^<p>' + sentence.replace(/\./g, '\\.'),
+        ));
+        if (delivery !== undefined && delivery.outcome === 'sent') {
+            assertStrictEquals(out, '<p>' + sentence + '</p>');
+        } else {
+            assertMatch(out, / Resend it from the /);
+            assertMatch(out, ORGANIZATION_LINK);
+        }
+        // The report names no address and no moment.
+        assertNotMatch(out, /riley|2026/);
+    }
+    assertStrictEquals(
+        buildInviteReport(undefined).toString(),
+        '<p>The invitation is no longer pending.</p>',
+    );
+});
+

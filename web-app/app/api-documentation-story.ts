@@ -44,6 +44,8 @@ import {
     buildFlowWorkOrderJoins,
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
+import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
+import { PASSWORD_TICKETS_ROUTE } from '../../api/request-auth.ts';
 import { conditionalOf, routes } from '../../api/routes.ts';
 import type {
     Conditional,
@@ -131,7 +133,13 @@ export type ReplayPlan =
 // The endpoints no story document, listing, or recipe can
 // replay, each with why. Keyed by hash, in code-unit order.
 export const NO_SAMPLE: ReadonlyMap<string, string> =
-    new Map<string, string>();
+    new Map<string, string>([
+        [
+            'get/identities/id/notifications',
+            'The stream holds open until its token expires, so a'
+                + ' replay never ends.',
+        ],
+    ]);
 
 // The seeded organization admin, a member of both
 // organizations (api/mock-data.ts).
@@ -483,6 +491,13 @@ export async function planRead(
 ): Promise<ReplayPlan> {
     if (endpoint.verb !== 'get' && endpoint.verb !== 'query') {
         throw new Error('planRead plans a read: ' + endpoint.hash);
+    }
+    // A stream's body never ends, so no replay may open one.
+    if (endpoint.row.stream !== undefined) {
+        return noSampleOf(endpoint, {
+            kind: 'none',
+            reason: 'a stream never ends',
+        });
     }
     const tier = tierOf(endpoint.row, endpoint.verb);
     // A read the gate answers before its bearer check, the
@@ -1648,6 +1663,52 @@ async function invitationAcceptance(
     };
 }
 
+const MEMBERSHIP_ID = ':membership-id';
+
+// The seed's one pending invitation, which no mail has
+// delivered (the seed sends none).
+const SEEDED_INVITATION = membershipNameOf(
+    STARK_ORGANIZATION, buildUnaffiliatedIdentity().id,
+);
+
+// That invitation resent by the organization admin under
+// the validator a read of it answers (client/invitations.ts).
+async function invitationResend(
+    scene: WriteScene,
+): Promise<PlannedWrite | Unfilled> {
+    const path = await wholePathOf(scene);
+    if (path.kind === 'none') return path;
+    const at = scene.endpoint.row.segments.indexOf(MEMBERSHIP_ID);
+    const values = path.values.map(
+        (value, index) => index === at ? SEEDED_INVITATION : value,
+    );
+    return {
+        kind: 'planned',
+        latch: {
+            kind: 'if-match',
+            read: readOf(
+                targetOf(values.slice(0, at + 1)), scene.caller,
+            ),
+        },
+        setup: path.setup,
+        request: writeRequestOf(
+            'POST', targetOf(values), scene.caller, [],
+            { at: nowUtc() },
+        ),
+        pathIds: path.pathIds.map((pathId) =>
+            pathId.name === MEMBERSHIP_ID
+                ? {
+                    name: MEMBERSHIP_ID,
+                    value: SEEDED_INVITATION,
+                    source: roomHashOf(
+                        'get', INVITATIONS_COLLECTION.split('/'),
+                    ),
+                }
+                : pathId
+        ),
+    };
+}
+
 const FLOW_ITEM = 'organizations/:id/flows/:id';
 
 // The story flow renamed by a setup PUT under its seeded
@@ -1727,20 +1788,15 @@ function claimRelease(workOrderId: string): WriteRecipe {
     };
 }
 
-// The web app's human member creation (client/members.ts):
-// the seat, the identity, and the PII the seed builds for
-// the identity no organization seats.
-function humanMembershipBody(): unknown {
-    const person = buildUnaffiliatedIdentity();
-    const { kind: _kind, ...identity } = identityPersonSeedBody(
-        person,
-    );
+// The web app's service member creation
+// (client/service-members.ts): the seat and the service. A
+// person joins by invitation, never by this statement.
+function serviceMembershipBody(): unknown {
     return {
         id: generateIdentifier(),
-        kind: 'human',
+        kind: 'service',
         membership: seatSeedBody('member', nowUtc()),
-        identity,
-        pii: humanMemberPiiSeedBody(person),
+        service: SERVICE_FIELDS,
     };
 }
 
@@ -1796,7 +1852,10 @@ async function refreshTokenOperation(
 }
 
 // The member's password sign-in's first call, as the web
-// app sends it.
+// app sends it. A room holds one sample, so the door's other
+// method, set-password, is told in its status lines: its
+// credential is the token of a mailed link, which no sample
+// can show.
 async function authorizeRecipe(
     scene: WriteScene,
 ): Promise<PlannedWrite> {
@@ -1833,6 +1892,30 @@ function refreshRecipe(scene: WriteScene): Promise<PlannedWrite> {
                 [COOKIE, refreshCookieOf(scene.caller)],
             ],
             body: JSON.stringify({ grant_type: 'refresh' }),
+        },
+        pathIds: [],
+    });
+}
+
+// Forgot password for the story member's address, as the
+// sign-in page asks for a link. The answer is the same for
+// any address; the mail it starts is no part of the sample.
+function forgotRecipe(scene: WriteScene): Promise<PlannedWrite> {
+    const seeded = found(
+        scene.stage.credentials.identities.find(
+            (identity) => identity.identityId === STORY_MEMBER_ID,
+        ),
+        'sign-in for ' + STORY_MEMBER_ID,
+    );
+    return Promise.resolve({
+        kind: 'planned',
+        latch: UNLATCHED,
+        setup: [],
+        request: {
+            method: 'POST',
+            target: API_MOUNT + '/' + PASSWORD_TICKETS_ROUTE,
+            headers: [[CONTENT_TYPE, JSON_MEDIA_TYPE]],
+            body: JSON.stringify({ email: seeded.username }),
         },
         pathIds: [],
     });
@@ -2147,11 +2230,10 @@ async function setupAttributeDelete(
 const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/authorize', authorizeRecipe],
     ['POST authentication/token', refreshRecipe],
+    ['POST ' + PASSWORD_TICKETS_ROUTE, forgotRecipe],
     ['POST identities/', posting(() => ({
         id: generateIdentifier(),
-        kind: identityPersonSeedBody(
-            buildUnaffiliatedIdentity(),
-        )['kind'],
+        kind: identityPersonSeedBody()['kind'],
     }))],
     ['PUT identities/:id', seededDocumentPut],
     // A revocation of the caller's password: the seed's
@@ -2222,8 +2304,14 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     // End the story member's seat (client/members.ts).
     ['PUT organizations/:id/invitations/:membership-id',
         latchedOperation('PUT', membershipStateBody('removed'))],
+    // The story member's profile, replaced and removed by
+    // the organization admin.
+    ['PUT ' + PROFILE_ROUTE_PATTERN, seededDocumentPut],
+    ['DELETE ' + PROFILE_ROUTE_PATTERN, seededDocumentDelete],
+    ['POST organizations/:id/invitations/:membership-id'
+        + '/deliveries/', invitationResend],
     ['POST organizations/:id/memberships/',
-        posting(humanMembershipBody)],
+        posting(serviceMembershipBody)],
     ['POST organizations/:id/objectives/', posting(seededCreation(
         'organizations/:id/objectives/',
         mintedAtEach('id', 'revisionId'),

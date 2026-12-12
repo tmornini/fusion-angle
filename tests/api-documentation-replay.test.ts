@@ -1,4 +1,5 @@
 import { assertEquals, assertNotEquals } from '@std/assert';
+import { FORGOT_MAIL_LIMIT } from '../api/mail.ts';
 import {
     STARK_ORGANIZATION,
 } from '../api/mock-data/seed-constants.ts';
@@ -304,6 +305,20 @@ Deno.test("a collection's parts are parsed", async () => {
         copy, readOf(ORGANIZATION, bearer),
     );
     assertEquals(partsOf(document.response), []);
+});
+
+// Each state holds a mail of its own, so a sample that
+// spends a cap leaves every other sample's untouched.
+Deno.test("a state spends no other state's mail caps",
+async () => {
+    const stage = await openReplayStage();
+    const spent = stage.copy();
+    for (let sent = 0; sent < FORGOT_MAIL_LIMIT; sent += 1) {
+        assertEquals(spent.mail.caps.forgot.admits('a'), true);
+    }
+    assertEquals(spent.mail.caps.forgot.admits('a'), false);
+    assertEquals(stage.copy().mail.caps.forgot.admits('a'), true);
+    assertEquals(stage.base.mail.caps.forgot.admits('a'), true);
 });
 
 Deno.test('the server applies the same API defaults', () => {

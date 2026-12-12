@@ -5,6 +5,7 @@ import {
     assertNotMatch,
     assertStrictEquals,
 } from '@std/assert';
+import { existsSync } from '@std/fs';
 import { join } from '@std/path';
 
 // bin/measure runs with deno and docker stubbed on PATH.
@@ -35,12 +36,15 @@ async function runMeasureWrapper(
         Deno.writeTextFileSync(
             join(dir, 'deno'),
             '#!/bin/bash\n'
-            + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\'\\\n'
+            + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s'
+            + '\\t%s\\t%s\\t%s\\n\'\\\n'
             + '    "${FA_POSTGRES_OWNER_URL-}" \\\n'
             + '    "${FA_POSTGRES_OWNER_PASSWORD-}" \\\n'
             + '    "${FA_JWT_HMAC_SIGNING_KEY-}" "${FA_PORT-}" \\\n'
             + '    "${COMPOSE_PROJECT_NAME-}" \\\n'
             + '    "${FA_POSTGRES_API_URL-}" "$*" \\\n'
+            + '    "${FA_MAIL_FROM-}" "${FA_PUBLIC_ORIGIN-}" \\\n'
+            + '    "${FA_MAIL_OUTBOX_DIRECTORY-}" \\\n'
             + `    >> "${log}"\n`
             + 'case "$*" in\n'
             + `    *measure.ts*) exit ${denoExit} ;;\n`
@@ -97,8 +101,17 @@ async () => {
     assertMatch(sweepArgs!, /measure\.ts --runs 1$/);
     assertMatch(
         sweepArgs!,
-        /--allow-env=FA_CHROME,FA_JWT_HMAC_SIGNING_KEY,FA_POSTGRES_API_URL/,
+        new RegExp('--allow-env=FA_CHROME,FA_JWT_HMAC_SIGNING_KEY,'
+            + 'FA_POSTGRES_API_URL,FA_MAIL_FROM '),
     );
+    // Compose interpolates the server's mail names for the
+    // seed the sweep runs, so the stack mints them, and its
+    // teardown takes the outbox it made.
+    const [mailFrom, origin, outbox] = sweep!.slice(8);
+    assertStrictEquals(mailFrom, 'walk@localhost');
+    assertStrictEquals(origin, 'http://localhost:8080');
+    assertMatch(outbox!, /^\/\S+\/fusion-outbox\.[^/]+$/);
+    assertStrictEquals(existsSync(outbox!), false);
     assertMatch(
         ownerUrl!,
         /^postgres:\/\/fa_owner_compose:[0-9a-f]{32}@127\.0\.0\.1:5432\//,
@@ -157,4 +170,19 @@ Deno.test('the wrapper leaves seed and api login to measure.ts',
     );
     assertNotMatch(src, /postgres-migrate\.ts/);
     assertNotMatch(src, /compose_api_login/);
+});
+
+// measure.ts spawns the server itself, past the stubbed deno,
+// so its limits are read from the source's one constant.
+Deno.test('the measure server is handed the ruled limits', () => {
+    const source = Deno.readTextFileSync(
+        'web-app/app/measure.ts',
+    );
+    const block = source.match(
+        /const NOTIFICATION_LIMITS = \{([^}]*)\}/,
+    );
+    assert(block !== null);
+    assertMatch(block[1]!, /perIdentity: '16',/);
+    assertMatch(block[1]!, /perProcess: '1024',/);
+    assertMatch(block[1]!, /heartbeatSeconds: '20',/);
 });

@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "VhxqyRIQytSnUArslwxyog",
+      "value": "QVZjTYvKwffyfGpYILwkOA",
       "source": "get/organizations/id/objectives"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA",
         "headers": [
           [
             "authorization",
@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"Hj9Foe11edJv2lFkwamevA\""
+            "\"MSpUhLhdUyOKQGtUV8g5sw\""
           ],
           [
             "operation-id",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"position\":3,\"state\":\"active\"}"
+          "text": "{\"position\":2,\"state\":\"active\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"Hj9Foe11edJv2lFkwamevA\""
+            "\"MSpUhLhdUyOKQGtUV8g5sw\""
           ],
           [
             "last-modified",
@@ -75,28 +75,28 @@
           ],
           [
             "operation-id",
-            "hGJKpSlXSMqf-A_Vsb-daQ"
+            "vUJ3WY3_N5UuNwsyeXY1yQ"
           ],
           [
             "request-id",
-            "hD23K2er_ExP0pTrgV58Sg"
+            "YLDxmt4lQTNDKqfoNNoGsA"
           ],
           [
             "requester-identity-id",
-            "MQFcPtrZPIGjMCRAXtZUnA"
+            "SsVAZghfSzMZRZmxNKIizw"
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.628000Z"
+            "2020-01-01T00:00:01.640000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"VhxqyRIQytSnUArslwxyog\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":3,\"state\":\"active\"}"
+          "text": "{\"id\":\"QVZjTYvKwffyfGpYILwkOA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":2,\"state\":\"active\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"position\":3,\"state\":\"active\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"position\":2,\"state\":\"active\"}'"
     }
   ]
 }

@@ -109,7 +109,6 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             queries.length = 0;
             const adapter = new BackedDbAdapter(
                 backend, async () => {},
-                () => {},
             );
             await adapter.messagePairs.getCollectionPairs(
                 '/x/',

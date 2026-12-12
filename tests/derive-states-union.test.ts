@@ -4,6 +4,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import {
     claimToken,
     organizationToken,
@@ -28,6 +30,7 @@ import {
     runWrite,
     attemptFor,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     postMemberDocumentOp,
 } from '../api/routes.ts';
@@ -119,6 +122,7 @@ async function leftoverMembershipMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -149,6 +153,7 @@ async function leftoverMemberParent(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: { id, ...body },
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -412,7 +417,7 @@ async function inviteAndAccept(
     acceptAt: string, organization: string,
 ): Promise<string> {
     const name = membershipNameOf(organization, inviteeId);
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST',
         '/organizations/' + organization + '/invitations/',
         adminToken,
@@ -874,7 +879,7 @@ Deno.test('deriveInvitationStates: a repeated accept is 409'
         inviteeId, organizationA,
     );
 
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + organizationA
             + '/invitations/',
         tokenA,
@@ -945,7 +950,7 @@ Deno.test('deriveInvitationStates: a repeated decline is 409'
         inviteeId, organizationA,
     );
 
-    const grantRes = await handleRequest(db, req(
+    const grantRes = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + organizationA
             + '/invitations/',
         tokenA,

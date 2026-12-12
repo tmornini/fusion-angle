@@ -30,6 +30,7 @@ import {
     IF_NONE_MATCH_HEADER,
     writeAnswerOf,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     HTTP_PRECONDITION_FAILED,
 } from '../shared/http-errors.ts';
@@ -237,6 +238,7 @@ async function appendInstanceMessagePair(
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt,
         organization,
+        event: EVENT_FOR_NOBODY,
         responseBody: method === 'DELETE'
             ? undefined
             : (body ?? {}),
@@ -998,6 +1000,7 @@ async () => {
         requesterIdentityId: 'nkgaOHZISTQrILTfPThWCA',
         requestAt: nowUtc(),
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: {
             id: INSTANCE_ID,
             organization_id: ORGANIZATION,
@@ -1088,6 +1091,7 @@ async () => {
         requesterIdentityId: SYSTEM_MEMBER_ID,
         requestAt: nowUtc(),
         organization: ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
         responseBody: {},
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),

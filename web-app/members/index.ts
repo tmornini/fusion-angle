@@ -8,6 +8,7 @@ import {
 } from '../app/safe-html.ts';
 import { showToast } from '../app/toast.ts';
 import { createPageAbort } from '../app/page-lifecycle.ts';
+import { subscribeToAny } from '../../client/channels.ts';
 import {
     extractErrorMessage,
     reportFault,
@@ -29,18 +30,22 @@ import {
 import {
     getMembers,
     getFormerMembers,
-    fillHumanMemberProfile,
     queryMembershipEntities,
-    postHumanMemberCreation,
     postAIMemberCreation,
     postServiceMemberCreation,
     postInvitation,
+    getSentInvitations,
     type InvitationOutcome,
+    type SentInvitation,
     subscribeHumanMemberChanges,
     subscribeAIMemberChanges,
     subscribeServiceMemberChanges,
 } from '../../client/index.ts';
 import { sessionContext } from '../app/client.ts';
+import {
+    HTTP_INTERNAL_ERROR,
+    RequestError,
+} from '../../shared/http-errors.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
 import type { Member } from '../../shared/types.ts';
 import { QUERY_TEXT_MAX_LENGTH } from
@@ -51,7 +56,7 @@ import {
     applyManagedMembersSearch,
     applyManagedMembersKind,
     buildModelOptgroups,
-    humanMemberCreationFromDraft,
+    buildInviteReport,
     type ManagedMembersState,
     type MemberKindFilter,
     type MemberSearch,
@@ -64,6 +69,14 @@ const { signal } = createPageAbort();
 const SEARCH_PAUSE_MS = 200;
 
 const NO_SEARCH: MemberSearch = { kind: 'none' };
+
+// The invitation's answers the page says in words of its
+// own. A contended invitation landed nothing and sent
+// nothing, so it can be sent again as it stands.
+const INVITE_CONTENDED = 'The invitation was not sent: it changed'
+    + ' while it was being made. Send it again.';
+const INVITE_LIMIT = 'The invitation limit for this address is'
+    + ' reached for now. Try again later.';
 
 // The list on screen: its roster, membership, and search
 // move only when a read for them lands.
@@ -142,12 +155,7 @@ export async function init(): Promise<void> {
     await loadInto({
         container: memberList,
         skeleton: buildSkeleton('table', 5),
-        fetch: async () => {
-            const members = await fillHumanMemberProfile(
-                ctx, await getMembers(ctx),
-            );
-            return { members };
-        },
+        fetch: async () => ({ members: await getMembers(ctx) }),
         retry: init,
         onData: loaded => {
             membersState =
@@ -164,9 +172,11 @@ export async function init(): Promise<void> {
                 { signal },
             );
 
-            subscribeHumanMemberChanges(rereadMembers);
-            subscribeAIMemberChanges(rereadMembers);
-            subscribeServiceMemberChanges(rereadMembers);
+            subscribeToAny([
+                subscribeHumanMemberChanges,
+                subscribeAIMemberChanges,
+                subscribeServiceMemberChanges,
+            ], rereadMembers);
             // Text typed during the load, or a box the
             // browser restored on history navigation,
             // searches as if typed.
@@ -182,9 +192,7 @@ async function fetchMemberRoster(
     if (selected === 'removed') {
         return await getFormerMembers(ctx);
     }
-    return await fillHumanMemberProfile(
-        ctx, await getMembers(ctx),
-    );
+    return await getMembers(ctx);
 }
 
 async function queryMemberSearch(
@@ -484,11 +492,6 @@ function bindAddMemberDialog(): void {
 // escaped, or submitted session would greet the next one with
 // last time's text. Open is the one path all three share.
 function clearAddMemberFields(): void {
-    $input('#hw-name', document)!.value = '';
-    $input('#hw-email', document)!.value = '';
-    $input('#hw-title', document)!.value = '';
-    $input('#hw-phone', document)!.value = '';
-    $textarea('#hw-bio', document)!.value = '';
     $input('#ai-name', document)!.value = '';
     $textarea('#ai-description', document)!.value = '';
     $textarea('#ai-skill-focus', document)!.value = '';
@@ -503,17 +506,23 @@ function bindInviteMemberDialog(): void {
             () => void handleInviteSubmit(),
             { signal },
         );
-    // Clear a stale field error when the dialog reopens, so a
-    // prior rejection does not greet the next invite.
+    // Clear a stale field error and report when the dialog
+    // reopens, so a prior invite does not greet the next one.
     $required('#invite-member-btn', document)
         .addEventListener(
         'click',
         () => {
             const input = $input('#invite-email', document);
             if (input) setInviteEmailError(input, null);
+            clearInviteReport();
         },
         { signal },
     );
+}
+
+function clearInviteReport(): void {
+    const report = $('#invite-member-report', document);
+    if (report) report.textContent = '';
 }
 
 // Show (message) or clear (null) the invite dialog's inline
@@ -540,47 +549,101 @@ function setInviteEmailError(
     }
 }
 
+// The submit is disabled while its invite is in flight;
+// focus then returns to the field, for a correction or the
+// next invite.
 async function handleInviteSubmit(): Promise<void> {
     const input = $input('#invite-email', document)!;
     setInviteEmailError(input, null);
+    clearInviteReport();
     const email = input.value.trim();
     if (!email) {
         showToast('Email is required', 'error');
         return;
     }
+    const submit = $required('#invite-member-submit', document);
+    submit.toggleAttribute('disabled', true);
+    try {
+        await inviteAndReport(input, email);
+    } finally {
+        submit.toggleAttribute('disabled', false);
+        input.focus();
+    }
+}
+
+// A 500 may come after the invitation landed (a sender that
+// throws leaves it standing) or before, so its words claim
+// neither and send the organization admin to the sent list.
+function inviteFaultSentence(err: unknown): string {
+    const message = extractErrorMessage(err);
+    if (
+        err instanceof RequestError
+        && err.status === HTTP_INTERNAL_ERROR
+    ) {
+        return `The invitation could not be confirmed: ${message}.`
+            + ' Check the Organization page.';
+    }
+    return `Failed to invite: ${message}`;
+}
+
+// The report is the delivery the sent list reads for the
+// invitation the POST answered, matched by its id: the same
+// read, and so the same words, whether the address was new
+// or already a person's. The dialog stays open on it.
+async function inviteAndReport(
+    input: HTMLInputElement,
+    email: string,
+): Promise<void> {
+    const ctx = sessionContext();
     let outcome: InvitationOutcome;
     try {
-        outcome = await postInvitation(
-            sessionContext(), email,
-        );
+        outcome = await postInvitation(ctx, email);
     } catch (err) {
-        // An unexpected fault — the server's expected 404 / 409
-        // come back as outcomes below, never as a throw.
+        // An unexpected fault — the server's expected 409s
+        // and 429 come back as outcomes below, never as a
+        // throw.
         log.error(
             'postInvitation failed',
             'members', err,
         );
-        showToast(
-            `Failed to invite: ${extractErrorMessage(err)}`,
-            'error',
-        );
+        showToast(inviteFaultSentence(err), 'error');
         return;
     }
-    if (outcome === 'no-identity') {
-        setInviteEmailError(
-            input, 'No identity found for that email.',
-        );
-        return;
-    }
-    if (outcome === 'already-member') {
+    if (outcome.kind === 'already-member') {
         setInviteEmailError(
             input, 'Already a member of this organization.',
         );
         return;
     }
-    showToast('Invitation sent', 'success');
+    if (outcome.kind === 'contended') {
+        showToast(INVITE_CONTENDED, 'warning');
+        return;
+    }
+    if (outcome.kind === 'limited') {
+        showToast(INVITE_LIMIT, 'warning');
+        return;
+    }
     input.value = '';
-    closeDialog('invite-member');
+    let sent: SentInvitation[];
+    try {
+        sent = await getSentInvitations(ctx, 'pending');
+    } catch (err) {
+        log.error(
+            'getSentInvitations failed',
+            'members', err,
+        );
+        showToast(
+            'Failed to read the delivery: '
+                + extractErrorMessage(err),
+            'error',
+        );
+        return;
+    }
+    const id = outcome.invitation.body().toValue().id;
+    setHtml(
+        $required('#invite-member-report', document),
+        buildInviteReport(sent.find((row) => row.id === id)),
+    );
 }
 
 function onKindRadioChange(e: Event): void {
@@ -593,17 +656,13 @@ function onKindRadioChange(e: Event): void {
     pendingMemberId = null;
     const target = e.target as HTMLInputElement;
     const kind = target.value;
-    const humanForm = $(
-        '#add-member-human-form', document,
-    );
     const aiForm = $(
         '#add-member-ai-form', document,
     );
     const serviceForm = $(
         '#add-member-service-form', document,
     );
-    if (!humanForm || !aiForm || !serviceForm) return;
-    humanForm.classList.toggle('hidden', kind !== 'human');
+    if (!aiForm || !serviceForm) return;
     aiForm.classList.toggle('hidden', kind !== 'ai');
     serviceForm.classList.toggle(
         'hidden', kind !== 'service',
@@ -619,82 +678,25 @@ function onDialogKeydown(e: KeyboardEvent): void {
     $('#add-member-submit', document)?.click();
 }
 
-function selectedKind(): 'human' | 'ai' | 'service' {
+function selectedKind(): 'ai' | 'service' {
     const checked = $input(
         '#add-member-kind-toggle'
         + ' input[name="member-kind"]:checked',
         document,
     );
-    if (checked && checked.value === 'ai') {
-        return 'ai';
-    }
     if (checked && checked.value === 'service') {
         return 'service';
     }
-    return 'human';
+    return 'ai';
 }
 
 async function handleAddMemberSubmit(
 ): Promise<void> {
-    const kind = selectedKind();
-    if (kind === 'human') {
-        await submitHumanForm();
-    } else if (kind === 'ai') {
+    if (selectedKind() === 'ai') {
         await submitAIForm();
     } else {
         await submitServiceForm();
     }
-}
-
-async function submitHumanForm(): Promise<void> {
-    const name = $input(
-        '#hw-name', document,
-    )!.value;
-    const email = $input(
-        '#hw-email', document,
-    )!.value;
-    if (!name || !email) {
-        showToast(
-            'Name and email are required',
-            'error',
-        );
-        return;
-    }
-    const title = $input(
-        '#hw-title', document,
-    )!.value;
-    const dept = $select(
-        '#hw-department', document,
-    )!.value;
-    const phone = $input(
-        '#hw-phone', document,
-    )!.value;
-    const bio = $textarea(
-        '#hw-bio', document,
-    )!.value;
-    const id = currentMemberId();
-    const ctx = sessionContext();
-    try {
-        await postHumanMemberCreation(
-            ctx,
-            id,
-            trimStrings(humanMemberCreationFromDraft({
-                name,
-                email,
-                title,
-                department: dept,
-                phone,
-                bio,
-            })),
-        );
-    } catch (err) {
-        reportFault(
-            ctx, 'Failed to add member', err,
-        );
-        return;
-    }
-    showToast('Member added', 'success');
-    closeDialog('add-member');
 }
 
 async function submitAIForm(): Promise<void> {

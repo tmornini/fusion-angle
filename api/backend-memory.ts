@@ -1,5 +1,8 @@
 import {
     MissingTableError,
+    ringEach,
+    type Bell,
+    type BellHearer,
     type StorageBackend,
     type Tx,
     type TxMode,
@@ -43,11 +46,18 @@ const TABLE = 'fa_message_pairs';
 const PKEY = 'fa_message_pairs_pkey';
 
 export class MemoryStorageBackend
-    implements StorageBackend
+    implements StorageBackend, Bell
 {
     #rows: { id: string }[] | undefined;
     #refusals = 0;
     #executions = 0;
+    readonly #hearers = new Set<BellHearer>();
+    // The payloads each open buffer's inserted rows have
+    // named, in first-seen order. Keyed by the buffer, so a
+    // transaction gathers its own and a buffer that is never
+    // adopted takes its payloads with it.
+    readonly #pending =
+        new WeakMap<{ id: string }[], Set<string>>();
     // Orders whole transactions within this backend
     // instance — global ordering, stronger than the
     // per-store mutex it replaces (A2). Cross-process
@@ -79,6 +89,38 @@ export class MemoryStorageBackend
         return nowUtc();
     }
 
+    // Memory hears its own commits: nothing to attempt, so
+    // it resolves at once, and no connection to lose, so no
+    // hearer's `lost` is ever called.
+    async subscribeBell(
+        hearer: BellHearer,
+    ): Promise<() => void> {
+        this.#hearers.add(hearer);
+        return () => {
+            this.#hearers.delete(hearer);
+        };
+    }
+
+    // Rings what an adopted buffer gathered, each distinct
+    // payload once: one commit's identical payloads fold to
+    // one ring, as Postgres folds one transaction's.
+    #ringAdopted(buffer: { id: string }[]): void {
+        const payloads = this.#pending.get(buffer);
+        if (payloads === undefined) return;
+        this.#pending.delete(buffer);
+        for (const payload of payloads) {
+            ringEach(this.#hearers, payload);
+        }
+    }
+
+    #pendingOf(buffer: { id: string }[]): Set<string> {
+        const gathered = this.#pending.get(buffer);
+        if (gathered !== undefined) return gathered;
+        const payloads = new Set<string>();
+        this.#pending.set(buffer, payloads);
+        return payloads;
+    }
+
     // Simulated transaction: copy the table, serve every
     // row op from the copy, adopt the copy when `fn`
     // resolves. A throw skips the adoption, so the live
@@ -105,6 +147,7 @@ export class MemoryStorageBackend
             const buffer = [...this.#rows];
             const result = await fn(bufferTx(buffer, mode));
             this.#rows = buffer;
+            this.#ringAdopted(buffer);
             return result;
         });
     }
@@ -124,6 +167,7 @@ export class MemoryStorageBackend
                 bufferTx(buffer, 'readwrite'),
             );
             this.#rows = buffer;
+            this.#ringAdopted(buffer);
             return result;
         });
     }
@@ -160,6 +204,7 @@ export class MemoryStorageBackend
                 copy, attempt, rows, now,
             );
             this.#rows = copy;
+            this.#ringAdopted(copy);
             return result;
         });
     }
@@ -267,6 +312,7 @@ export class MemoryStorageBackend
             const item = classified[i]!;
             if (!item.inserted) continue;
             buffer.push(entityOf(row, item));
+            this.#pendingOf(buffer).add(row.notify);
         }
         return answers;
     }
@@ -279,7 +325,8 @@ export class MemoryStorageBackend
     // either is never seen by the other. Rows are appended
     // and never changed in place, so the two share them. A
     // transaction adopts its buffer whole, so the rows
-    // copied are committed ones.
+    // copied are committed ones. The copy starts with no
+    // hearers: a hearer subscribes to one backend's commits.
     copy(): MemoryStorageBackend {
         if (this.#rows === undefined) {
             throw new MissingTableError(TABLE);

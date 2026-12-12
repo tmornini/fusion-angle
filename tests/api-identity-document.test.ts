@@ -30,6 +30,7 @@ import {
     attemptFor,
     formWriteMessagePair,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     documentFamilyWiring,
     documentGetHandler,
@@ -44,8 +45,7 @@ import { operationIdHeader } from
 
 
 // Phase 10 Task 4 (twelfth registered family): PUT
-// /identities/:id takes `kind` plus, for a person, the
-// optional human profile — no state field. Member
+// /identities/:id takes `kind` alone — no state field. Member
 // lifecycle rides the members/:id document
 // (states-document retirement), and the shared identity id
 // (member.id === identity.id) must not carry a competing trio
@@ -164,6 +164,7 @@ async () => {
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt: '2026-01-01T00:00:00.000000Z',
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -248,6 +249,7 @@ async function putDocumentMessagePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: body,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -275,6 +277,7 @@ async function deleteDocumentMessagePair(
         requesterIdentityId: 'XXZruirZyAOoRpNxaDnpSA',
         requestAt,
         organization: undefined,
+        event: EVENT_FOR_NOBODY,
         responseBody: undefined,
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
@@ -397,13 +400,15 @@ async () => {
     );
 });
 
-// Task 51: fold human profile onto the person identity
-// document. Title is not PII. Service must not name any of
-// title / department / strengths / team_dimensions.
+// The identity is its kind alone. Title is not PII: it
+// rides each membership's profile document, beside the
+// seat, and neither the identity nor the PII carries it.
 
+// The slot starts empty, and an empty slot takes only an
+// empty address (the address freeze).
 const PII_FACET = {
     name: 'Ada',
-    email: 'ada@example.com',
+    email: '',
     phone: '',
     bio: '',
 };
@@ -428,27 +433,8 @@ async () => {
     });
 });
 
-Deno.test('a membership-less partial profile is forbidden',
-async () => {
-    const db = memoryDbAdapter();
-    await seedAdminSchema(db);
-    const path = '/identities/qUceZILomWDFIEtnAaLHKg';
-    const res = await handleRequest(
-        db,
-        apiRequest({
-            method: 'PUT',
-            path,
-            token: DEV_TOKEN,
-            body: { kind: 'person', title: 'Engineer' },
-        }),
-    );
-    assertStrictEquals(res.status, 403);
-    assertEquals(await res.json(), {
-        error: outside('PUT', path),
-    });
-});
-
-Deno.test('an admin cannot read a membership-less profile',
+Deno.test('an admin cannot write or read a membership-less'
+    + ' identity',
 async () => {
     const db = memoryDbAdapter();
     await seedAdminSchema(db);
@@ -461,13 +447,7 @@ async () => {
             method: 'PUT',
             path,
             token: DEV_TOKEN,
-            body: {
-                kind: 'person',
-                title: 'Engineer',
-                department: 'Product',
-                strengths: ['Leadership'],
-                team_dimensions: { driver: 60 },
-            },
+            body: { kind: 'person' },
         }),
     );
     assertStrictEquals(put.status, 403);
@@ -494,24 +474,26 @@ Deno.test('PUT pii does not require title; GET pii has no title',
 async () => {
     const db = memoryDbAdapter();
     await seedAdminSchema(db);
-    const profile = await handleRequest(
+    const profilePath = '/organizations/AjdvjuECVZEgZoFajaIEkg'
+        + '/invitations/AjdvjuECVZEgZoFajaIEkg'
+        + ':XXZruirZyAOoRpNxaDnpSA/profile';
+    const profilePut = await handleRequest(
         db,
         apiRequest({
             method: 'PUT',
-            path: '/identities/XXZruirZyAOoRpNxaDnpSA',
+            path: profilePath,
             token: DEV_TOKEN,
             body: {
-                kind: 'person',
                 title: 'CEO',
                 department: 'Product',
                 strengths: ['Leadership'],
                 team_dimensions: { driver: 60 },
             },
+            headers: { 'If-None-Match': '*' },
         }),
     );
-    assert(
-        profile.status === 201 || profile.status === 200,
-    );
+    assertStrictEquals(profilePut.status, 201);
+    await profilePut.body?.cancel();
     const piiPut = await handleRequest(
         db,
         apiRequest({
@@ -532,6 +514,10 @@ async () => {
     const identity = (await GET<Record<string, unknown>>(
         db, 'identities/XXZruirZyAOoRpNxaDnpSA', DEV_TOKEN,
         operationIdHeader())).body().toValue();
-    assertStrictEquals(identity['title'], 'CEO');
+    assertStrictEquals('title' in identity, false);
     assertStrictEquals('name' in identity, false);
+    const profile = (await GET<Record<string, unknown>>(
+        db, profilePath.slice(1), DEV_TOKEN,
+        operationIdHeader())).body().toValue();
+    assertStrictEquals(profile['title'], 'CEO');
 });

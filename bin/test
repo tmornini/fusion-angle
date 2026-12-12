@@ -43,8 +43,8 @@ cd "$ROOT"
 # write (temp dirs for the HTTP tests), net (127.0.0.1
 # listeners), run (the metafile test now spawns deno;
 # serve, develop, deploy, test, measure, the
-# postgres-gun, and the host-step gun CLI pins spawn
-# those scripts;
+# postgres-gun, the host-step gun, and the rotation gun
+# CLI pins spawn those scripts;
 # the build-lib and duration-lib pins source their
 # libraries through sh, and the result-cache pins theirs
 # through /bin/bash, the shell its callers name; /status
@@ -87,6 +87,7 @@ run_memory() {
     ALLOW_RUN="$ALLOW_RUN,./bin/postgres-wipe"
     ALLOW_RUN="$ALLOW_RUN,./bin/postgres-seed"
     ALLOW_RUN="$ALLOW_RUN,./bin/render-host-step"
+    ALLOW_RUN="$ALLOW_RUN,./bin/render-rotate-passwords"
     ALLOW_RUN="$ALLOW_RUN,./bin/measure"
     ALLOW_RUN="$ALLOW_RUN,./bin/develop"
     ALLOW_RUN="$ALLOW_RUN,./bin/worktree-add"
@@ -139,6 +140,8 @@ run_lint() {
             bin/duration-lib \
             bin/clean-tree-lib \
             bin/render-host-step bin/render-host-step.ts \
+            bin/render-rotate-passwords \
+            bin/render-rotate-passwords.ts \
             deno.json Dockerfile compose.yaml \
             .dockerignore
     } )

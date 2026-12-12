@@ -23,7 +23,6 @@ import type {
     FlowEntity,
     FlowWorkOrderEntity,
     FlowRecordEntity,
-    HumanMemberEntity,
     IdentityEntityFields,
     IdentityKind,
     IdentityPiiEntity,
@@ -59,7 +58,8 @@ import {
     validateIdeaDocumentBody,
     validateIdentityCreateBody,
     validateIdentityDocumentBody,
-    validateIdentityCredentialEntity,
+    validateMembershipProfileEntity,
+    validateCredentialRevocationBody,
     validateObjectiveCreateBody,
     validateObjectiveDocumentBody,
     validateObjectiveRevisionEntity,
@@ -84,6 +84,7 @@ import {
     pickStringArray,
     pickBoolean,
     pickNumber,
+    assertStorableAddress,
 } from './validators.ts';
 import {
     asWorkOrderFlowGraph,
@@ -93,6 +94,7 @@ import { asObject } from '../shared/json-assert.ts';
 import {
     attemptFor,
     isStalePairLatch,
+    staleAnswerAhead,
     runWrite,
     runStateWrite,
     formStateWrite,
@@ -105,6 +107,8 @@ import {
     ifMatchFromMessagePair,
     rawIfMatchFromMessagePair,
     PII_DOCUMENT_NAME,
+    PROFILE_ROUTE_PATTERN,
+    requirePair,
 } from './message-pair.ts';
 import type {
     MessagePair,
@@ -112,6 +116,7 @@ import type {
     ReceivedRequest,
     StateSibling,
 } from './message-pair.ts';
+import type { Mail } from './mail.ts';
 import type { Reader } from './served-response.ts';
 import {
     selectHeadAtPath,
@@ -146,11 +151,15 @@ import {
     revokeTokenChain,
 } from './authentication.ts';
 import { STATUS_ROUTE } from './request-auth.ts';
-import { backedWrite } from './db-backed.ts';
+import {
+    backedWrite,
+    notificationHubOf,
+} from './db-backed.ts';
 import {
     ApiError,
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
+    HTTP_FORBIDDEN,
     HTTP_PRECONDITION_FAILED,
     HTTP_PRECONDITION_REQUIRED,
 } from '../shared/http-errors.ts';
@@ -314,12 +323,18 @@ import {
     putInvitationOnOrganizationNest,
     getInvitationVersionsOnOrganizationNest,
     getInvitationVersionOnOrganizationNest,
+    postInvitationDelivery,
     getIdentityInvitations,
     getInvitationOnIdentityNest,
     putInvitationOnIdentityNest,
     getInvitationVersionsOnIdentityNest,
     getInvitationVersionOnIdentityNest,
 } from './invitations-domain.ts';
+import {
+    deleteMembershipProfile,
+    putMembershipProfile,
+    selectMembershipProfile,
+} from './membership-profile.ts';
 import {
     headsAdmitting,
     membershipOfHead,
@@ -498,8 +513,8 @@ export function identityDocumentEntityOf(
 // 'stateless' bucket (see its own comment above for the full
 // rationale-contrast): the shared id (member.id === identity.id,
 // always) has its ACTIVE/ARCHIVED lifecycle carried by the
-// membership SEAT itself, added and removed via PUT/DELETE
-// organizations/:id/members/:id (postMembershipDocumentOp), so
+// membership SEAT itself, added and removed by a PUT of its
+// state at organizations/:id/invitations/:membership-id, so
 // the identities document plane carries NO lifecycle of its
 // own. A 'stateless' family's ONLY tombstone signal is a DELETE-method
 // head, already 404-absent via deriveDocumentsAt with no further
@@ -508,8 +523,8 @@ export function identityDocumentEntityOf(
 // before it accepted. notFoundTable is 'identities' — its
 // storage table name matches its family name, like ideas/
 // projects/flows/records/objectives/memberships/members (work-
-// orders/record-attributes/ai-members/human-members are the
-// families whose names diverge).
+// orders and record-attributes are the families whose names
+// diverge).
 const IDENTITIES_WIRING: DocumentFamilyWiring = {
     family: 'identities',
     httpNest: 'global',
@@ -591,9 +606,9 @@ registerDocumentFamilyWiring(SERVICES_WIRING);
 // GetHandler trails organization + roles (the fenced claim
 // projection). Existing handlers may ignore trailing args —
 // fewer-parameter closures are assignable. No Route slot takes
-// one: a GET selects (SelectHandler) or is 405, so GetHandler
-// serves only documentGetHandler and
-// documentCollectionGetHandler.
+// one: a GET selects (SelectHandler), streams
+// (StreamHandler), or is 405, so GetHandler serves only
+// documentGetHandler and documentCollectionGetHandler.
 export type GetHandler = (
     adapter: DbAdapter,
     params: string[],
@@ -631,6 +646,20 @@ export type MatchingSelectHandler = (
     query: RouteQuery | undefined,
     text: string,
 ) => Promise<HeadSelection>;
+
+// A GET whose answer does not end: the handler answers the
+// response itself, and the gate serves that very object.
+// `adapter` is the base, never a transaction's view.
+// `organization` is the one the fence resolved for the
+// token, undefined where it resolved none. `tokenExpiresAt`
+// is the verified token's `exp`, in seconds.
+export type StreamHandler = (
+    adapter: DbAdapter,
+    params: string[],
+    actor: Id,
+    organization: Id | undefined,
+    tokenExpiresAt: number,
+) => Promise<Response>;
 
 // PutHandler, PatchHandler, PostHandler, and DeleteHandler
 // carry a trailing pair: it is undefined for bearer-exempt and
@@ -670,7 +699,7 @@ export type PatchHandler = (
     received?: ReceivedRequest,
 ) => Promise<unknown>;
 
-type DeleteHandler = (
+export type DeleteHandler = (
     adapter: DbAdapter,
     params: string[],
     actor: Id,
@@ -688,7 +717,10 @@ type DeleteHandler = (
 // project's OWN document pair beside the operation
 // message pair above); every other POST handler ignores the extra
 // trailing args, the same fewer-parameter-closure precedent
-// `messagePair` already established.
+// `messagePair` already established. The handler's mail
+// trails the same way, undefined in a handler built without
+// one: a door that needs it throws NO_MAIL. `received` is
+// required so that `mail` can follow it.
 type PostHandler = (
     adapter: DbAdapter,
     params: string[],
@@ -699,12 +731,14 @@ type PostHandler = (
     roles: readonly string[],
     requestAt: string,
     operationId: string,
-    received?: ReceivedRequest,
+    received: ReceivedRequest | undefined,
+    mail: Mail | undefined,
 ) => Promise<unknown>;
 
 export interface Route {
     segments: string[];
     select?: SelectHandler;
+    stream?: StreamHandler;
     selectMatching?: MatchingSelectHandler;
     put?: PutHandler;
     patch?: PatchHandler;
@@ -719,6 +753,7 @@ export function route(
     pattern: string,
     handlers: {
         select?: SelectHandler;
+        stream?: StreamHandler;
         selectMatching?: MatchingSelectHandler;
         put?: PutHandler;
         patch?: PatchHandler;
@@ -1638,36 +1673,14 @@ export async function postObjectiveDocumentOp(
 }
 
 // The wire body a synthesized PUT identities/:id carries:
-// `kind` alone. A live PUT may also fold a person profile;
-// this builder is the create/seed path, where a person
-// without a profile is valid. The identity kind is a
-// server-supplied fact the caller pins, never read off a
-// request body — the ONE builder the identity-create route
-// and the seed share.
+// `kind` alone, as every identity body is. The identity
+// kind is a server-supplied fact the caller pins, never
+// read off a request body — the ONE builder the
+// identity-create route and the seed share.
 export function identityDocumentBodyOf(
     kind: IdentityKind,
-    profile?: {
-        readonly title: string;
-        readonly department: string;
-        readonly strengths: string[];
-        readonly team_dimensions: Record<string, number>;
-    },
 ): Record<string, unknown> {
-    if (kind === 'service' || profile === undefined) {
-        return { kind };
-    }
-    return { kind, ...profile };
-}
-
-// A wired route forms its pair before dispatch; only a
-// below-facade caller could arrive without one.
-function requirePair(
-    messagePair: MessagePair | undefined,
-): MessagePair {
-    if (messagePair === undefined) {
-        throw new Error('a wired route formed no pair');
-    }
-    return messagePair;
+    return { kind };
 }
 
 // The create's gate: a flow that names a record type
@@ -2590,9 +2603,10 @@ export async function postActualScoreDocumentOp(
 
 // Member document write — Phase Final Task 2: the members
 // ROW half is stripped — pure message-plane write. No states
-// interaction (genesis/archive ride the membership SEAT via
-// PUT/DELETE organizations/:id/members/:id,
-// postMembershipDocumentOp). `messagePair` is optional so a
+// interaction (genesis/archive ride the membership SEAT, a
+// PUT of its state at
+// organizations/:id/invitations/:membership-id).
+// `messagePair` is optional so a
 // below-facade caller keeps compiling; the live route always
 // supplies one.
 export async function postMemberDocumentOp(
@@ -2640,37 +2654,70 @@ export async function postAiMemberDocumentOp(
     return entity;
 }
 
-// Human-member document write — Phase Final Task 2: the
-// human_members ROW half is stripped — pure message-plane
-// write. NO live PUT exists on human-members/:id (get/post
-// only); this op serves synthesis/seed callers. No states
-// interaction. `messagePair` is optional so a below-facade caller
-// keeps compiling.
-export async function postHumanMemberDocumentOp(
-    db: DbAdapter,
-    _id: Id,
-    body: Record<string, unknown>,
-    _actor: Id,
-    messagePair?: MessagePair,
-): Promise<Omit<HumanMemberEntity, 'id'>> {
-    const entity = withoutId(body) as unknown as
-        Omit<HumanMemberEntity, 'id'>;
-    // Phase Final Task 2: human_members ROW half stripped.
-    if (messagePair !== undefined) {
-        await runWrite(
-            db,
-            attemptFor([messagePair]),
-            [messagePair],
-        );
-    }
-    return entity;
+export const ADDRESS_FROZEN =
+    'the address cannot be changed here';
+
+// The address a PII slot holds: '' when its head is absent
+// or a DELETE, else the head PUT's, normalized.
+function liveAddressOf(
+    id: Id,
+    head: VisiblePair | null,
+): string {
+    if (head === null || head.method === 'DELETE') return '';
+    return piiEntityOf(id, headDocumentOf(head)).email;
 }
 
+// The route's PUT. The address is frozen, since a changed
+// address plus forgot password is a takeover: a body whose
+// normalized address is not the slot's live one is 409, for
+// every caller, and an empty slot admits only ''. It reads
+// no other identity, so the answer never says whether an
+// address is in use. Preconditions precede the content (RFC
+// 9110 §13.2.2): a latch the head read refuses is answered
+// as the statement answers it, and never written, so only
+// an address the freeze admitted reaches the statement.
+// Whatever lands in between, a PUT can land only the
+// address that read saw, or '' where it saw none. An
+// address that is no mailbox is 400 before any read, so
+// that answer says nothing of what is stored.
+export async function putIdentityPii(
+    db: DbAdapter,
+    id: Id,
+    body: Record<string, unknown>,
+    actor: Id,
+    messagePair: MessagePair | undefined,
+): Promise<IdentityPiiEntity> {
+    const entity = piiEntityOf(id, {
+        name: PII_DOCUMENT_NAME,
+        messagePairId: id,
+        method: 'PUT',
+        body: withoutId(body),
+    });
+    assertStorableAddress(entity.email);
+    const head = await db.messagePairs.getHeadPair(
+        identityPrefixFor(id), PII_DOCUMENT_NAME,
+    );
+    if (
+        messagePair !== undefined
+        && isStalePairLatch(messagePair, head)
+    ) {
+        staleAnswerAhead(messagePair);
+        return entity;
+    }
+    if (entity.email !== liveAddressOf(id, head)) {
+        throw new ApiError(ADDRESS_FROZEN, HTTP_CONFLICT);
+    }
+    return postIdentityPiiDocumentOp(
+        db, id, body, actor, messagePair,
+    );
+}
 // Identity PII document write — Phase Final Task 2: the
 // identity_pii ROW half is stripped — pure message-plane write.
 // No states interaction. `messagePair` is optional so a below-
 // facade caller keeps compiling; the live route always
-// supplies one.
+// supplies one. The seed lands each address through here,
+// so the address gate is here too: the seed is no way
+// around it.
 export async function postIdentityPiiDocumentOp(
     db: DbAdapter,
     id: Id,
@@ -2684,6 +2731,7 @@ export async function postIdentityPiiDocumentOp(
         method: 'PUT',
         body: withoutId(body),
     });
+    assertStorableAddress(entity.email);
     // Phase Final Task 2: identity_pii ROW half stripped.
     if (messagePair !== undefined) {
         await runWrite(
@@ -2718,6 +2766,52 @@ export async function postIdentityDocumentOp(
         );
     }
     return entity;
+}
+
+export const KIND_FROZEN = 'the kind cannot be changed';
+
+// The route's PUT. An identity's kind is frozen, since a
+// person made a service could have keys registered in their
+// name (requireServiceIdentity) and be signed in as by
+// client_credentials, with their roles in every
+// organization; and a session that names no credential is
+// honored only for a service. A body whose kind is not the
+// live head's is 409, for every caller; a PUT over no head
+// takes either. Preconditions precede the content (RFC 9110
+// §13.2.2), as at the PII PUT: a latch the head read refuses
+// is answered as the statement answers it, and never
+// written. Nothing else writes over an identity's head: the
+// seed, the members statement, the invitation, and POST
+// identities/ each land a genesis. So the kind this read
+// sees is the kind of every head the statement can land
+// over.
+export async function putIdentityDocument(
+    db: DbAdapter,
+    id: Id,
+    body: Record<string, unknown>,
+    actor: Id,
+    messagePair: MessagePair | undefined,
+): Promise<IdentityEntityFields> {
+    const entity = withoutId(body) as unknown as
+        IdentityEntityFields;
+    const head = await db.messagePairs.getHeadPair(
+        canonicalPath(undefined, '/identities/'), id,
+    );
+    if (
+        messagePair !== undefined
+        && isStalePairLatch(messagePair, head)
+    ) {
+        staleAnswerAhead(messagePair);
+        return entity;
+    }
+    if (
+        head !== null
+        && head.method === 'PUT'
+        && headDocumentOf(head).body['kind'] !== entity.kind
+    ) {
+        throw new ApiError(KIND_FROZEN, HTTP_CONFLICT);
+    }
+    return postIdentityDocumentOp(db, id, body, actor, messagePair);
 }
 
 // AI-agent document write — message-plane only. It writes
@@ -2846,6 +2940,11 @@ async function requireServiceIdentity(
 }
 
 
+// One condition, one text: a body naming an identity other
+// than its path's, at every identity-nested write.
+const PATH_IDENTITY_MISMATCH =
+    'identity_id does not match path identity';
+
 // Identity provider document write — Phase Final Task 2: the
 // identity_providers ROW half is stripped (gate 1 DEFAULT:
 // DELETE at Stage B) — pure message-plane write. Extracted so
@@ -2864,7 +2963,7 @@ export async function postIdentityProviderDocumentOp(
         && raw['identity_id'] !== identityId
     ) {
         throw new ApiError(
-            'identity_id does not match path identity',
+            PATH_IDENTITY_MISMATCH,
             HTTP_BAD_REQUEST,
         );
     }
@@ -2905,8 +3004,11 @@ export type WriteMethod = 'PUT' | 'POST' | 'PATCH' | 'DELETE';
 // response body. Keyed by route pattern, not verb: a DELETE
 // never consults its successBody (the gate forms no body for
 // any DELETE — see api/api.ts), so a pattern that carries both
-// a PUT and a DELETE needs exactly one entry here, and its
-// conditional governs both.
+// a PUT and a DELETE needs one entry here, whose conditional
+// governs both. A pattern whose verbs take different
+// conditionals carries one per verb instead
+// (PerVerbWriteResponseSpec, below): the membership profile
+// requires one to PUT and takes one or none to DELETE.
 export interface WriteResponseSpec {
     readonly conditional: Conditional;
     readonly successBody?: (
@@ -2919,13 +3021,13 @@ export interface WriteResponseSpec {
 
 // Almost every wired pattern exposes exactly one non-DELETE
 // verb, so a single WriteResponseSpec fully describes its
-// success shape. 'ai-members/:id' is the first pattern to wire
-// BOTH a PUT (the bare ai_members facet put, 200 + written row)
-// and a POST (the composed members + ai_members edit, 204, no
-// body) — their response shapes genuinely diverge, so that one
-// entry supplies a spec per verb instead. Distinguished from a
-// plain WriteResponseSpec by the absence of `conditional` at
-// the top level (see writeResponseSpecFor in api.ts).
+// success shape. A pattern whose verbs diverge supplies a spec
+// per verb instead: the membership profile (a PUT that requires
+// a conditional, a DELETE that takes one or none) and the
+// patterns that wire a PUT beside a POST with another shape.
+// Distinguished from a plain WriteResponseSpec by the absence
+// of `conditional` at the top level (see writeResponseSpecFor
+// in api.ts).
 export interface PerVerbWriteResponseSpec {
     readonly put?: WriteResponseSpec;
     readonly patch?: WriteResponseSpec;
@@ -3177,13 +3279,30 @@ export const WRITE_RESPONSE_SPECS:
             },
         ),
     },
-    // The state holds no secret (spec decision 6).
+    // The membership's profile. Class B: a PUT declares its
+    // genesis or names the head it replaces. Its id is the
+    // membership name (param 1), as PII's is its identity's.
+    // DELETE is a tombstone, its precondition optional.
+    [PROFILE_ROUTE_PATTERN]: {
+        put: {
+            conditional: 'required',
+            successBody: (params, body) => ({
+                id: param(params, 1),
+                ...validateMembershipProfileEntity(
+                    withoutId(body ?? {}),
+                ),
+            }),
+        },
+        delete: { conditional: 'optional' },
+    },
+    // The state holds no secret (spec decision 6). Over
+    // the wire it is a revocation; a set is server-formed.
     [CREDENTIAL_DETAIL_PATTERN]: {
         conditional: 'optional',
         successBody: (params, body) => ({
             id: param(params, 1),
-            ...validateIdentityCredentialEntity(
-                withoutId(body ?? {}),
+            ...pathCredentialRevocationOf(
+                param(params, 0), withoutId(body ?? {}),
             ),
         }),
     },
@@ -3279,6 +3398,7 @@ export const WRITE_RESPONSE_SPECS:
     // pairs; their conditional is still the gate's.
     'authentication/token': { conditional: 'none' },
     'authentication/authorize': { conditional: 'none' },
+    'authentication/password-tickets/': { conditional: 'none' },
     'organizations/:id/invitations/': {
         conditional: 'none',
     },
@@ -3290,6 +3410,10 @@ export const WRITE_RESPONSE_SPECS:
     },
     'organizations/:id/invitations/:membership-id': {
         conditional: 'required',
+    },
+    // Resend latches the invitation it sends again.
+    'organizations/:id/invitations/:membership-id/deliveries/': {
+        conditional: 'in-order',
     },
 };
 
@@ -3546,21 +3670,18 @@ function withWorkOrderValueReader(route: Route): Route {
     };
 }
 
-// The PUT validator admits no credential without its
-// identity, so a stored head lacking it is the store's
-// fault, never the reader's: it fails the request, as a
-// state head with no state does.
-function storedCredentialIdentityOf(
-    head: VisiblePair,
-): Id {
-    const identity = bodyOf(head.response)['identity_id'];
-    if (typeof identity !== 'string') {
-        throw new Error(
-            'stored credential has no identity_id: '
-                + head.path + head.name + ' (' + head.id + ')',
-        );
+// The wire gate for a credential: a revocation naming the
+// path's identity. The path decides whose a head is, so no
+// reader filters heads by the stored identity_id.
+function pathCredentialRevocationOf(
+    identityId: Id,
+    body: Record<string, unknown>,
+): Omit<IdentityCredentialEntity, 'id'> {
+    const entity = validateCredentialRevocationBody(body);
+    if (entity.identity_id !== identityId) {
+        throw new ValidationError(PATH_IDENTITY_MISMATCH);
     }
-    return identity;
+    return entity;
 }
 
 // Instance create: PATCH with If-None-Match: * (§3). The
@@ -3701,6 +3822,15 @@ async function authGrantOffered(): Promise<never> {
     );
 }
 
+// Offer only: forgot password's arm in api.ts answers this
+// pattern before matched.post. Reaching this function is a
+// wiring bug.
+async function passwordTicketRequestOffered(): Promise<never> {
+    throw new Error(
+        'forgot password is dispatched by its own arm',
+    );
+}
+
 // Offer only: the gate answers this pattern before it
 // matches a route. Reaching this function is a wiring
 // bug.
@@ -3757,6 +3887,31 @@ async function putLiveOrganizationDocumentOp(
         db, p, body, actor, messagePair,
     );
 }
+
+// GET /identities/:id/notifications opens the stream of the
+// token's own identity. The identity fence has already
+// refused a path identity outside the organization, so this
+// 403 answers a caller who names a co-member, an
+// organization admin included. The stream hears the actor,
+// the one organization the fence resolved for the token,
+// and a `full` event, and no more. The hub trusts what it
+// is handed, so neither identity nor organization is read
+// from a claim here.
+const openNotificationStream: StreamHandler = async (
+    adapter, params, actor, organization, tokenExpiresAt,
+) => {
+    if (param(params, 0) !== actor) {
+        throw new ApiError(
+            "forbidden: a stream is its own identity's",
+            HTTP_FORBIDDEN,
+        );
+    }
+    return notificationHubOf(adapter).open({
+        identityId: actor,
+        organizationId: organization,
+        expiresAt: tokenExpiresAt,
+    });
+};
 
 export const routes: Route[] = [
     route('identities/', {
@@ -3817,14 +3972,15 @@ export const routes: Route[] = [
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)
-    // — the SAME wiring row PUT already rides — and serves the
-    // stored head. PUT rides the generic
-    // documentPutHandler(IDENTITIES_WIRING) — wire-identical to
-    // postIdentityDocumentOp's own direct dispatch it replaces.
-    // Verbs stay {get, put}.
+    // and serves the stored head. PUT is putIdentityDocument,
+    // which refuses a change of kind before
+    // postIdentityDocumentOp writes. Verbs stay {get, put}.
     route('identities/:id', {
         select: documentSelect(IDENTITIES_WIRING),
-        put: documentPutHandler(IDENTITIES_WIRING),
+        put: (db, p, body, actor, messagePair) =>
+            putIdentityDocument(
+                db, param(p, 0), body, actor, messagePair,
+            ),
     }),
     // Singleton SET document. Self-only in the handler
     // (actor === :id); admin-everywhere is not a
@@ -3861,6 +4017,12 @@ export const routes: Route[] = [
             select: getInvitationVersionOnIdentityNest,
         },
     ),
+    // The notification stream: no document and no storage
+    // prefix. An identity with no organization reaches it,
+    // as it reaches its invitations.
+    route('identities/:id/notifications', {
+        stream: openNotificationStream,
+    }),
     documentVersionsSelectRoute(IDENTITIES_WIRING),
     documentVersionSelectRoute(IDENTITIES_WIRING),
     // PII is a facet of the identity's own subtree: GET is
@@ -3894,7 +4056,7 @@ export const routes: Route[] = [
             );
         },
         put: (db, p, body, actor, messagePair) =>
-            postIdentityPiiDocumentOp(
+            putIdentityPii(
                 db, param(p, 0), body, actor, messagePair,
             ),
         delete: async (db, _p, _actor, messagePair) => {
@@ -3908,33 +4070,24 @@ export const routes: Route[] = [
         },
     }),
     // Credentials nest under their parent identity: the
-    // identity id is param 0, and the path :id only keys the
-    // prefix the heads live at. No validator ties a stored
-    // body's identity_id to that path, so a hand-crafted admin
-    // PUT can store a credential whose identity disagrees with
-    // it: the collection keeps the heads whose stored
-    // identity_id is the path identity. A collection none
-    // of whose heads survive is empty. The identity fence
-    // is the organization gate. ADMIN-ONLY:
-    // /identities is not member-tier, so these fall to the
-    // root admin entries — NO MEMBER_VERBS entry. The state
-    // holds no secret, so it serves whole.
+    // identity id is param 0, and the path decides whose a
+    // head is, as it does for tokens and providers. The wire
+    // gate (pathCredentialRevocationOf) refuses a body whose
+    // identity_id is not the path's, and the collection
+    // serves every head at the prefix. The identity fence
+    // is the organization gate. ADMIN-ONLY: /identities is
+    // not member-tier, so these fall to the root admin
+    // entries — NO MEMBER_VERBS entry. The state holds no
+    // secret, so it serves whole.
     route(CREDENTIALS_COLLECTION_PATTERN, {
-        select: async (db, p) => {
-            const identityId = param(p, 0);
-            const heads = (
-                await db.messagePairs.getCollectionHeadPairs(
-                    credentialsPrefixFor(identityId),
-                )
-            ).filter((head) =>
-                storedCredentialIdentityOf(head) === identityId);
-            return wholeCollectionSelection(heads, 'stateless');
-        },
+        select: (db, p) => selectHeadsAtPath(
+            db, credentialsPrefixFor(param(p, 0)), 'stateless',
+        ),
     }),
-    // The path :id only keys the prefix. No validator
-    // ties body.identity_id to it. The identity fence
-    // has already refused a foreign path. An absent
-    // credential 404s.
+    // The path :id keys the prefix, and the wire gate ties
+    // body.identity_id to it. The identity fence has
+    // already refused a foreign path. An absent credential
+    // 404s.
     route(CREDENTIAL_DETAIL_PATTERN, {
         select: async (db, p) => {
             const identityId = param(p, 0);
@@ -4025,7 +4178,7 @@ export const routes: Route[] = [
                 && raw['identity_id'] !== identityId
             ) {
                 throw new ApiError(
-                    'identity_id does not match path identity',
+                    PATH_IDENTITY_MISMATCH,
                     HTTP_BAD_REQUEST,
                 );
             }
@@ -4077,7 +4230,7 @@ export const routes: Route[] = [
                 && raw['identity_id'] !== identityId
             ) {
                 throw new ApiError(
-                    'identity_id does not match path identity',
+                    PATH_IDENTITY_MISMATCH,
                     HTTP_BAD_REQUEST,
                 );
             }
@@ -4196,6 +4349,12 @@ export const routes: Route[] = [
     }),
     route('authentication/authorize', {
         post: authGrantOffered,
+    }),
+    // Forgot password, answered by its own arm in api.ts
+    // before matched.post, which it offers only so the
+    // generator advertises the verb.
+    route('authentication/password-tickets/', {
+        post: passwordTicketRequestOffered,
     }),
     // The gate answers the status route itself, ahead
     // of the Operation-ID and bearer checks (api.ts
@@ -5352,11 +5511,31 @@ export const routes: Route[] = [
             put: putInvitationOnOrganizationNest,
         },
     ),
+    // The membership's profile: what this organization
+    // says about the person in the seat. Every verb is the
+    // organization admin's (isPermitted names this path).
+    // The pattern's last segment ('profile') is a document
+    // name, as PII's is: storedPathAndNameOf keeps the
+    // document beside its membership.
+    route(PROFILE_ROUTE_PATTERN, {
+        select: selectMembershipProfile,
+        put: putMembershipProfile,
+        delete: deleteMembershipProfile,
+    }),
     route(
         'organizations/:id/invitations/:membership-id'
             + '/versions/',
         {
             select: getInvitationVersionsOnOrganizationNest,
+        },
+    ),
+    // Resend: the invitation's mail again, and its delivery
+    // event.
+    route(
+        'organizations/:id/invitations/:membership-id'
+            + '/deliveries/',
+        {
+            post: postInvitationDelivery,
         },
     ),
     route(

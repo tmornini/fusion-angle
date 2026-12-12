@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=192a5c24-5608-4482-89fc-277c123765f5"
+            "multipart/mixed; boundary=b2952e46-3e60-4b07-b82a-1e1a58ee6937"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "DCpigb3LWkBLgoE8z2HUlQ"
+            "gAELkD1KVPe0c2m82-3o0Q"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "192a5c24-5608-4482-89fc-277c123765f5",
+          "boundary": "b2952e46-3e60-4b07-b82a-1e1a58ee6937",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "370"
+                  "358"
                 ],
                 [
                   "content-type",
@@ -84,7 +84,7 @@
                 ],
                 [
                   "request-id",
-                  "DCpigb3LWkBLgoE8z2HUlQ"
+                  "gAELkD1KVPe0c2m82-3o0Q"
                 ],
                 [
                   "requester-identity-id",
@@ -92,13 +92,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.628000Z"
+                  "2020-01-01T00:00:01.640000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"actual_cost\":0,\"description\":\"NLP pipeline that scores brand sentiment across social and news feeds, freshly submitted for review.\",\"estimated_cost\":42000,\"id\":\"PIfhHMLQQxTxKFDdabXbOw\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":16,\"progress\":0,\"start_date\":\"2019-12-27\",\"state\":\"submitted\",\"target_end_date\":\"2020-04-30\",\"title\":\"Market Sentiment Analyzer\"}"
+                "text": "{\"actual_cost\":7000,\"description\":\"IoT sensors plus ML models that predict equipment failures before they occur.\",\"estimated_cost\":110000,\"id\":\"ORXAfsQvNowpmJfBwQAtWg\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":4,\"progress\":17,\"start_date\":\"2019-12-14\",\"state\":\"under_review\",\"target_end_date\":\"2020-03-31\",\"title\":\"Predictive Maintenance System\"}"
               }
             },
             {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "389"
+                  "388"
                 ],
                 [
                   "content-type",
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"Amyr_Hf2R7RTVa8b8fes0Q\""
+                  "\"CBshkKgXSNu2FRLuZP80OA\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "-GJ8eMkFQHAVq9pvad-6bQ"
+                  "miM7ff6IRTAzAhuqveT9gQ"
                 ],
                 [
                   "request-id",
-                  "DCpigb3LWkBLgoE8z2HUlQ"
+                  "gAELkD1KVPe0c2m82-3o0Q"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.628000Z"
+                  "2020-01-01T00:00:01.640000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"actual_cost\":3500,\"description\":\"AI training assistant that delivers personalized learning paths and answers procedural questions for new hires.\",\"estimated_cost\":60000,\"id\":\"ObmAspkIgRMWsTRDWpkSUw\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":7,\"progress\":10,\"start_date\":\"2019-12-20\",\"state\":\"under_review\",\"target_end_date\":\"2020-04-20\",\"title\":\"Employee Training Assistant\"}"
+                "text": "{\"actual_cost\":51000,\"description\":\"Machine-learning model that segments customers in real time from behavior, purchase history, and engagement.\",\"estimated_cost\":88000,\"id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"progress\":67,\"start_date\":\"2019-11-02\",\"state\":\"approved\",\"target_end_date\":\"2020-01-31\",\"title\":\"AI-Powered Customer Segmentation\"}"
               }
             }
           ],

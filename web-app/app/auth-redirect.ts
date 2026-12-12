@@ -14,6 +14,12 @@ import {
 // decision, not a fallback masking absence.
 export const DEFAULT_POST_LOGIN_PAGE = 'dashboard';
 
+// The sign-in page's mode parameter: `?mode=forgot` opens it
+// in forgot password, where a set-password link that is no
+// longer valid sends a person to ask for a new one.
+export const AUTH_MODE_PARAM = 'mode';
+export const FORGOT_MODE = 'forgot';
+
 export interface ReturnTarget {
     readonly page: string;
     readonly params: Record<string, string>;
