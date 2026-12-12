@@ -3429,8 +3429,11 @@ measurement, and internal work.
   Rank: 4 · V · C1
 - TEST-PLAN.md's Pin lines lag their pins. R4's says
   `RecordDetailEditPresenter` carries no CLI test
-  (`:7185`) and R6's omits 'a select attribute renders
-  no constraint picker', both stale. Oracle: each named
+  (`:7185`), R6's omits 'a select attribute renders
+  no constraint picker', and B3's names no test, where
+  `tests/browser/landing.test.ts` 'unsigned landing stays
+  and signs in' presses that button and lands on
+  `/auth/`; all three are stale. Oracle: each named
   Pin line names its test, and each named claim matches
   the code
   Rank: 4 · V · C1
@@ -3549,6 +3552,11 @@ measurement, and internal work.
   - No console error and no 501 during a real
     unauthenticated page load (A5) — Layer 2, a CDP test
     capturing console messages and the network log
+  - The seeded Stark Industries domain, `acmecorp.com`
+    (AA3) — Layer 1, a `sharedMockDb()`-backed test; the
+    signed-in name and the organization's name are pinned
+    (`tests/browser/sign-in.test.ts`,
+    `tests/browser/organization-in-page-url.test.ts`)
   - Create Project stays disabled while only SOME active
     objectives are scored (AA22, AA22a) — Layer 1, a
     `conversionIsReady` fixture in
@@ -3588,6 +3596,16 @@ measurement, and internal work.
   - The 800 ms auto-save debounce timing itself (AA29,
     AA40) — Layer 2, measuring the delay between a
     properties-panel edit and the resulting PUT
+  - Two presses on the canvas inside the double-click
+    window opening no panel, which is what a double-click
+    on Create's outgoing edge comes to (AA30) — Layer 1, a
+    scenario in `tests/flow-fsm-scenarios.test.ts`; the
+    golden SVG pins that edge with no `data-edge-id` and
+    no label, so a press there is a canvas press
+  - Sign In as the mode the auth page opens in — "Welcome
+    back", and a "Sign in" button with its arrow icon (B4)
+    — Layer 2, extending
+    `tests/browser/sign-in.test.ts`
   - The auth form's client-side validation messages —
     "Email is required", "Please enter a valid email
     address", "Password must be at least 6 characters"
@@ -3600,6 +3618,20 @@ measurement, and internal work.
   - The Sign Up mode toggle's title, field, and button
     changes, and the "Sign-up is coming soon" toast with
     no navigation (B10, B11) — Layer 1, the same export
+  - The email refusal coming back when a filled Sign In
+    form has its email cleared and is submitted (B12) —
+    Layer 2; the submit handler is inline in
+    `web-app/auth/index.ts`, and
+    `tests/browser/set-password.test.ts` submits a blank
+    address in forgot mode alone
+  - The auth form resetting on each switch between Sign In
+    and Sign Up, its values and both refusals gone (B13) —
+    Layer 2; `enterMode` is inline in
+    `web-app/auth/index.ts`
+  - The footer's "Privacy Policy." (B14) — Layer 1, one
+    more assertion in `tests/auth-panel.test.ts`'s 'auth
+    subhead and legal line are honest', which pins the
+    words before it
   - `resolveOrganizationGate(nonEmpty, <a gated page
     other than invitations>)` returning the list (B28) —
     Layer 1, one more assertion in
@@ -3719,6 +3751,12 @@ measurement, and internal work.
     Create / Cancel — and the live navigation into the
     designer after Create (E7, AA26) — Layer 2, driving
     the dialog on an approved open project
+  - Cancel restoring a project after an edit (E10) —
+    Layer 2; the one Cancel in
+    `tests/browser/projects.test.ts` that reads the name
+    back, 'Cancel shows what another tab saved meanwhile',
+    reads the project again on the way out, so a Cancel
+    that kept the edit passes
   - `#project-review-actions` and
     `#project-lifecycle-actions` carrying `hidden` while
     editing and reappearing on Cancel (E10a) — Layer 1;
@@ -3896,6 +3934,15 @@ measurement, and internal work.
   - The AI dialog's "Model is required" toast-then-no-POST
     gate (G14, G14a) — Layer 1 or 2; `submitAIForm`
     (`web-app/members/index.ts`) carries no test
+  - Member detail's keys — Escape discarding an edit, and
+    Enter in a text field saving it (G22, G23) — Layer 2;
+    both handlers are inline in
+    `web-app/members/detail.ts`. The Save button's own
+    toast and return to read mode are pinned
+    (`tests/browser/member-strengths.test.ts`)
+  - Member detail's back button returning to the members
+    list (G23a) — Layer 2; no test presses
+    `#member-back-btn`
   - An event's `jti`, `parentJti`, `action`, and `at`
     reaching the presenter through one real adapter call
     (G25) — Layer 1; the two adapter tests that call
@@ -3913,6 +3960,15 @@ measurement, and internal work.
     row, since the sent filter chips also render
     Pending; the "Invited {date}" sub-line and the
     declined and revoked badges are pinned
+  - The sidebar marking the open page's link with
+    `aria-current="page"` (G42) — Layer 2, beside C5's
+    clicks; `initActiveNavItem`
+    (`web-app/app/nav-highlight.ts`) carries no test
+  - The Organization edit discarded by Cancel and by
+    Escape, the Domain back to its stored value and no
+    toast (G38, G39) — Layer 2; both handlers are inline
+    in `web-app/organization/index.ts`, and the presenter
+    test pins only that Cancel renders
   - The not-found page's rendered message and link (H2) —
     Layer 2, a CDP test navigating to an unknown route
   - `initState`'s own hydration of a VALID stored
@@ -3947,6 +4003,11 @@ measurement, and internal work.
     the cap (I25) — Layer 2; today's browser test raises
     toasts with identical text, so it cannot tell which
     one was removed
+  - No uncaught exception across five or more signed-in
+    pages, Billing among them (G42, I27) — Layer 2,
+    collecting `Runtime.exceptionThrown` as
+    `tests/browser/organization-in-page-url.test.ts` does
+    for one switch
   - The skip link's tab order and its focus destination
     on Enter (Layer 2), and the single `<main
     id="main-content">` landmark (Layer 1, a static scan
@@ -4090,20 +4151,17 @@ measurement, and internal work.
     alone decide 47. The other 390 keep an
     `exploratory` half: 100 beside a browser test, 218
     beside a Layer 1 test, 72 with no test named.
-  - The least work is "Unpinned but pinnable": 109
-    covenants, 62 of them Layer 1, 38 Layer 2, and 9
-    either, so at most 47 browser tests. Most of the
-    gap is not Layer 2's. Outside AT, that list passes
-    over 17 cases that name no test: AA3, AA30, B3, B4, B12,
-    B13, B14, E10, F2, G22, G23, G23a, G38, G39, G42,
-    I27, and R6a.
+  - The least work is "Unpinned but pinnable": 121
+    covenants, 65 of them Layer 1, 47 Layer 2, and 9
+    either, so at most 56 browser tests. Just over half
+    of the gap is Layer 1's.
   - The most is a browser test for each `exploratory`
     half outside A, AT, J, K8, and SV: 366.
   - The price. `./bin/test browser` took a median 72 s
     at 190 tests (2026-11-24) and 142 s at 380
     (2026-12-08), about 0.4 s a test on four workers,
     and the suite runs to about 55 lines a test. The
-    least adds about 20 s and 2,600 lines; the most,
+    least adds about 20 s and 3,000 lines; the most,
     about 145 s and 20,000 lines, each assuming one
     test a covenant. More workers were not measured.
   - Flakes become gate failures. Of the 107 SHAs in
