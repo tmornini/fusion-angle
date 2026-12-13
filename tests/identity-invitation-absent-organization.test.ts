@@ -1,5 +1,9 @@
 import { assertEquals } from '@std/assert';
 import { generateIdentifier } from '../shared/identifier.ts';
+import {
+    INVITATION_STATES,
+    type InvitationState,
+} from '../shared/types.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { handleRequest } from '../api/api.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
@@ -15,11 +19,12 @@ import { seedOrganizationDocument } from './test-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 
 // An invitee's PUT names its invitation by organization and
-// identity. An organization that was never written holds no
-// invitation, so the PUT answers as it does at a real
-// organization that never invited the identity: the If-Match
-// names no current invitation (412). A different answer would
-// tell the caller which organization ids exist.
+// identity. No PUT creates an invitation, so one never
+// written is absent (404), its If-Match ignored. An
+// organization that was never written holds no invitation,
+// so the PUT answers as it does at a real organization that
+// never invited the identity. A different answer would tell
+// the caller which organization ids exist.
 
 const AT = '2026-01-01T00:00:00.000000Z';
 const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
@@ -34,7 +39,6 @@ const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const COLLEAGUE = 'DDlYLula0KFVmTKKRtbYtA';
 const STARK_ADMIN = 'EEmZMvmb1LGWnULLSucZuQ';
-const HTTP_PRECONDITION_FAILED = 412;
 
 async function seedWorld(): Promise<BackedDbAdapter> {
     const db = memoryDbAdapter();
@@ -57,6 +61,14 @@ async function seedWorld(): Promise<BackedDbAdapter> {
     }));
     assertEquals(invited.status, 201);
     return db;
+}
+
+// A membership PUT's body for one state: an accept names
+// its type.
+function bodyFor(state: InvitationState): Record<string, string> {
+    return state === 'accepted'
+        ? { state, type: 'member', at: ANSWERED_AT }
+        : { state, at: ANSWERED_AT };
 }
 
 // Sarah accepts the invitation at `organization` under the
@@ -90,24 +102,88 @@ async function acceptedAt(
 }
 
 Deno.test('an invitation at a real organization that never'
-    + ' invited answers 412', async () => {
+    + ' invited answers 404', async () => {
     const db = await seedWorld();
+    const before = (await ownerPairsOf(db)).length;
     assertEquals(await acceptedAt(db, ACME), {
-        status: HTTP_PRECONDITION_FAILED,
-        error: 'If-Match does not match the current document at'
-            + ' /invitations/' + membershipNameOf(ACME, SARAH),
+        status: 404,
+        error: 'Not found: invitations/'
+            + membershipNameOf(ACME, SARAH),
     });
+    assertEquals((await ownerPairsOf(db)).length, before);
 });
 
 Deno.test('an invitation at an absent organization answers as'
     + ' an absent invitation does', async () => {
     const db = await seedWorld();
+    const before = (await ownerPairsOf(db)).length;
     assertEquals(await acceptedAt(db, UNWRITTEN_ORGANIZATION), {
-        status: HTTP_PRECONDITION_FAILED,
-        error: 'If-Match does not match the current document at'
-            + ' /invitations/'
+        status: 404,
+        error: 'Not found: invitations/'
             + membershipNameOf(UNWRITTEN_ORGANIZATION, SARAH),
     });
+    assertEquals((await ownerPairsOf(db)).length, before);
+});
+
+Deno.test('a PUT on her own membership never written is 404'
+    + ' and stores nothing', async () => {
+    const db = await seedWorld();
+    const token = await organizationToken(SARAH, STARK);
+    const name = membershipNameOf(ACME, SARAH);
+    const before = (await ownerPairsOf(db)).length;
+    for (const state of INVITATION_STATES) {
+        const response = await handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: '/identities/' + SARAH + '/invitations/' + name,
+            token,
+            body: bodyFor(state),
+            headers: { 'If-Match': '"' + generateIdentifier() + '"' },
+        }));
+        assertEquals(
+            { status: response.status, body: await response.json() },
+            {
+                status: 404,
+                body: { error: 'Not found: invitations/' + name },
+            },
+            state,
+        );
+    }
+    assertEquals((await ownerPairsOf(db)).length, before);
+});
+
+// The nest's PUT is in order: the gate refuses a create
+// precondition before any head is read, so a held name and
+// a name never written answer alike.
+Deno.test('her own nest takes only If-Match, at the gate',
+async () => {
+    const db = await seedWorld();
+    const token = await organizationToken(SARAH, STARK);
+    const before = (await ownerPairsOf(db)).length;
+    for (const organization of [WAYNE, ACME]) {
+        const path = '/identities/' + SARAH + '/invitations/'
+            + membershipNameOf(organization, SARAH);
+        for (const state of INVITATION_STATES) {
+            const response = await handleRequest(db, apiRequest({
+                method: 'PUT',
+                path,
+                token,
+                body: bodyFor(state),
+                headers: { 'If-None-Match': '*' },
+            }));
+            assertEquals(
+                {
+                    status: response.status,
+                    body: await response.json(),
+                },
+                {
+                    status: 400,
+                    body: { error: 'PUT ' + path + ' requires If-Match' },
+                },
+                organization + ', ' + state,
+            );
+        }
+    }
+    assertEquals((await ownerPairsOf(db)).length, before);
 });
 
 Deno.test("a co-member's PUT on a colleague's nest is 403,"

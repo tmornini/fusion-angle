@@ -2617,9 +2617,9 @@ measurement, and internal work.
   Rank: 4 · I · C1
 - Tests: no client-verb pin that a second
   `postAIMemberCreation` of one id is 409;
-  `tests/api-memberships.test.ts:739-822` never
+  `tests/api-memberships.test.ts:826-913` never
   asserts the pair count is unchanged after its
-  refused retype, reinstatement and direct seat. Oracle: both pins
+  refused retype and reinstatement. Oracle: both pins
   exist and are red when the refusal writes a pair.
   Rank: 4 · I · C1
 - Three dark-only changes no screenshot compared: the

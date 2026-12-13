@@ -634,13 +634,12 @@ async () => {
     assertStrictEquals(seat['identity_kind'], 'service');
 });
 
-// A seat names an identity with its document (memberGeneses
-// and postBootstrapIn write both), so an organization
-// admin's genesis naming an unknown identity is refused as
-// absent (RFC 9110 §15.5.5): it appends nothing, and every
-// membership read of the organization still answers.
-Deno.test('a seat for an identity with no document is'
-    + ' refused',
+// No PUT creates a membership, so an organization admin's
+// seat naming an unknown identity answers as any membership
+// never written does (RFC 9110 §13.2.1): it reads no
+// identity, appends nothing, and every membership read of
+// the organization still answers.
+Deno.test('a seat for an identity with no document is 404',
 async () => {
     const { db, admin } = await seeded();
     const ghost = generateIdentifier();
@@ -655,7 +654,7 @@ async () => {
     }));
     assertStrictEquals(seated.status, 404);
     assertEquals(await seated.json(), {
-        error: 'Not found: identities/' + ghost,
+        error: 'Not found: invitations/' + name,
     });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
@@ -683,11 +682,11 @@ async () => {
 });
 
 // The system identity authors the seed and holds no seat
-// in any organization. Its document is the seed's (kind
-// service), so the unknown-identity 404 does not speak;
-// an organization admin's genesis naming it is refused as
-// a conflict, appends nothing, and leaves no item to read.
-Deno.test('a seat for the system identity is refused',
+// in any organization. No PUT creates a membership, so an
+// organization admin's seat naming it answers as any
+// membership never written does: it appends nothing and
+// leaves no item to read.
+Deno.test('a seat for the system identity is 404',
 async () => {
     const { db, admin } = await seeded();
     await seedServiceIdentity(db, SYSTEM_MEMBER_ID);
@@ -700,8 +699,10 @@ async () => {
         body: { state: 'accepted', type: 'member', at: AT },
         headers: { 'If-None-Match': '*' },
     }));
-    assertStrictEquals(seated.status, 409);
-    assertEquals(await seated.json(), { error: SYSTEM_SEAT });
+    assertStrictEquals(seated.status, 404);
+    assertEquals(await seated.json(), {
+        error: 'Not found: invitations/' + name,
+    });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );

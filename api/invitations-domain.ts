@@ -65,7 +65,6 @@ import {
     passwordTicketSibling,
     type PasswordTicket,
 } from './password-tickets.ts';
-import { ORGANIZATIONS_PATH } from './organization-hold.ts';
 import {
     REQUEST_HEADERS,
     requestFieldOf,
@@ -299,27 +298,23 @@ function matchTags(
 // skips the table: the statement refuses it.
 function latchAgrees(
     received: ReceivedRequest,
-    head: VisiblePair | null,
+    head: VisiblePair,
 ): boolean {
-    if (starCreate(received)) return head === null;
+    if (starCreate(received)) return false;
     const tags = matchTags(received);
     if (tags === undefined) return false;
-    return head !== null
-        && tags.length === 1
-        && tags[0] === head.id;
+    return tags.length === 1 && tags[0] === head.id;
 }
 
 function staleCondition(
     received: ReceivedRequest,
-    head: VisiblePair | null,
+    head: VisiblePair,
 ): SiblingCondition {
     if (starCreate(received)) {
         return { kind: 'never-written', declarer: 'client' };
     }
     const tags = matchTags(received) ?? [];
-    const other = tags.find(
-        (tag) => head === null || tag !== head.id,
-    );
+    const other = tags.find((tag) => tag !== head.id);
     const tag = other ?? tags[0];
     if (tag === undefined) {
         throw new Error('a stale latch named no tag');
@@ -441,15 +436,6 @@ async function refuseLastAdmin(
     if (refusal !== undefined) {
         throw new ApiError(refusal, HTTP_CONFLICT);
     }
-}
-
-async function organizationExists(
-    db: DbAdapter,
-    organizationId: Id,
-): Promise<boolean> {
-    return await db.messagePairs.getHeadPair(
-        ORGANIZATIONS_PATH, organizationId,
-    ) !== null;
 }
 
 async function readHead(
@@ -1681,49 +1667,32 @@ async function putMembership(
         requireAdmin(roles, ADMIN_WRITE);
     }
     const head = await readHead(db, name);
+    if (head === null) miss(name);
     // A tag that names another head stores nothing, once
     // the actor rule has passed.
     if (!latchAgrees(received, head)) {
-        // An organization never written holds no invitation,
-        // and no genesis row a roster statement could hold:
-        // its latch fails here, as the statement fails any
-        // other absent invitation's.
-        if (
-            head === null
-            && !await organizationExists(db, parsed.organizationId)
-        ) {
-            return staleIfMatchRefusal(MEMBERSHIPS_PATH + name);
-        }
         const stale = await landMembership(
             db, 'PUT', actor, requestAt, operationId,
             received, payload, name, request.state,
-            head === null
-                ? { id: name }
-                : bodyOf(head.response),
+            bodyOf(head.response),
             staleCondition(received, head),
             { kind: 'parent' },
             event,
         );
         return stale.response;
     }
-    const from = head === null
-        ? null
-        : membershipOfHead(head);
+    const from = membershipOfHead(head);
     // Pending belongs to the email POST. An item PUT
     // must not mint one.
     if (request.state === 'pending') {
-        const fromState = from === null
-            ? 'none'
-            : from.state;
         throw new ApiError(
-            'no transition from ' + fromState
+            'no transition from ' + from.state
                 + ' to pending for the ' + actorKind,
             HTTP_CONFLICT,
         );
     }
     if (
-        from !== null
-        && from.state === 'pending'
+        from.state === 'pending'
         && request.state === 'accepted'
         && from.expires_at <= requestAt
     ) {
@@ -1739,50 +1708,33 @@ async function putMembership(
         throw new ApiError(outcome.error, HTTP_CONFLICT);
     }
     if (outcome.kind === 'unchanged') {
-        if (head === null) {
-            throw new Error(
-                'an unchanged transition has no head',
-            );
-        }
         return servedHead(head, received.requestId);
     }
     const next = settledMembership(outcome.next);
     // The system identity authors the seed and holds no
-    // seat in any organization. Its document is the seed's,
-    // so the absent-identity rule below would not speak;
-    // a genesis or a reinstatement to accepted is a
-    // conflict, refused before the identity read. A
-    // removal stays open, so such a seat can be cleared.
+    // seat in any organization. A reinstatement or a retype
+    // to accepted is a conflict, refused before the
+    // identity read. A removal stays open, so such a seat
+    // can be cleared.
     if (
         next.state === 'accepted'
         && parsed.identityId === SYSTEM_MEMBER_ID
     ) {
         throw new ApiError(SYSTEM_SEAT_REFUSAL, HTTP_CONFLICT);
     }
-    // One identity read serves two refusals. A seat names
-    // an identity with its document (memberGeneses, the
-    // invitation, and postBootstrapIn write both), so a
-    // genesis naming an unknown identity is absent (RFC
-    // 9110 §15.5.5); and an identity that signs in by
-    // client credentials is never an organization admin
-    // (spec decision 11).
+    // An identity that signs in by client credentials is
+    // never an organization admin (spec decision 11), by
+    // reinstatement or by retype.
     const identityKind = await deriveIdentityKind(
         db, parsed.identityId,
     );
-    if (from === null && identityKind === undefined) {
-        throw new EntityNotFoundError(
-            'identities', parsed.identityId,
-        );
-    }
     if (next.type === 'admin' && identityKind === 'service') {
         throw new ApiError(SERVICE_ADMIN_REFUSAL, HTTP_CONFLICT);
     }
-    if (from !== null) {
-        await refuseLastAdmin(db, from, next);
-    }
-    const condition: SiblingCondition = head === null
-        ? { kind: 'never-written', declarer: 'client' }
-        : { kind: 'in-order', head: head.id };
+    await refuseLastAdmin(db, from, next);
+    const condition: SiblingCondition = {
+        kind: 'in-order', head: head.id,
+    };
     const answer = await landMembership(
         db, 'PUT', actor, requestAt, operationId,
         received, payload, name, request.state,

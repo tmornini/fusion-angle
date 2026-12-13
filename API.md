@@ -282,9 +282,10 @@ Status ladder:
   never written; a conditional work-order PUT on a work
   order never created; a conditional organization
   document PUT on a claim organization with no
-  document; a tag that names no PUT pair at
-  the document; a membership name whose identity is not
-  the path's
+  document; a conditional membership PUT on a
+  membership never written; a tag that names no PUT
+  pair at the document; a membership name whose
+  identity is not the path's
 - **405** — no handler, including DELETE on a
   membership; public instance PUT; GET
   `…/work-orders/:id/claim`
@@ -766,12 +767,9 @@ by its own state, so a `pending`, `declined`, or
 `revoked` row carries no name on any of the three reads,
 and a `pending` row carries `latest_delivery` when an
 event landed (Resend, above). A member is human if and
-only if its `identity_kind` is `'person'`. The item PUT
-genesis (`If-None-Match: *`) on
-`organizations/:id/invitations/:membership-id` naming
-an identity with no identity document answers 404, and a
-read of a seat with no identity document answers 500,
-which signals a store bug. A caller holding the `admin`
+only if its `identity_kind` is `'person'`. A read of a
+seat with no identity document answers 500, which
+signals a store bug. A caller holding the `admin`
 role also reads `profile: { title, department,
 strengths, team_dimensions }` joined onto a seat that has
 one, only a human seat can, on those three reads and in
@@ -787,13 +785,13 @@ The identity-nest item is `in-order`. Accept
 (`pending` → `declined`) are the invitee's PUTs.
 Accept writes that membership `accepted`. It does not
 write a seat. The organization-nest item is
-`required`: If-Match, or If-None-Match: * for a name
-never written. Revoke, removal (`accepted` →
-`removed`), a type change, and a direct `accepted`
-write are the admin's PUTs there. A transition that
+`required` and takes If-Match. A name never written is
+404, whatever its conditional. Revoke, removal
+(`accepted` → `removed`), and a type change are the
+admin's PUTs there. A transition that
 is not in the table is 409, and so is removing or
 demoting the last accepted admin. Promoting an AI or
-service member to `admin`, by retype, direct seat, or
+service member to `admin`, by retype or
 reinstatement, is 409. The item PUT reinstates a
 removed member (`removed` → `accepted`) of any kind. A
 stale latch is

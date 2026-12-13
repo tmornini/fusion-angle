@@ -8054,7 +8054,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '404',
                 line:
-                    'The membership names another identity than the path\'s.',
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
             },
             {
                 code: '405',
@@ -9312,13 +9313,6 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + '.',
             },
             {
-                code: '201',
-                line:
-                    'Seated: the organization admin seated an identity direc'
-                    + 'tly, as accepted with its type. The body is the membe'
-                    + 'rship.',
-            },
-            {
                 code: '400',
                 line:
                     'The body is not a JSON object, or a field fails validat'
@@ -9340,8 +9334,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '404',
                 line:
-                    'No identity has this id: a direct seat names an identit'
-                    + 'y that exists.',
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
             },
             {
                 code: '405',
@@ -9361,9 +9355,7 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             },
             {
                 code: '428',
-                line:
-                    'Send If-Match with the ETag you read, or If-None-Match:'
-                    + ' * to create.',
+                line: 'Send If-Match with the ETag you read.',
             },
         ],
         related: [

@@ -674,7 +674,10 @@ Deno.test('a stale invitation tag is 412', async () => {
         }, etag,
     ));
     assertStrictEquals(res.status, 412);
-    await res.body?.cancel();
+    assertEquals(await res.json(), {
+        error: 'If-Match does not match the current'
+            + ' document at /invitations/' + id,
+    });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );

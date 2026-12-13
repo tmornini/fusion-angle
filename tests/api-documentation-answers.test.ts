@@ -2,12 +2,6 @@ import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
 import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
 import { routePatternOf } from '../api/route-surface.ts';
-import { buildMembers } from '../api/mock-data/members.ts';
-import {
-    assignOrganization,
-    MOCK_SEED_TIMESTAMP,
-    ORGANIZATION_TWO,
-} from '../api/mock-data/seed-constants.ts';
 import { membershipNameOf, parsedMembershipName } from
     '../shared/membership-name.ts';
 import {
@@ -76,27 +70,6 @@ const IF_NONE_MATCH = 'if-none-match';
 const ANY_REPRESENTATION = '*';
 const ETAG = 'etag';
 const MEMBERSHIP_ID = ':membership-id';
-const ORGANIZATIONS = 'organizations';
-// The seeded organization admin, seated in both
-// organizations (api/mock-data.ts).
-const ORGANIZATION_ADMIN_ID = 'XXZruirZyAOoRpNxaDnpSA';
-// A seeded person seated only in the second organization:
-// the one a direct seat in the story's organization creates.
-const DIRECT_SEAT_IDENTITY = directSeatIdentity();
-const DIRECT_SEAT_TYPE = 'member';
-const DIRECT_SEAT_STATE = 'accepted';
-
-function directSeatIdentity(): string {
-    const member = buildMembers().find((held, index) =>
-        held.id !== ORGANIZATION_ADMIN_ID
-        && assignOrganization(index) === ORGANIZATION_TWO
-    );
-    if (member === undefined) {
-        throw new Error('no member seated only in '
-            + ORGANIZATION_TWO);
-    }
-    return member.id;
-}
 // The PUTs that may create whose only parameter is their
 // owner: no fresh id stands beside the story's identities,
 // whose own PII and default organization the seed wrote.
@@ -176,11 +149,9 @@ function successful(
 
 // The sample at a fresh id under If-None-Match: *, which a
 // write that may create answers 201; undefined where the
-// only parameter is the owner. The organization nest's
-// membership is created by a direct seat: an identity
-// seated elsewhere, accepted with its type. A profile is
-// created at a seat that has none: that direct seat, made
-// first on the same copy.
+// only parameter is the owner. A profile keeps the story's
+// own membership: its setup deletes the story's profile
+// first, on the same copy, so the PUT creates it again.
 async function createdAtFreshId(
     stage: ReplayStage,
     endpoint: Endpoint,
@@ -193,15 +164,16 @@ async function createdAtFreshId(
     const membership = endpoint.row.segments[at] === MEMBERSHIP_ID;
     const profile = routePatternOf(endpoint.row)
         === PROFILE_ROUTE_PATTERN;
-    const seat = membership
-        && endpoint.row.segments[0] === ORGANIZATIONS
-        && !profile;
     const exchange = await sendPlan(
         stage,
         {
             ...plan,
             setup: profile
-                ? [...plan.setup, directSeatOf(plan.request, at)]
+                ? [...plan.setup, {
+                    ...withoutPreconditions(plan.request),
+                    method: 'DELETE',
+                    body: '',
+                }]
                 : plan.setup,
             latch: { kind: 'unlatched' },
         },
@@ -212,49 +184,21 @@ async function createdAtFreshId(
                 throw new Error(endpoint.hash + ' has no id to'
                     + ' freshen');
             }
-            segments[at + TARGET_OFFSET] = membership
-                ? membershipOf(
-                    held,
-                    seat || profile ? DIRECT_SEAT_IDENTITY : FRESH_ID,
-                )
-                : FRESH_ID;
+            if (!profile) {
+                segments[at + TARGET_OFFSET] = membership
+                    ? membershipOf(held, FRESH_ID)
+                    : FRESH_ID;
+            }
             return withHeader(
                 withoutPreconditions({
                     ...request,
                     target: segments.join('/'),
-                    body: seat ? directSeatBody(request) : request.body,
                 }),
                 IF_NONE_MATCH, ANY_REPRESENTATION,
             );
         },
     );
     return exchange.response;
-}
-
-// The direct seat at the organization a profile's request
-// names, accepted at the seed's moment: the seat a fresh
-// profile is written beside.
-function directSeatOf(
-    request: ReplayRequest,
-    at: number,
-): ReplayRequest {
-    const segments = request.target.split('/');
-    const held = segments[at + TARGET_OFFSET];
-    if (held === undefined) {
-        throw new Error(request.target + ' names no membership');
-    }
-    segments[at + TARGET_OFFSET] = membershipOf(
-        held, DIRECT_SEAT_IDENTITY,
-    );
-    return withHeader(
-        withoutPreconditions({
-            ...request,
-            target: segments.slice(0, at + TARGET_OFFSET + 1)
-                .join('/'),
-            body: directSeatBodyAt(MOCK_SEED_TIMESTAMP),
-        }),
-        IF_NONE_MATCH, ANY_REPRESENTATION,
-    );
 }
 
 // The organization's half kept, the identity's given.
@@ -264,28 +208,6 @@ function membershipOf(held: string, identityId: string): string {
         throw new Error('not a membership name: ' + held);
     }
     return membershipNameOf(name.organizationId, identityId);
-}
-
-// A direct seat's body, at the moment the sample's
-// transition names.
-function directSeatBody(request: ReplayRequest): string {
-    const sample: unknown = JSON.parse(request.body);
-    if (
-        typeof sample !== 'object' || sample === null
-        || !('at' in sample) || typeof sample.at !== 'string'
-    ) {
-        throw new Error('a membership sample names no at');
-    }
-    return directSeatBodyAt(sample.at);
-}
-
-// A direct seat's body: accepted, with its type, at `at`.
-function directSeatBodyAt(at: string): string {
-    return JSON.stringify({
-        state: DIRECT_SEAT_STATE,
-        type: DIRECT_SEAT_TYPE,
-        at,
-    });
 }
 
 // The sample sent twice on one copy: its create, then the

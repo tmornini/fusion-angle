@@ -13,7 +13,10 @@ import { credentialsPrefixFor } from
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from
     './test-fixtures.ts';
-import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    seedPersonIdentity,
+    seedServiceIdentity,
+} from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import {
     apiRequest,
@@ -35,6 +38,13 @@ const SELF_TREE =
 const SERVICE_KIND =
     'client registration requires a'
     + " kind-'service' identity";
+const REGISTRATION = {
+    grant_types: 'client_credentials',
+    redirect_uris: '',
+    jwks: '{"keys":[]}',
+    aud: 'fusion-angle',
+    status: 'active',
+};
 
 type World = {
     readonly db: MemoryDbAdapter;
@@ -115,9 +125,13 @@ async function call(
     path: string,
     token: string,
     body?: unknown,
+    headers?: Readonly<Record<string, string>>,
 ): Promise<{ status: number; error: string }> {
     const response = await handleRequest(
-        db, apiRequest({ method, path, token, body }),
+        db, apiRequest({
+            method, path, token, body,
+            ...(headers !== undefined ? { headers } : {}),
+        }),
     );
     const status = response.status;
     const text = await response.text();
@@ -181,6 +195,73 @@ Deno.test('an organization admin cannot revoke a password'
     assertStrictEquals(codes.length, 0);
 });
 
+// B's organization admin seats an identity of A's in B: a
+// PUT on a membership never written, which no PUT creates.
+async function seatInB(
+    fx: World,
+    identity: string,
+): Promise<{ status: number; error: string }> {
+    const name = membershipNameOf(fx.organizationB, identity);
+    return call(
+        fx.db, 'PUT',
+        '/organizations/' + fx.organizationB
+            + '/invitations/' + name,
+        await adminToken(fx.organizationB),
+        { state: 'accepted', type: 'member', at: AT },
+        { 'If-None-Match': '*' },
+    );
+}
+
+Deno.test('an organization admin cannot seat a person to'
+    + ' reach her PII', async () => {
+    const fx = await world();
+    const token = await adminToken(fx.organizationB);
+    const piiPath = '/identities/' + fx.memberA + '/pii';
+    const before = await pairCount(fx.db);
+    const seat = await seatInB(fx, fx.memberA);
+    assertEquals(seat, {
+        status: 404,
+        error: 'Not found: invitations/'
+            + membershipNameOf(fx.organizationB, fx.memberA),
+    });
+    const read = await call(fx.db, 'GET', piiPath, token);
+    assertEquals(read, {
+        status: 403, error: outside('GET', piiPath),
+    });
+    const erase = await call(fx.db, 'DELETE', piiPath, token);
+    assertEquals(erase, {
+        status: 403, error: outside('DELETE', piiPath),
+    });
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
+Deno.test("B's organization admin cannot write A's service"
+    + ' registration', async () => {
+    const fx = await world();
+    const service = generateIdentifier();
+    await seedServiceIdentity(fx.db, service);
+    await seedSeat(
+        fx.db, fx.organizationA, service, 'member', AT,
+    );
+    const registrationPath = '/identities/' + service
+        + '/registration';
+    const before = await pairCount(fx.db);
+    const seat = await seatInB(fx, service);
+    assertEquals(seat, {
+        status: 404,
+        error: 'Not found: invitations/'
+            + membershipNameOf(fx.organizationB, service),
+    });
+    const write = await call(
+        fx.db, 'PUT', registrationPath,
+        await adminToken(fx.organizationB), REGISTRATION,
+    );
+    assertEquals(write, {
+        status: 403, error: outside('PUT', registrationPath),
+    });
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
 type Hop = {
     readonly label: string;
     readonly method: string;
@@ -209,13 +290,6 @@ Deno.test('an admin names only co-members on identity'
         email: fx.memberBEmail,
         phone: '',
         bio: '',
-    };
-    const registration = {
-        grant_types: 'client_credentials',
-        redirect_uris: '',
-        jwks: '{"keys":[]}',
-        aud: 'fusion-angle',
-        status: 'active',
     };
     const tokenBody = {
         action: 'issued',
@@ -288,7 +362,7 @@ Deno.test('an admin names only co-members on identity'
             method: 'PUT',
             pathOf: (id) =>
                 '/identities/' + id + '/registration',
-            body: registration,
+            body: REGISTRATION,
             coMember: 400,
             coMemberError: SERVICE_KIND,
         },

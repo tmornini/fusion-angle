@@ -33,10 +33,12 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import type {
-    InvitationDelivery,
-    MembershipEntity,
-    MembershipReadEntity,
+import {
+    INVITATION_STATES,
+    SYSTEM_MEMBER_ID,
+    type InvitationDelivery,
+    type MembershipEntity,
+    type MembershipReadEntity,
 } from '../shared/types.ts';
 
 const TONY = 'XXZruirZyAOoRpNxaDnpSA';
@@ -301,8 +303,8 @@ Deno.test('a grant on a pending head is 200 and stores'
     assertStrictEquals(await putCount(db, name), 1);
 });
 
-Deno.test('an admin pending PUT from none is 409'
-+ ' and stores nothing', async () => {
+Deno.test('an admin pending PUT on a membership never'
++ ' written is 404 and stores nothing', async () => {
     const { db, admin } = await basis();
     const invitee = await person(db, 'fresh@example.com');
     const at = '2026-04-01T00:00:00.000000Z';
@@ -316,10 +318,93 @@ Deno.test('an admin pending PUT from none is 409'
         { 'If-None-Match': '*' },
     ));
     await assertError(
-        response, 409,
-        'no transition from none to pending'
-            + ' for the admin',
+        response, 404, 'Not found: invitations/' + name,
     );
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
+});
+
+// No PUT creates a membership. A name never written is
+// absent whatever state is asked, under either
+// precondition, and whoever it names: the 404 reads no
+// identity, so neither the state nor the identity probes.
+Deno.test('a PUT on a membership never written is 404'
++ ' and stores nothing', async () => {
+    const { db, admin } = await basis();
+    const someone = await person(db, 'never@example.com');
+    const service = generateIdentifier();
+    await seedServiceIdentity(db, service);
+    await seedServiceIdentity(db, SYSTEM_MEMBER_ID);
+    const identities: readonly {
+        readonly label: string;
+        readonly id: string;
+        readonly type: MembershipEntity['type'];
+    }[] = [
+        { label: 'a person', id: someone.id, type: 'member' },
+        { label: 'a service', id: service, type: 'member' },
+        { label: 'a service', id: service, type: 'admin' },
+        {
+            label: 'the system identity',
+            id: SYSTEM_MEMBER_ID,
+            type: 'member',
+        },
+        {
+            label: 'an id with no document',
+            id: generateIdentifier(),
+            type: 'member',
+        },
+    ];
+    const preconditions: readonly Readonly<
+        Record<string, string>
+    >[] = [
+        { 'If-None-Match': '*' },
+        { 'If-Match': '"' + generateIdentifier() + '"' },
+    ];
+    const at = '2026-04-01T00:00:00.000000Z';
+    const before = (await db.messagePairs.getAll()).length;
+    for (const identity of identities) {
+        const name = membershipNameOf(ORG, identity.id);
+        for (const state of INVITATION_STATES) {
+            const body = state === 'accepted'
+                ? { state, type: identity.type, at }
+                : { state, at };
+            for (const headers of preconditions) {
+                const response = await handleRequest(db, req(
+                    'PUT',
+                    itemPath('organizations', ORG, name),
+                    admin, body, headers,
+                ));
+                assertEquals(
+                    {
+                        status: response.status,
+                        body: await response.json(),
+                    },
+                    {
+                        status: 404,
+                        body: {
+                            error: 'Not found: invitations/'
+                                + name,
+                        },
+                    },
+                    identity.label + ' as ' + identity.type
+                        + ', ' + state + ', '
+                        + JSON.stringify(headers),
+                );
+            }
+        }
+    }
+    const bare = await handleRequest(db, req(
+        'PUT',
+        itemPath(
+            'organizations', ORG,
+            membershipNameOf(ORG, someone.id),
+        ),
+        admin,
+        { state: 'accepted', type: 'member', at },
+    ));
+    assertStrictEquals(bare.status, 428);
+    await bare.body?.cancel();
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );
@@ -622,23 +707,21 @@ async () => {
     assertStrictEquals(await putCount(db, name), 2);
 });
 
-Deno.test('a direct seat is 201 and lands a seat',
+Deno.test('a direct seat is 404 and stores nothing',
 async () => {
     const { db, admin } = await basis();
     const invitee = await person(db, 'direct@example.com');
     const at = '2026-04-01T00:00:00.000000Z';
     const name = membershipNameOf(ORG, invitee.id);
-    const created = await directSeat(
+    const refused = await directSeat(
         db, admin, invitee.id, 'member', at,
     );
-    assertStrictEquals(created.status, 201);
-    assertEquals(
-        created.headers.get('location'), null,
+    await assertError(
+        refused, 404, 'Not found: invitations/' + name,
     );
-    assertEquals(
-        await membershipOf(created),
-        expected(invitee.id, 'accepted', at),
-    );
+    assertStrictEquals(await putCount(db, name), 0);
+    assertEquals(await seatHead(db, invitee.id), null);
+    await seedSeat(db, ORG, invitee.id, 'member', at);
     assertEquals(
         await seatHead(db, invitee.id),
         { method: 'PUT', type: 'member' },
@@ -821,7 +904,11 @@ Deno.test('an AI or service member is never made an'
             db, admin, seatless, 'admin',
             '2026-04-01T00:00:05.000000Z',
         );
-        await assertError(seated, 409, SERVICE_ADMIN);
+        await assertError(
+            seated, 404,
+            'Not found: invitations/'
+                + membershipNameOf(ORG, seatless),
+        );
     }
 });
 
