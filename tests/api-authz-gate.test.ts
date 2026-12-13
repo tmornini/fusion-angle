@@ -4,12 +4,14 @@ import { handleRequest } from '../api/api.ts';
 import { GET } from './in-page-facade.ts';
 import { devToken } from './token-fixtures.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
-import { seedIdentityDocument } from './identity-fixtures.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import { membershipNameOf } from
-    '../shared/membership-name.ts';
-import { framedRequest } from './http-fixtures.ts';
+import {
+    framedRequest,
+    invitationLatched,
+} from './http-fixtures.ts';
 import { operationIdHeader } from './operation-id-header.ts';
 
 const BASE = 'http://localhost';
@@ -66,29 +68,44 @@ Deno.test('role-grants routes are retired (404)', async () => {
     assertStrictEquals(res.status, 404);
 });
 
-Deno.test('admin may write a membership type', async () => {
+Deno.test('admin may revoke an invitation', async () => {
     const db = await freshDb();
     await seedRootAdmin(db);
     const organization = 'AjdvjuECVZEgZoFajaIEkg';
-    const identity = 'prBESZPjJDiuXCeZLmbiVw';
-    await seedIdentityDocument(db, identity, 'person');
-    const res = await handleRequest(db, framedRequest(
-        `${BASE}/organizations/${organization}/invitations/`
-            + membershipNameOf(organization, identity), {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + await devToken(),
-                'If-None-Match': '*',
-                'operation-id': generateIdentifier(),
-            },
-            body: JSON.stringify({
-                state: 'accepted',
-                type: 'member',
-                at: '2026-06-03T00:00:00.000000Z',
-            }),
-        }));
-    assertStrictEquals(res.status, 201);
+    const token = 'Bearer ' + await devToken();
+    const posted = await mailHandler(alwaysSent).handle(
+        db, framedRequest(
+            `${BASE}/organizations/${organization}/invitations/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': token,
+                    'operation-id': generateIdentifier(),
+                },
+                body: JSON.stringify({
+                    email: 'invitee@example.test',
+                    at: '2026-06-03T00:00:00.000000Z',
+                    expiresAt: '2099-12-31T00:00:00.000000Z',
+                }),
+            }));
+    assertStrictEquals(posted.status, 201);
+    const { id } = await posted.json() as { id: string };
+    const res = await handleRequest(db, await invitationLatched(
+        db, framedRequest(
+            `${BASE}/organizations/${organization}/invitations/`
+                + id, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': token,
+                    'operation-id': generateIdentifier(),
+                },
+                body: JSON.stringify({
+                    state: 'revoked',
+                    at: '2026-06-03T00:00:01.000000Z',
+                }),
+            })));
+    assertStrictEquals(res.status, 200);
 });
 
 Deno.test('authentication precedes authorization (401 first)',

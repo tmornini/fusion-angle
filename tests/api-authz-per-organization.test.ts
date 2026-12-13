@@ -11,13 +11,13 @@ import {
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import {
     apiRequest,
+    invitationLatched,
 } from './http-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
-import { seedIdentityDocument } from './identity-fixtures.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
-import { membershipNameOf } from
-    '../shared/membership-name.ts';
 
 function req(
     method: string, path: string, token: string,
@@ -80,30 +80,61 @@ async function memberOfBothAdminInA(): Promise<{
     return { db, organizationA, organizationB };
 }
 
+// A pending invitation in `organization`, written by a fresh
+// organization admin there to a fresh address. Returns the
+// membership name the invitation is stored under.
+async function pendingInvitation(
+    db: MemoryDbAdapter,
+    organization: string,
+): Promise<string> {
+    const inviter = generateIdentifier();
+    await seedSeat(
+        db, organization, inviter, 'admin',
+        '2026-06-04T00:00:00.000000Z',
+    );
+    const res = await mailHandler(alwaysSent).handle(db, req(
+        'POST', '/organizations/' + organization
+            + '/invitations/',
+        await claimToken({
+            sub: inviter,
+            organization,
+            organizations: [organization],
+            roles: ['admin:' + organization],
+        }),
+        {
+            email: generateIdentifier().toLowerCase()
+                + '@example.test',
+            at: '2026-06-04T00:00:00.000000Z',
+            expiresAt: '2099-12-31T00:00:00.000000Z',
+        },
+    ));
+    assertStrictEquals(res.status, 201);
+    const body = await res.json() as { id: string };
+    return body.id;
+}
+
 Deno.test('admin type in org A does not authorize admin'
 + ' surfaces in org B', async () => {
     const { db, organizationA, organizationB } =
         await memberOfBothAdminInA();
-    const identity = generateIdentifier();
-    const res = await handleRequest(db, req(
-        'PUT', '/organizations/' + organizationB
-            + '/invitations/'
-            + membershipNameOf(organizationB, identity),
-        await claimToken({
-            organization: organizationB,
-            organizations: [organizationA, organizationB],
-            roles: [
-                'admin:' + organizationA,
-                'member:' + organizationB,
-            ],
-        }),
-        {
-            state: 'accepted',
-            type: 'member',
-            at: '2026-06-04T00:00:00.000000Z',
-        },
-        { 'If-None-Match': '*' },
-    ));
+    const name = await pendingInvitation(db, organizationB);
+    const res = await handleRequest(db, await invitationLatched(
+        db, req(
+            'PUT', '/organizations/' + organizationB
+                + '/invitations/' + name,
+            await claimToken({
+                organization: organizationB,
+                organizations: [organizationA, organizationB],
+                roles: [
+                    'admin:' + organizationA,
+                    'member:' + organizationB,
+                ],
+            }),
+            {
+                state: 'revoked',
+                at: '2026-06-04T00:00:00.000000Z',
+            },
+        )));
     assertStrictEquals(res.status, 403);
 });
 
@@ -111,28 +142,25 @@ Deno.test('the same admin type authorizes within its own org',
 async () => {
     const { db, organizationA, organizationB } =
         await memberOfBothAdminInA();
-    const identity = generateIdentifier();
-    await seedIdentityDocument(db, identity, 'person');
-    const res = await handleRequest(db, req(
-        'PUT', '/organizations/' + organizationA
-            + '/invitations/'
-            + membershipNameOf(organizationA, identity),
-        await claimToken({
-            organization: organizationA,
-            organizations: [organizationA, organizationB],
-            roles: [
-                'admin:' + organizationA,
-                'member:' + organizationB,
-            ],
-        }),
-        {
-            state: 'accepted',
-            type: 'member',
-            at: '2026-06-04T00:00:00.000000Z',
-        },
-        { 'If-None-Match': '*' },
-    ));
-    assertStrictEquals(res.status, 201);
+    const name = await pendingInvitation(db, organizationA);
+    const res = await handleRequest(db, await invitationLatched(
+        db, req(
+            'PUT', '/organizations/' + organizationA
+                + '/invitations/' + name,
+            await claimToken({
+                organization: organizationA,
+                organizations: [organizationA, organizationB],
+                roles: [
+                    'admin:' + organizationA,
+                    'member:' + organizationB,
+                ],
+            }),
+            {
+                state: 'revoked',
+                at: '2026-06-04T00:00:00.000000Z',
+            },
+        )));
+    assertStrictEquals(res.status, 200);
 });
 
 Deno.test('a flat token authorizes via its resolved membership',

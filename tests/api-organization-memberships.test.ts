@@ -236,6 +236,57 @@ async () => {
     await response.body?.cancel();
 });
 
+// The route policy gives a member only GET and QUERY under
+// /organizations/:id, so the gate refuses her PUT before
+// any handler asks about the head or the identity.
+Deno.test('the gate refuses a plain member\'s PUT on the'
+    + ' organization nest', async () => {
+    const { db, member } = await seeded();
+    const stranger = membershipNameOf(
+        STARK, generateIdentifier(),
+    );
+    const staleMatch = (): Record<string, string> => ({
+        'If-Match': '"' + generateIdentifier() + '"',
+    });
+    const attempts = [
+        {
+            name: membershipNameOf(STARK, DAVE),
+            body: { state: 'revoked', at: AT },
+            headers: staleMatch(),
+        },
+        {
+            name: stranger,
+            body: { state: 'revoked', at: AT },
+            headers: staleMatch(),
+        },
+        {
+            name: stranger,
+            body: { state: 'accepted', type: 'member', at: AT },
+            headers: { 'If-None-Match': '*' },
+        },
+    ];
+    for (const { name, body, headers } of attempts) {
+        const before = (await db.messagePairs.getAll()).length;
+        const path = nest('invitations') + name;
+        const response = await handleRequest(db, apiRequest({
+            method: 'PUT', path, token: member, body, headers,
+        }));
+        assertEquals(
+            { status: response.status, body: await response.json() },
+            {
+                status: 403,
+                body: {
+                    error: 'forbidden: PUT ' + path
+                        + ' requires a role this principal lacks',
+                },
+            },
+        );
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    }
+});
+
 Deno.test('admin GET invitations ?state=declined is'
     + ' the declined view', async () => {
     const { db, admin } = await seeded();

@@ -18,6 +18,7 @@ import {
     seedServiceIdentity,
 } from './identity-fixtures.ts';
 import { firstProviderModel } from './member-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
     apiRequest,
@@ -1083,16 +1084,8 @@ async () => {
     const other = await person(db, 'other@example.com');
     const tonyAt = '2026-04-01T00:00:00.000000Z';
     const otherAt = '2026-04-01T00:00:01.000000Z';
-    const tonySeat = await directSeat(
-        db, admin, TONY, 'admin', tonyAt,
-    );
-    assertStrictEquals(tonySeat.status, 201);
-    await tonySeat.body?.cancel();
-    const otherSeat = await directSeat(
-        db, admin, other.id, 'member', otherAt,
-    );
-    assertStrictEquals(otherSeat.status, 201);
-    await otherSeat.body?.cancel();
+    await seedSeat(db, ORG, TONY, 'admin', tonyAt);
+    await seedSeat(db, ORG, other.id, 'member', otherAt);
     const tonyName = membershipNameOf(ORG, TONY);
     const otherName = membershipNameOf(ORG, other.id);
     const removed = await putState(
@@ -1391,12 +1384,10 @@ Deno.test('a member reads accepted and removed, and a'
     const { db, admin } = await basis();
     const member = await person(db, 'reader@example.com');
     const pending = await person(db, 'hidden@example.com');
-    const seated = await directSeat(
-        db, admin, member.id, 'member',
+    await seedSeat(
+        db, ORG, member.id, 'member',
         '2026-04-01T00:00:00.000000Z',
     );
-    assertStrictEquals(seated.status, 201);
-    await seated.body?.cancel();
     const granted = await invite(
         db, admin, pending.email,
         '2026-04-01T00:00:01.000000Z',
@@ -1404,11 +1395,10 @@ Deno.test('a member reads accepted and removed, and a'
     assertStrictEquals(granted.status, 201);
     await granted.body?.cancel();
     const gone = await person(db, 'gone@example.com');
-    const goneSeat = await directSeat(
-        db, admin, gone.id, 'member',
+    await seedSeat(
+        db, ORG, gone.id, 'member',
         '2026-04-01T00:00:02.000000Z',
     );
-    await goneSeat.body?.cancel();
     const removed = await putState(
         db, 'organizations', ORG,
         membershipNameOf(ORG, gone.id), admin, {
