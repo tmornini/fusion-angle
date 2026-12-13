@@ -82,7 +82,7 @@ function buildRemoveAffordance(
         </dialog>`;
 }
 
-export function buildShell(
+export function buildMemberShell(
     container: HTMLElement,
 ): void {
     setHtml(container, html`
@@ -119,7 +119,7 @@ export function buildShell(
 </div>`);
 }
 
-export function buildReadonlyActionButtons(
+export function buildMemberReadonlyActions(
     removal: SeatRemoval,
 ): SafeHtml {
     return html`
@@ -134,7 +134,7 @@ export function buildReadonlyActionButtons(
         ${buildRemoveAffordance(removal)}`;
 }
 
-export function buildEditableActionButtons(
+export function buildMemberEditActions(
 ): SafeHtml {
     return html`
         <button

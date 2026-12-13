@@ -25,9 +25,9 @@ import {
 } from './working-styles.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
-    buildEditableActionButtons,
-    buildReadonlyActionButtons,
-    buildShell,
+    buildMemberEditActions,
+    buildMemberReadonlyActions,
+    buildMemberShell,
     type SeatRemoval,
 } from './member-detail-chrome.ts';
 
@@ -472,7 +472,7 @@ export class HumanMemberDetailPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -490,7 +490,7 @@ export class HumanMemberDetailPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildReadonlyActionButtons(this.#removal),
+            buildMemberReadonlyActions(this.#removal),
         );
         mutateSlot(
             container,
@@ -536,7 +536,7 @@ export class HumanMemberDetailEditPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -553,7 +553,7 @@ export class HumanMemberDetailEditPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildEditableActionButtons(),
+            buildMemberEditActions(),
         );
         // Strengths are editable; Working Styles are
         // not. Keep the chips with the other edit

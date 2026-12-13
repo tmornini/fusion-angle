@@ -20,9 +20,9 @@ import {
 } from '../../../api/provider-models.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
-    buildEditableActionButtons,
-    buildReadonlyActionButtons,
-    buildShell,
+    buildMemberEditActions,
+    buildMemberReadonlyActions,
+    buildMemberShell,
     type SeatRemoval,
 } from './member-detail-chrome.ts';
 
@@ -382,7 +382,7 @@ export class AIMemberDetailPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -399,7 +399,7 @@ export class AIMemberDetailPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildReadonlyActionButtons(this.#removal),
+            buildMemberReadonlyActions(this.#removal),
         );
         mutateSlot(
             container,
@@ -436,7 +436,7 @@ export class AIMemberDetailEditPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -453,7 +453,7 @@ export class AIMemberDetailEditPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildEditableActionButtons(),
+            buildMemberEditActions(),
         );
         mutateSlot(
             container,

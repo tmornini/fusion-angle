@@ -18,9 +18,9 @@ import {
 import { ServiceMember } from '../../../shared/types.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
-    buildEditableActionButtons,
-    buildReadonlyActionButtons,
-    buildShell,
+    buildMemberEditActions,
+    buildMemberReadonlyActions,
+    buildMemberShell,
     type SeatRemoval,
 } from './member-detail-chrome.ts';
 
@@ -221,7 +221,7 @@ export class ServiceMemberDetailPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -236,7 +236,7 @@ export class ServiceMemberDetailPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildReadonlyActionButtons(this.#removal),
+            buildMemberReadonlyActions(this.#removal),
         );
         mutateSlot(
             container,
@@ -271,7 +271,7 @@ export class ServiceMemberDetailEditPresenter {
     renderShell(
         container: HTMLElement,
     ): void {
-        buildShell(container);
+        buildMemberShell(container);
         this.renderUpdate(container);
     }
 
@@ -286,7 +286,7 @@ export class ServiceMemberDetailEditPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildEditableActionButtons(),
+            buildMemberEditActions(),
         );
         mutateSlot(
             container,
