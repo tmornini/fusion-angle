@@ -1673,9 +1673,16 @@ async function putMembership(
     const event = membershipEventFor(
         parsed.organizationId, parsed.identityId, actor,
     );
+    if (actorKind === 'invitee') {
+        requireInvitee(
+            actor, parsed.identityId, request.state,
+        );
+    } else {
+        requireAdmin(roles, ADMIN_WRITE);
+    }
     const head = await readHead(db, name);
-    // A tag that names another head stores nothing.
-    // The statement answers 412 before any actor rule.
+    // A tag that names another head stores nothing, once
+    // the actor rule has passed.
     if (!latchAgrees(received, head)) {
         // An organization never written holds no invitation,
         // and no genesis row a roster statement could hold:
@@ -1698,13 +1705,6 @@ async function putMembership(
             event,
         );
         return stale.response;
-    }
-    if (actorKind === 'invitee') {
-        requireInvitee(
-            actor, parsed.identityId, request.state,
-        );
-    } else {
-        requireAdmin(roles, ADMIN_WRITE);
     }
     const from = head === null
         ? null

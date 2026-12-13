@@ -1,8 +1,11 @@
 import { assertEquals } from '@std/assert';
+import { generateIdentifier } from '../shared/identifier.ts';
+import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { handleRequest } from '../api/api.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
+import type { BackedDbAdapter } from '../api/db-backed.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { membershipNameOf } from '../shared/membership-name.ts';
 import { apiRequest, invitationLatched } from './http-fixtures.ts';
@@ -29,9 +32,11 @@ const ACME = 'CCkXKtkZJElUSLJJQsaXSw';
 const UNWRITTEN_ORGANIZATION = 'UnwrittenId0000000000A';
 const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
+const COLLEAGUE = 'DDlYLula0KFVmTKKRtbYtA';
+const STARK_ADMIN = 'EEmZMvmb1LGWnULLSucZuQ';
 const HTTP_PRECONDITION_FAILED = 412;
 
-async function seedWorld(): Promise<DbAdapter> {
+async function seedWorld(): Promise<BackedDbAdapter> {
     const db = memoryDbAdapter();
     await db.postSchemaCreation();
     await seedOrganizationDocument(db, STARK, 'Stark');
@@ -42,6 +47,8 @@ async function seedWorld(): Promise<DbAdapter> {
         name: 'Sarah', email: 'sarah@x.com', phone: '', bio: '',
     });
     await seedSeat(db, STARK, SARAH, 'member', AT);
+    await seedSeat(db, STARK, COLLEAGUE, 'member', AT);
+    await seedSeat(db, STARK, STARK_ADMIN, 'admin', AT);
     const invited = await mailHandler(alwaysSent).handle(db, apiRequest({
         method: 'POST',
         path: '/organizations/' + WAYNE + '/invitations/',
@@ -101,4 +108,38 @@ Deno.test('an invitation at an absent organization answers as'
             + ' /invitations/'
             + membershipNameOf(UNWRITTEN_ORGANIZATION, SARAH),
     });
+});
+
+Deno.test("a co-member's PUT on a colleague's nest is 403,"
+    + ' with an invitation there or without', async () => {
+    const db = await seedWorld();
+    const before = (await ownerPairsOf(db)).length;
+    const results = [];
+    for (const caller of [COLLEAGUE, STARK_ADMIN]) {
+        for (const organization of [WAYNE, ACME]) {
+            const name = membershipNameOf(organization, SARAH);
+            const response = await handleRequest(db, apiRequest({
+                method: 'PUT',
+                path: '/identities/' + SARAH + '/invitations/' + name,
+                token: await organizationToken(caller, STARK),
+                body: { state: 'accepted', at: ANSWERED_AT },
+                headers: {
+                    'If-Match': '"' + generateIdentifier() + '"',
+                },
+            }));
+            const document: unknown = await response.json();
+            results.push({
+                status: response.status,
+                error: typeof document === 'object'
+                    && document !== null && 'error' in document
+                    ? document.error
+                    : undefined,
+            });
+        }
+    }
+    assertEquals(results, Array(4).fill({
+        status: 403,
+        error: 'forbidden: only the invitee may accept',
+    }));
+    assertEquals((await ownerPairsOf(db)).length, before);
 });
