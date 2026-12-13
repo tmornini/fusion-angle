@@ -14,6 +14,7 @@ import {
     reduceAIMemberSave, reduceProfileSave, reduceRefresh,
     reduceSave, reduceServiceMemberSave,
     humanMemberPiiPatchIfDirty, isAbsentMember,
+    loadMemberDetail,
 } from '../web-app/members/detail.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
@@ -30,6 +31,17 @@ import {
     type MembershipProfileEntity,
     type ServiceEntity,
 } from '../shared/types.ts';
+import { adminContext } from './context-fixtures.ts';
+import { recordedContext } from './in-page-facade.ts';
+import { organizationToken } from './token-fixtures.ts';
+import {
+    seedAIMember, seedHumanMember,
+} from './member-fixtures.ts';
+import {
+    postServiceMemberCreation,
+} from '../client/service-members.ts';
+import { generateIdentifier } from
+    '../shared/identifier.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import {
     HumanMemberDetailPresenter,
@@ -682,3 +694,43 @@ Deno.test(
         );
     },
 );
+
+Deno.test('only a human reads the admin seats', async () => {
+    const { db } = await adminContext();
+    const humanId = generateIdentifier();
+    const aiId = generateIdentifier();
+    const serviceId = generateIdentifier();
+    await seedHumanMember(db, humanId, 'Sarah Chen');
+    await seedAIMember(db, aiId, 'Claude');
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    await postServiceMemberCreation(ctx, serviceId, {
+        name: 'CI bot', description: 'Builds',
+    });
+    const seatsRead = () => sent.some((r) =>
+        r.method === 'GET' && r.path.endsWith('/memberships/')
+    );
+
+    sent.length = 0;
+    const human = await loadMemberDetail(ctx, humanId);
+    assert(human !== null);
+    assert(seatsRead());
+    assertEquals(
+        human.adminSeatIds, [ctx.identity.id],
+    );
+
+    for (const id of [aiId, serviceId]) {
+        sent.length = 0;
+        const other = await loadMemberDetail(ctx, id);
+        assert(other !== null);
+        assertEquals(seatsRead(), false);
+        assertEquals(other.adminSeatIds, []);
+    }
+
+    sent.length = 0;
+    assertStrictEquals(
+        await loadMemberDetail(ctx, generateIdentifier()), null,
+    );
+    assertEquals(seatsRead(), false);
+});

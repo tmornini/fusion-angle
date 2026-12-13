@@ -71,6 +71,7 @@ import {
     AIMember,
     ServiceMember,
     type AIAgentEntity,
+    type MemberId,
     type MemberPii,
     type IdentityPiiEntity,
     type MembershipProfileEntity,
@@ -224,9 +225,9 @@ export function isAbsentMember(err: unknown): boolean {
 }
 
 async function loadMemberByEitherKind(
+    ctx: RequestContext,
     memberId: string,
 ): Promise<MemberRead | null> {
-    const ctx = sessionContext();
     try {
         const human = await getHumanMember(
             ctx, memberId,
@@ -258,6 +259,27 @@ async function loadMemberByEitherKind(
     }
 }
 
+export type MemberDetailLoad = {
+    readonly read: MemberRead;
+    readonly adminSeatIds: readonly MemberId[];
+};
+
+// The member, then, for a human alone, the organization's
+// admin seats. An AI or a service cannot hold one, so its
+// seats are the empty list, unread (member-detail-cleanup
+// design, Decision 8). An absent member answers null.
+export async function loadMemberDetail(
+    ctx: RequestContext,
+    memberId: string,
+): Promise<MemberDetailLoad | null> {
+    const read = await loadMemberByEitherKind(ctx, memberId);
+    if (read === null) return null;
+    const adminSeatIds = 'profileLatch' in read
+        ? await getAdminSeatIds(ctx)
+        : [];
+    return { read, adminSeatIds };
+}
+
 export async function init(
     params?: Record<string, string>,
 ): Promise<void> {
@@ -276,21 +298,18 @@ export async function init(
     await loadInto({
         container,
         skeleton: buildSkeleton('detail', 4),
-        fetch: async () => ({
-            member: await loadMemberByEitherKind(memberId),
-            adminSeatIds: await getAdminSeatIds(ctx),
-        }),
+        fetch: () => loadMemberDetail(ctx, memberId),
         retry: () => init(params),
-        onData: ({ member, adminSeatIds }) => {
-            if (!member) {
+        onData: (load) => {
+            if (load === null) {
                 navigateTo('members');
                 return;
             }
             removal = seatRemovalOf(
-                adminSeatIds, memberId, ctx.identity.id,
+                load.adminSeatIds, memberId, ctx.identity.id,
             );
 
-            state = reduceSave(member);
+            state = reduceSave(load.read);
             buildPresenter()
                 .renderShell(container);
             bindStableListeners(container);
@@ -400,14 +419,16 @@ async function refresh(
     if (!pageContainer || !state) return;
     const ctx = sessionContext();
     const ticket = ++readsSent;
-    const fresh = await loadMemberByEitherKind(
-        memberId,
-    );
-    removal = seatRemovalOf(
-        await getAdminSeatIds(ctx), memberId, ctx.identity.id,
-    );
+    const load = await loadMemberDetail(ctx, memberId);
+    if (load !== null) {
+        removal = seatRemovalOf(
+            load.adminSeatIds, memberId, ctx.identity.id,
+        );
+    }
     if (ticket > readLanded) {
-        const next = reduceRefresh(state, fresh);
+        const next = reduceRefresh(
+            state, load === null ? null : load.read,
+        );
         if (next !== state) {
             readLanded = ticket;
             stale = false;

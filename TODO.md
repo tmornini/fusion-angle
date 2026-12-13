@@ -4319,9 +4319,14 @@ measurement, and internal work.
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:280-284`,
-  `:339-356`, beside the save's own re-read at
-  `:673`); `#noteMutation` / `history()` beside
+  bell, `web-app/members/detail.ts:317-321`,
+  `:416-441`, beside the save's own re-read at
+  `:774`; the reload landing rule, with its ticket
+  guard, `readLanded`, `stale = false`, state, and
+  rerender, now appears three times, in
+  `saveHumanMember`, `saveAIMember`, and
+  `saveServiceMember`, where one `landReload` would hold
+  it); `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header
