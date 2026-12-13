@@ -19,7 +19,6 @@ import {
     postAIMemberCreation,
     putAIMember,
     getAIMember,
-    getAIMemberEntity,
     getAIMembers,
 } from '../client/ai-members.ts';
 import {
@@ -34,7 +33,7 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import { nowUtc } from '../shared/types.ts';
+import { nowUtc, type AIAgentEntity } from '../shared/types.ts';
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 
@@ -81,8 +80,36 @@ Deno.test(
             membership: { type: 'member', at },
             ai: draft,
         });
-        const member = await getAIMember(ctx, agentId);
+        const { member } = await getAIMember(ctx, agentId);
         assertStrictEquals(member.nameText(), 'Claude');
+    },
+);
+
+Deno.test(
+    'getAIMember answers the document it read',
+    async () => {
+        const db = memoryDbAdapter();
+        await seedAdminSchema(db);
+        await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo User');
+        const agentId = generateIdentifier();
+        await seedAIMember(db, agentId, 'Claude');
+        const ctx = inPageContext(db, await devToken());
+
+        const detail = await getAIMember(ctx, agentId);
+
+        const stored = await ctx.GET<AIAgentEntity>(
+            'organizations/' + STARK + '/ai-agents/' + agentId,
+        );
+        assertStrictEquals(detail.kind, 'ai');
+        assertStrictEquals(detail.member.nameText(), 'Claude');
+        assertEquals(
+            detail.document.body().toValue(),
+            stored.body().toValue(),
+        );
+        assertEquals(
+            detail.document.query('header.etag').toText(),
+            stored.query('header.etag').toText(),
+        );
     },
 );
 
@@ -97,12 +124,12 @@ Deno.test(
         const ctx = inPageContext(db, await devToken());
 
         await putAIMember(
-            ctx, await getAIMemberEntity(ctx, agentId),
+            ctx, (await getAIMember(ctx, agentId)).document,
             { ...aiDraft('Renamed'), skill_focus: 'qa' },
         );
 
-        const detail = (await getAIMemberEntity(ctx, agentId))
-            .body().toValue();
+        const detail = (await getAIMember(ctx, agentId))
+            .document.body().toValue();
         assertStrictEquals(detail.name, 'Renamed');
         assertStrictEquals(detail.skill_focus, 'qa');
     },
@@ -118,7 +145,7 @@ Deno.test(
         const agentId = generateIdentifier();
         await seedAIMember(db, agentId, 'Claude');
         const { ctx, sent } = recordedContext(db, await devToken());
-        const held = await getAIMemberEntity(ctx, agentId);
+        const held = (await getAIMember(ctx, agentId)).document;
         sent.length = 0;
         const saved = await putAIMember(
             ctx, held, aiDraft('Renamed'),

@@ -40,14 +40,8 @@ import {
     putMemberPii,
     putMembershipProfile,
 } from '../client/members.ts';
-import {
-    getAIMember,
-    getAIMemberEntity,
-} from '../client/ai-members.ts';
-import {
-    getServiceMember,
-    getServiceMemberEntity,
-} from '../client/service-members.ts';
+import { getAIMember } from '../client/ai-members.ts';
+import { getServiceMember } from '../client/service-members.ts';
 import { getMembers } from '../client/members-union.ts';
 import { deleteIdentityPii } from '../client/identities.ts';
 import {
@@ -57,10 +51,12 @@ import {
 import {
     isHumanMember,
     nowUtc,
+    type AIAgentEntity,
     type HumanMember,
     type MembershipEntity,
     type MembershipProfileEntity,
     type MembershipReadEntity,
+    type ServiceEntity,
 } from '../shared/types.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
@@ -746,7 +742,7 @@ Deno.test(
             },
         });
 
-        const ai = await getAIMember(ctx, aiId);
+        const { member: ai } = await getAIMember(ctx, aiId);
         await postMembershipRemoval(ctx, ai);
         const aiSeat = (await ctx.GET<MembershipReadEntity>(
             membershipResource(aiId),
@@ -754,8 +750,9 @@ Deno.test(
         assertStrictEquals(aiSeat.state, 'removed');
         assertStrictEquals(aiSeat.identity_kind, 'service');
         assertStrictEquals(
-            (await getAIMemberEntity(ctx, aiId))
-                .query('status').toNumber(),
+            (await ctx.GET<AIAgentEntity>(
+                'organizations/' + STARK + '/ai-agents/' + aiId,
+            )).query('status').toNumber(),
             200,
         );
         const aiRead = await assertRejects(
@@ -764,7 +761,9 @@ Deno.test(
         );
         assertStrictEquals(aiRead.status, HTTP_NOT_FOUND);
 
-        const service = await getServiceMember(ctx, serviceId);
+        const { member: service } = await getServiceMember(
+            ctx, serviceId,
+        );
         await postMembershipRemoval(ctx, service);
         const serviceSeat = (
             await ctx.GET<MembershipReadEntity>(
@@ -774,8 +773,9 @@ Deno.test(
         assertStrictEquals(serviceSeat.state, 'removed');
         assertStrictEquals(serviceSeat.identity_kind, 'service');
         assertStrictEquals(
-            (await getServiceMemberEntity(ctx, serviceId))
-                .query('status').toNumber(),
+            (await ctx.GET<ServiceEntity>(
+                'organizations/' + STARK + '/services/' + serviceId,
+            )).query('status').toNumber(),
             200,
         );
         const serviceRead = await assertRejects(

@@ -61,7 +61,7 @@ export function aiMemberDraftFromMember(
 
 export function aiMemberPatchFromDraft(
     draft: AIMemberDraftFields,
-): Partial<AIMemberDraft> {
+): AIMemberDraft {
     return {
         name: draft.name,
         description: draft.description,

@@ -6362,6 +6362,15 @@ FSM, unlike `flows/detail`).
        tests/adapters-service-members.test.ts 'a service
        member save latches its read and answers the new
        head' (decides the Edit save);
+       tests/browser/member-save-conflict.test.ts 'a
+       service save from a superseded read is refused and
+       stores nothing' (decides the Edit save latches its
+       read);
+       tests/browser/member-save-conflict.test.ts 'Cancel
+       after a refused save shows what is stored, and the
+       next save lands, for a service' (decides Cancel
+       after a refused Edit save reads the service again,
+       and the next save lands);
        tests/browser/member-create.test.ts 'removing a
        service member drops it from the roster' (decides
        Remove); tests/presenter-service-member-detail.test.ts
@@ -7044,9 +7053,14 @@ FSM, unlike `flows/detail`).
        (decides the same at the API)
 - [ ] **G22** Click Edit, change a field, press `Escape`.
   PASS: edits discarded, view returns to read mode.
-  Pin: exploratory — the live Escape-to-discard toggle
-       (`web-app/members/detail.ts`'s keydown handler
-       carries no CLI or browser test)
+  Pin: tests/browser/member-save-conflict.test.ts
+       'Escape after a refused save shows what is stored'
+       (decides, for an AI after a refused save, that
+       Escape reaches the page's keydown handler, drops
+       the draft, and returns to read mode showing what is
+       stored); exploratory — Escape on a human page with
+       no failed save, which restores the read the page
+       holds and reads nothing again
 - [ ] **G23** Click Edit, change a text field, press
   `Enter` while focused on the input. PASS: save fires
   (toast "Member saved") and the page returns to read
@@ -7103,8 +7117,13 @@ FSM, unlike `flows/detail`).
        Focus edit persists via a fresh read; the
        fixture's description is `''` before and after,
        so this same call decides nothing about
-       Description); exploratory — the live toast,
-       read-mode return, and the Description reload
+       Description);
+       tests/browser/member-save-conflict.test.ts 'Cancel
+       after a refused save shows what is stored, and the
+       next save lands, for an AI' (decides the toast "AI
+       member saved" and the read-mode return showing the
+       edited Description); exploratory — the Skill Focus
+       edit's read-mode return and the Description reload
        persistence
 - [ ] **G24b** Click Edit again, pick a different Model
   from the pulldown (Driving notes: native `<select>`;
@@ -7112,9 +7131,15 @@ FSM, unlike `flows/detail`).
   saved"; the page returns to read mode showing the new
   model; reload and it persists as
   "{name} — {provider}".
-  Pin: exploratory — the live Model pulldown selection,
-       the toast, the read-mode return, and the
-       "{name} — {provider}" reload rendering.
+  Pin: tests/browser/member-save-conflict.test.ts 'an AI
+       save that changes only the model stores it'
+       (decides a Model change to another catalog model
+       shows the toast "AI member saved", returns to read
+       mode, and stores the new model with every other
+       field unchanged); exploratory — the native
+       pulldown click, the read-mode text showing the new
+       model, and the "{name} — {provider}" reload
+       rendering.
        `tests/adapters-ai-members.test.ts`'s `'putAIMember
        updates the agent document'` cannot stand in for
        this case: its own draft never changes `model`
@@ -7533,8 +7558,27 @@ FSM, unlike `flows/detail`).
        exactly `[['PUT', profile etag], ['PUT', PII
        etag]]` and `[['PUT', held etag]]` — together they
        decide no composing POST and the AI `If-Match`
-       latch); exploratory — the live reload showing the
-       new values
+       latch);
+       tests/browser/member-save-conflict.test.ts 'an AI
+       save from a superseded read is refused and stores
+       nothing' (decides the AI `If-Match` latch on the
+       read the page came from, which the adapter pin
+       decides only for `putAIMember`);
+       tests/browser/member-save-conflict.test.ts 'Cancel
+       after a refused save shows what is stored, and the
+       next save lands, for a person', 'Cancel shows what
+       another person saved meanwhile', and 'Cancel after
+       a refused contact hop shows the stored phone, and
+       the next save lands' (decide a human page whose
+       read a refused save or another person's write
+       superseded reads the profile and the PII again on
+       Cancel, and its next save lands);
+       tests/browser/member-save-conflict.test.ts 'a
+       refusal after Cancel reads the member again'
+       (decides a save refused after Cancel has closed the
+       form reads the member again at the refusal, and
+       read mode shows what is stored); exploratory —
+       the live reload showing the new values
 
 ### Billing (`billing/`) — STUB
 

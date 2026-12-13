@@ -1054,17 +1054,30 @@ Each entry carries its oracle.
   `web-app/projects/project-panel.ts`,
   `web-app/projects/index.ts`,
   `web-app/records/record-panel.ts`,
-  `web-app/records/index.ts`,
-  `web-app/organization/index.ts`, and the profile and
-  PII saves of `web-app/members/detail.ts`, through
-  `putMembershipProfile` and `putMemberPii` in
-  `client/members.ts`),
+  `web-app/records/index.ts`, and
+  `web-app/organization/index.ts`),
   so every
   retry refuses until a bell refetch or a reload; the
-  members page holds the profile head its own save
-  lands (`reduceProfileSave`) and not the PII head,
-  which a save whose reload fails leaves stale by its
-  own write; the
+  members page reads the member again on Cancel after an
+  ignored refresh or a failed save, which brings back
+  the profile head and the PII head together, though
+  `stale` can be cleared under a newer ignored refresh:
+  a save's reload, ticketed before a later refresh, can
+  land after that refresh was ignored while the form
+  was open, and it then clears `stale`, so read mode
+  shows the page's own head while a newer one is
+  stored, until the next bell (spec Decision 6, which
+  has a reload that lands clear it, allows this; the fix
+  idea records the highest ignored ticket and reads
+  again when a reload lands below it), `cancelEdit`
+  clears `stale` before its re-read lands, so a failed
+  re-read leaves no flag, and the members page's `void
+  refresh(…)` calls (the bell subscription,
+  `reportSaveFault` in read mode, and `cancelEdit`)
+  surface a failed read through the unhandled-rejection
+  floor (`initErrorSurfacing`,
+  `web-app/app/error-helpers.ts`), not `reportFault`:
+  the toast appears, but without the gesture's name; the
   drag reorders surface nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
@@ -3910,12 +3923,15 @@ measurement, and internal work.
   - The AI dialog's "Model is required" toast-then-no-POST
     gate (G14, G14a) — Layer 1 or 2; `submitAIForm`
     (`web-app/members/index.ts`) carries no test
-  - Member detail's keys — Escape discarding an edit, and
-    Enter in a text field saving it (G22, G23) — Layer 2;
-    both handlers are inline in
-    `web-app/members/detail.ts`. The Save button's own
-    toast and return to read mode are pinned
-    (`tests/browser/member-strengths.test.ts`)
+  - Member detail's keys — Enter in a text field saving
+    it (G23), and Escape discarding an edit on a human
+    page with no failed save (G22) — Layer 2; both
+    handlers are inline in `web-app/members/detail.ts`.
+    The Save button's own toast and return to read mode
+    are pinned (`tests/browser/member-strengths.test.ts`),
+    and so is Escape after a refused AI save, which reads
+    what is stored
+    (`tests/browser/member-save-conflict.test.ts`)
   - Member detail's back button returning to the members
     list (G23a) — Layer 2; no test presses
     `#member-back-btn`

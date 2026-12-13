@@ -62,12 +62,21 @@ export function buildServiceMembers(
     });
 }
 
+// A service member as the detail page reads one: the
+// member and the service document it was built from, which
+// a save latches.
+export type ServiceMemberDetail = {
+    readonly kind: 'service';
+    readonly member: ServiceMember;
+    readonly document: HttpMessage<ServiceEntity>;
+};
+
 // A membership that is not accepted is absence, as a
 // missing document is.
 export async function getServiceMember(
     ctx: RequestContext,
     id: MemberId,
-): Promise<ServiceMember> {
+): Promise<ServiceMemberDetail> {
     const [service, membership] = await Promise.all([
         ctx.GET<ServiceEntity>(servicesPath(ctx) + id),
         ctx.GET<MembershipReadEntity>(
@@ -81,9 +90,13 @@ export async function getServiceMember(
             membership,
         );
     }
-    return new ServiceMember(
-        service.body().toValue(), membership,
-    );
+    return {
+        kind: 'service',
+        member: new ServiceMember(
+            service.body().toValue(), membership,
+        ),
+        document: service,
+    };
 }
 
 export async function postServiceMemberCreation(
@@ -109,13 +122,6 @@ export async function postServiceMemberCreation(
     );
     notifyMembershipChanges();
     notifyServiceMemberChanges();
-}
-
-export function getServiceMemberEntity(
-    ctx: RequestContext,
-    id: MemberId,
-): Promise<HttpMessage<ServiceEntity>> {
-    return ctx.GET<ServiceEntity>(servicesPath(ctx) + id);
 }
 
 // A save from the held service names the head it

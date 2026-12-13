@@ -6,10 +6,13 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
-    makeHumanMember, makeAIMember,
+    makeHumanMember,
+    makeAIMemberDetail, makeServiceMemberDetail,
+    firstProviderModel,
 } from './member-fixtures.ts';
 import {
-    reduceProfileSave, reduceRefresh, reduceSave,
+    reduceAIMemberSave, reduceProfileSave, reduceRefresh,
+    reduceSave, reduceServiceMemberSave,
     humanMemberPiiPatchIfDirty, isAbsentMember,
 } from '../web-app/members/detail.ts';
 import type { HttpMessage } from
@@ -21,9 +24,11 @@ import {
 } from '../shared/http-errors.ts';
 import {
     HumanMember,
+    type AIAgentEntity,
     type IdentityPiiEntity,
     type MembershipEntity,
     type MembershipProfileEntity,
+    type ServiceEntity,
 } from '../shared/types.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import {
@@ -201,10 +206,12 @@ Deno.test(
 Deno.test(
     'a landed profile save leaves a member of another kind',
     () => {
+        const ai = makeAIMemberDetail('ai_1', 'Claude Opus');
         const current = {
             kind: 'reading' as const,
             variant: 'ai' as const,
-            member: makeAIMember('ai_1', 'Claude Opus'),
+            member: ai.member,
+            document: ai.document,
         };
         assertStrictEquals(
             reduceProfileSave(current, savedProfileMessage()),
@@ -213,19 +220,192 @@ Deno.test(
     },
 );
 
+const AI_DRAFT = {
+    name: 'Claude Typed',
+    description: 'Typed since the save',
+    skillFocus: '',
+    model: firstProviderModel().id,
+};
+
+const SERVICE_DRAFT = {
+    name: 'CI bot typed',
+    description: 'Typed since the save',
+};
+
+function savedAIMessage(): HttpMessage<AIAgentEntity> {
+    return responseMessage<AIAgentEntity>({
+        id: 'ai_1',
+        name: 'Claude Saved',
+        description: 'Saved',
+        skill_focus: 'Review',
+        model: firstProviderModel().id,
+    });
+}
+
+function savedServiceMessage(): HttpMessage<ServiceEntity> {
+    return responseMessage<ServiceEntity>({
+        id: 'sv_1', name: 'CI bot saved', description: 'Saved',
+    });
+}
+
+Deno.test(
+    'a landed document save advances the held document and'
+    + ' keeps the draft and the membership',
+    () => {
+        const ai = makeAIMemberDetail('ai_1', 'Claude Opus');
+        const aiReading = {
+            kind: 'reading' as const,
+            variant: 'ai' as const,
+            member: ai.member,
+            document: ai.document,
+        };
+        const aiEditing = {
+            ...aiReading, kind: 'editing' as const, draft: AI_DRAFT,
+        };
+        const aiSaved = savedAIMessage();
+        for (const current of [aiReading, aiEditing]) {
+            const next = reduceAIMemberSave(current, aiSaved);
+            assert(next.variant === 'ai');
+            assertStrictEquals(next.document, aiSaved);
+            assertStrictEquals(next.member.nameText(), 'Claude Saved');
+            assertStrictEquals(
+                next.member.membership, current.member.membership,
+            );
+            assertStrictEquals(next.kind, current.kind);
+            if (current.kind === 'editing') {
+                assert(next.kind === 'editing');
+                assertStrictEquals(next.draft, current.draft);
+            }
+        }
+
+        const service = makeServiceMemberDetail('sv_1', 'CI bot');
+        const serviceReading = {
+            kind: 'reading' as const,
+            variant: 'service' as const,
+            member: service.member,
+            document: service.document,
+        };
+        const serviceEditing = {
+            ...serviceReading,
+            kind: 'editing' as const,
+            draft: SERVICE_DRAFT,
+        };
+        const serviceSaved = savedServiceMessage();
+        for (const current of [serviceReading, serviceEditing]) {
+            const next = reduceServiceMemberSave(
+                current, serviceSaved,
+            );
+            assert(next.variant === 'service');
+            assertStrictEquals(next.document, serviceSaved);
+            assertStrictEquals(next.member.nameText(), 'CI bot saved');
+            assertStrictEquals(
+                next.member.membership, current.member.membership,
+            );
+            assertStrictEquals(next.kind, current.kind);
+            if (current.kind === 'editing') {
+                assert(next.kind === 'editing');
+                assertStrictEquals(next.draft, current.draft);
+            }
+        }
+
+        const human = {
+            kind: 'reading' as const,
+            variant: 'human' as const,
+            member: makeHumanMember('hw_1', 'Sarah Chen'),
+            profileLatch: 'creates' as const,
+        };
+        assertStrictEquals(reduceAIMemberSave(human, aiSaved), human);
+        assertStrictEquals(
+            reduceServiceMemberSave(human, serviceSaved), human,
+        );
+        assertStrictEquals(
+            reduceAIMemberSave(serviceReading, aiSaved),
+            serviceReading,
+        );
+        assertStrictEquals(
+            reduceServiceMemberSave(aiReading, serviceSaved),
+            aiReading,
+        );
+    },
+);
+
+Deno.test(
+    'the AI and service states keep their document through'
+    + ' refresh and reload',
+    () => {
+        const heldAI = makeAIMemberDetail('ai_1', 'Claude Opus');
+        const freshAI = makeAIMemberDetail('ai_1', 'Claude Opus');
+        const reloadedAI = reduceSave(freshAI);
+        assert(reloadedAI.variant === 'ai');
+        assertStrictEquals(reloadedAI.document, freshAI.document);
+        const readingAI = {
+            kind: 'reading' as const,
+            variant: 'ai' as const,
+            member: heldAI.member,
+            document: heldAI.document,
+        };
+        const refreshedAI = reduceRefresh(readingAI, freshAI);
+        assert(refreshedAI.variant === 'ai');
+        assertStrictEquals(refreshedAI.document, freshAI.document);
+        const editingAI = {
+            ...readingAI, kind: 'editing' as const, draft: AI_DRAFT,
+        };
+        const keptAI = reduceRefresh(editingAI, freshAI);
+        assertStrictEquals(keptAI, editingAI);
+        assert(keptAI.variant === 'ai');
+        assertStrictEquals(keptAI.document, heldAI.document);
+
+        const heldService = makeServiceMemberDetail('sv_1', 'CI bot');
+        const freshService = makeServiceMemberDetail('sv_1', 'CI bot');
+        const reloadedService = reduceSave(freshService);
+        assert(reloadedService.variant === 'service');
+        assertStrictEquals(
+            reloadedService.document, freshService.document,
+        );
+        const readingService = {
+            kind: 'reading' as const,
+            variant: 'service' as const,
+            member: heldService.member,
+            document: heldService.document,
+        };
+        const refreshedService = reduceRefresh(
+            readingService, freshService,
+        );
+        assert(refreshedService.variant === 'service');
+        assertStrictEquals(
+            refreshedService.document, freshService.document,
+        );
+        const editingService = {
+            ...readingService,
+            kind: 'editing' as const,
+            draft: SERVICE_DRAFT,
+        };
+        const keptService = reduceRefresh(
+            editingService, freshService,
+        );
+        assertStrictEquals(keptService, editingService);
+        assert(keptService.variant === 'service');
+        assertStrictEquals(
+            keptService.document, heldService.document,
+        );
+    },
+);
+
 Deno.test(
     'reading + fresh AI → reading AI',
     () => {
+        const held = makeAIMemberDetail('ai_1', 'Claude Opus');
         const current = {
             kind: 'reading' as const,
             variant: 'ai' as const,
-            member: makeAIMember('ai_1', 'Claude Opus'),
+            member: held.member,
+            document: held.document,
         };
-        const fresh = makeAIMember('ai_1', 'Claude Opus');
+        const fresh = makeAIMemberDetail('ai_1', 'Claude Opus');
         const next = reduceRefresh(current, fresh);
         assertStrictEquals(next.kind, 'reading');
         assertStrictEquals(next.variant, 'ai');
-        assertStrictEquals(next.member, fresh);
+        assertStrictEquals(next.member, fresh.member);
     },
 );
 
@@ -268,11 +448,11 @@ Deno.test(
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
         };
-        const fresh = makeAIMember('ai_1', 'Claude Opus');
+        const fresh = makeAIMemberDetail('ai_1', 'Claude Opus');
         const next = reduceRefresh(current, fresh);
         assertStrictEquals(next.kind, 'reading');
         assertStrictEquals(next.variant, 'ai');
-        assertStrictEquals(next.member, fresh);
+        assertStrictEquals(next.member, fresh.member);
     },
 );
 

@@ -10,11 +10,13 @@ import { organizationToken } from './token-fixtures.ts';
 import {
     postServiceMemberCreation,
     getServiceMember,
-    getServiceMemberEntity,
     putServiceMember,
 } from '../client/service-members.ts';
 import { getMembers } from '../client/members-union.ts';
-import type { MembershipEntity } from '../shared/types.ts';
+import type {
+    MembershipEntity,
+    ServiceEntity,
+} from '../shared/types.ts';
 import {
     RequestError,
     HTTP_CONFLICT,
@@ -100,7 +102,7 @@ Deno.test(
         const id = generateIdentifier();
         await postServiceMemberCreation(ctx, id, CI_BOT);
 
-        const member = await getServiceMember(ctx, id);
+        const { member } = await getServiceMember(ctx, id);
 
         assertStrictEquals(member.kind, 'service');
         assertStrictEquals(member.nameText(), 'CI bot');
@@ -108,6 +110,31 @@ Deno.test(
         assertStrictEquals(
             member.membership.body().toValue().state,
             'accepted',
+        );
+    },
+);
+
+Deno.test(
+    'getServiceMember answers the document it read',
+    async () => {
+        const { ctx } = await adminContext();
+        const id = generateIdentifier();
+        await postServiceMemberCreation(ctx, id, CI_BOT);
+
+        const detail = await getServiceMember(ctx, id);
+
+        const stored = await ctx.GET<ServiceEntity>(
+            'organizations/' + STARK + '/services/' + id,
+        );
+        assertStrictEquals(detail.kind, 'service');
+        assertStrictEquals(detail.member.nameText(), 'CI bot');
+        assertEquals(
+            detail.document.body().toValue(),
+            stored.body().toValue(),
+        );
+        assertEquals(
+            detail.document.query('header.etag').toText(),
+            stored.query('header.etag').toText(),
         );
     },
 );
@@ -141,7 +168,7 @@ Deno.test(
         );
         const id = generateIdentifier();
         await postServiceMemberCreation(ctx, id, CI_BOT);
-        const held = await getServiceMemberEntity(ctx, id);
+        const held = (await getServiceMember(ctx, id)).document;
         sent.length = 0;
 
         const saved = await putServiceMember(ctx, held, {

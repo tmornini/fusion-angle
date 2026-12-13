@@ -51,16 +51,18 @@ import {
     type HumanMemberDetail,
     type Latch,
     subscribeHumanMemberChanges,
+    aiMemberOf,
     getAIMember,
-    getAIMemberEntity,
     putAIMember,
+    type AIMemberDetail,
     subscribeAIMemberChanges,
     getServiceMember,
-    getServiceMemberEntity,
     putServiceMember,
+    type ServiceMemberDetail,
     subscribeServiceMemberChanges,
     getAdminSeatIds,
     postMembershipRemoval,
+    type RequestContext,
 } from '../../client/index.ts';
 import { subscribeToAny } from '../../client/channels.ts';
 import { sessionContext } from '../app/client.ts';
@@ -68,9 +70,11 @@ import {
     HumanMember,
     AIMember,
     ServiceMember,
+    type AIAgentEntity,
     type MemberPii,
     type IdentityPiiEntity,
     type MembershipProfileEntity,
+    type ServiceEntity,
 } from '../../shared/types.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
@@ -95,16 +99,21 @@ type HumanState =
         draft: HumanMemberDraftFields;
     };
 
+// An AI or service member holds the document its save
+// latches: the read it was formed from, or the head the
+// page's own save last landed.
 type AIState =
     | {
         kind: 'reading';
         variant: 'ai';
         member: AIMember;
+        document: HttpMessage<AIAgentEntity>;
     }
     | {
         kind: 'editing';
         variant: 'ai';
         member: AIMember;
+        document: HttpMessage<AIAgentEntity>;
         draft: AIMemberDraftFields;
     };
 
@@ -113,19 +122,24 @@ type ServiceState =
         kind: 'reading';
         variant: 'service';
         member: ServiceMember;
+        document: HttpMessage<ServiceEntity>;
     }
     | {
         kind: 'editing';
         variant: 'service';
         member: ServiceMember;
+        document: HttpMessage<ServiceEntity>;
         draft: ServiceMemberDraftFields;
     };
 
 type PageState = HumanState | AIState | ServiceState;
 
 // A member as the page reads one: a human with its profile
-// latch, or an AI or service member.
-type MemberRead = HumanMemberDetail | AIMember | ServiceMember;
+// latch, or an AI or service member with its document.
+type MemberRead =
+    | HumanMemberDetail
+    | AIMemberDetail
+    | ServiceMemberDetail;
 
 let state: PageState | null = null;
 let pageContainer: HTMLElement | null = null;
@@ -137,6 +151,10 @@ let removal: SeatRemoval | null = null;
 // mode ignores lands nothing.
 let readsSent = 0;
 let readLanded = 0;
+// A read the edit form ignored, or a save that failed,
+// left the member stale: the form stays, and closing it
+// reads the member again.
+let stale = false;
 
 function removalOf(): SeatRemoval {
     if (removal === null) {
@@ -301,13 +319,15 @@ export function reduceSave(
         return {
             kind: 'reading',
             variant: 'ai',
-            member: fresh,
+            member: fresh.member,
+            document: fresh.document,
         };
     }
     return {
         kind: 'reading',
         variant: 'service',
-        member: fresh,
+        member: fresh.member,
+        document: fresh.document,
     };
 }
 
@@ -343,6 +363,37 @@ export function reduceProfileSave(
     };
 }
 
+// A document save that landed, the twin of a profile save:
+// the page holds the head it wrote, in either mode, so the
+// next save replaces that head. The draft stays.
+export function reduceAIMemberSave(
+    current: PageState,
+    saved: HttpMessage<AIAgentEntity>,
+): PageState {
+    if (current.variant !== 'ai') return current;
+    return {
+        ...current,
+        member: aiMemberOf(
+            saved.body().toValue(), current.member.membership,
+        ),
+        document: saved,
+    };
+}
+
+export function reduceServiceMemberSave(
+    current: PageState,
+    saved: HttpMessage<ServiceEntity>,
+): PageState {
+    if (current.variant !== 'service') return current;
+    return {
+        ...current,
+        member: new ServiceMember(
+            saved.body().toValue(), current.member.membership,
+        ),
+        document: saved,
+    };
+}
+
 async function refresh(
     memberId: string,
 ): Promise<void> {
@@ -357,10 +408,32 @@ async function refresh(
     );
     if (ticket > readLanded) {
         const next = reduceRefresh(state, fresh);
-        if (next !== state) readLanded = ticket;
+        if (next !== state) {
+            readLanded = ticket;
+            stale = false;
+        } else if (state.kind === 'editing') {
+            stale = true;
+        }
         state = next;
     }
     rerender();
+}
+
+// A save's request failed, so the page may hold a head that
+// is no longer stored. An open form stays, and Cancel reads
+// again; a form Cancel has already closed reads again now.
+function reportSaveFault(
+    ctx: RequestContext,
+    memberId: string,
+    title: string,
+    err: unknown,
+): void {
+    reportFault(ctx, title, err);
+    if (state?.kind === 'editing') {
+        stale = true;
+        return;
+    }
+    void refresh(memberId);
 }
 
 function bindStableListeners(
@@ -467,6 +540,7 @@ function beginEdit(): void {
             kind: 'editing',
             variant: 'ai',
             member: state.member,
+            document: state.document,
             draft: aiMemberDraftFromMember(
                 state.member,
             ),
@@ -476,6 +550,7 @@ function beginEdit(): void {
             kind: 'editing',
             variant: 'service',
             member: state.member,
+            document: state.document,
             draft: serviceMemberDraftFromMember(
                 state.member,
             ),
@@ -488,15 +563,13 @@ function cancelEdit(): void {
     if (!state || state.kind !== 'editing') {
         return;
     }
-    state = reduceSave(
-        state.variant === 'human'
-            ? {
-                member: state.member,
-                profileLatch: state.profileLatch,
-            }
-            : state.member,
-    );
+    const { draft: _draft, ...held } = state;
+    state = { ...held, kind: 'reading' };
     rerender();
+    if (stale) {
+        stale = false;
+        void refresh(state.member.idForLink());
+    }
 }
 
 function onInput(e: Event): void {
@@ -647,8 +720,8 @@ async function saveHumanMember(
             { latch: s.profileLatch, body: nextDetail },
         );
     } catch (err) {
-        reportFault(
-            ctx, 'Failed to save member', err,
+        reportSaveFault(
+            ctx, memberId, 'Failed to save member', err,
         );
         return;
     }
@@ -667,8 +740,8 @@ async function saveHumanMember(
                 { current: s.member.pii(), body: piiPatch },
             );
         } catch (err) {
-            reportFault(
-                ctx, 'Failed to save member', err,
+            reportSaveFault(
+                ctx, memberId, 'Failed to save member', err,
             );
             return;
         }
@@ -679,14 +752,14 @@ async function saveHumanMember(
     try {
         fresh = await getHumanMember(ctx, memberId);
     } catch (err) {
-        reportFault(
-            ctx, 'Failed to reload member', err,
+        reportSaveFault(
+            ctx, memberId, 'Failed to reload member', err,
         );
         return;
     }
     if (fresh === null) {
-        reportFault(
-            ctx, 'Failed to reload member',
+        reportSaveFault(
+            ctx, memberId, 'Failed to reload member',
             new Error('the member read returned nothing'),
         );
         return;
@@ -695,6 +768,7 @@ async function saveHumanMember(
     // mode takes: it is newer than this one.
     if (ticket < readLanded) return;
     readLanded = ticket;
+    stale = false;
     state = reduceSave(fresh);
     rerender();
 }
@@ -707,51 +781,44 @@ async function saveAIMember(
 ): Promise<void> {
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
-    let held;
+    let saved;
     try {
-        held = await getAIMemberEntity(
-            ctx, memberId,
+        saved = await putAIMember(
+            ctx, s.document,
+            trimStrings(aiMemberPatchFromDraft(s.draft)),
         );
     } catch (err) {
-        reportFault(
-            ctx,
-            'Failed to save AI member',
-            err,
+        reportSaveFault(
+            ctx, memberId, 'Failed to save AI member', err,
         );
         return;
     }
-    // putAIMember writes the whole row, so
-    // merge the edited fields onto the stored
-    // row to form the complete entity.
-    const patch = trimStrings(
-        aiMemberPatchFromDraft(s.draft),
-    );
-    const { id: _id, ...rest } = held.body().toValue();
-    try {
-        await putAIMember(
-            ctx, held,
-            { ...rest, ...patch },
-        );
-    } catch (err) {
-        reportFault(
-            ctx,
-            'Failed to save AI member',
-            err,
-        );
-        return;
+    // The page holds the head it landed before the reload
+    // goes on: a reload that fails leaves a retry its own
+    // head to replace.
+    if (state === null) {
+        throw new Error('state not initialized');
     }
+    state = reduceAIMemberSave(state, saved);
+    rerender();
     showToast(
         'AI member saved', 'success',
     );
+    const ticket = ++readsSent;
     let fresh;
     try {
         fresh = await getAIMember(ctx, memberId);
     } catch (err) {
-        reportFault(
-            ctx, 'Failed to reload AI member', err,
+        reportSaveFault(
+            ctx, memberId, 'Failed to reload AI member', err,
         );
         return;
     }
+    // A later read has landed, which only a page in read
+    // mode takes: it is newer than this one.
+    if (ticket < readLanded) return;
+    readLanded = ticket;
+    stale = false;
     state = reduceSave(fresh);
     rerender();
 }
@@ -774,47 +841,44 @@ async function saveServiceMember(
     }
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
-    let held;
+    let saved;
     try {
-        held = await getServiceMemberEntity(
-            ctx, memberId,
+        saved = await putServiceMember(
+            ctx, s.document, patch,
         );
     } catch (err) {
-        reportFault(
-            ctx,
-            'Failed to save service member',
-            err,
+        reportSaveFault(
+            ctx, memberId, 'Failed to save service member', err,
         );
         return;
     }
-    // putServiceMember writes the whole document, so
-    // merge the edited fields onto the stored one.
-    const { id: _id, ...rest } = held.body().toValue();
-    try {
-        await putServiceMember(
-            ctx, held,
-            { ...rest, ...patch },
-        );
-    } catch (err) {
-        reportFault(
-            ctx,
-            'Failed to save service member',
-            err,
-        );
-        return;
+    // The page holds the head it landed before the reload
+    // goes on: a reload that fails leaves a retry its own
+    // head to replace.
+    if (state === null) {
+        throw new Error('state not initialized');
     }
+    state = reduceServiceMemberSave(state, saved);
+    rerender();
     showToast(
         'Service member saved', 'success',
     );
+    const ticket = ++readsSent;
     let fresh;
     try {
         fresh = await getServiceMember(ctx, memberId);
     } catch (err) {
-        reportFault(
-            ctx, 'Failed to reload service member', err,
+        reportSaveFault(
+            ctx, memberId,
+            'Failed to reload service member', err,
         );
         return;
     }
+    // A later read has landed, which only a page in read
+    // mode takes: it is newer than this one.
+    if (ticket < readLanded) return;
+    readLanded = ticket;
+    stale = false;
     state = reduceSave(fresh);
     rerender();
 }
