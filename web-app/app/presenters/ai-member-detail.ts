@@ -1,5 +1,5 @@
 import {
-    html, setHtml, SafeHtml, trusted,
+    html, SafeHtml, trusted,
 } from '../safe-html.ts';
 import { mutateSlot } from '../dom.ts';
 import {
@@ -8,11 +8,7 @@ import {
 import { DISPLAY_ABSENT, displayText } from '../format.ts';
 import {
     ICON_SIZE,
-    iconArrowLeft,
-    iconEdit,
     iconExternalLink,
-    iconSave,
-    iconX,
     iconBrain,
 } from '../icons.ts';
 import { buildPageUrl } from '../navigation.ts';
@@ -24,9 +20,11 @@ import {
 } from '../../../api/provider-models.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
-    buildRemoveAffordance,
+    buildEditableActionButtons,
+    buildReadonlyActionButtons,
+    buildShell,
     type SeatRemoval,
-} from './human-member-detail.ts';
+} from './member-detail-chrome.ts';
 
 export interface AIMemberDraftFields {
     name: string;
@@ -70,43 +68,6 @@ export function aiMemberPatchFromDraft(
         skill_focus: draft.skillFocus,
         model: draft.model,
     };
-}
-
-function buildShell(
-    container: HTMLElement,
-): void {
-    setHtml(container, html`
-<div class="member-detail-host">
-    <div class="entity">
-        <div class="${
-            'flex items-start'
-            + ' justify-between gap-4 mb-6'
-        }">
-            <div class="${
-                'flex items-center gap-4'
-            }">
-                <button
-                    class="${
-                        'btn btn-ghost btn-icon'
-                    }"
-                    id="member-back-btn"
-                    data-member-action="back"
-                    aria-label="Back">
-                    ${iconArrowLeft(ICON_SIZE.xl, '')}
-                </button>
-                <div class="member-title-slot">
-                </div>
-            </div>
-            <div class="${
-                'flex items-center gap-2'
-                + ' member-actions-slot'
-            }"></div>
-        </div>
-        <div class="${
-            'stack-lg member-cards-slot'
-        }"></div>
-    </div>
-</div>`);
 }
 
 function buildAvatar(): SafeHtml {
@@ -403,42 +364,6 @@ function buildEditableIdentityBody(
         ${buildEditableSkillFocus(
             draft.skillFocus,
         )}`;
-}
-
-function buildReadonlyActionButtons(
-    removal: SeatRemoval,
-): SafeHtml {
-    return html`
-        <button
-            class="${
-                'btn btn-outline gap-2'
-            }"
-            id="member-edit-btn"
-            data-member-action="edit">
-            ${iconEdit(ICON_SIZE.base, '')} Edit
-        </button>
-        ${buildRemoveAffordance(removal)}`;
-}
-
-function buildEditableActionButtons(
-): SafeHtml {
-    return html`
-        <button
-            class="${
-                'btn btn-outline gap-2'
-            }"
-            id="member-cancel-btn"
-            data-member-action="cancel">
-            ${iconX(ICON_SIZE.base, '')} Cancel
-        </button>
-        <button
-            class="${
-                'btn btn-primary gap-2'
-            }"
-            id="member-save-btn"
-            data-member-action="save">
-            ${iconSave(ICON_SIZE.base, '')} Save
-        </button>`;
 }
 
 export class AIMemberDetailPresenter {

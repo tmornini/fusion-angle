@@ -93,11 +93,13 @@ export {
     humanMemberDraftFromMember,
     humanMemberPatchFromDraft,
     isHumanMemberFieldKey,
-    seatRemovalOf,
     type HumanMemberDraftFields,
     type HumanMemberFieldKey,
-    type SeatRemoval,
 } from './human-member-detail.ts';
+export {
+    seatRemovalOf,
+    type SeatRemoval,
+} from './member-detail-chrome.ts';
 export {
     AIMemberDetailPresenter,
     AIMemberDetailEditPresenter,

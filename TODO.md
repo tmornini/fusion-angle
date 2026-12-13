@@ -251,11 +251,8 @@ processes" as a dependency.
   `person` or `service` while the AI is told apart by
   its document, and the page has three presenters
   (`web-app/app/presenters/human-member-detail.ts`,
-  `ai-member-detail.ts`, `service-member-detail.ts`),
-  the last two sharing `buildShell` byte for byte (the
-  entry "`buildShell` and the action-button builders
-  are byte-identical"). Decide
-  first, by measurement and a spec: one `members/`
+  `ai-member-detail.ts`, `service-member-detail.ts`).
+  Decide first, by measurement and a spec: one `members/`
   collection keyed by a `kind` of `human`, `ai` or
   `service`, with the kind-specific body as its own
   validated shape (a join to PII for `human`); or the
@@ -4300,14 +4297,6 @@ measurement, and internal work.
   `cdp-client.ts`, `measure.ts`. Commandment IX's
   threshold is three. Oracle: one definition, five importers,
   `./bin/test validate` green.
-  Rank: 4 · IX · C1
-- `buildShell` and the action-button builders are
-  byte-identical in `human-member-detail.ts`,
-  `ai-member-detail.ts` and `service-member-detail.ts`
-  (`web-app/app/presenters/`, `buildShell` at
-  `service-member-detail.ts:62`). Share the member
-  detail chrome. Oracle: one definition of each
-  remains under `web-app/app/presenters/`.
   Rank: 4 · IX · C1
 - Genericity — DRY, even once (the indulgence); spec
   away every nit. Includes: `putRecordInstance` PATCHes

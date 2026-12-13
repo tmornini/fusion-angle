@@ -28,8 +28,10 @@ import {
 import { responseMessage } from './fixtures/response-message.ts';
 import {
     HumanMemberDetailPresenter,
-    type SeatRemoval,
 } from '../web-app/app/presenters/human-member-detail.ts';
+import {
+    type SeatRemoval,
+} from '../web-app/app/presenters/member-detail-chrome.ts';
 
 // None of these four modules reads localStorage (checked
 // against the full product tree); window/document are
