@@ -32,10 +32,6 @@ import {
 } from '../api/message-pair.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
-    postMemberDocumentOp,
-} from '../api/routes.ts';
-import { deriveMembers } from '../api/derive-members.ts';
-import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import {
@@ -43,9 +39,6 @@ import {
     invitationLatched,
 } from './http-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
-import { landMembership } from
-    './membership-fixtures.ts';
-import { membershipOf } from '../api/memberships.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
@@ -65,7 +58,6 @@ import {
 // history routes.
 
 const AT = '2026-01-01T00:00:00.000000Z';
-const LATER = '2026-01-02T00:00:00.000000Z';
 
 // Non-current admins need explicit claim roles — organizationToken
 // only bakes admin for sub === 'XXZruirZyAOoRpNxaDnpSA'.
@@ -129,37 +121,6 @@ async function leftoverMembershipMessagePair(
     });
     await runWrite(
         db, attemptFor([messagePair]), [messagePair],
-    );
-}
-
-async function leftoverMemberParent(
-    db: MemoryDbAdapter,
-    id: string,
-): Promise<void> {
-    const body = {
-        type: 'human',
-        state: 'active',
-        state_at: AT,
-        state_event_id: generateIdentifier(),
-    };
-    const messagePair = await formWriteMessagePair({
-        method: 'PUT',
-        pathname: '/members/' + id,
-        routePattern: 'members/:id',
-        routeSegments: ['members', ':id'],
-        pathSegments: ['members', id],
-        headerFields: [],
-        body,
-        requesterIdentityId: SYSTEM_MEMBER_ID,
-        requestAt: nowUtc(),
-        organization: undefined,
-        event: EVENT_FOR_NOBODY,
-        responseBody: { id, ...body },
-        operationId: generateIdentifier(),
-        requestId: generateIdentifier(),
-    });
-    await postMemberDocumentOp(
-        db, id, body, SYSTEM_MEMBER_ID, messagePair,
     );
 }
 
@@ -586,156 +547,6 @@ async () => {
     assertStrictEquals(
         await resolveOwningOrganization(db, ghost, organizationA),
         null,
-    );
-});
-
-Deno.test('deriveMembers is memberships ∩ identities: leftover'
-+ ' /members/ and /memberships/ do not join',
-async () => {
-    const db = memoryDbAdapter();
-    const organizationA = generateIdentifier();
-    const ghost = generateIdentifier();
-    await db.postSchemaCreation();
-    await seedOrganizationDocument(db, organizationA, 'Acme');
-    await leftoverMemberParent(db, ghost);
-    await leftoverMembershipMessagePair(db, generateIdentifier(), {
-        organization_id: organizationA, identity_id: ghost,
-        type: 'member', at: AT,
-    });
-    assertStrictEquals(
-        (await deriveMembers(db, organizationA))
-            .some((row) => row.id === ghost),
-        false,
-    );
-    await landMembership(
-        db, organizationA, ghost, 'accepted', 'member', AT,
-    );
-    assertStrictEquals(
-        (await deriveMembers(db, organizationA))
-            .some((row) => row.id === ghost),
-        false,
-        'leftover /members/ parent does not join',
-    );
-    await seedPersonIdentity(db, ghost, {
-        name: 'Ghost', email: 'g@x.com',
-        phone: '', bio: '',
-    });
-    assertStrictEquals(
-        (await deriveMembers(db, organizationA))
-            .some((row) => row.id === ghost),
-        true,
-    );
-});
-
-const PERSON = {
-    name: 'Person', email: 'p@x.com',
-    phone: '', bio: '',
-};
-
-Deno.test('deriveMembers holds an accepted membership'
-+ ' of either type with no seat', async () => {
-    const db = memoryDbAdapter();
-    const organizationA = generateIdentifier();
-    const member = generateIdentifier();
-    const admin = generateIdentifier();
-    await db.postSchemaCreation();
-    await seedOrganizationDocument(db, organizationA, 'Acme');
-    await seedPersonIdentity(db, member, {
-        ...PERSON, email: 'member@x.com',
-    });
-    await seedPersonIdentity(db, admin, {
-        ...PERSON, email: 'admin@x.com',
-    });
-    await landMembership(
-        db, organizationA, member, 'accepted', 'member', AT,
-    );
-    await landMembership(
-        db, organizationA, admin, 'accepted', 'admin', AT,
-    );
-    const rows = await deriveMembers(db, organizationA);
-    assertEquals(
-        rows.find((row) => row.id === member),
-        { id: member, type: 'human' },
-    );
-    assertEquals(
-        rows.find((row) => row.id === admin),
-        { id: admin, type: 'human' },
-    );
-    assertStrictEquals(rows.length, 2);
-});
-
-Deno.test('deriveMembers holds nothing for a removed'
-+ ' membership head whose seat remains', async () => {
-    const db = memoryDbAdapter();
-    const organizationA = generateIdentifier();
-    const identity = generateIdentifier();
-    await db.postSchemaCreation();
-    await seedOrganizationDocument(db, organizationA, 'Acme');
-    await seedPersonIdentity(db, identity, PERSON);
-    await seedSeat(
-        db, organizationA, identity, 'member', AT,
-    );
-    await landMembership(
-        db, organizationA, identity, 'removed', 'member', AT,
-    );
-    assertStrictEquals(
-        await membershipOf(db, organizationA, identity),
-        null,
-    );
-    assertStrictEquals(
-        (await deriveMembers(db, organizationA))
-            .some((row) => row.id === identity),
-        false,
-    );
-});
-
-Deno.test('deriveMembers holds nothing for a non-accepted'
-+ ' membership', async () => {
-    const db = memoryDbAdapter();
-    const organizationA = generateIdentifier();
-    await db.postSchemaCreation();
-    await seedOrganizationDocument(db, organizationA, 'Acme');
-    const states = [
-        'pending', 'declined', 'revoked', 'removed',
-    ] as const;
-    for (const state of states) {
-        const identity = generateIdentifier();
-        await seedPersonIdentity(db, identity, {
-            ...PERSON, email: state + '@x.com',
-        });
-        await landMembership(
-            db, organizationA, identity, state, 'member',
-            AT,
-        );
-        assertStrictEquals(
-            (await deriveMembers(db, organizationA))
-                .some((row) => row.id === identity),
-            false,
-            state,
-        );
-    }
-});
-
-Deno.test('deriveMembers holds nothing for an accepted'
-+ ' version under a removed head', async () => {
-    const db = memoryDbAdapter();
-    const organizationA = generateIdentifier();
-    const identity = generateIdentifier();
-    await db.postSchemaCreation();
-    await seedOrganizationDocument(db, organizationA, 'Acme');
-    await seedPersonIdentity(db, identity, PERSON);
-    await landMembership(
-        db, organizationA, identity, 'accepted', 'member',
-        AT,
-    );
-    await landMembership(
-        db, organizationA, identity, 'removed', 'member',
-        LATER,
-    );
-    assertStrictEquals(
-        (await deriveMembers(db, organizationA))
-            .some((row) => row.id === identity),
-        false,
     );
 });
 

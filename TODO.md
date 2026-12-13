@@ -3335,11 +3335,10 @@ measurement, and internal work.
   `tests/document-family.test.ts:285`). More:
   `sendWriteResponse`
   (`tests/pair-write-coverage.test.ts:55`);
-  `MEMBERS_WIRING` (`api/routes.ts:484`,
-  `api/validators.ts:556-557`, `:880-881`,
-  `:973-974`); and the replay fast path, which the
-  code lacks — nothing at the gate reads a request
-  to serve a stored response — yet is described at
+  `MEMBERS_WIRING` (`api/routes.ts:510`,
+  `api/validators.ts:473-474`); and the replay fast
+  path, which the code lacks — nothing at the gate reads
+  a request to serve a stored response — yet is described at
   `client/flow-mutations.ts:559-560`, its "fast" and
   "path" a line apart, and in `tests/`
   at `tests/api-identity-document.test.ts:178`,

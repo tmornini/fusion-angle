@@ -1,7 +1,7 @@
 import { assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import {
     validateMembershipProfileEntity,
-    validateAIMemberEntity,
+    validateAiAgentDocumentBody,
     validateIdeaEntity,
     validateProjectEntity,
     validateFlowEntity,
@@ -202,7 +202,7 @@ Deno.test(
     },
 );
 
-// --- AIMemberEntity ---
+// --- validateAiAgentDocumentBody (AIAgentEntity) ---
 
 const validAIMember = {
     name: 'Claude Opus 4.8',
@@ -212,87 +212,81 @@ const validAIMember = {
 };
 
 Deno.test(
-    'validateAIMemberEntity accepts valid payload',
+    'validateAiAgentDocumentBody answers the four-key body whole',
     () => {
-        const result = validateAIMemberEntity(
+        assertEquals(
+            validateAiAgentDocumentBody(validAIMember).entity,
             validAIMember,
-        );
-        assertStrictEquals(
-            result.description,
-            'Long context, deep reasoning.',
-        );
-        assertStrictEquals(
-            result.skill_focus,
-            'Deep reasoning over long docs.',
-        );
-        assertStrictEquals(
-            result.model,
-            firstProviderModel().id,
         );
     },
 );
 
 Deno.test(
-    'validateAIMemberEntity accepts empty'
-    + ' skill_focus',
+    'validateAiAgentDocumentBody accepts an empty skill_focus',
     () => {
-        const result = validateAIMemberEntity({
+        const result = validateAiAgentDocumentBody({
             ...validAIMember,
             skill_focus: '',
         });
-        assertStrictEquals(result.skill_focus, '');
+        assertStrictEquals(result.entity.skill_focus, '');
     },
 );
 
 Deno.test(
-    'validateAIMemberEntity rejects unknown'
-    + ' model id',
+    'validateAiAgentDocumentBody refuses an unknown model id',
     () => {
-        assertThrows(
-            () => validateAIMemberEntity({
+        const err = assertThrows(
+            () => validateAiAgentDocumentBody({
                 ...validAIMember,
                 model: UNKNOWN_MODEL,
             }),
-            Error, 'model must be a known provider',
+            ValidationError,
+        );
+        assertStrictEquals(
+            err.message,
+            'model must be a known provider model id'
+            + ' on AIAgentEntity',
         );
     },
 );
 
 Deno.test(
-    'validateAIMemberEntity rejects unexpected key',
+    'validateAiAgentDocumentBody refuses an unexpected key',
     () => {
-        assertThrows(
-            () => validateAIMemberEntity({
+        const err = assertThrows(
+            () => validateAiAgentDocumentBody({
                 ...validAIMember,
                 surprise: 'oops',
             }),
-            Error, 'unexpected key "surprise"',
+            ValidationError,
+        );
+        assertStrictEquals(
+            err.message,
+            'unexpected key "surprise" for AIAgentEntity',
         );
     },
 );
 
 Deno.test(
-    'validateAIMemberEntity rejects missing model',
+    'validateAiAgentDocumentBody refuses each missing key',
     () => {
-        const { model: _omit, ...rest } =
-            validAIMember;
-        assertThrows(
-            () => validateAIMemberEntity(rest),
-            Error, 'missing required key "model"',
-        );
-    },
-);
-
-Deno.test(
-    'validateAIMemberEntity rejects missing'
-    + ' skill_focus',
-    () => {
-        const { skill_focus: _omit, ...rest } =
-            validAIMember;
-        assertThrows(
-            () => validateAIMemberEntity(rest),
-            Error, 'missing required key "skill_focus"',
-        );
+        for (const key of [
+            'name', 'description', 'model', 'skill_focus',
+        ]) {
+            const body: Record<string, unknown> = {
+                ...validAIMember,
+            };
+            delete body[key];
+            const err = assertThrows(
+                () => validateAiAgentDocumentBody(body),
+                ValidationError,
+            );
+            assertStrictEquals(
+                err.message,
+                'missing required key "' + key
+                + '" for AIAgentEntity',
+            );
+        }
     },
 );
 
