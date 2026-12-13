@@ -244,7 +244,7 @@ processes" as a dependency.
   (`api/membership-search.ts:72`) repeats the AI and
   service reads with their own validators, the AI and
   service creation ops (`memberGeneses`,
-  `api/invitations-domain.ts:1594-1653`) differ only
+  `api/invitations-domain.ts:1580-1639`) differ only
   in the collection and the body, while a person is
   created by an invitation alone
   (`postOrganizationInvitation`), `identity_kind` is
@@ -499,8 +499,9 @@ Each entry carries its oracle.
   retired instance's read, update, and re-create answer
   410 Gone (RFC 9110 §15.5.11;
   `api/message-pair.ts:931-953`, the latch at
-  `api/routes.ts:3727`). Memberships declare the same
-  latch (`api/invitations-domain.ts:317`, `:1784`). Every
+  `api/routes.ts:3727`). Memberships declare it only
+  for a `*` over a written head
+  (`api/invitations-domain.ts:314`). Every
   family's deleted document — a DELETE head, or a
   state-`deleted` head in a lifecycle family — answers
   410 on GET after the fence and is no part of a
@@ -537,7 +538,7 @@ Each entry carries its oracle.
   Rank: 1 · VII · C2
 - The four counting checks close before their
   statement: the last accepted organization admin
-  (`refuseLastAdmin`, `api/invitations-domain.ts:423-443`),
+  (`refuseLastAdmin`, `api/invitations-domain.ts:418-438`),
   the record-type RESTRICT (`api/routes.ts:4954-4965`),
   the attribute RESTRICT (`api/routes.ts:1055-1069`, and
   again in `deleteRecordAttributeSafe`,
@@ -554,7 +555,7 @@ Each entry carries its oracle.
   again on that transaction who holds the address, and
   lands its statement there
   (`postOrganizationInvitation`,
-  `api/invitations-domain.ts:1314-1325`), so two
+  `api/invitations-domain.ts:1300-1311`), so two
   invitations of one new address make one identity and
   both answer 201 (`tests/pg-races.test.ts` 'two
   organizations invite one new address at once: both
@@ -617,6 +618,20 @@ Each entry carries its oracle.
   the head's `state`, or a PUT whose `flow_graph` drops the
   head's `state`, is refused at the gate.
   Rank: 1L · I · C2
+- The next deploy wipes and reseeds. A seat stored
+  before this branch, by an organization admin's
+  direct seat or revoked → accepted, keeps its head.
+  Its body does not tell it apart, and nothing in the
+  product reads its history. The deploy that ships
+  this branch saves a new FA_JWT_HMAC_SIGNING_KEY in
+  the web service, then runs ./bin/deploy --render
+  TOKEN --commit SHA --postgres mock-data|bootstrap
+  (operator's approval, 2026-12-13).
+  Oracle: the operator confirms that the deploy of a
+  master SHA at or past this branch's merge ran with
+  --postgres; the master session then removes this
+  entry.
+  Rank: 1L · II · C1
 - A revocation's cutoff is the client's clock. The
   token-revocation PUT carries `at` from the browser's
   `nowUtc()` (`client/identity-token-revocations.ts:17`),
@@ -661,41 +676,6 @@ Each entry carries its oracle.
   idea's creator and creation instant regardless, and
   `putIdeaGenesisSubmission` sends neither
   Rank: 1L · II · C1
-- An organization admin seats an identity without its
-  consent. The direct seat — an organization admin's
-  membership PUT naming an identity — lands a
-  membership the identity never accepted, a power the
-  membership spec keeps open
-  (`docs/superpowers/specs/`
-  `2026-10-01-membership-and-versions-design.md:269-270`).
-  It lands beside the shipped identity fence and the
-  memberships statement
-  (`POST organizations/:id/memberships/`), which bounds
-  whom an organization admin may name at all. A service
-  S seated only in organization A can so be seated in
-  organization B by B's organization admin:
-  `PUT /organizations/B/invitations/<B:S>` with
-  `{ state: 'accepted', … }` and `If-None-Match: *`
-  answers 201 (the organization admin's `none` to
-  `accepted` row in `api/memberships.ts`;
-  `putInvitationOnOrganizationNest` refuses only a
-  service seated as admin). S is then a co-member, so
-  `PUT /identities/S/registration` with B's
-  organization admin's own keys answers 201
-  (`requireServiceIdentity` passes), and
-  `client_credentials` then mints a token whose subject
-  is S, with S's roles in A (`grantClientCredentials`,
-  `subjectClaims`). The first two steps were reproduced
-  against the memory adapter; the token step was read.
-  B's organization admin must know S's id, which the
-  product shows no one outside S's organizations.
-  Oracle: a seat the identity did not accept reads
-  pending until it does, or the owner rules the direct
-  seat a deliberate power and TEST-PLAN.md says so; and
-  no organization admin can write the registration of a
-  service seated in another organization, or a direct
-  seat cannot name a service seated elsewhere
-  Rank: 1L · II · C1
 - An invitation's ticket outlives a revoke, a decline,
   or a password set beside it. The ticket an invitation
   or a Resend mints expires at the earlier of the
@@ -705,14 +685,14 @@ Each entry carries its oracle.
   `docs/superpowers/specs/first-sign-in-design.md`), so
   no link sets a password past fourteen days. The
   invitation's own lifetime is still the client's:
-  `invitationFields` (`api/invitations-domain.ts:896-924`)
+  `invitationFields` (`api/invitations-domain.ts:882-910`)
   checks only that `expiresAt` is after `at`, which the
   operator keeps, since only the ticket sets a password.
   Within those fourteen days two paths leave a ticket that
   only its expiry ends. Whether a ticket rides is decided
   from credential heads read outside any lock
-  (`holdsLivePassword`, `api/invitations-domain.ts:1278`
-  and `:1452`), so a redemption that lands between the
+  (`holdsLivePassword`, `api/invitations-domain.ts:1264`
+  and `:1438`), so a redemption that lands between the
   invitation's, or Resend's, read and its statement
   leaves a later, live invitation ticket beside the
   password just set: no credential landed after that
@@ -3265,7 +3245,7 @@ measurement, and internal work.
   keys (`api/served-response.ts:186-223`;
   readers at `api/routes.ts:3570-3602` and
   `identityKindJoin`,
-  `api/invitations-domain.ts:547-595`). An API
+  `api/invitations-domain.ts:533-581`). An API
   response sends no `Vary` for that selection.
   The server writes `Vary` elsewhere:
   `Accept-Encoding` when a static file has a

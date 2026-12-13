@@ -785,16 +785,18 @@ The identity-nest item is `in-order`. Accept
 (`pending` → `declined`) are the invitee's PUTs.
 Accept writes that membership `accepted`. It does not
 write a seat. The organization-nest item is
-`required` and takes If-Match. A name never written is
+`required` and takes If-Match, or `If-None-Match: *`,
+which can only answer 404 (a name never written) or
+412 (over a written one). A name never written is
 404, whatever its conditional. Revoke, removal
 (`accepted` → `removed`), and a type change are the
-admin's PUTs there. A transition that
+organization admin's PUTs there. A transition that
 is not in the table is 409, and so is removing or
 demoting the last accepted admin. Promoting an AI or
 service member to `admin`, by retype or
 reinstatement, is 409. The item PUT reinstates a
-removed member (`removed` → `accepted`) of any kind. A
-stale latch is
+removed member (`removed` → `accepted`) of any kind,
+and makes no other seat. A stale latch is
 412. DELETE on a membership is 405. A membership is
 never `deleted`, so its GET is never 410.
 

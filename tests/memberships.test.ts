@@ -326,8 +326,33 @@ Deno.test('an admin retypes an accepted membership', () => {
     );
 });
 
-Deno.test('an admin accepts from nothing, revoked,'
-    + ' or removed when the request names a type', () => {
+Deno.test('an admin accepts only from removed when the'
+    + ' request names a type', () => {
+    for (const type of ['admin', 'member'] as const) {
+        assertEquals(
+            membershipTransition(
+                'admin', NAME, held('removed'), {
+                    state: 'accepted',
+                    type,
+                    at: LATER,
+                },
+            ),
+            expectLands('accepted', type),
+        );
+        for (const from of [null, held('revoked')]) {
+            const fromState = from === null
+                ? 'none'
+                : from.state;
+            assertEquals(
+                membershipTransition('admin', NAME, from, {
+                    state: 'accepted',
+                    type,
+                    at: LATER,
+                }),
+                expectRefused(fromState, 'accepted', 'admin'),
+            );
+        }
+    }
     for (const from of [
         null,
         held('revoked'),
@@ -336,16 +361,6 @@ Deno.test('an admin accepts from nothing, revoked,'
         const fromState = from === null
             ? 'none'
             : from.state;
-        for (const type of ['admin', 'member'] as const) {
-            assertEquals(
-                membershipTransition('admin', NAME, from, {
-                    state: 'accepted',
-                    type,
-                    at: LATER,
-                }),
-                expectLands('accepted', type),
-            );
-        }
         assertEquals(
             membershipTransition('admin', NAME, from, {
                 state: 'accepted',
@@ -368,8 +383,6 @@ const ALLOWED = new Set([
     'invitee|pending|declined',
     'admin|pending|revoked',
     'admin|accepted|removed',
-    'admin|none|accepted',
-    'admin|revoked|accepted',
     'admin|removed|accepted',
 ]);
 

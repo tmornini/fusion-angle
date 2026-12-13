@@ -163,10 +163,6 @@ const MEMBERSHIP_TRANSITIONS: readonly Row[] = [
         typed: 'keeps' },
     { actor: 'admin', from: 'accepted', to: 'accepted',
         typed: 'retypes' },
-    { actor: 'admin', from: 'none', to: 'accepted',
-        typed: 'requires' },
-    { actor: 'admin', from: 'revoked', to: 'accepted',
-        typed: 'requires' },
     { actor: 'admin', from: 'removed', to: 'accepted',
         typed: 'requires' },
 ];

@@ -68,7 +68,7 @@ Deno.test('role-grants routes are retired (404)', async () => {
     assertStrictEquals(res.status, 404);
 });
 
-Deno.test('admin may revoke an invitation', async () => {
+Deno.test('an organization admin may revoke an invitation', async () => {
     const db = await freshDb();
     await seedRootAdmin(db);
     const organization = 'AjdvjuECVZEgZoFajaIEkg';

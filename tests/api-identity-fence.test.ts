@@ -7,6 +7,8 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { canonicalPath } from '../api/message-pair.ts';
 import { credentialsPrefixFor } from
     '../api/derive-identity-spine.ts';
@@ -20,6 +22,7 @@ import {
 import { seedSeat } from './root-admin-fixture.ts';
 import {
     apiRequest,
+    invitationLatched,
     partBodiesOf,
     presentedFields,
     withoutCredentialFields,
@@ -232,6 +235,84 @@ Deno.test('an organization admin cannot seat a person to'
     assertEquals(erase, {
         status: 403, error: outside('DELETE', piiPath),
     });
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
+Deno.test('an invitation revoked cannot be seated to reach'
+    + ' PII', async () => {
+    const fx = await world();
+    const token = await adminToken(fx.organizationB);
+    const name = membershipNameOf(fx.organizationB, fx.memberA);
+    const path = '/organizations/' + fx.organizationB
+        + '/invitations/' + name;
+    const invited = await mailHandler(alwaysSent).handle(
+        fx.db, apiRequest({
+            method: 'POST',
+            path: '/organizations/' + fx.organizationB
+                + '/invitations/',
+            token,
+            body: {
+                email: fx.memberAEmail,
+                at: AT,
+                expiresAt: '2099-12-31T00:00:00.000000Z',
+            },
+        }),
+    );
+    assertStrictEquals(invited.status, 201);
+    const created = await invited.json() as {
+        identity_id?: string;
+    };
+    assertStrictEquals(created.identity_id, fx.memberA);
+    const revoked = await handleRequest(
+        fx.db, await invitationLatched(
+            fx.db, apiRequest({
+                method: 'PUT', path, token,
+                body: { state: 'revoked', at: AT },
+            }),
+        ),
+    );
+    assertStrictEquals(revoked.status, 200);
+    await revoked.body?.cancel();
+    const before = await pairCount(fx.db);
+    const accepted = await handleRequest(
+        fx.db, await invitationLatched(
+            fx.db, apiRequest({
+                method: 'PUT', path, token,
+                body: {
+                    state: 'accepted', type: 'member', at: AT,
+                },
+            }),
+        ),
+    );
+    const seat = {
+        status: accepted.status,
+        error: (await accepted.json() as {
+            error?: string;
+        }).error ?? '',
+    };
+    assertEquals(seat, {
+        status: 409,
+        error: 'no transition from revoked to accepted'
+            + ' for the admin',
+    });
+    const piiPath = '/identities/' + fx.memberA + '/pii';
+    const credentialsPath = '/identities/' + fx.memberA
+        + '/credentials/';
+    assertEquals(
+        await call(fx.db, 'GET', piiPath, token),
+        { status: 403, error: outside('GET', piiPath) },
+    );
+    assertEquals(
+        await call(fx.db, 'GET', credentialsPath, token),
+        {
+            status: 403,
+            error: outside('GET', credentialsPath),
+        },
+    );
+    assertEquals(
+        await call(fx.db, 'DELETE', piiPath, token),
+        { status: 403, error: outside('DELETE', piiPath) },
+    );
     assertStrictEquals(await pairCount(fx.db), before);
 });
 

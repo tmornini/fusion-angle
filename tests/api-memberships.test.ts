@@ -745,7 +745,8 @@ async () => {
     assertStrictEquals(await putCount(db, name), 1);
 });
 
-Deno.test('revoked to accepted lands a seat', async () => {
+Deno.test('revoked to accepted is 409 and stores nothing',
+async () => {
     const { db, admin } = await basis();
     const invitee = await person(db, 'back@example.com');
     const at = '2026-04-01T00:00:02.000000Z';
@@ -762,20 +763,21 @@ Deno.test('revoked to accepted lands a seat', async () => {
         },
     );
     await revoked.body?.cancel();
+    const before = (await db.messagePairs.getAll()).length;
     const accepted = await putState(
         db, 'organizations', ORG, name, admin, {
             state: 'accepted', type: 'member', at,
         },
     );
-    assertStrictEquals(accepted.status, 200);
-    assertEquals(
-        await membershipOf(accepted),
-        expected(invitee.id, 'accepted', at),
+    await assertError(
+        accepted, 409,
+        'no transition from revoked to accepted'
+            + ' for the admin',
     );
-    assertEquals(
-        await seatHead(db, invitee.id),
-        { method: 'PUT', type: 'member' },
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
     );
+    assertEquals(await seatHead(db, invitee.id), null);
 });
 
 Deno.test('removed to accepted restores the seat',
