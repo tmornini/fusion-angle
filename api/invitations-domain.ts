@@ -11,6 +11,7 @@ import { generateIdentifier } from '../shared/identifier.ts';
 import {
     SYSTEM_MEMBER_ID,
     ValidationError,
+    invitationExpiredAt,
     nowUtc,
     type Id,
     type IdentityKind,
@@ -1420,7 +1421,7 @@ export async function postInvitationDelivery(
             HTTP_CONFLICT,
         );
     }
-    if (invitation.expires_at <= requestAt) {
+    if (invitationExpiredAt(invitation.expires_at, requestAt)) {
         throw new ApiError(
             'the invitation expired at ' + invitation.expires_at,
             HTTP_CONFLICT,
@@ -1694,7 +1695,7 @@ async function putMembership(
     if (
         from.state === 'pending'
         && request.state === 'accepted'
-        && from.expires_at <= requestAt
+        && invitationExpiredAt(from.expires_at, requestAt)
     ) {
         throw new ApiError(
             'the invitation expired at ' + from.expires_at,

@@ -21,6 +21,7 @@ import {
     seedSeat,
 } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
+import { invitationExpiredAt } from '../shared/types.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 
@@ -231,4 +232,13 @@ Deno.test('revoke after expiry still lands', async () => {
     assertStrictEquals(
         (await headBody(db))['state'], 'revoked',
     );
+});
+
+Deno.test('an invitation has expired at its expires_at, and'
+    + ' not a microsecond before', () => {
+    assertStrictEquals(invitationExpiredAt(AT, AT), true);
+    assertStrictEquals(invitationExpiredAt(
+        '2020-01-01T00:00:00.000001Z', AT), false);
+    assertStrictEquals(invitationExpiredAt(
+        AT, '2020-01-01T00:00:00.000001Z'), true);
 });

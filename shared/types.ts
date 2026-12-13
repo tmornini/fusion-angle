@@ -151,6 +151,13 @@ export const INVITATION_STATES = [
 export type InvitationState =
     typeof INVITATION_STATES[number];
 
+export function invitationExpiredAt(
+    expiresAt: string,
+    at: string,
+): boolean {
+    return expiresAt <= at;
+}
+
 function includes<T extends string>(
     values: readonly T[],
     v: string,

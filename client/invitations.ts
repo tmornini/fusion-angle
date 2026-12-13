@@ -6,6 +6,7 @@ import type {
     MembershipReadEntity,
 } from '../shared/types.ts';
 import {
+    invitationExpiredAt,
     nowUtc,
 } from '../shared/types.ts';
 import { addUtcSeconds } from
@@ -56,7 +57,7 @@ export function invitationIsExpired<
     now: string,
 ): view is T & { readonly expiresAt: string } {
     return view.expiresAt !== undefined
-        && view.expiresAt <= now;
+        && invitationExpiredAt(view.expiresAt, now);
 }
 
 export function omitExpiredPending<
