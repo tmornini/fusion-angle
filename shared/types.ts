@@ -734,8 +734,10 @@ export interface AIMemberEntity {
     model: ModelId;
 }
 
-// Standing AI agent document — not a member, not an
-// identity. Agents do not log in.
+// An organization's AI agent document, at
+// organizations/:id/ai-agents/:id. Its id is a `service`
+// identity's, and an accepted membership makes it a
+// member. It may sign in by client credentials.
 export interface AIAgentEntity {
     id: AgentId;
     name: string;
