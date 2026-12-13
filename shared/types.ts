@@ -1394,6 +1394,17 @@ export type InvitationDelivery = {
     outcome: 'sent' | 'refused' | 'unreachable';
 };
 
+// The two names an invitee reads before answering: the
+// inviting organization and the person who invites them.
+export type InvitationOrganizationEntity = {
+    readonly id: Id;
+    readonly name: string;
+};
+export type InvitationInviterEntity = {
+    readonly id: Id;
+    readonly name: string;
+};
+
 // A membership as the organization nest serves it: the
 // stored body and its identity's kind, derived when served
 // and never stored. A member is human if and only if that

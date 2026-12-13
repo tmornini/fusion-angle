@@ -20,6 +20,9 @@ const browser = useBrowser();
 // A seeded Wayne-only human: Stark can invite him.
 const DAVID_EMAIL = 'david.martinez@company.com';
 const DAVID = 'DAjUkaBUIZbXSQeoLDZEXQ';
+// The seeded zero-membership identity, whose one pending
+// invitation Tony Stark sent from Stark.
+const RILEY_EMAIL = 'riley.okafor@example.net';
 const INVITATIONS =
     `/organizations/${STARK_ORGANIZATION}/invitations/`;
 const ACCEPT = '[data-invitation-action="accept"]';
@@ -111,4 +114,35 @@ Deno.test('an accept over a revoke paints the row'
             await origin.close();
         }
     })(), 'V10 revoked accept');
+});
+
+Deno.test('the seeded invitee sees who invites them (B27)',
+async () => {
+    await withTimeout((async () => {
+        const origin = await startOrigin({ commit: TEST_COMMIT });
+        try {
+            const page = await browser.get().newPage();
+            try {
+                await signIn(page, origin, RILEY_EMAIL);
+                await page.navigate(registryUrl(
+                    origin.baseUrl, 'invitations',
+                ));
+                await page.ready('invitations');
+                await page.until(
+                    `(() => {`
+                    + ` const text = document.querySelector(`
+                    + `'#invitations-list').textContent;`
+                    + ` return text.includes('Stark Industries')`
+                    + ` && text.includes('Invited by Tony Stark');`
+                    + ` })()`,
+                    'card names the organization and inviter',
+                );
+            } finally {
+                await browser.get()
+                    .disposeContext(page.contextId);
+            }
+        } finally {
+            await origin.close();
+        }
+    })(), 'B27 inviter named');
 });

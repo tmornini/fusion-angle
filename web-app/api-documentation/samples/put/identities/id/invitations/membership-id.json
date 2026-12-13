@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"mmuZBw_jrXfJu0Cy9eMAAg\""
+            "\"xT9X3dLQX29wlP49yJpsAQ\""
           ],
           [
             "operation-id",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.206000Z\"}"
+          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.236000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"mshlhgFzpNGD4Eun7kgmsA\""
+            "\"eRtrtJtPjjcFRNcxbp2m8w\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "5Xh9fvW6V_3R4SpLeYEJ9Q"
+            "jMdR5dwCpWlDIiL2tnUp_w"
           ],
           [
             "requester-identity-id",
@@ -87,16 +87,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.219000Z"
+            "2020-01-01T00:00:02.249000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.206000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.236000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.206000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.236000Z\"}'"
     }
   ]
 }

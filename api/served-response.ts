@@ -52,8 +52,9 @@ export function envelopeOf(
 // What a reader sees of a body: all of it, an instance's
 // values its roles may read by attribute (admin bypass
 // included, as rolesCanRead), a work order's event values
-// under that same rule, or all of it joined with keys the
-// selector derived.
+// under that same rule, all of it joined with keys the
+// selector derived, or only the keys it names, beside the
+// keys the selector stamped.
 export type Reader =
     | { readonly sees: 'whole' }
     | {
@@ -63,6 +64,13 @@ export type Reader =
         readonly joined: ReadonlyMap<
             string, Readonly<Record<string, unknown>>
         >,
+    }
+    | {
+        readonly sees: 'keys',
+        readonly keys: readonly string[],
+        // Keys served beside them, resolved when served and
+        // never read from the stored body.
+        readonly stamped: Readonly<Record<string, unknown>>,
     }
     | {
         readonly sees: 'values',
@@ -217,7 +225,9 @@ export function projectedBody(
         ? keptValues(record, reader.attributesById, reader.roles)
         : reader.sees === 'event-values'
             ? keptEventValues(record, reader)
-            : joinedKeys(record, reader.joined);
+            : reader.sees === 'keys'
+                ? keptKeys(record, reader.keys, reader.stamped)
+                : joinedKeys(record, reader.joined);
     if (kept === undefined) return body;
     return Octets.fromBytes(new TextEncoder().encode(
         JSON.stringify(sortJsonKeys(kept)),
@@ -334,6 +344,25 @@ function keptEventValues(
         return undefined;
     }
     return { ...record, events: kept };
+}
+
+// A reader that names keys is served those and nothing
+// else of the stored body; a body missing one is the
+// store's bug, never served around it. A stamped key is the
+// selector's own, so no stored key stands in for it.
+function keptKeys(
+    record: Record<string, unknown>,
+    keys: readonly string[],
+    stamped: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+    const kept: Record<string, unknown> = {};
+    for (const key of keys) {
+        if (!Object.hasOwn(record, key)) {
+            throw new Error('projected body lacks ' + key);
+        }
+        kept[key] = record[key];
+    }
+    return { ...kept, ...stamped };
 }
 
 // A selector that joins promises every body it serves its

@@ -7,6 +7,8 @@ import {
 } from '../app/loading-states.ts';
 import { log } from '../app/logger.ts';
 import {
+    getInvitationInviter,
+    getInvitationOrganization,
     getInvitations,
     InvitationChangedError,
     invitationIsExpired,
@@ -14,11 +16,18 @@ import {
     postInvitationDecline,
     subscribeInvitationChanges,
     type InvitationView,
+    type RequestContext,
 } from '../../client/index.ts';
+import {
+    HTTP_GONE, HTTP_NOT_FOUND, RequestError,
+} from '../../shared/http-errors.ts';
+import type { HttpMessage } from '../../shared/http-message/http-message.ts';
 import { nowUtc } from '../../shared/types.ts';
 import { sessionContext } from '../app/client.ts';
 import {
     InvitationListPresenter,
+    refusedRow,
+    type InviteeRow,
 } from '../app/presenters/index.ts';
 
 const { signal } = createPageAbort();
@@ -27,7 +36,48 @@ const INVITATION_CHANGED_NOTICE =
     'This invitation changed — your answer did not land';
 
 let listEl: HTMLElement | null = null;
-let invitations: InvitationView[] = [];
+let invitations: InviteeRow[] = [];
+
+// A 404 is an offer that ended or expired after the list
+// was read, or an inviter who has no details at all; a 410
+// is an inviter who removed theirs. Either leaves the row
+// without that name, and so does an empty one; any other
+// failure surfaces.
+async function nameOrAbsent(
+    read: Promise<HttpMessage<{ readonly name: string }>>,
+): Promise<string | undefined> {
+    let message: HttpMessage<{ readonly name: string }>;
+    try {
+        message = await read;
+    } catch (err) {
+        if (err instanceof RequestError
+            && (err.status === HTTP_NOT_FOUND
+                || err.status === HTTP_GONE)) {
+            return undefined;
+        }
+        throw err;
+    }
+    const { name } = message.body().toValue();
+    return name === '' ? undefined : name;
+}
+
+// The card paints once, with both names.
+export async function readInviteeRows(
+    ctx: RequestContext,
+): Promise<InviteeRow[]> {
+    const views = await getInvitations(ctx, 'pending');
+    return Promise.all(views.map(async (view) => {
+        const [organizationName, inviterName] = await Promise.all([
+            nameOrAbsent(getInvitationOrganization(ctx, view.id)),
+            nameOrAbsent(getInvitationInviter(ctx, view.id)),
+        ]);
+        return {
+            ...view,
+            ...(organizationName !== undefined ? { organizationName } : {}),
+            ...(inviterName !== undefined ? { inviterName } : {}),
+        };
+    }));
+}
 
 export async function init(): Promise<void> {
     const container = $required(
@@ -37,9 +87,7 @@ export async function init(): Promise<void> {
     await loadInto({
         container,
         skeleton: buildSkeleton('table', 3),
-        fetch: () => getInvitations(
-            sessionContext(), 'pending',
-        ),
+        fetch: () => readInviteeRows(sessionContext()),
         retry: init,
         onData: loaded => {
             invitations = loaded;
@@ -60,9 +108,7 @@ function rerender(): void {
 
 async function refresh(): Promise<void> {
     if (!listEl) return;
-    invitations = await getInvitations(
-        sessionContext(), 'pending',
-    );
+    invitations = await readInviteeRows(sessionContext());
     rerender();
 }
 
@@ -124,7 +170,7 @@ async function onListClick(e: MouseEvent): Promise<void> {
 // read.
 function repaintChanged(current: InvitationView): void {
     invitations = invitations.map(
-        inv => inv.id === current.id ? current : inv,
+        inv => inv.id === current.id ? refusedRow(inv, current) : inv,
     );
     rerender();
     showToast(INVITATION_CHANGED_NOTICE, 'warning');

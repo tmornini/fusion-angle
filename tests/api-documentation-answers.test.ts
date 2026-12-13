@@ -255,6 +255,48 @@ function goneLineOf(pattern: string): string | undefined {
         .find((rule) => rule.code === HTTP_GONE)?.line;
 }
 
+// The 404 line a GET of `pattern` states.
+function notFoundLineOf(pattern: string): string | undefined {
+    const endpoint = endpointsOf(routes).find((candidate) =>
+        candidate.verb === 'get'
+        && routePatternOf(candidate.row) === pattern
+    );
+    if (endpoint === undefined) {
+        throw new Error('no GET at ' + pattern);
+    }
+    return answersFor(endpoint, HTTP_OK)
+        .find((rule) => rule.code === HTTP_NOT_FOUND)?.line;
+}
+
+const INVITATION_ORGANIZATION_PATTERN =
+    'identities/:id/invitations/:membership-id/organization';
+const INVITATION_INVITER_PATTERN =
+    'identities/:id/invitations/:membership-id/inviter';
+const ORGANIZATION_NOT_FOUND_LINE = 'No pending, unexpired invitation'
+    + ' has this id, or the membership names another identity than'
+    + " the path's. Use the id of a pending, unexpired invitation"
+    + ' the listing returns.';
+const INVITER_NOT_FOUND_LINE = 'No pending, unexpired invitation has'
+    + ' this id, the membership names another identity than the'
+    + " path's, or the inviter has no details. Use the id of a"
+    + ' pending, unexpired invitation the listing returns.';
+
+Deno.test("an invitation's name reads say why they are 404, and the"
++ " inviter's 410", () => {
+    assertEquals(
+        notFoundLineOf(INVITATION_ORGANIZATION_PATTERN),
+        ORGANIZATION_NOT_FOUND_LINE,
+    );
+    assertEquals(
+        notFoundLineOf(INVITATION_INVITER_PATTERN),
+        INVITER_NOT_FOUND_LINE,
+    );
+    assertEquals(
+        goneLineOf(INVITATION_INVITER_PATTERN),
+        'The inviter removed their details.',
+    );
+});
+
 Deno.test('a 410 names the history only where versions/ serve'
 + ' it', () => {
     assertEquals(

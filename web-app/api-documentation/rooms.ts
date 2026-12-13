@@ -1315,10 +1315,158 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 hash: 'get/identities/id/invitations/membership-id/versions',
                 label: 'versions',
             },
+            {
+                hash: 'get/identities/id/invitations/membership-id/inviter',
+                label: 'inviter',
+            },
+            {
+                hash:
+                    'get/identities/id/invitations/membership-id/organizatio'
+                    + 'n',
+                label: 'organization',
+            },
         ],
         sample: {
             kind: 'sample',
             path: 'samples/get/identities/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'get/identities/id/invitations/membership-id/inviter',
+        verb: 'GET',
+        uri: '/api/identities/:id/invitations/:membership-id/inviter',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: only the i'
+                    + 'nvitee reads or answers an invitation.',
+            },
+            {
+                code: '404',
+                line:
+                    'No pending, unexpired invitation has this id, the membe'
+                    + 'rship names another identity than the path\'s, or the'
+                    + ' inviter has no details. Use the id of a pending, une'
+                    + 'xpired invitation the listing returns.',
+            },
+            {
+                code: '410',
+                line: 'The inviter removed their details.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/identities/id/invitations/membership-id/inviter'
+                + '.json',
+        },
+    },
+    {
+        hash: 'get/identities/id/invitations/membership-id/organization',
+        verb: 'GET',
+        uri: '/api/identities/:id/invitations/:membership-id/organization',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: only the i'
+                    + 'nvitee reads or answers an invitation.',
+            },
+            {
+                code: '404',
+                line:
+                    'No pending, unexpired invitation has this id, or the me'
+                    + 'mbership names another identity than the path\'s. Use'
+                    + ' the id of a pending, unexpired invitation the listin'
+                    + 'g returns.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/identities/id/invitations/membership-id/organiz'
+                + 'ation.json',
         },
     },
     {
@@ -8086,6 +8234,16 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 hash: 'get/identities/id/invitations/membership-id/versions',
                 label: 'versions',
+            },
+            {
+                hash: 'get/identities/id/invitations/membership-id/inviter',
+                label: 'inviter',
+            },
+            {
+                hash:
+                    'get/identities/id/invitations/membership-id/organizatio'
+                    + 'n',
+                label: 'organization',
             },
         ],
         sample: {

@@ -26,6 +26,25 @@ import {
     iconXCircle,
 } from '../icons.ts';
 
+export type InviteeRow = InvitationView & {
+    readonly organizationName?: string;
+    readonly inviterName?: string;
+};
+
+export function refusedRow(
+    row: InviteeRow, current: InvitationView,
+): InviteeRow {
+    return {
+        ...current,
+        ...(row.organizationName !== undefined
+            ? { organizationName: row.organizationName }
+            : {}),
+        ...(row.inviterName !== undefined
+            ? { inviterName: row.inviterName }
+            : {}),
+    };
+}
+
 function stateBadge(state: InvitationState): SafeHtml {
     const cfg = INVITATION_STATE_CONFIG[state];
     return html`<span class="${
@@ -58,18 +77,26 @@ function inviteeDateLine(inv: InvitationView): string {
         + formatExpiresInDays(inv.expiresAt, nowUtc());
 }
 
-function buildInviteeRow(inv: InvitationView): SafeHtml {
+function buildInviteeRow(inv: InviteeRow): SafeHtml {
     return html`
         <div class="${
             'card p-4 flex items-center gap-4'
         }" data-invitation-id="${inv.id}">
             <div class="flex-fill min-w-0">
                 <p class="font-medium truncate">
-                    ${DISPLAY_ABSENT}
+                    ${
+                        inv.organizationName !== undefined
+                            ? inv.organizationName
+                            : DISPLAY_ABSENT
+                    }
                 </p>
                 <p class="${
                     'text-xs text-muted truncate'
-                }">${inviteeDateLine(inv)}</p>
+                }">${
+                    inv.inviterName !== undefined
+                        ? 'Invited by ' + inv.inviterName + ' · '
+                        : ''
+                }${inviteeDateLine(inv)}</p>
             </div>
             ${stateBadge(inv.state)}
             ${
@@ -283,9 +310,9 @@ function buildSentFilters(
 // The invitee's own invitations, each with Accept / Decline on
 // the pending ones. Empty → "No invitations."
 export class InvitationListPresenter {
-    readonly #rows: readonly InvitationView[];
+    readonly #rows: readonly InviteeRow[];
 
-    constructor(rows: readonly InvitationView[]) {
+    constructor(rows: readonly InviteeRow[]) {
         this.#rows = rows;
     }
 

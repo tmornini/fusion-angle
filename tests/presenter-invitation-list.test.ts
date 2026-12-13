@@ -1,4 +1,6 @@
 import {
+    assert,
+    assertEquals,
     assertMatch,
     assertNotMatch,
     assertStrictEquals,
@@ -7,6 +9,7 @@ import {
     buildInviteReport,
     InvitationListPresenter,
     invitationDeliverySentence,
+    refusedRow,
     SentInvitationsPresenter,
 } from '../web-app/app/presenters/invitation-list.ts';
 import type { SentInvitation } from '../client/index.ts';
@@ -81,6 +84,83 @@ Deno.test('a pending invitation shows the absence marker'
     assertMatch(out, /Pending/);
     assertMatch(out, /expires in \d+ days/);
     assertNotMatch(out, /Expires Dec 31/);
+});
+
+Deno.test('a pending invitation names its organization'
+    + ' and inviter', () => {
+    const rec = record();
+    new InvitationListPresenter([{
+        ...PENDING,
+        organizationName: 'Stark Industries',
+        inviterName: 'Tony Stark',
+    }]).render(rec.container);
+    const out = rec.html();
+    assertMatch(out, /Stark Industries/);
+    assertMatch(out, /Invited by Tony Stark · /);
+    assertNotMatch(out, /—/);
+    assertMatch(out, /expires in \d+ days/);
+});
+
+Deno.test('a name with markup is escaped on the card', () => {
+    const rec = record();
+    new InvitationListPresenter([{
+        ...PENDING,
+        organizationName: '<b>Stark</b>',
+        inviterName: '<i>Tony</i>',
+    }]).render(rec.container);
+    const out = rec.html();
+    assertNotMatch(out, /<b>Stark/);
+    assertNotMatch(out, /<i>Tony/);
+    assertMatch(out, /&lt;b&gt;Stark/);
+    assertMatch(out, /Invited by &lt;i&gt;Tony/);
+});
+
+Deno.test('a row with one name shows that name alone', () => {
+    const organization = record();
+    new InvitationListPresenter([{
+        ...PENDING,
+        organizationName: 'Stark Industries',
+    }]).render(organization.container);
+    assertMatch(organization.html(), /Stark Industries/);
+    assertNotMatch(organization.html(), /Invited by/);
+    const inviter = record();
+    new InvitationListPresenter([{
+        ...PENDING,
+        inviterName: 'Tony Stark',
+    }]).render(inviter.container);
+    assertMatch(inviter.html(), /Invited by Tony Stark · /);
+    assertMatch(inviter.html(), /—/);
+});
+
+Deno.test('a refused row keeps its names and drops its'
+    + ' expiry', () => {
+    const revoked = {
+        id: PENDING.id,
+        organizationId: PENDING.organizationId,
+        invitedAt: PENDING.invitedAt,
+        state: 'revoked' as const,
+        message: heldMessage(PENDING.id),
+    };
+    const row = refusedRow({
+        ...PENDING,
+        organizationName: 'Stark Industries',
+        inviterName: 'Tony Stark',
+    }, revoked);
+    assertEquals(row, {
+        ...revoked,
+        organizationName: 'Stark Industries',
+        inviterName: 'Tony Stark',
+    });
+    assert(!('expiresAt' in row));
+    const rec = record();
+    new InvitationListPresenter([row]).render(rec.container);
+    const out = rec.html();
+    assertMatch(out, /Revoked/);
+    assertMatch(out, /Invited by Tony Stark/);
+    assertNotMatch(out, /expires in/);
+    const bare = refusedRow(PENDING, revoked);
+    assert(!('organizationName' in bare));
+    assert(!('inviterName' in bare));
 });
 
 Deno.test('an expired pending invitation does not show',

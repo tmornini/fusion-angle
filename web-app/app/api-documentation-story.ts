@@ -284,6 +284,20 @@ const STORY_DOCUMENTS: ReadonlyMap<string, StoryDocument> =
         ],
     ]);
 
+// The invitee's reads of an invitation's two names, the
+// inviting organization and its inviter, served only while
+// the invitation is pending and unexpired. The story
+// member's seat is accepted, so the setup makes it pending
+// again.
+export const INVITATION_INVITER_PATTERN =
+    'identities/:id/invitations/:membership-id/inviter';
+export const INVITATION_ORGANIZATION_PATTERN =
+    'identities/:id/invitations/:membership-id/organization';
+const INVITATION_NAME_READS: ReadonlySet<string> = new Set([
+    INVITATION_INVITER_PATTERN,
+    INVITATION_ORGANIZATION_PATTERN,
+]);
+
 // The word each QUERY route searches for, one the story's
 // documents contain.
 const QUERY_WORDS: ReadonlyMap<string, string> = new Map([
@@ -656,7 +670,8 @@ interface FillScene extends RecipeScene {
 
 // The caller's own identity (a service the organization
 // admin creates, for a service's facet), else a story
-// document, else a recipe, else the first
+// document (the story member's seat made pending, for an
+// invitation's names), else a recipe, else the first
 // document a listing returns (its body id, or its strong
 // validator for an etag).
 async function fillOf(
@@ -691,7 +706,11 @@ async function fillOf(
             source: roomHashOf(
                 'get', listingRowAt(story.listing).segments,
             ),
-            setup: [],
+            setup: INVITATION_NAME_READS.has(scene.pattern)
+                ? await seatPendingAgainOf(
+                    scene.stage, scene.admin, scene.caller, story.id,
+                )
+                : [],
         };
     }
     const recipe = RECIPES.get(scene.collection);

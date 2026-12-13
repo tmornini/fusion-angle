@@ -754,6 +754,33 @@ GET of a co-member's identity nest is 403. Self is
 200. A bad query is 400. A view that selects none is
 204.
 
+Two reads beneath an invitation on the identity nest
+name its two parties for the invitee, who is no member
+of the organization:
+`identities/:id/invitations/:membership-id/organization`
+and `…/inviter`. Each answers `{ id, name }` alone, the
+organization's id or the inviter's identity id, and the
+name, and only while the invitation is pending and
+unexpired. Beside that body each answer carries the
+lines any document GET of that head carries:
+`requester-identity-id` names the head's last writer,
+who need not be the inviter, and `etag` and
+`last-modified` move on any write to the head, whatever
+field it changes. They are self-only: another
+identity's path is 403. A settled, expired, or
+never-written invitation, or a membership id whose
+identity half is not the path's, is 404, and so is an
+inviter with no details. An inviter who removed their
+details is 410, and so is an organization whose
+document is deleted. The inviter is the original
+sender, even after another organization admin resends,
+and a departed or demoted inviter is still named.
+Neither takes a write. To the invitee a PUT with a body
+is 405 and a PUT with no body is 400. A DELETE or a
+QUERY is 405, but 403 under a token that holds only the
+member role, which the role policy refuses first. The
+membership body on the list and the item names neither.
+
 A read of the organization nest (`memberships/`,
 `invitations/`, and `invitations/:membership-id`)
 serves the stored body plus `identity_kind`, `'person'`

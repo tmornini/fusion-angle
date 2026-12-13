@@ -1,4 +1,9 @@
-import { assert, assertEquals, assertStrictEquals } from '@std/assert';
+import {
+    assert,
+    assertEquals,
+    assertStrictEquals,
+    assertStringIncludes,
+} from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import {
@@ -21,8 +26,10 @@ import {
 } from '../api/mock-data/members.ts';
 import {
     MOCK_SEED_INVITATION_LIFETIME_DAYS,
+    ORGANIZATION_TWO,
     STARK_ORGANIZATION,
 } from '../api/mock-data/seed-constants.ts';
+import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import { now as seedDay } from '../api/mock-data/seed-kit.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
@@ -34,7 +41,10 @@ import {
 } from '../shared/types.ts';
 import { apiRequest, invitationLatched } from './http-fixtures.ts';
 import { seededMockDb, sharedMockDb } from './mock-seed.ts';
-import { organizationToken } from './token-fixtures.ts';
+import {
+    organizationToken,
+    reachableToken,
+} from './token-fixtures.ts';
 
 // The zero-membership identity: TEST-PLAN B25–B29's
 // fixture. These pin the WORLD the seed creates — the
@@ -100,8 +110,7 @@ Deno.test('the unaffiliated identity holds exactly one'
     assertStrictEquals(bodyOf(read.head.response)['state'], 'pending');
 });
 
-Deno.test('the invitee view omits the org name and the'
-+ ' inviting admin', async () => {
+Deno.test('the membership wire carries neither name', async () => {
     const db = await sharedMockDb();
     const unaffiliated = buildUnaffiliatedIdentity();
     const views = await getIdentityInvitations(
@@ -172,4 +181,58 @@ async () => {
         await acceptedAt(await seededMockDb(), day + LIFETIME_MS),
         409,
     );
+});
+
+function nameRead(
+    db: MemoryDbAdapter,
+    token: string,
+    name: string,
+    noun: 'organization' | 'inviter',
+): Promise<Response> {
+    return handleRequest(db, apiRequest({
+        method: 'GET',
+        path: '/identities/' + INVITEE + '/invitations/' + name + '/'
+            + noun,
+        token,
+    }));
+}
+
+Deno.test('the seeded invitee reads Stark and Tony Stark',
+async () => {
+    const db = await sharedMockDb();
+    const token = await reachableToken(INVITEE, []);
+    const name = membershipNameOf(STARK_ORGANIZATION, INVITEE);
+    const stark = await db.messagePairs.getHeadPair(
+        ORGANIZATIONS_PATH, STARK_ORGANIZATION,
+    );
+    assert(stark);
+    const organization = await nameRead(db, token, name, 'organization');
+    assertStrictEquals(organization.status, 200);
+    assertStrictEquals(
+        organization.headers.get('etag'), '"' + stark.id + '"',
+    );
+    assertEquals(
+        await organization.json(),
+        { id: STARK_ORGANIZATION, name: 'Stark Industries' },
+    );
+    const inviter = await nameRead(db, token, name, 'inviter');
+    assertStrictEquals(inviter.status, 200);
+    assertEquals(
+        await inviter.json(),
+        { id: 'XXZruirZyAOoRpNxaDnpSA', name: 'Tony Stark' },
+    );
+});
+
+Deno.test('an identity with no invitation from an organization'
++ ' reads neither name', async () => {
+    const db = await sharedMockDb();
+    const token = await reachableToken(INVITEE, []);
+    const name = membershipNameOf(ORGANIZATION_TWO, INVITEE);
+    for (const noun of ['organization', 'inviter'] as const) {
+        const res = await nameRead(db, token, name, noun);
+        assertStrictEquals(res.status, 404, noun);
+        assertStringIncludes(
+            await res.text(), 'Not found: invitations/' + name,
+        );
+    }
 });

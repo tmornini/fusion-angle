@@ -610,7 +610,8 @@ async function dispatched(
         try {
             const fence = await fenceRequest(authed);
             if (!fence.ok) {
-                // Org-less identity-scoped reads (invitations,
+                // Org-less identity-scoped reads (invitations
+                // and the two names of an invitation,
                 // default-org, reachable orgs) reach the
                 // handler; fence would 403 first. Sign-out
                 // PUT is the same class: a zero-membership
@@ -642,6 +643,14 @@ async function dispatched(
                         !== 'identities/:id/'
                             + 'invitations/:membership-id'
                             + '/versions/:etag'
+                    && fencePattern
+                        !== 'identities/:id/'
+                            + 'invitations/:membership-id'
+                            + '/organization'
+                    && fencePattern
+                        !== 'identities/:id/'
+                            + 'invitations/:membership-id'
+                            + '/inviter'
                     && fencePattern
                         !== 'identities/:id/'
                             + 'notifications'
@@ -1097,7 +1106,7 @@ async function dispatched(
                         await matched.select(
                             effective, params, actor,
                             organization, roles,
-                            viewQuery,
+                            viewQuery, ctx.requestAt,
                         ),
                         {
                             date: httpDateOf(nowUtc()),
@@ -1144,7 +1153,7 @@ async function dispatched(
                         await matched.selectMatching(
                             effective, params, actor,
                             organization, roles,
-                            viewQuery, text,
+                            viewQuery, text, ctx.requestAt,
                         ),
                         {
                             date: httpDateOf(nowUtc()),

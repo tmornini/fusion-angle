@@ -184,7 +184,7 @@ async function seed(): Promise<MemoryDbAdapter> {
 }
 
 // Person identities ride the live identities + PII documents.
-// GET /invitations enriches invited_by_name from identity_pii.
+// No invitation read joins a name from identity_pii.
 async function person(
     db: MemoryDbAdapter,
     id: string,

@@ -62,6 +62,8 @@ export {
 export {
     InvitationListPresenter,
     SentInvitationsPresenter,
+    refusedRow,
+    type InviteeRow,
     INVITATION_NO_LONGER_PENDING,
     buildInviteReport,
     invitationDeliverySentence,

@@ -60,7 +60,7 @@ export function withWorkOrderSearch(route: Route): Route {
     return {
         ...route,
         selectMatching: async (
-            db, params, actor, organization, roles, query, text,
+            db, params, actor, organization, roles, query, text, requestAt,
         ) => {
             const organizationId = requireOrganization(
                 organization,
@@ -69,7 +69,7 @@ export function withWorkOrderSearch(route: Route): Route {
                 await Promise.all([
                     select(
                         db, params, actor, organization, roles,
-                        query,
+                        query, requestAt,
                     ),
                     memberNamesOf(db, organizationId),
                     flowsByWorkOrderOf(db, organizationId),
