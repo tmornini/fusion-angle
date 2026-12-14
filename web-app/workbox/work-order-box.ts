@@ -193,12 +193,18 @@ export class WorkOrderBox {
     }
 
     // The bell: re-read the open work order in place, or
-    // show it afresh if it never painted.
+    // show it afresh if it never painted. What the person
+    // typed is theirs: a box holding typed values keeps
+    // them, and the head they were typed against, so a
+    // write behind them answers their submit with the 412
+    // recovery and its notice, never by replacing them
+    // unannounced.
     reload(): void {
         if (
             this.#openId === null
             || this.#writeInFlight
             || this.#movingOn
+            || this.holdsEdits()
         ) {
             return;
         }
