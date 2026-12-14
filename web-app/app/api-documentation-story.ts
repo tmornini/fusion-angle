@@ -284,6 +284,20 @@ const STORY_DOCUMENTS: ReadonlyMap<string, StoryDocument> =
         ],
     ]);
 
+// The invitee's reads of an invitation's two names, the
+// inviting organization and its inviter, served only while
+// the invitation is pending and unexpired. The story
+// member's seat is accepted, so the setup makes it pending
+// again.
+export const INVITATION_INVITER_PATTERN =
+    'identities/:id/invitations/:membership-id/inviter';
+export const INVITATION_ORGANIZATION_PATTERN =
+    'identities/:id/invitations/:membership-id/organization';
+const INVITATION_NAME_READS: ReadonlySet<string> = new Set([
+    INVITATION_INVITER_PATTERN,
+    INVITATION_ORGANIZATION_PATTERN,
+]);
+
 // The word each QUERY route searches for, one the story's
 // documents contain.
 const QUERY_WORDS: ReadonlyMap<string, string> = new Map([
@@ -656,7 +670,8 @@ interface FillScene extends RecipeScene {
 
 // The caller's own identity (a service the organization
 // admin creates, for a service's facet), else a story
-// document, else a recipe, else the first
+// document (the story member's seat made pending, for an
+// invitation's names), else a recipe, else the first
 // document a listing returns (its body id, or its strong
 // validator for an etag).
 async function fillOf(
@@ -691,7 +706,11 @@ async function fillOf(
             source: roomHashOf(
                 'get', listingRowAt(story.listing).segments,
             ),
-            setup: [],
+            setup: INVITATION_NAME_READS.has(scene.pattern)
+                ? await seatPendingAgainOf(
+                    scene.stage, scene.admin, scene.caller, story.id,
+                )
+                : [],
         };
     }
     const recipe = RECIPES.get(scene.collection);
@@ -1612,11 +1631,37 @@ function invitationBodyFor(invitee: SeedHumanMember): unknown {
 
 const INVITATIONS_COLLECTION = 'organizations/:id/invitations/';
 
-// The organization admin ends the story member's seat
-// under its seeded head and invites the member again; the
-// member accepts (client/invitations.ts) under the
-// validator a read of the invitation answers. The seed
-// sends neither caller a pending invitation.
+// The organization admin ends the caller's seat under its
+// seeded head and invites the caller again, so the seat is
+// pending. The seed sends neither caller a pending
+// invitation.
+async function seatPendingAgainOf(
+    stage: ReplayStage, admin: SignedIn, caller: SignedIn,
+    name: string,
+): Promise<readonly ReplayRequest[]> {
+    const organization = targetOf(
+        ['organizations', STARK_ORGANIZATION, 'invitations', ''],
+    );
+    const seat = await successfulRead(stage, organization + name, admin);
+    return [
+        writeRequestOf(
+            'PUT', organization + name, admin,
+            [[IF_MATCH, headerOf(seat.headers, ETAG)]],
+            membershipStateBody('removed')(),
+        ),
+        writeRequestOf(
+            'POST', organization, admin, [],
+            invitationBodyFor(found(
+                buildMembers().find(({ id }) => id === caller.identityId),
+                'member ' + caller.identityId,
+            )),
+        ),
+    ];
+}
+
+// The story member's seat made pending again; the member
+// accepts (client/invitations.ts) under the validator a
+// read of the invitation answers.
 async function invitationAcceptance(
     scene: WriteScene,
 ): Promise<PlannedWrite | Unfilled> {
@@ -1624,31 +1669,14 @@ async function invitationAcceptance(
     const path = await wholePathOf(scene);
     if (path.kind === 'none') return path;
     const name = path.values[path.values.length - 1]!;
-    const organization = targetOf(
-        ['organizations', STARK_ORGANIZATION, 'invitations', ''],
-    );
-    const seat = await successfulRead(
-        scene.stage, organization + name, scene.cast.admin,
-    );
     const target = targetOf(path.values);
     return {
         kind: 'planned',
         latch: { kind: 'if-match', read: readOf(target, scene.caller) },
         setup: [
             ...path.setup,
-            writeRequestOf(
-                'PUT', organization + name, scene.cast.admin,
-                [[IF_MATCH, headerOf(seat.headers, ETAG)]],
-                membershipStateBody('removed')(),
-            ),
-            writeRequestOf(
-                'POST', organization, scene.cast.admin, [],
-                invitationBodyFor(found(
-                    buildMembers().find(
-                        ({ id }) => id === scene.caller.identityId,
-                    ),
-                    'member ' + scene.caller.identityId,
-                )),
+            ...await seatPendingAgainOf(
+                scene.stage, scene.cast.admin, scene.caller, name,
             ),
         ],
         request: writeRequestOf(

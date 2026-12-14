@@ -905,7 +905,13 @@ every state. The identity nest
 `identities/:id/invitations/` (and its item,
 versions, and `identities/:id/organizations/`) is
 self-only. An admin reads the organization nest, not
-another identity's nest.
+another identity's nest. The invitee is no member of the
+organization, so the nest serves it the two names the
+card shows, `invitations/:membership-id/organization`
+and `/inviter`, each `{ id, name }`, only while the
+offer stands: pending and unexpired. No invitation read
+joins the organization's or the inviter's name; the list
+stays the stored membership.
 
 Removal of a member of any kind is a membership write,
 a PUT to `removed`. The last accepted admin refuses

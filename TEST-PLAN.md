@@ -1962,20 +1962,34 @@ the second organization.
        bounce-to-invitations branch); exploratory —
        the live reload and the absence of an error
        card or retry loop
-- [ ] **B27** As the zero-membership identity, land on `invitations/index.html`. PASS: the page renders and STAYS — no redirect loop (the gate's self-guard exempts the invitations page); it shows the seeded pending invitation card — the absence marker (`—`) where an organization name and an inviter name are not on the read, a date sub-line with the invited date and expires in N days, a Pending state badge, and Accept / Decline buttons. No "Invited by" line. Click neither — B29 still needs the zero-membership state. The seeded pending invitation is sent on the seed's day and expires a year after it (`MOCK_SEED_INVITATION_LIFETIME_DAYS`), so Accept and Decline are on the card whatever day the walk is seeded. An expired pending invitation does not show and cannot be accepted (409).
+- [ ] **B27** As the zero-membership identity, land on `invitations/index.html`. PASS: the page renders and STAYS — no redirect loop (the gate's self-guard exempts the invitations page); it shows the seeded pending invitation card — the organization's name, "Stark Industries", as the title, one sub-line "Invited by Tony Stark · " followed by the invited date and expires in N days, a Pending state badge, and Accept / Decline buttons. Click neither — B29 still needs the zero-membership state. The seeded pending invitation is sent on the seed's day and expires a year after it (`MOCK_SEED_INVITATION_LIFETIME_DAYS`), so Accept and Decline are on the card whatever day the walk is seeded. An expired pending invitation does not show and cannot be accepted (409).
   Pin: tests/boot-organization-gate.test.ts
        'invitations page keeps an empty organization
        list' (its `resolveOrganizationGate([],
        'invitations')` assertion returns the empty
        list itself, not `null` — the self-guard);
        tests/mock-data-unaffiliated-identity.test.ts
-       'the invitee view omits the org name and the
-       inviting admin' (decides the seeded pending
-       row carries neither name);
+       'the membership wire carries neither name'
+       (decides the list read carries no name);
+       tests/mock-data-unaffiliated-identity.test.ts
+       'the seeded invitee reads Stark and Tony Stark'
+       (decides the seeded invitation's two name
+       reads);
        tests/presenter-invitation-list.test.ts 'a
        pending invitation shows the absence marker
-       and Accept / Decline' (decides the card's
-       shape, including expires in N days);
+       and Accept / Decline' (decides the card with no
+       names, including expires in N days);
+       tests/presenter-invitation-list.test.ts 'a
+       pending invitation names its organization and
+       inviter' (decides the organization's name as the
+       title and the "Invited by" prefix on the date
+       line) and 'a refused row keeps its names and
+       drops its expiry' (decides a refused, revoked
+       row keeps its names and drops its expiry);
+       tests/browser/invitations.test.ts 'the seeded
+       invitee sees who invites them (B27)' (decides
+       the rendered seeded card names Stark and Tony
+       Stark);
        tests/presenter-invitation-list.test.ts 'an
        expired pending invitation does not show';
        tests/adapters-invitations.test.ts
@@ -1984,8 +1998,10 @@ the second organization.
        tests/api-invitation-expiry.test.ts 'accept
        after expires_at is 409 and the head stays
        pending';
-       exploratory — the live stay and the rendered
-       seeded card
+       exploratory — the live stay (no redirect loop
+       after the card renders) and the rest of the
+       rendered seeded card: its date line, Pending
+       badge, and Accept / Decline buttons
 - [ ] **B28** As the demo admin, open Marcus Johnson's detail page (`marcus@acmecorp.com` — a seeded single-seat Stark member no later case needs; remove no one else), click Remove, confirm in the alertdialog (its copy says access ends at the next token refresh). PASS: a "Member removed" toast, the roster no longer lists them. The write is `postMembershipRemoval`: the held membership, `accepted` → `removed`. Sign in as that member. PASS: lands on `invitations/index.html` — the gate fires for a made orphan exactly as for the seeded one. Then sign in as an untouched seeded member (e.g. the demo admin) and load a gated page. PASS: lands on the `?return=` target / dashboard as before — the org gate does not fire for an identity that reaches an org (B16/B18 unaffected). Also confirm the demo admin's own detail page shows no Remove — it is Stark's only accepted admin. After PASS, sign back in as Riley for B29.
   Pin: tests/api-organization-member-seat.test.ts
        'the last admin seat refuses removal' (decides
@@ -6567,10 +6583,10 @@ FSM, unlike `flows/detail`).
   `invitations/index.html` (page header
   "Invitations", subtitle "Organizations inviting you to
   join"), confirm `#invitations-list` shows one card per
-  PENDING invitation — the absence marker (`—`) where
-  an organization name and an inviter name are not on
-  the read, a date sub-line, a state badge, and Accept
-  / Decline buttons. No "Invited by" line. Click Accept
+  PENDING invitation — the organization's name
+  ("Stark Industries"), "Invited by Tony Stark" (the V1
+  inviter), a date sub-line, a state badge, and Accept
+  / Decline buttons. Click Accept
   on the V1 invitation. PASS: an "Invitation accepted"
   toast fires and the row leaves the pending list. The
   membership is now `accepted` in the invitation's
@@ -6585,12 +6601,15 @@ FSM, unlike `flows/detail`).
   `putInvitationOnIdentityNest`.
   Pin: tests/presenter-invitation-list.test.ts 'a pending
        invitation shows the absence marker and Accept /
-       Decline' (decides the absence marker, no
-       "Invited by" line, the Pending badge, and
-       Accept / Decline);
+       Decline' (decides the card with no names, the
+       Pending badge, and Accept / Decline);
+       tests/presenter-invitation-list.test.ts 'a pending
+       invitation names its organization and inviter'
+       (decides the organization's name as the title and
+       the "Invited by" prefix on the date line);
        tests/mock-data-unaffiliated-identity.test.ts
-       'the invitee view omits the org name and the
-       inviting admin';
+       'the membership wire carries neither name'
+       (decides the list read carries no name);
        tests/adapters-invitations.test.ts
        'accept writes a membership in the invitation org'
        (decides the accepted membership lands in the

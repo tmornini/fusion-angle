@@ -52,16 +52,18 @@ export function organizationSearch(
     families: OrganizationFamilies,
 ): MatchingSelectHandler {
     return async (
-        db, params, actor, organization, roles, query, text,
+        db, params, actor, organization, roles, query, text, requestAt,
     ) => {
         const organizationId = requireOrganization(organization);
         const [ideas, projects, memberships, memberNames, joins] =
             await Promise.all([
                 families.ideas(
                     db, params, actor, organization, roles, query,
+                    requestAt,
                 ).then(collectionOf),
                 families.projects(
                     db, params, actor, organization, roles, query,
+                    requestAt,
                 ).then(collectionOf),
                 selectOrganizationMemberships(
                     db, organizationId,

@@ -400,3 +400,48 @@ async () => {
     );
     assertEquals(await response.json(), { name: 'Zoë' });
 });
+
+// What a name read hands the reader: the stored name, and
+// the id its handler resolved.
+const NAME_BESIDE_ID: Reader = {
+    sees: 'keys', keys: ['name'], stamped: { id: 'resolved' },
+};
+
+Deno.test('a keys reader serves its stamped key beside the named'
+    + ' one', () => {
+    const wire = servedResponse(
+        stored({ name: 'N' }), TRANSMISSION, ENVELOPE, NAME_BESIDE_ID,
+    );
+    assertStrictEquals(bodyOf(wire), '{"id":"resolved","name":"N"}');
+    assertStrictEquals(lines(wire).get('content-length'),
+        String(new TextEncoder().encode(bodyOf(wire)).length));
+});
+
+Deno.test('a keys reader serves its stamped key over a stored one',
+() => {
+    const wire = servedResponse(
+        stored({ id: 'stored', name: 'N' }),
+        TRANSMISSION, ENVELOPE, NAME_BESIDE_ID,
+    );
+    assertEquals(
+        JSON.parse(bodyOf(wire)), { id: 'resolved', name: 'N' },
+    );
+});
+
+Deno.test('a keys reader serves no stored key it does not name',
+() => {
+    const wire = servedResponse(stored({
+        id: 'stored', name: 'N', email: 'e@x.com', phone: '1',
+        bio: 'b',
+    }), TRANSMISSION, ENVELOPE, NAME_BESIDE_ID);
+    assertEquals(
+        JSON.parse(bodyOf(wire)), { id: 'resolved', name: 'N' },
+    );
+});
+
+Deno.test('a keys reader refuses a body missing a named key', () => {
+    assertThrows(() => servedResponse(
+        stored({ id: 'stored', email: 'e@x.com' }),
+        TRANSMISSION, ENVELOPE, NAME_BESIDE_ID,
+    ), Error, 'lacks name');
+});

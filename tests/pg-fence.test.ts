@@ -59,7 +59,14 @@ import { statementText } from '../api/ledger-statement-sql.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
-import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
+import {
+    DEV_TOKEN,
+    organizationToken,
+    reachableToken,
+} from './token-fixtures.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
 import {
     membershipProfilePathOf,
     PROFILE_DOCUMENT_NAME,
@@ -2124,6 +2131,58 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             `], [{
                 supersedes: uuidTextOfIdentifier(pairIdOf(erase)!),
             }]);
+        });
+    });
+
+    // The invitee's two name reads, as api: the inviter's pii
+    // is hidden to api once deleted, and the read answers 410
+    // from the DELETE head, not 404.
+    Deno.test('pii: the invitee reads its inviter as api, and 410'
+        + ' once removed', async () => {
+        await withPiiFence('invitee', async ({ db }) => {
+            assertStrictEquals(await statusOf(await putPii(db, 'One')), 201);
+            const person = generateIdentifier();
+            await seedPersonIdentity(db, person, {
+                name: 'Person',
+                email: 'person@x.com',
+                phone: '',
+                bio: '',
+            });
+            const invited = await mailHandler(alwaysSent).handle(
+                db, apiRequest({
+                    method: 'POST',
+                    path: '/organizations/' + STARK + '/invitations/',
+                    token: DEV_TOKEN,
+                    body: {
+                        email: 'person@x.com',
+                        at: '2020-01-01T00:00:00.000000Z',
+                        expiresAt: '2099-01-01T00:00:00.000000Z',
+                    },
+                }),
+            );
+            assertStrictEquals(invited.status, 201);
+            const { id: name } = await invited.json() as { id: string };
+            const token = await reachableToken(person, []);
+            const read = (noun: string): Promise<Response> =>
+                handleRequest(db, apiRequest({
+                    method: 'GET',
+                    path: '/identities/' + person + '/invitations/'
+                        + name + '/' + noun,
+                    token,
+                }));
+            const organization = await read('organization');
+            assertStrictEquals(organization.status, 200);
+            await organization.body?.cancel();
+            const inviter = await read('inviter');
+            assertStrictEquals(inviter.status, 200);
+            assertEquals(
+                await inviter.json(), { id: SELF, name: 'One' },
+            );
+            assertStrictEquals(await statusOf(await deletePii(db)), 204);
+            assertStrictEquals(await statusOf(await read('inviter')), 410);
+            assertStrictEquals(
+                await statusOf(await read('organization')), 200,
+            );
         });
     });
 

@@ -68,12 +68,14 @@ import {
 } from '../../shared/membership-name.ts';
 import type { ApiDocTier } from '../api-documentation/shapes.ts';
 import type { ReplayRequest } from './api-documentation-replay.ts';
-import type {
-    Cast,
-    Endpoint,
-    PlannedReplay,
-    ReplayLatch,
-    ReplayPlan,
+import {
+    type Cast,
+    type Endpoint,
+    INVITATION_INVITER_PATTERN,
+    INVITATION_ORGANIZATION_PATTERN,
+    type PlannedReplay,
+    type ReplayLatch,
+    type ReplayPlan,
 } from './api-documentation-story.ts';
 import { tierOf } from './api-documentation-tier.ts';
 
@@ -625,6 +627,23 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // DELETE's document never written, and a read of an
 // organization that does not exist.
 function notFoundOf(facts: Facts): AnswerRule | undefined {
+    // An invitation's names are served only while it is
+    // pending and unexpired, so any other invitation is 404
+    // as an unknown id is; an inviter with no PII document
+    // is 404 too, as identities/:id/pii answers.
+    if (facts.pattern === INVITATION_INVITER_PATTERN) {
+        return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
+            + ' invitation has this id, the membership names'
+            + ' another identity than the path\'s, or the inviter'
+            + ' has no details. Use the id of a pending, unexpired'
+            + ' invitation the listing returns.');
+    }
+    if (facts.pattern === INVITATION_ORGANIZATION_PATTERN) {
+        return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
+            + ' invitation has this id, or the membership names'
+            + ' another identity than the path\'s. Use the id of a'
+            + ' pending, unexpired invitation the listing returns.');
+    }
     // A stream is opened, never written: another identity's
     // is 403 at the fence or the route.
     if (facts.streams) return undefined;
@@ -810,11 +829,15 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // DELETE, list 410. A select version route lists it too: the
 // ladder answers Gone for a DELETE head of every lifecycle.
 // A deleted record instance refuses its PATCH with 410, and
-// a work order's create refuses to be born bound to one. A
+// a work order's create refuses to be born bound to one. An
+// invitation's inviter whose PII is a DELETE head is 410. A
 // read's line names the history only where versions/ serve
 // it, and the write that brings the document back where one
 // does.
 function goneOf(facts: Facts): AnswerRule | undefined {
+    if (facts.pattern === INVITATION_INVITER_PATTERN) {
+        return stated(HTTP_GONE, 'The inviter removed their details.');
+    }
     if (
         facts.verb === 'post'
         && facts.pattern === WORK_ORDERS_COLLECTION

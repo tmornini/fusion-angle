@@ -1,11 +1,14 @@
 import type {
     Id,
     InvitationDelivery,
+    InvitationInviterEntity,
+    InvitationOrganizationEntity,
     InvitationState,
     MembershipEntity,
     MembershipReadEntity,
 } from '../shared/types.ts';
 import {
+    invitationExpiredAt,
     nowUtc,
 } from '../shared/types.ts';
 import { addUtcSeconds } from
@@ -38,8 +41,10 @@ import {
 
 // One membership as the invitee sees it. The id is the
 // membership name. Names of the organization and the
-// inviter are not on this wire. The message is the part
-// the page holds, and a later answer latches it.
+// inviter are not on this wire; the two name reads,
+// getInvitationOrganization and getInvitationInviter,
+// answer them. The message is the part the page holds,
+// and a later answer latches it.
 export interface InvitationView {
     readonly id: Id;
     readonly organizationId: Id;
@@ -56,7 +61,7 @@ export function invitationIsExpired<
     now: string,
 ): view is T & { readonly expiresAt: string } {
     return view.expiresAt !== undefined
-        && view.expiresAt <= now;
+        && invitationExpiredAt(view.expiresAt, now);
 }
 
 export function omitExpiredPending<
@@ -150,6 +155,27 @@ export async function getInvitations(
 
 function invitationPath(ctx: RequestContext, id: Id): string {
     return 'identities/' + ctx.identity.id + '/invitations/' + id;
+}
+
+// The inviting organization's name, while the invitation
+// is pending and unexpired; a refusal throws.
+export async function getInvitationOrganization(
+    ctx: RequestContext,
+    id: Id,
+): Promise<HttpMessage<InvitationOrganizationEntity>> {
+    return ctx.GET<InvitationOrganizationEntity>(
+        invitationPath(ctx, id) + '/organization',
+    );
+}
+
+// The inviter's name; 410 once they removed their details.
+export async function getInvitationInviter(
+    ctx: RequestContext,
+    id: Id,
+): Promise<HttpMessage<InvitationInviterEntity>> {
+    return ctx.GET<InvitationInviterEntity>(
+        invitationPath(ctx, id) + '/inviter',
+    );
 }
 
 // One invitation as the invitee sees it now — the head

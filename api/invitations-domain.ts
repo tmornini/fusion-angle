@@ -11,6 +11,7 @@ import { generateIdentifier } from '../shared/identifier.ts';
 import {
     SYSTEM_MEMBER_ID,
     ValidationError,
+    invitationExpiredAt,
     nowUtc,
     type Id,
     type IdentityKind,
@@ -65,6 +66,7 @@ import {
     passwordTicketSibling,
     type PasswordTicket,
 } from './password-tickets.ts';
+import { ORGANIZATIONS_PATH } from './organization-hold.ts';
 import {
     REQUEST_HEADERS,
     requestFieldOf,
@@ -502,6 +504,97 @@ export async function getInvitationOnIdentityNest(
     return wholeHeadSelection(
         head, 'stateless', 'invitations', name,
     );
+}
+
+// An invitation names its organization and its inviter only
+// while it stands: pending and unexpired at the request.
+async function standingInvitation(
+    view: DbAdapter,
+    name: string,
+    requestAt: string,
+): Promise<VisiblePair> {
+    const head = await readHead(view, name);
+    if (head === null) miss(name);
+    const invitation = membershipOfHead(head);
+    if (invitation.state !== 'pending') miss(name);
+    if (invitationExpiredAt(invitation.expires_at, requestAt)) {
+        miss(name);
+    }
+    return head;
+}
+
+// A name read serves the stored name beside the id its
+// handler resolved. A stored id is no authority
+// (piiEntityOf), and the details an invitation or a first
+// password writes store none.
+function nameReader(id: Id): Reader {
+    return { sees: 'keys', keys: ['name'], stamped: { id } };
+}
+
+// GET /identities/:id/invitations/:membership-id/organization
+export async function getInvitationOrganizationOnIdentityNest(
+    db: DbAdapter,
+    params: string[],
+    actor: Id,
+    _organization: Id | undefined,
+    _roles: readonly string[],
+    _query: ViewQuery | undefined,
+    requestAt: string,
+): Promise<HeadSelection> {
+    const name = membershipName(params);
+    requireSelf(actor, param(params, 0), INVITEE_READ);
+    const { organizationId } = parsedName(name);
+    const head = await db.readTransaction(async (view) => {
+        await standingInvitation(view, name, requestAt);
+        return view.messagePairs.getHeadPair(
+            ORGANIZATIONS_PATH, organizationId,
+        );
+    });
+    if (head === null) {
+        throw new Error('no organization head for ' + name);
+    }
+    return {
+        kind: 'document',
+        head,
+        lifecycle: 'stateless',
+        table: 'organization',
+        id: name,
+        reader: nameReader(organizationId),
+    };
+}
+
+// GET /identities/:id/invitations/:membership-id/inviter
+// The inviter is the pending head's writer, the original
+// sender: a resend lands a delivery event and leaves that
+// head as it stands.
+export async function getInvitationInviterOnIdentityNest(
+    db: DbAdapter,
+    params: string[],
+    actor: Id,
+    _organization: Id | undefined,
+    _roles: readonly string[],
+    _query: ViewQuery | undefined,
+    requestAt: string,
+): Promise<HeadSelection> {
+    const name = membershipName(params);
+    requireSelf(actor, param(params, 0), INVITEE_READ);
+    const { inviterId, pii } = await db.readTransaction(async (view) => {
+        const head = await standingInvitation(view, name, requestAt);
+        const inviterId = head.requester_identity_id;
+        const pii = await view.messagePairs.getHeadPair(
+            identityPrefixFor(inviterId), PII_DOCUMENT_NAME,
+        );
+        return { inviterId, pii };
+    });
+    if (pii === null) throw new EntityNotFoundError('inviter', name);
+    return {
+        kind: 'document',
+        head: pii,
+        lifecycle: 'stateless',
+        table: 'inviter',
+        id: name,
+        reader: nameReader(inviterId),
+    };
 }
 
 // Whether a membership read joins each seat's profile. The
@@ -1420,7 +1513,7 @@ export async function postInvitationDelivery(
             HTTP_CONFLICT,
         );
     }
-    if (invitation.expires_at <= requestAt) {
+    if (invitationExpiredAt(invitation.expires_at, requestAt)) {
         throw new ApiError(
             'the invitation expired at ' + invitation.expires_at,
             HTTP_CONFLICT,
@@ -1694,7 +1787,7 @@ async function putMembership(
     if (
         from.state === 'pending'
         && request.state === 'accepted'
-        && from.expires_at <= requestAt
+        && invitationExpiredAt(from.expires_at, requestAt)
     ) {
         throw new ApiError(
             'the invitation expired at ' + from.expires_at,

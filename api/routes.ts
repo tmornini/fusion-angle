@@ -327,6 +327,8 @@ import {
     putInvitationOnIdentityNest,
     getInvitationVersionsOnIdentityNest,
     getInvitationVersionOnIdentityNest,
+    getInvitationOrganizationOnIdentityNest,
+    getInvitationInviterOnIdentityNest,
 } from './invitations-domain.ts';
 import {
     deleteMembershipProfile,
@@ -629,6 +631,7 @@ export type SelectHandler = (
     organization: Id | undefined,
     roles: readonly string[],
     query: RouteQuery | undefined,
+    requestAt: string,
 ) => Promise<HeadSelection>;
 
 // A QUERY (RFC 10008) selects as its GET does, then keeps
@@ -643,6 +646,7 @@ export type MatchingSelectHandler = (
     roles: readonly string[],
     query: RouteQuery | undefined,
     text: string,
+    requestAt: string,
 ) => Promise<HeadSelection>;
 
 // A GET whose answer does not end: the handler answers the
@@ -3600,11 +3604,12 @@ function withWorkOrderValueReader(route: Route): Route {
     return {
         ...route,
         select: async (
-            db, params, actor, organization, roles, query,
+            db, params, actor, organization, roles, query, requestAt,
         ) => {
             const [selection, reader] = await Promise.all([
                 select(
                     db, params, actor, organization, roles, query,
+                    requestAt,
                 ),
                 workOrderValueReader(
                     db, requireOrganization(organization), roles,
@@ -3960,6 +3965,20 @@ export const routes: Route[] = [
             + '/versions/:etag',
         {
             select: getInvitationVersionOnIdentityNest,
+        },
+    ),
+    route(
+        'identities/:id/invitations/:membership-id'
+            + '/organization',
+        {
+            select: getInvitationOrganizationOnIdentityNest,
+        },
+    ),
+    route(
+        'identities/:id/invitations/:membership-id'
+            + '/inviter',
+        {
+            select: getInvitationInviterOnIdentityNest,
         },
     ),
     // The notification stream: no document and no storage

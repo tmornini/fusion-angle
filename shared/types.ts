@@ -151,6 +151,13 @@ export const INVITATION_STATES = [
 export type InvitationState =
     typeof INVITATION_STATES[number];
 
+export function invitationExpiredAt(
+    expiresAt: string,
+    at: string,
+): boolean {
+    return expiresAt <= at;
+}
+
 function includes<T extends string>(
     values: readonly T[],
     v: string,
@@ -1385,6 +1392,17 @@ export type MembershipEntity =
 export type InvitationDelivery = {
     at: string;
     outcome: 'sent' | 'refused' | 'unreachable';
+};
+
+// The two names an invitee reads before answering: the
+// inviting organization and the person who invites them.
+export type InvitationOrganizationEntity = {
+    readonly id: Id;
+    readonly name: string;
+};
+export type InvitationInviterEntity = {
+    readonly id: Id;
+    readonly name: string;
 };
 
 // A membership as the organization nest serves it: the

@@ -103,27 +103,6 @@ processes" as a dependency.
   cannot claim a work order sitting on a node that
   lists only Sarah; the row stays in available.
   Rank: 2 · II · C1
-- **The invitee's read of who invites them** — a pending
-  invitation shows the absence marker (`—`) where the
-  inviting organization's name and the inviter's name
-  belong (`buildInviteeRow`,
-  `web-app/app/presenters/invitation-list.ts:61-81`;
-  TEST-PLAN B27), because the identity-nest read
-  `identities/:id/invitations/` serves the stored
-  membership alone (`client/invitations.ts:39-50`), and
-  the membership body names no inviter
-  (`MembershipFields`, `shared/types.ts`). The invitee is
-  no member of the organization, so neither its roster
-  nor its documents answer them. Restoring
-  `organization_name` and `invited_by_name` is a read
-  scoped to the relationship: the invitee reads those two
-  names for an organization whose pending invitation names
-  them, and nothing more. Split from the membership
-  profile (`docs/superpowers/specs/membership-profile-design.md`,
-  Defers). Oracle: Riley Okafor's pending Stark invitation
-  reads "Stark Industries" and its inviter's name; an
-  identity with no invitation reads neither.
-  Rank: 2 · V · C2
 - **Chats** — a conversation on any document at
   `/…/:collection/:id/chat/` with as little ceremony as
   the plane allows: a message is a POST pair at that
@@ -751,7 +730,7 @@ Each entry carries its oracle.
   and a refresh token carries no organization, so the
   fence refuses it every organization route with 403 and
   lets it through the fence exemptions
-  (`api/api.ts:626-656`): the identity's own
+  (`api/api.ts:625-664`): the identity's own
   `default-organization`, `organizations/`, the
   `invitations/…` read, accept, and decline, the
   sign-out PUT, and its own notification stream. A
@@ -1010,7 +989,7 @@ Each entry carries its oracle.
   its 403 fallback at `:304`, and `:423`), and an
   accepted invitation re-mints its claims
   in two attempts, no loop (`remintSessionClaims`,
-  `client/invitations.ts:343`). Unhandled: a
+  `client/invitations.ts:369`). Unhandled: a
   `fetch` that rejects — a dropped connection surfaces as
   a raw `TypeError`; a request that never answers — no
   `fetch` in the client but the notification stream's
@@ -1099,7 +1078,7 @@ Each entry carries its oracle.
   browser spec, Decision 11), so a person's next gesture
   can meet the echo of their last, which is accepted;
   `postInvitationDecline` latches with no 412 recovery
-  (`client/invitations.ts:418`), and the workbox's work
+  (`client/invitations.ts:444`), and the workbox's work
   order box sends every 412 into the instance-conflict
   recovery, a stale work-order tag on a pure move
   included, its `conflictNotice` state outliving a
@@ -1474,6 +1453,27 @@ measurement, and internal work.
   375×800, `workbox/index.html?id=<id>` shows the box in
   view after the first lists paint
   Rank: 2 · I · C1
+- The invitations page's refresh guards nothing. The
+  change subscription calls it as `void refresh()`
+  (`web-app/invitations/index.ts:97-99`, `:109-113`), so
+  a read that rejects there is an unhandled rejection:
+  the surfacing floor toasts it
+  (`web-app/app/error-helpers.ts:122-139`) and the last
+  paint stands, with nothing to retry. Two refreshes
+  that overlap have no order, so the last to answer
+  paints last, even where it was read first, and one in
+  flight replaces a row `repaintChanged` painted in
+  place (`:171-177`). Each is one list read and two name
+  reads a row (`readInviteeRows`, `:65-80`), never
+  coalesced, and an accept or a decline runs it on the
+  verb's own notify and again on the stream's echo of
+  that write (`client/channels.ts:59-64`). The order is
+  "A subscriber guards no read in flight" on this page.
+  Oracle: a ring whose read rejects leaves the page
+  saying so, with a way to retry; a ring that arrives
+  while a refresh is in flight starts no second read
+  beside it, and one read follows the first
+  Rank: 2 · I · C1
 - A subscriber guards no read in flight. A ring starts
   a read in every subscriber whatever is already in
   flight (`reloadRecord`,
@@ -1548,13 +1548,13 @@ measurement, and internal work.
   Rank: 2 · III · C1
 - Render a sent invitation's invited date in local
   time. `sentInviteeSub`
-  (`web-app/app/presenters/invitation-list.ts:180-187`)
+  (`web-app/app/presenters/invitation-list.ts:209-216`)
   formats `invitedAt`, an instant (the event's `at`,
-  `client/invitations.ts:117`), with
+  `client/invitations.ts:123`), with
   `formatCalendarDate`, which pins UTC for zone-free
   calendar dates (`web-app/app/format.ts:39-51`); the
   invitee's own card uses `formatDate`
-  (`web-app/app/presenters/invitation-list.ts:54`). West
+  (`web-app/app/presenters/invitation-list.ts:74`). West
   of UTC the two disagree by a day for the same
   invitation (Riley's seeded row: Organization page
   "Invited Jan 1, 2026", Invitations page "Dec 31,
@@ -1577,6 +1577,31 @@ measurement, and internal work.
   owner keeps 0.3 and deletes this bullet, or a
   `.input:focus-visible` rule carries 0.3 and
   `.input:focus` 0.2.
+  Rank: 2 · III · C1
+- A person's stored PII holds an `id` from one door and
+  none from two. `PUT identities/:id/pii` and the seeds
+  store `piiEntityOf`'s body, which carries the path's
+  `id` (`api/routes.ts:3274-3285`). The invitation that
+  mints a person (`newPersonSiblings`,
+  `api/invitations-domain.ts:1200-1210`) and the name
+  set with a first password (`redemptionSiblings`,
+  `api/authentication.ts:2173-2185`) store the four
+  fields alone, and a sibling's state is stored as given
+  (`formSiblingPair`, `api/message-pair.ts:1358-1360`).
+  `GET identities/:id/pii` serves the stored body whole
+  (`api/routes.ts:4062-4076`), so it answers an `id` or
+  none by the door that wrote the head: for a person an
+  invitation minted it answers `bio`, `email`, `name`,
+  and `phone` alone until a PII PUT lands. Every other
+  reader must tolerate both until the writers agree: the
+  derive drops a stored `id` and stamps the path's
+  (`piiEntityOf`, `api/derive-identity-spine.ts:86-94`),
+  and an invitation's name reads stamp the id they
+  resolved (`nameReader`,
+  `api/invitations-domain.ts:539-545`). Oracle: the PII
+  head each of the three doors writes holds the same
+  keys, and `GET identities/:id/pii` answers an `id` for
+  a person an invitation minted
   Rank: 2 · III · C1
 - A double-click's second press under an open panel
   re-fits the camera under Auto Fit. The panel callback
@@ -1790,6 +1815,23 @@ measurement, and internal work.
   its own identity, and a shown page of each
   organization repaints; a logout repaints no
   organization page
+  Rank: 2 · IV · C2
+- A rename does not reach an invitee's open card. An
+  organization's rename rings that organization's
+  streams, and a write to the inviter's PII rings the
+  inviter's (`writeEventFor`,
+  `api/write-events.ts:15-34`; ARCHITECTURE.md, How a
+  change reaches a page). Neither names a pending
+  invitee, who is no member, so an open invitations page
+  keeps the name it last read at `…/organization` or
+  `…/inviter` until it reads the list again: on a ring
+  for its own identity, when the tab is shown again, or
+  on a reload
+  (`docs/superpowers/specs/invitee-read-of-inviter-design.md`,
+  decision 12). Oracle: an organization admin renames
+  the organization while an invitee's page shows its
+  pending card, and the card shows the new name within a
+  named time
   Rank: 2 · IV · C2
 - The small bipolar gauge's `display` text has no
   legend or caption. Oracle: the gauge names what its number is, for the
@@ -2843,7 +2885,7 @@ measurement, and internal work.
 - The notification stream's fence exemption admits every
   method. A token the organization fence refuses still
   reaches the handler on `identities/:id/notifications`
-  whatever its method (`api/api.ts:626-656`), as it does
+  whatever its method (`api/api.ts:625-664`), as it does
   on the other identity reads exempted there; only the
   sign-out exemption names its method, PUT. The route
   answers GET alone (`api/routes.ts:4044`) and the
@@ -2912,7 +2954,7 @@ measurement, and internal work.
   other words remain: `erase` (`client/identities.ts:162`)
   and `erasure` in comments
   (`api/derive-identity-spine.ts:99`, `:133`, `:177`,
-  `:198`, `:429`; `client/invitations.ts:75`;
+  `:198`, `:429`; `client/invitations.ts:84`;
   `shared/types.ts:1407`), and test names and locals
   under `tests/`. Type-erasure words (`erasable`,
   `api/document-family.ts:38`, `:160`,

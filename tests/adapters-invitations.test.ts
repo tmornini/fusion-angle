@@ -31,6 +31,7 @@ import {
 } from '../api/validators.ts';
 import {
     HTTP_CONFLICT,
+    HTTP_GONE,
     HTTP_PRECONDITION_FAILED,
     HTTP_TOO_MANY_REQUESTS,
     RequestError,
@@ -64,6 +65,8 @@ import {
     postInvitationAcceptance,
     postInvitationDecline,
     postInvitationRevocation,
+    getInvitationInviter,
+    getInvitationOrganization,
     getInvitations,
     getSentInvitations,
     InvitationChangedError,
@@ -172,13 +175,12 @@ async function seedRows(
     db: DbAdapter,
 ): Promise<{ daveId: string }> {
     await db.postSchemaCreation();
-    // Message pairs, not raw rows: getInvitations' own
-    // organization_name join (Phase 12 Task 5,
-    // api/invitations-domain.ts) derives from the ledger, so a
-    // raw db.organizations.put would leave both orgs invisible
-    // to it — seedOrganizationDocument's own comment (test-
-    // fixtures.ts) on why this rides below the facade rather
-    // than a live PUT.
+    // Message pairs, not raw rows: the name reads and the
+    // membership derivation see only the message ledger, so a
+    // raw db.organizations.put would leave both organizations
+    // invisible to them — seedOrganizationDocument's own
+    // comment (root-admin-fixture.ts) on why this rides below
+    // the facade rather than a live PUT.
     await seedOrganizationDocument(db, 'AjdvjuECVZEgZoFajaIEkg', 'Stark');
     await seedOrganizationDocument(db, 'BBjWJsjYIDkTRKIIPrzWRw', 'Wayne');
     for (const organization of ['AjdvjuECVZEgZoFajaIEkg'
@@ -230,12 +232,13 @@ async function seedRecorded(): Promise<{
 
 // identities stays a raw put — no GET /identities (or
 // /identities/:id) reads it anywhere in this file. identityPii
-// DOES feed a flip: getInvitations/getSentInvitations enrich
-// invited_by_name/invitee_email by reading the identity_pii
-// plane (api/invitations-domain.ts), which Task 8 Step 3
-// re-points onto deriveIdentityPiiRows — so this facet forms
-// its pair below-facade (finding 18's fixture budget) via the
-// SAME exported op the live PUT identities/:id/pii route uses.
+// DOES feed a flip: getSentInvitations reads invitee_email and
+// getInvitationInviter the inviter's name from the person's
+// PII pairs (api/invitations-domain.ts), the first derived
+// from their history and the second served from the head
+// pair, so this facet forms its pair below-facade (finding
+// 18's fixture budget) via the SAME exported op the live PUT
+// identities/:id/pii route uses.
 async function seedPerson(
     db: DbAdapter,
     id: string,
@@ -632,6 +635,47 @@ Deno.test('the view omits the inviter name when PII is deleted',
     );
     assert(wayne !== undefined);
     assert(!('invitedByName' in wayne));
+}));
+
+Deno.test('the invitee reads its invitation\'s organization',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { db } = await ctxFor(TONY, WAYNE);
+    const tony = await ctxOn(db, TONY, WAYNE);
+    await postInvitation(tony, 'sarah@x.com');
+    const inv = await invitationOf(db, WAYNE, SARAH);
+    const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
+    const message = await getInvitationOrganization(sarah, inv.id);
+    assertEquals(
+        message.body().toValue(), { id: WAYNE, name: 'Wayne' },
+    );
+}));
+
+Deno.test('the invitee reads who invites them',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { db } = await ctxFor(TONY, WAYNE);
+    const tony = await ctxOn(db, TONY, WAYNE);
+    await postInvitation(tony, 'sarah@x.com');
+    const inv = await invitationOf(db, WAYNE, SARAH);
+    const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
+    const message = await getInvitationInviter(sarah, inv.id);
+    assertEquals(
+        message.body().toValue(), { id: TONY, name: 'Tony' },
+    );
+}));
+
+Deno.test('an inviter\'s removed details throw 410',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { db } = await ctxFor(TONY, WAYNE);
+    const tony = await ctxOn(db, TONY, WAYNE);
+    await postInvitation(tony, 'sarah@x.com');
+    const inv = await invitationOf(db, WAYNE, SARAH);
+    await eraseIdentityPii(db, TONY, WAYNE, TONY);
+    const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
+    const err = await assertRejects(
+        async () => getInvitationInviter(sarah, inv.id),
+    ) as RequestError;
+    assertInstanceOf(err, RequestError);
+    assertStrictEquals(err.status, HTTP_GONE);
 }));
 
 Deno.test('accept writes a membership in the invitation org',

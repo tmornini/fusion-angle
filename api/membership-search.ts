@@ -41,10 +41,13 @@ export function withMembershipSearch(route: Route): Route {
     return {
         ...route,
         selectMatching: async (
-            db, params, actor, organization, roles, query, text,
+            db, params, actor, organization, roles, query, text, requestAt,
         ) => {
             const [selection, joins] = await Promise.all([
-                select(db, params, actor, organization, roles, query),
+                select(
+                    db, params, actor, organization, roles, query,
+                    requestAt,
+                ),
                 membershipSearchJoinsOf(
                     db, requireOrganization(organization),
                 ),
