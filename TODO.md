@@ -251,11 +251,8 @@ processes" as a dependency.
   `person` or `service` while the AI is told apart by
   its document, and the page has three presenters
   (`web-app/app/presenters/human-member-detail.ts`,
-  `ai-member-detail.ts`, `service-member-detail.ts`),
-  the last two sharing `buildShell` byte for byte (the
-  entry "`buildShell` and the action-button builders
-  are byte-identical"). Decide
-  first, by measurement and a spec: one `members/`
+  `ai-member-detail.ts`, `service-member-detail.ts`).
+  Decide first, by measurement and a spec: one `members/`
   collection keyed by a `kind` of `human`, `ai` or
   `service`, with the kind-specific body as its own
   validated shape (a join to PII for `human`); or the
@@ -1057,17 +1054,30 @@ Each entry carries its oracle.
   `web-app/projects/project-panel.ts`,
   `web-app/projects/index.ts`,
   `web-app/records/record-panel.ts`,
-  `web-app/records/index.ts`,
-  `web-app/organization/index.ts`, and the profile and
-  PII saves of `web-app/members/detail.ts`, through
-  `putMembershipProfile` and `putMemberPii` in
-  `client/members.ts`),
+  `web-app/records/index.ts`, and
+  `web-app/organization/index.ts`),
   so every
   retry refuses until a bell refetch or a reload; the
-  members page holds the profile head its own save
-  lands (`reduceProfileSave`) and not the PII head,
-  which a save whose reload fails leaves stale by its
-  own write; the
+  members page reads the member again on Cancel after an
+  ignored refresh or a failed save, which brings back
+  the profile head and the PII head together, though
+  `stale` can be cleared under a newer ignored refresh:
+  a save's reload, ticketed before a later refresh, can
+  land after that refresh was ignored while the form
+  was open, and it then clears `stale`, so read mode
+  shows the page's own head while a newer one is
+  stored, until the next bell (spec Decision 6, which
+  has a reload that lands clear it, allows this; the fix
+  idea records the highest ignored ticket and reads
+  again when a reload lands below it), `cancelEdit`
+  clears `stale` before its re-read lands, so a failed
+  re-read leaves no flag, and the members page's `void
+  refresh(…)` calls (the bell subscription,
+  `reportSaveFault` in read mode, and `cancelEdit`)
+  surface a failed read through the unhandled-rejection
+  floor (`initErrorSurfacing`,
+  `web-app/app/error-helpers.ts`), not `reportFault`:
+  the toast appears, but without the gesture's name; the
   drag reorders surface nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
@@ -3338,11 +3348,10 @@ measurement, and internal work.
   `tests/document-family.test.ts:285`). More:
   `sendWriteResponse`
   (`tests/pair-write-coverage.test.ts:55`);
-  `MEMBERS_WIRING` (`api/routes.ts:484`,
-  `api/validators.ts:556-557`, `:880-881`,
-  `:973-974`); and the replay fast path, which the
-  code lacks — nothing at the gate reads a request
-  to serve a stored response — yet is described at
+  `MEMBERS_WIRING` (`api/routes.ts:510`,
+  `api/validators.ts:473-474`); and the replay fast
+  path, which the code lacks — nothing at the gate reads
+  a request to serve a stored response — yet is described at
   `client/flow-mutations.ts:559-560`, its "fast" and
   "path" a line apart, and in `tests/`
   at `tests/api-identity-document.test.ts:178`,
@@ -3914,12 +3923,15 @@ measurement, and internal work.
   - The AI dialog's "Model is required" toast-then-no-POST
     gate (G14, G14a) — Layer 1 or 2; `submitAIForm`
     (`web-app/members/index.ts`) carries no test
-  - Member detail's keys — Escape discarding an edit, and
-    Enter in a text field saving it (G22, G23) — Layer 2;
-    both handlers are inline in
-    `web-app/members/detail.ts`. The Save button's own
-    toast and return to read mode are pinned
-    (`tests/browser/member-strengths.test.ts`)
+  - Member detail's keys — Enter in a text field saving
+    it (G23), and Escape discarding an edit on a human
+    page with no failed save (G22) — Layer 2; both
+    handlers are inline in `web-app/members/detail.ts`.
+    The Save button's own toast and return to read mode
+    are pinned (`tests/browser/member-strengths.test.ts`),
+    and so is Escape after a refused AI save, which reads
+    what is stored
+    (`tests/browser/member-save-conflict.test.ts`)
   - Member detail's back button returning to the members
     list (G23a) — Layer 2; no test presses
     `#member-back-btn`
@@ -4301,23 +4313,20 @@ measurement, and internal work.
   threshold is three. Oracle: one definition, five importers,
   `./bin/test validate` green.
   Rank: 4 · IX · C1
-- `buildShell` and the action-button builders are
-  byte-identical in `human-member-detail.ts`,
-  `ai-member-detail.ts` and `service-member-detail.ts`
-  (`web-app/app/presenters/`, `buildShell` at
-  `service-member-detail.ts:62`). Share the member
-  detail chrome. Oracle: one definition of each
-  remains under `web-app/app/presenters/`.
-  Rank: 4 · IX · C1
 - Genericity — DRY, even once (the indulgence); spec
   away every nit. Includes: `putRecordInstance` PATCHes
   (name lie —
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:280-284`,
-  `:339-356`, beside the save's own re-read at
-  `:673`); `#noteMutation` / `history()` beside
+  bell, `web-app/members/detail.ts:317-321`,
+  `:416-441`, beside the save's own re-read at
+  `:774`; the reload landing rule, with its ticket
+  guard, `readLanded`, `stale = false`, state, and
+  rerender, now appears three times, in
+  `saveHumanMember`, `saveAIMember`, and
+  `saveServiceMember`, where one `landReload` would hold
+  it); `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header

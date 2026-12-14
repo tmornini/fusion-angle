@@ -16,8 +16,10 @@ import {
     HumanMemberDetailPresenter,
     HumanMemberDetailEditPresenter,
     humanMemberDraftFromMember,
-    seatRemovalOf, type SeatRemoval,
 } from '../web-app/app/presenters/human-member-detail.ts';
+import {
+    seatRemovalOf, type SeatRemoval,
+} from '../web-app/app/presenters/member-detail-chrome.ts';
 import {
     AIMemberDetailPresenter,
     AIMemberDetailEditPresenter,

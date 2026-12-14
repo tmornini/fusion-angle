@@ -48,7 +48,7 @@ function membershipItemPath(
         + membershipNameOf(organization, id);
 }
 
-function aiMemberOf(
+export function aiMemberOf(
     agent: AIAgentEntity,
     membership: HttpMessage<MembershipEntity>,
 ): AIMember {
@@ -101,6 +101,15 @@ export async function getAIMemberMap(
     return buildAIAgentMap(agents, memberships);
 }
 
+// An AI member as the detail page reads one: the member and
+// the agent document it was built from, which a save
+// latches.
+export type AIMemberDetail = {
+    readonly kind: 'ai';
+    readonly member: AIMember;
+    readonly document: HttpMessage<AIAgentEntity>;
+};
+
 export async function getAIMembers(
     ctx: RequestContext,
 ): Promise<AIMember[]> {
@@ -113,7 +122,7 @@ export async function getAIMembers(
 export async function getAIMember(
     ctx: RequestContext,
     id: MemberId,
-): Promise<AIMember> {
+): Promise<AIMemberDetail> {
     const [agent, membership] = await Promise.all([
         ctx.GET<AIAgentEntity>(aiAgentsPath(ctx) + id),
         ctx.GET<MembershipEntity>(
@@ -127,14 +136,11 @@ export async function getAIMember(
             membership,
         );
     }
-    return aiMemberOf(agent.body().toValue(), membership);
-}
-
-export function getAIMemberEntity(
-    ctx: RequestContext,
-    id: MemberId,
-): Promise<HttpMessage<AIAgentEntity>> {
-    return ctx.GET<AIAgentEntity>(aiAgentsPath(ctx) + id);
+    return {
+        kind: 'ai',
+        member: aiMemberOf(agent.body().toValue(), membership),
+        document: agent,
+    };
 }
 
 // A save from the held agent names the head it replaces,

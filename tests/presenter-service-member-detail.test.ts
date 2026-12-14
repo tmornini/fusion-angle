@@ -6,7 +6,7 @@ import {
 import { responseMessage } from './fixtures/response-message.ts';
 import { buildPageUrl } from '../web-app/app/navigation.ts';
 import { type SeatRemoval } from
-    '../web-app/app/presenters/human-member-detail.ts';
+    '../web-app/app/presenters/member-detail-chrome.ts';
 import {
     ServiceMemberDetailPresenter,
     ServiceMemberDetailEditPresenter,

@@ -6,9 +6,14 @@ import {
     SYSTEM_MEMBER_ID,
     nowUtc,
     type Id,
+    type AIAgentEntity,
     type IdentityPiiEntity,
     type MembershipEntity,
+    type ServiceEntity,
 } from '../shared/types.ts';
+import type { AIMemberDetail } from '../client/ai-members.ts';
+import type { ServiceMemberDetail } from
+    '../client/service-members.ts';
 import {
     getModelsByProvider,
 } from '../api/provider-models.ts';
@@ -130,6 +135,34 @@ export function makeServiceMember(
         { id, name, description: '' },
         seatedMembership(id),
     );
+}
+
+// A member as the detail page reads one: the member and the
+// document it was built from.
+export function makeAIMemberDetail(
+    id: string,
+    name: string,
+): AIMemberDetail {
+    return {
+        kind: 'ai',
+        member: makeAIMember(id, name),
+        document: responseMessage<AIAgentEntity>({
+            id, name, ...aiDetail(),
+        }),
+    };
+}
+
+export function makeServiceMemberDetail(
+    id: string,
+    name: string,
+): ServiceMemberDetail {
+    return {
+        kind: 'service',
+        member: makeServiceMember(id, name),
+        document: responseMessage<ServiceEntity>({
+            id, name, description: '',
+        }),
+    };
 }
 
 const MEMBER_ORGANIZATION: Id = 'AjdvjuECVZEgZoFajaIEkg';
