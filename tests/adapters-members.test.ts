@@ -786,25 +786,15 @@ Deno.test(
     },
 );
 
-// A service identity, written first, then seated through
-// the item PUT, with no ai-agents/ or services/ document in
-// the organization.
+// A service identity, written first, then seated below the
+// table, with no ai-agents/ or services/ document in the
+// organization.
 async function seatServiceIdentity(
     db: MemoryDbAdapter,
     id: string,
 ): Promise<void> {
     await seedServiceIdentity(db, id);
-    const token = await organizationToken();
-    const seated = await handleRequest(db, apiRequest({
-        method: 'PUT',
-        path: '/organizations/' + STARK + '/invitations/'
-            + membershipNameOf(STARK, id),
-        token,
-        body: { state: 'accepted', type: 'member', at: nowUtc() },
-        headers: { 'If-None-Match': '*' },
-    }));
-    assertStrictEquals(seated.status, 201);
-    await seated.body?.cancel();
+    await seedSeat(db, STARK, id, 'member', nowUtc());
 }
 
 // One member-kind rule for every reader (Review Focus 1):

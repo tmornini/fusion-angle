@@ -719,8 +719,8 @@ first. A conditional that fails answers what the RFC says
 even when another status reads friendlier: an `If-Match`
 that names no current representation answers 412, even
 for an id never written (RFC 9110 §13.1.1) where a PUT can
-create it; where no PUT creates — a work order, or an
-organization's document — a
+create it; where no PUT creates — a work order, an
+organization's document, or a membership — a
 conditional PUT on an absent one answers 404, its
 preconditions ignored (§13.2.1), and a PUT with neither
 precondition answers 428 (RFC 6585 §3); and a deleted
@@ -759,7 +759,7 @@ English word: sixteen in comments and three in strings, the
 page keyword string `'flow, process,'` at
 `web-app/app/page-registry.ts:149` and two refusals that name
 the process, at `api/notification-hub.ts:75` and
-`web-app/app/api-documentation-answers.ts:995`.
+`web-app/app/api-documentation-answers.ts:970`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`

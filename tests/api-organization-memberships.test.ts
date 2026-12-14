@@ -236,6 +236,57 @@ async () => {
     await response.body?.cancel();
 });
 
+// The route policy gives a member only GET and QUERY under
+// /organizations/:id, so the gate refuses her PUT before
+// any handler asks about the head or the identity.
+Deno.test('the gate refuses a plain member\'s PUT on the'
+    + ' organization nest', async () => {
+    const { db, member } = await seeded();
+    const stranger = membershipNameOf(
+        STARK, generateIdentifier(),
+    );
+    const staleMatch = (): Record<string, string> => ({
+        'If-Match': '"' + generateIdentifier() + '"',
+    });
+    const attempts = [
+        {
+            name: membershipNameOf(STARK, DAVE),
+            body: { state: 'revoked', at: AT },
+            headers: staleMatch(),
+        },
+        {
+            name: stranger,
+            body: { state: 'revoked', at: AT },
+            headers: staleMatch(),
+        },
+        {
+            name: stranger,
+            body: { state: 'accepted', type: 'member', at: AT },
+            headers: { 'If-None-Match': '*' },
+        },
+    ];
+    for (const { name, body, headers } of attempts) {
+        const before = (await db.messagePairs.getAll()).length;
+        const path = nest('invitations') + name;
+        const response = await handleRequest(db, apiRequest({
+            method: 'PUT', path, token: member, body, headers,
+        }));
+        assertEquals(
+            { status: response.status, body: await response.json() },
+            {
+                status: 403,
+                body: {
+                    error: 'forbidden: PUT ' + path
+                        + ' requires a role this principal lacks',
+                },
+            },
+        );
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    }
+});
+
 Deno.test('admin GET invitations ?state=declined is'
     + ' the declined view', async () => {
     const { db, admin } = await seeded();
@@ -583,13 +634,12 @@ async () => {
     assertStrictEquals(seat['identity_kind'], 'service');
 });
 
-// A seat names an identity with its document (memberGeneses
-// and postBootstrapIn write both), so an organization
-// admin's genesis naming an unknown identity is refused as
-// absent (RFC 9110 §15.5.5): it appends nothing, and every
-// membership read of the organization still answers.
-Deno.test('a seat for an identity with no document is'
-    + ' refused',
+// No PUT creates a membership, so an organization admin's
+// seat naming an unknown identity answers as any membership
+// never written does (RFC 9110 §13.2.1): it reads no
+// identity, appends nothing, and every membership read of
+// the organization still answers.
+Deno.test('a seat for an identity with no document is 404',
 async () => {
     const { db, admin } = await seeded();
     const ghost = generateIdentifier();
@@ -604,7 +654,7 @@ async () => {
     }));
     assertStrictEquals(seated.status, 404);
     assertEquals(await seated.json(), {
-        error: 'Not found: identities/' + ghost,
+        error: 'Not found: invitations/' + name,
     });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
@@ -632,11 +682,11 @@ async () => {
 });
 
 // The system identity authors the seed and holds no seat
-// in any organization. Its document is the seed's (kind
-// service), so the unknown-identity 404 does not speak;
-// an organization admin's genesis naming it is refused as
-// a conflict, appends nothing, and leaves no item to read.
-Deno.test('a seat for the system identity is refused',
+// in any organization. No PUT creates a membership, so an
+// organization admin's seat naming it answers as any
+// membership never written does: it appends nothing and
+// leaves no item to read.
+Deno.test('a seat for the system identity is 404',
 async () => {
     const { db, admin } = await seeded();
     await seedServiceIdentity(db, SYSTEM_MEMBER_ID);
@@ -649,8 +699,10 @@ async () => {
         body: { state: 'accepted', type: 'member', at: AT },
         headers: { 'If-None-Match': '*' },
     }));
-    assertStrictEquals(seated.status, 409);
-    assertEquals(await seated.json(), { error: SYSTEM_SEAT });
+    assertStrictEquals(seated.status, 404);
+    assertEquals(await seated.json(), {
+        error: 'Not found: invitations/' + name,
+    });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );

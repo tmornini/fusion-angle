@@ -265,10 +265,12 @@ const PARENT_PROBED_COLLECTIONS: ReadonlySet<string> = new Set([
 ]);
 // The document PUTs that create nothing: a POST mints the
 // work order and the identity, the roster the AI agent and
-// the service, and an organization's PUT names the token's
+// the service, the invitation and the roster the
+// membership, and an organization's PUT names the token's
 // own. An unknown id is 404 where any other PUT may create.
 const PUT_NEVER_CREATES: ReadonlySet<string> = new Set([
     'organizations/:id/work-orders/:id',
+    'organizations/:id/invitations/:membership-id',
     'organizations/:id/ai-agents/:id',
     'organizations/:id/services/:id',
     'organizations/:id',
@@ -381,11 +383,6 @@ function successOf(facts: Facts, code: number): AnswerRule {
             + ' is now the invitation\'s latest delivery. The'
             + ' outcome is sent, refused, or unreachable.');
     }
-    if (code === HTTP_CREATED && isMembershipItem(facts.uri)) {
-        return stated(code, 'Seated: the organization admin'
-            + ' seated an identity directly, as accepted with its'
-            + ' type. The body is the membership.');
-    }
     if (code === HTTP_CREATED) {
         return stated(code, 'Created. The body is the stored'
             + ' document.');
@@ -418,10 +415,8 @@ function successOf(facts: Facts, code: number): AnswerRule {
 // A PUT or PATCH that may create: one that is no in-order
 // operation and that no POST or roster alone mints. It
 // answers 201 where nothing stood and 200 where it
-// replaced. The organization nest's membership PUT creates
-// a seat directly (api/memberships.ts, admin: none to
-// accepted), and a record instance's PATCH creates it
-// under If-None-Match: *.
+// replaced. A record instance's PATCH creates it under
+// If-None-Match: *.
 function mayCreate(facts: Facts): boolean {
     return (facts.verb === 'put' || facts.verb === 'patch')
         && facts.conditional !== 'in-order'
@@ -622,15 +617,13 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // D19: the last id after the owner, never written. Where it
 // answers something else (an empty collection, a create, a
 // stale validator, or reuse), no 404 is provoked. The gate
-// states the others: a membership whose identity half is not
-// the path's (api/api.ts membershipNameGate), a direct seat
-// of an identity that does not exist, a write under a
-// parent that does not exist, a profile beside a
-// membership never written, a work order born bound to a
-// record type deleted while its flow still joins it
-// (api/routes.ts postWorkOrderCreationOp), an identity's
-// facet or a DELETE's document never written, and a read of
-// an organization that does not exist.
+// states the others: a write under a parent that does not
+// exist, a profile beside a membership never written, a
+// work order born bound to a record type deleted while its
+// flow still joins it (api/routes.ts
+// postWorkOrderCreationOp), an identity's facet or a
+// DELETE's document never written, and a read of an
+// organization that does not exist.
 function notFoundOf(facts: Facts): AnswerRule | undefined {
     // A stream is opened, never written: another identity's
     // is 403 at the fence or the route.
@@ -640,26 +633,11 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
             + ' here. Use an id the listing returns.');
     }
     if (
-        facts.nest === IDENTITIES
-        && facts.row.segments.includes(MEMBERSHIP_ID)
-    ) {
-        return stated(HTTP_NOT_FOUND, 'The membership names'
-            + ' another identity than the path\'s.');
-    }
-    if (
         (facts.verb === 'put' || facts.verb === 'patch')
         && isUnderProbedParent(facts)
     ) {
         return stated(HTTP_NOT_FOUND, 'No record type has this'
             + ' id. Use one the listing returns.');
-    }
-    if (
-        facts.verb === 'put'
-        && facts.nest === ORGANIZATIONS
-        && isMembershipItem(facts.uri)
-    ) {
-        return stated(HTTP_NOT_FOUND, 'No identity has this id:'
-            + ' a direct seat names an identity that exists.');
     }
     if (
         facts.verb === 'put'
@@ -728,14 +706,11 @@ function unknownIdIsNotFound(facts: Facts): boolean {
             return facts.pattern !== ROTATION_PATTERN;
         // An in-order PUT acts on the document it names: the
         // work order a claim or binding moves, which is 404
-        // when absent, or the membership itself, whose absent
-        // head fails the If-Match (412).
+        // when absent, or the membership, which is 404 when
+        // never written.
         case 'put':
         case 'patch':
-            return (
-                facts.conditional === 'in-order'
-                && !isMembershipItem(facts.uri)
-            )
+            return facts.conditional === 'in-order'
                 || PUT_NEVER_CREATES.has(facts.pattern);
     }
 }

@@ -7,16 +7,22 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
 import { canonicalPath } from '../api/message-pair.ts';
 import { credentialsPrefixFor } from
     '../api/derive-identity-spine.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from
     './test-fixtures.ts';
-import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    seedPersonIdentity,
+    seedServiceIdentity,
+} from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import {
     apiRequest,
+    invitationLatched,
     partBodiesOf,
     presentedFields,
     withoutCredentialFields,
@@ -35,6 +41,13 @@ const SELF_TREE =
 const SERVICE_KIND =
     'client registration requires a'
     + " kind-'service' identity";
+const REGISTRATION = {
+    grant_types: 'client_credentials',
+    redirect_uris: '',
+    jwks: '{"keys":[]}',
+    aud: 'fusion-angle',
+    status: 'active',
+};
 
 type World = {
     readonly db: MemoryDbAdapter;
@@ -115,9 +128,13 @@ async function call(
     path: string,
     token: string,
     body?: unknown,
+    headers?: Readonly<Record<string, string>>,
 ): Promise<{ status: number; error: string }> {
     const response = await handleRequest(
-        db, apiRequest({ method, path, token, body }),
+        db, apiRequest({
+            method, path, token, body,
+            ...(headers !== undefined ? { headers } : {}),
+        }),
     );
     const status = response.status;
     const text = await response.text();
@@ -181,6 +198,151 @@ Deno.test('an organization admin cannot revoke a password'
     assertStrictEquals(codes.length, 0);
 });
 
+// B's organization admin seats an identity of A's in B: a
+// PUT on a membership never written, which no PUT creates.
+async function seatInB(
+    fx: World,
+    identity: string,
+): Promise<{ status: number; error: string }> {
+    const name = membershipNameOf(fx.organizationB, identity);
+    return call(
+        fx.db, 'PUT',
+        '/organizations/' + fx.organizationB
+            + '/invitations/' + name,
+        await adminToken(fx.organizationB),
+        { state: 'accepted', type: 'member', at: AT },
+        { 'If-None-Match': '*' },
+    );
+}
+
+Deno.test('an organization admin cannot seat a person to'
+    + ' reach her PII', async () => {
+    const fx = await world();
+    const token = await adminToken(fx.organizationB);
+    const piiPath = '/identities/' + fx.memberA + '/pii';
+    const before = await pairCount(fx.db);
+    const seat = await seatInB(fx, fx.memberA);
+    assertEquals(seat, {
+        status: 404,
+        error: 'Not found: invitations/'
+            + membershipNameOf(fx.organizationB, fx.memberA),
+    });
+    const read = await call(fx.db, 'GET', piiPath, token);
+    assertEquals(read, {
+        status: 403, error: outside('GET', piiPath),
+    });
+    const erase = await call(fx.db, 'DELETE', piiPath, token);
+    assertEquals(erase, {
+        status: 403, error: outside('DELETE', piiPath),
+    });
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
+Deno.test('an invitation revoked cannot be seated to reach'
+    + ' PII', async () => {
+    const fx = await world();
+    const token = await adminToken(fx.organizationB);
+    const name = membershipNameOf(fx.organizationB, fx.memberA);
+    const path = '/organizations/' + fx.organizationB
+        + '/invitations/' + name;
+    const invited = await mailHandler(alwaysSent).handle(
+        fx.db, apiRequest({
+            method: 'POST',
+            path: '/organizations/' + fx.organizationB
+                + '/invitations/',
+            token,
+            body: {
+                email: fx.memberAEmail,
+                at: AT,
+                expiresAt: '2099-12-31T00:00:00.000000Z',
+            },
+        }),
+    );
+    assertStrictEquals(invited.status, 201);
+    const created = await invited.json() as {
+        identity_id?: string;
+    };
+    assertStrictEquals(created.identity_id, fx.memberA);
+    const revoked = await handleRequest(
+        fx.db, await invitationLatched(
+            fx.db, apiRequest({
+                method: 'PUT', path, token,
+                body: { state: 'revoked', at: AT },
+            }),
+        ),
+    );
+    assertStrictEquals(revoked.status, 200);
+    await revoked.body?.cancel();
+    const before = await pairCount(fx.db);
+    const accepted = await handleRequest(
+        fx.db, await invitationLatched(
+            fx.db, apiRequest({
+                method: 'PUT', path, token,
+                body: {
+                    state: 'accepted', type: 'member', at: AT,
+                },
+            }),
+        ),
+    );
+    const seat = {
+        status: accepted.status,
+        error: (await accepted.json() as {
+            error?: string;
+        }).error ?? '',
+    };
+    assertEquals(seat, {
+        status: 409,
+        error: 'no transition from revoked to accepted'
+            + ' for the admin',
+    });
+    const piiPath = '/identities/' + fx.memberA + '/pii';
+    const credentialsPath = '/identities/' + fx.memberA
+        + '/credentials/';
+    assertEquals(
+        await call(fx.db, 'GET', piiPath, token),
+        { status: 403, error: outside('GET', piiPath) },
+    );
+    assertEquals(
+        await call(fx.db, 'GET', credentialsPath, token),
+        {
+            status: 403,
+            error: outside('GET', credentialsPath),
+        },
+    );
+    assertEquals(
+        await call(fx.db, 'DELETE', piiPath, token),
+        { status: 403, error: outside('DELETE', piiPath) },
+    );
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
+Deno.test("B's organization admin cannot write A's service"
+    + ' registration', async () => {
+    const fx = await world();
+    const service = generateIdentifier();
+    await seedServiceIdentity(fx.db, service);
+    await seedSeat(
+        fx.db, fx.organizationA, service, 'member', AT,
+    );
+    const registrationPath = '/identities/' + service
+        + '/registration';
+    const before = await pairCount(fx.db);
+    const seat = await seatInB(fx, service);
+    assertEquals(seat, {
+        status: 404,
+        error: 'Not found: invitations/'
+            + membershipNameOf(fx.organizationB, service),
+    });
+    const write = await call(
+        fx.db, 'PUT', registrationPath,
+        await adminToken(fx.organizationB), REGISTRATION,
+    );
+    assertEquals(write, {
+        status: 403, error: outside('PUT', registrationPath),
+    });
+    assertStrictEquals(await pairCount(fx.db), before);
+});
+
 type Hop = {
     readonly label: string;
     readonly method: string;
@@ -209,13 +371,6 @@ Deno.test('an admin names only co-members on identity'
         email: fx.memberBEmail,
         phone: '',
         bio: '',
-    };
-    const registration = {
-        grant_types: 'client_credentials',
-        redirect_uris: '',
-        jwks: '{"keys":[]}',
-        aud: 'fusion-angle',
-        status: 'active',
     };
     const tokenBody = {
         action: 'issued',
@@ -288,7 +443,7 @@ Deno.test('an admin names only co-members on identity'
             method: 'PUT',
             pathOf: (id) =>
                 '/identities/' + id + '/registration',
-            body: registration,
+            body: REGISTRATION,
             coMember: 400,
             coMemberError: SERVICE_KIND,
         },

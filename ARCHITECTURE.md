@@ -923,6 +923,15 @@ that same document. It does not write a seat. Decline
 and revoke land their states on it. The invitee reads
 their own pending invitation on the identity nest.
 
+A seat is an accepted membership. No organization admin
+seats an identity that has not accepted: a person's seat
+is its own accept of an invitation, and the members
+statement creates an AI or a service member, identity
+and seat in one statement. An organization admin
+restores a removed seat (`removed` → `accepted`),
+whoever removed it, and makes no other. A declined,
+revoked, or removed membership is invited again.
+
 A person joins only by invitation: the members statement
 creates an AI or a service, never a person. The
 invitation (`postOrganizationInvitation`,

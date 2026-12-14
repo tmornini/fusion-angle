@@ -218,18 +218,7 @@ async () => {
 Deno.test('a grant of an accepted membership is 409'
 + ' and appends nothing', async () => {
     const db = await freshDb();
-    const seated = await handleRequest(db, apiRequest({
-        method: 'PUT',
-        path: '/organizations/' + STARK
-            + '/invitations/' + SARAH_NAME,
-        token: await organizationToken(),
-        body: {
-            state: 'accepted', type: 'member', at: AT,
-        },
-        headers: { 'If-None-Match': '*' },
-    }));
-    assertStrictEquals(seated.status, 201);
-    await seated.body?.cancel();
+    await seedSeat(db, STARK, SARAH, 'member', AT);
     const before = (await db.messagePairs.getAll()).length;
     const res = await invite(db);
     assertStrictEquals(res.status, 409);
@@ -685,7 +674,10 @@ Deno.test('a stale invitation tag is 412', async () => {
         }, etag,
     ));
     assertStrictEquals(res.status, 412);
-    await res.body?.cancel();
+    assertEquals(await res.json(), {
+        error: 'If-Match does not match the current'
+            + ' document at /invitations/' + id,
+    });
     assertStrictEquals(
         (await db.messagePairs.getAll()).length, before,
     );
