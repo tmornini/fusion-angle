@@ -307,8 +307,9 @@ not repeat the note in every case.
   pause is BLOCKED. A miss with the pause in
   place is FAIL of the exploratory half.
   I22 also enables `Fetch` before its navigation, on
-  its own narrower pattern, and answers its one
-  paused GET with a 500 instead of continuing it.
+  its own narrower pattern, and answers the first of
+  its two paused GETs, `loadInto`'s, with a 500,
+  continuing the header stats GET.
 - Reduced motion is `Emulation.setEmulatedMedia`.
 - List pages wait on the card count — never screenshot
   early.
@@ -787,7 +788,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
 
 ## A. Build & Setup
 
-- [ ] **A1** Run `./bin/build` from a clean working directory. PASS: exits 0, prints no errors, creates `~/Desktop/fusion-angle-${SHA}.zip`.
+- [ ] **A1** Run `./bin/build` from a clean working directory. PASS: exits 0, prints no errors, creates `~/Desktop/fusion-angle-<short SHA>.zip` (`git rev-parse --short HEAD`).
   Pin: exploratory — the exit code and the ZIP
        file appearing on disk
 - [ ] **A2** Unzip the A1 ZIP (or run `./bin/build --no-zip /tmp/fusion-test/`). PASS: the temp dir contains the `fusion-angle` executable and `site/` with content-hashed assets — `assets/app.<hash>.js` (plus its code-split chunks), `assets/styles.<hash>.css`, the `pages-*.<hash>.css` bundles, and the `*.<hash>.woff2` fonts, where each `<hash>` is sixteen lowercase hex digits that change with the file's content, so read a build's names from its `site/asset-manifest.json` rather than expecting fixed ones — 18 page directories (`api-documentation`, `auth`, `billing`, `dashboard`, `design-system`, `flows`, `ideas`, `identities`, `identity-providers`, `identity-tokens`, `invitations`, `landing`, `members`, `not-found`, `organization`, `projects`, `records`, `workbox`) with 26 HTML page files (including `api-documentation/index.html`, `auth/set-password.html`, `flows/stats.html`, `identities/index.html`, `identities/detail.html`, `identity-providers/index.html`, `identity-tokens/index.html`, and `invitations/index.html`), plus root `index.html`. The samples under `api-documentation/samples/` are generated JSON, not PAGE_REGISTRY pages — do not count them as the 26.
@@ -5581,6 +5582,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   before WB14. If the WO is already archived,
   DEFERRED on WB14 — not FAIL. Open it in the box
   in two tabs.
+  In tab 1, type a value into a field first and leave
+  it unsent: a shown tab repaints on the bell and a
+  hidden one reads once when shown, so a value typed
+  only after tab 2's save meets the fresh head, and
+  its submit answering 200 is not a FAIL.
   In tab 2, open the bound record on the Records page.
   The Instances section sits below the fold at
   1280×800 — `scrollIntoView` the row's
@@ -5588,8 +5594,8 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   "center"`), then click it. Do not click the
   record-type header Edit (that opens the type form).
   Change an instance value and Save so the head etag
-  advances (or drive a second transition). In tab
-  1, edit a value and transition. PASS: tab 1
+  advances (or drive a second transition). Back in
+  tab 1, the typed value stays; transition. PASS: tab 1
   receives 412, re-GETs the instance, re-presents
   the box with a conflict notice and a
   warning toast ("This instance changed
@@ -5611,7 +5617,8 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   convergence.** Subject: the same bound Active WO from
   WB11–WB13. Drive before WB14. If the WO is already
   archived, DEFERRED on WB14 — not FAIL. With a bound
-  WO open in the box, PATCH the same
+  WO open in the box and a value typed in it, unsent
+  (WB19a's order), PATCH the same
   instance from the Records page (save) so the
   head advances; then attempt a value-bearing
   transition in the stale box. PASS: same 412
@@ -7847,9 +7854,13 @@ next case.
   Before navigating, `Fetch.enable` with one pattern,
   `*://localhost:*/api/organizations/*/ideas/` — the
   collection GET `getIdeas` makes inside `loadInto`.
+  The header's `loadHeaderStats` (`getDashboardStats`)
+  sends a second GET on the same pattern about a
+  millisecond later; continue it with
+  `Fetch.continueRequest`.
   Never `/api/authentication/*`, and never a 401: a
   401 drives refresh, not the error state. Do not
-  `wait_for_load` before answering. Answer the
+  `wait_for_load` before answering. Answer the first
   `Fetch.requestPaused` with `Fetch.fulfillRequest`:
   `responseCode` 500, `responseHeaders`
   `[{name: 'content-type', value: 'application/json'}]`,
@@ -8714,7 +8725,8 @@ K30 only describes.
   order (`eOlNZpGQfmCdpSFWXGkzFQ`) at Data
   Capture, unbound. Opening inspects; it does not claim.
   PASS: current node is Data Capture; attribute inputs
-  are disabled and still show their values; transition
+  are disabled and empty — unbound, it
+  has no instance to read; transition
   buttons are shown and disabled; there is no bind
   prompt (WB10b). The typed gate
   (`validateRecordTransition` on CURRENT-node refs) is
@@ -9073,7 +9085,7 @@ them after K8, once the explorer has returned.
        project and no `.env` after teardown
 - [ ] **J3** Verify the ZIP file remains on
   `~/Desktop` for archival. PASS:
-  `fusion-angle-${SHA}.zip` exists.
+  `fusion-angle-<short SHA>.zip` exists.
   Pin: exploratory — the ZIP file's presence on disk
 
 ## SV. Server (Deno + Postgres)
