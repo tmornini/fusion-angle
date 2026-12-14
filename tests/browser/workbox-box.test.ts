@@ -13,6 +13,7 @@ import {
     getRecordInstance,
     getWorkOrders,
     isClaimedAndUnlapsed,
+    patchRecordInstance,
     postWorkOrderTransition,
     putWorkOrderClaim,
     type RequestContext,
@@ -1299,6 +1300,148 @@ Deno.test(
                     );
                     await stays(page, FIXED_DAYS_STAND, SETTLE_MS);
                 },
+            );
+        });
+    },
+);
+
+// A bell rings the box while it holds what the person
+// typed: the values stay, unannounced changes never
+// replace them.
+const BELL_SETTLE_MS = 1500;
+
+function typedField(attributeId: string): string {
+    return `document.querySelector(`
+        + `'#work-order-box [data-attribute-id="${attributeId}"]')`;
+}
+
+function cardsMarked(): string {
+    return `document.querySelectorAll(`
+        + `'[data-work-order-card]')`
+        + `.forEach(c => c.dataset.painted = 'before')`;
+}
+
+const CARDS_REPAINTED = `document.querySelector(`
+    + `'[data-work-order-card][data-painted]') === null`;
+
+Deno.test(
+    'a bell leaves the values typed in the box alone'
+    + ' (WB19a)',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openWorkbox(page, origin);
+            await openRow(page, DATA_CAPTURE);
+            await page.click('#work-order-claim-btn');
+            await page.until(
+                claimOffers('release') + ' && '
+                + submitDisabled(false),
+                'claimed',
+            );
+            const input = typedField(COMPANY_NAME_ID);
+            await page.evaluate(`${input}.value = 'Typed Co'`);
+            await page.evaluate(cardsMarked());
+            await writeBehindPages(origin);
+            await page.until(CARDS_REPAINTED, 'the bell heard');
+            await stays(page, `${input}?.value`, BELL_SETTLE_MS);
+            assertStrictEquals(
+                await page.evaluate<string>(`${input}.value`),
+                'Typed Co',
+            );
+        });
+    },
+);
+
+Deno.test(
+    'a write behind typed values meets the conflict'
+    + ' notice on submit (WB19a)',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const ctx = await adminContext(origin);
+            const workOrderId = generateIdentifier();
+            await createWorkOrderFromFlow(ctx, {
+                workOrderId,
+                flowLinkId: generateIdentifier(),
+                flowId: ONBOARDING_FLOW_ID,
+            });
+            const created = await workOrderOf(ctx, workOrderId);
+            assert(
+                created.instanceId !== undefined
+                && created.recordTypeId !== undefined,
+            );
+            await openWorkbox(page, origin);
+            await page.until(
+                `document.querySelector(`
+                + `${JSON.stringify(cardSelector(workOrderId))})`
+                + ` !== null`,
+                'the new work order card',
+            );
+            await openRow(page, workOrderId);
+            if (await page.evaluate<boolean>(claimOffers('claim'))) {
+                await page.click('#work-order-claim-btn');
+            }
+            await page.until(
+                claimOffers('release') + ' && '
+                + submitDisabled(false),
+                'claimed',
+            );
+            const name = typedField(COMPANY_NAME_ID);
+            const email = typedField(CONTACT_EMAIL_ID);
+            await page.evaluate(
+                `${name}.value = 'Typed Co';`
+                + ` ${email}.value = 'typed@walk.example'`,
+            );
+            await page.evaluate(cardsMarked());
+            // Another tab saves the bound instance: the
+            // box's latched instance is now stale.
+            const instance = await getRecordInstance(
+                ctx, created.recordTypeId, created.instanceId,
+            );
+            await patchRecordInstance(
+                ctx, created.recordTypeId, created.instanceId,
+                instance.message,
+                {
+                    set: [{
+                        attributeId: COMPANY_NAME_ID,
+                        value: 'Behind Co',
+                    }],
+                },
+            );
+            await page.until(CARDS_REPAINTED, 'the bell heard');
+            await stays(page, `${name}?.value`, BELL_SETTLE_MS);
+            assertStrictEquals(
+                await page.evaluate<string>(`${name}.value`),
+                'Typed Co',
+            );
+            // The button sits below the box's fold: scroll it
+            // into view, as a person would, then click it.
+            const submit = `[data-edge-id="${SUBMIT_EDGE_ID}"]`;
+            await page.evaluate(
+                `document.querySelector(${JSON.stringify(submit)})`
+                + `.scrollIntoView({ block: 'center' })`,
+            );
+            await page.click(submit);
+            assert(await page.until<boolean>(
+                `[...document.querySelectorAll('.toast')]`
+                + `.some(t => t.textContent.includes(`
+                + `'This instance changed underneath you'))`
+                + ` && document.querySelector(`
+                + `'#work-order-box .work-order-conflict')`
+                + `?.textContent.includes(`
+                + `'This instance changed underneath you')`
+                + ` === true`,
+                'the conflict notice and its toast',
+            ));
+            await stays(
+                page,
+                `document.querySelector(`
+                + `'#work-order-box .work-order-conflict')`
+                + ` !== null`,
+                SETTLE_MS,
+            );
+            assertStrictEquals(
+                (await workOrderOf(ctx, workOrderId)).nodeId,
+                created.nodeId,
+                'no transition retried',
             );
         });
     },

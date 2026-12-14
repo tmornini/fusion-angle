@@ -5600,12 +5600,13 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   Pin: tests/api-work-order-transition-instance.test.ts
        'value-bearing stale If-Match → 412' (decides the
        server 412 when a transition's held etag is
-       stale); exploratory — the live re-GET, the
-       conflict notice, and the absence of auto-retry (no
-       CLI or browser test exercises the client-side 412
-       recovery in web-app/workbox/work-order-box.ts;
-       `WorkboxDetailPresenter`'s `conflictNotice`
-       rendering carries no test either)
+       stale); tests/browser/workbox-box.test.ts 'a write
+       behind typed values meets the conflict notice on
+       submit (WB19a)' (decides a bell leaves typed
+       values alone, and the stale submit's 412
+       re-presents the box with the notice and its toast
+       and retries nothing); exploratory — the live
+       two-tab drive
 - [ ] **WB19b — Direct instance PATCH vs transition 412
   convergence.** Subject: the same bound Active WO from
   WB11–WB13. Drive before WB14. If the WO is already
