@@ -1,8 +1,6 @@
 # AGENTS.md
 
 This file guides coding agents working in this repository.
-Claude Code reads it through `CLAUDE.md`, a one-line
-`@AGENTS.md` import stub.
 
 ```bash
 ./bin/test                 # memory suite
@@ -965,5 +963,5 @@ op.
 ## How we got here
 
 A Claude-only file that every migration appended
-pins to; now a cross-tool router behind the
-`CLAUDE.md` stub. Maps live in the docs above.
+pins to; now a cross-tool router. Maps live in the docs
+above.
