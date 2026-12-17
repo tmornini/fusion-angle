@@ -10,7 +10,9 @@ import {
     type IdeaDraftFields,
 } from '../app/presenters/index.ts';
 import { showToast } from '../app/toast.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
 import { bindPageListeners } from '../app/page-lifecycle.ts';
 import { reportFault } from '../app/error-helpers.ts';
 import { log } from '../app/logger.ts';
@@ -23,6 +25,7 @@ import { trimStrings } from '../app/format.ts';
 import {
     closeDialog,
     handleDialogClick,
+    holdsOpenDialog,
     isDialogOpen,
 } from '../app/dialog.ts';
 import {
@@ -59,6 +62,7 @@ let state: PanelState | null = null;
 let ideaId: string | null = null;
 let panelEl: HTMLElement | null = null;
 let host: HTMLElement | null = null;
+let rings: RingReader | null = null;
 
 const FIELDS: ReadonlySet<IdeaFieldKey> =
     new Set([
@@ -114,11 +118,20 @@ const TRANSITION_CONFIG:
 };
 
 // The events are bound once, to the panel no repaint
-// replaces.
+// replaces. reread is the page's: it reads the open idea
+// again, or opens another where that one left the list.
 export function initIdeaPanel(
-    panel: HTMLElement, signal: AbortSignal,
+    panel: HTMLElement,
+    reread: () => Promise<void>,
+    signal: AbortSignal,
 ): void {
     panelEl = panel;
+    rings = new RingReader({
+        holdsRead: ideaIsEditing,
+        holdsPaint: () => holdsOpenDialog(panel),
+        reread,
+        closes: document,
+    }, signal);
     host = null;
     ideaId = null;
     state = null;
@@ -138,15 +151,28 @@ export function openIdeaId(): string | null {
     return ideaId;
 }
 
-// Whether the edit form is open, whose typed values opening
-// another idea would drop.
+// Whether a form is open whose typed values opening another
+// idea would drop.
 export function ideaIsEditing(): boolean {
     return state?.kind === 'editing';
 }
 
+// The ideas changed: the panel reads again, now or when the
+// form closes.
+export function ringIdeaPanel(): void {
+    rings?.ring();
+}
+
+// Gives the panel to something other than the open idea, once
+// no dialog of that idea's is open in it.
+export function leaveIdea(leave: () => void): void {
+    rings?.paint(leave);
+}
+
 export async function openIdea(id: string): Promise<void> {
     const panel = panelEl;
-    if (panel === null) {
+    const reader = rings;
+    if (panel === null || reader === null) {
         throw new Error('ideas: an idea opened before the panel');
     }
     ideaId = id;
@@ -161,7 +187,7 @@ export async function openIdea(id: string): Promise<void> {
     // scroll left the last one.
     panel.scrollTop = 0;
     const ctx = sessionContext();
-    await loadInto({
+    await reader.reading(() => loadInto({
         container: next,
         skeleton: buildSkeleton('detail', 1),
         fetch: () => getIdea(ctx, id),
@@ -171,31 +197,45 @@ export async function openIdea(id: string): Promise<void> {
             state = { kind: 'reading', view };
             buildPresenter().renderShell(next);
         },
-    });
+    }));
 }
 
-// A write changed the open idea: read it again and repaint,
-// unless its edit form is open.
+// The open idea, read again and painted over in place.
 export async function reloadIdea(): Promise<void> {
     const id = ideaId;
     const at = host;
+    const panel = panelEl;
     if (
-        id === null || at === null
-        || state?.kind !== 'reading'
+        id === null || at === null || panel === null
+        || state === null
     ) return;
     const fresh = await getIdea(sessionContext(), id);
-    if (host !== at || state?.kind !== 'reading') return;
+    if (host !== at || !rings?.mayTake()) return;
     state = { kind: 'reading', view: fresh };
-    rerender();
+    rings.paint(() => {
+        // Another idea opened while this paint waited.
+        if (host !== at) return;
+        repaintInPlace(
+            panel, () => buildPresenter().renderUpdate(at),
+        );
+    });
 }
 
-// The idea stays open in its new state: the list and the
-// panel repaint from the change notice the write sends.
+// The form closes: the idea as last read shows again, and a
+// change that rang meanwhile is read now.
+function closeForm(view: IdeaWithSubmission): void {
+    state = { kind: 'reading', view };
+    rerender();
+    rings?.release();
+}
+
+// Whether the transition landed. The idea stays open in its
+// new state: the list and the panel repaint from the change
+// notice the write sends.
 async function transitionIdea(
     held: HttpMessage<IdeaEntity>,
     toState: IdeaTransition,
-): Promise<void> {
-    if (!state) return;
+): Promise<boolean> {
     const ctx = sessionContext();
     const cfg = TRANSITION_CONFIG[toState]!;
     try {
@@ -204,12 +244,15 @@ async function transitionIdea(
         );
     } catch (err) {
         reportFault(ctx, cfg.failureToast, err);
-        return;
+        // Read again, so the next try names the newest head.
+        ringIdeaPanel();
+        return false;
     }
     showToast(
         cfg.successToast,
         cfg.successVariant,
     );
+    return true;
 }
 
 function buildPresenter():
@@ -280,11 +323,7 @@ function handleIdeaActions(
             if (state.kind !== 'editing') {
                 return true;
             }
-            state = {
-                kind: 'reading',
-                view: state.view,
-            };
-            rerender();
+            closeForm(state.view);
             return true;
         case 'save':
             void handleSave();
@@ -311,6 +350,7 @@ function handleIdeaActions(
         case 'send-back-confirm':
             void handleSendBackConfirm(
                 state.view.idea.message,
+                actionEl?.closest('dialog') ?? null,
             );
             return true;
         default:
@@ -318,13 +358,23 @@ function handleIdeaActions(
     }
 }
 
+let sendingBack = false;
+
+// The dialog closes once the idea is sent back: a refusal
+// leaves it open with the reason typed in it.
 async function handleSendBackConfirm(
     held: HttpMessage<IdeaEntity>,
+    dialog: HTMLDialogElement | null,
 ): Promise<void> {
-    closeDialog('approval-send-back');
-    await transitionIdea(
-        held, 'sent_back',
-    );
+    if (sendingBack) return;
+    sendingBack = true;
+    try {
+        if (await transitionIdea(held, 'sent_back')) {
+            dialog?.close();
+        }
+    } finally {
+        sendingBack = false;
+    }
 }
 
 function onInput(
@@ -367,11 +417,7 @@ function onDocumentKeydown(
         return;
     }
     e.preventDefault();
-    state = {
-        kind: 'reading',
-        view: state.view,
-    };
-    rerender();
+    closeForm(state.view);
 }
 
 async function handleSave(): Promise<void> {
@@ -400,11 +446,13 @@ async function handleSave(): Promise<void> {
         }
     }
     let saved: HttpMessage<IdeaEntity>;
+    // Inside the reader: a read sent before the save, which
+    // could land after it, is dropped and read again.
     try {
-        saved = await putIdea(ctx, held, {
+        saved = await rings!.reading(() => putIdea(ctx, held, {
             ...documentFieldsOf(held),
             ...trimStrings(patch),
-        });
+        }));
     } catch (err) {
         log.error(
             'putIdea failed', 'ideas', err,
@@ -420,9 +468,5 @@ async function handleSave(): Promise<void> {
     // the change notice the save sent reads the idea again,
     // with any submission the save recorded.
     if (!state || host !== at) return;
-    state = {
-        kind: 'reading',
-        view: { ...state.view, idea: ideaOf(saved) },
-    };
-    rerender();
+    closeForm({ ...state.view, idea: ideaOf(saved) });
 }

@@ -58,6 +58,23 @@ let picker: CardPicker | null = null;
 export async function init(
     params?: Record<string, string>,
 ): Promise<void> {
+    populateIcons([
+        ['#create-btn-icon', iconPlus(ICON_SIZE.base, '')],
+    ]);
+    $('#create-record-btn', document)
+        ?.addEventListener(
+            'click',
+            () => navigateTo('record-create'),
+            { signal },
+        );
+    await load(params);
+}
+
+// The page's reads, which Try Again and the first record of
+// an empty list run again; what init binds stays bound once.
+async function load(
+    params?: Record<string, string>,
+): Promise<void> {
     const recordsListEl = $required(
         '#records-list', document,
     );
@@ -72,7 +89,7 @@ export async function init(
         container: recordsListEl,
         skeleton: buildSkeleton('card-list', 4),
         fetch: () => getRecords(ctx),
-        retry: () => init(params),
+        retry: () => load(params),
         emptyState: {
             icon: iconDatabase(ICON_SIZE['2xl'], ''),
             title: 'No Records Yet',
@@ -90,7 +107,7 @@ export async function init(
                     document,
                 )?.classList.add('hidden');
                 subscribeOnce(
-                    subscribeRecordChanges, init,
+                    subscribeRecordChanges, () => load(),
                     err => handlePageLoadError('records', err),
                 );
             },
@@ -101,17 +118,6 @@ export async function init(
             );
         },
     });
-
-    populateIcons([
-        ['#create-btn-icon', iconPlus(ICON_SIZE.base, '')],
-    ]);
-
-    $('#create-record-btn', document)
-        ?.addEventListener(
-            'click',
-            () => navigateTo('record-create'),
-            { signal },
-        );
     await opened;
 }
 

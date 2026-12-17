@@ -124,7 +124,7 @@ export function buildFlowPanel(v: FlowPanelView): SafeHtml {
                 >${
                 iconBarChart(ICON_SIZE.base, '')
             } Statistics</button>
-            <a class="btn btn-primary"
+            <a id="flow-designer-link" class="btn btn-primary"
                 href="${buildPageUrl(
                     'flow-detail', { flowId: v.id },
                 )}">Open in designer</a>

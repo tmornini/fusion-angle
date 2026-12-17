@@ -8140,18 +8140,20 @@ next case.
   the same way. Focus Edit, or on Flows the panel's
   "Open in designer", or on the Workbox the box's
   Claim, then change that item in another tab. PASS:
-  the panel repaints and focus rests on it. Focus never
-  falls to the top of the page, and focus held on a
-  list card or outside the panel stays where it was.
-  Pin: tests/browser/records.test.ts 'a repaint that
-       takes the focused control leaves focus on the
-       panel'; the same name in
-       tests/browser/ideas.test.ts,
-       tests/browser/projects.test.ts, and
-       tests/browser/flows.test.ts;
+  the panel repaints and focus rests on the same
+  control. Focus never falls to the top of the page, and
+  focus held on a list card or outside the panel stays
+  where it was.
+  Pin: tests/browser/records.test.ts 'Edit and Cancel
+       leave focus on the panel, and a bell on its
+       control'; the same name in
+       tests/browser/ideas.test.ts and
+       tests/browser/projects.test.ts;
+       tests/browser/flows.test.ts 'a repaint keeps
+       focus on the panel's control';
        tests/browser/workbox-box.test.ts 'a bell's
-       repaint leaves focus in the box' and 'a bell that
-       shows a failed box again takes no focus';
+       repaint leaves focus on its control' and 'a bell
+       that shows a failed box again takes no focus';
        exploratory — the next Tab's landing place
 
 ---

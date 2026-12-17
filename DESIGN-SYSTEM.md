@@ -244,9 +244,12 @@ Whether the panel is under the list is asked of the
 layout (`isUnder`), never of a breakpoint named again in
 script, and a pick then scrolls to the panel. A repaint
 never drops focus to `<body>`: a card that held focus
-hands it to its item's card (`repaintCards`), and a panel
-that loses the control holding focus takes it itself
-(`repaintPanel`), so each panel carries `tabindex="-1"`.
+hands it to its item's card (`repaintCards`), a panel read
+again in place hands it to the control drawn in the old
+one's place and stays scrolled where it was
+(`repaintInPlace`), and a panel that draws no such control
+takes it itself (`repaintPanel`), so each panel carries
+`tabindex="-1"`.
 The address names the open item through `itemAddress`
 (`web-app/app/item-address.ts`).
 
@@ -256,14 +259,14 @@ its list does is under it'; tests/item-address.test.ts
 tests/browser/ideas.test.ts 'the arrow keys walk the cards
 and open them', 'under the list the arrow keys move focus
 only', 'under the list a card click scrolls to the panel',
-'a repaint that takes the focused control leaves focus on
-the panel', and 'a list repaint keeps focus on its card';
+'Edit and Cancel leave focus on the panel, and a bell on
+its control', and 'a list repaint keeps focus on its card';
 tests/browser/flows.test.ts 'the arrow keys walk the cards
 and open them'; tests/browser/records.test.ts 'the arrow
 keys on a reorder handle move its card and open nothing';
 tests/browser/workbox-box.test.ts 'the arrow keys walk the
-rows and open them' and 'a bell's repaint leaves focus in
-the box'.
+rows and open them' and 'a bell's repaint leaves focus on
+its control'.
 
 When groups exist, use native `<optgroup label>` —
 introducing case: AI-member model picker

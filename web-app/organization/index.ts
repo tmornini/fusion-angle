@@ -1,4 +1,4 @@
-import { $ } from '../app/dom.ts';
+import { $, $required } from '../app/dom.ts';
 import {
     createPageAbort,
     bindPageListeners,
@@ -67,6 +67,7 @@ import {
 } from '../app/page-performance.ts';
 import { initDragReorder } from '../app/drag-reorder.ts';
 import { ListSelection } from '../app/list-selection.ts';
+import { repaintInPlace } from '../app/card-picker.ts';
 import {
     nextPosition,
 } from '../app/drag-reorder-positions.ts';
@@ -237,6 +238,18 @@ function organizationAndStats(
     ]);
 }
 
+// The active objectives as first drawn: the list, which the
+// reorder and the selection are bound to, and the announcer
+// beside it.
+type ActiveObjectives = {
+    readonly frame: HTMLElement;
+    readonly list: HTMLElement;
+};
+
+let activeObjectives: ActiveObjectives | null = null;
+
+// A later paint gives the first one's list its rows, so the
+// group selected in it stays selected.
 function paintObjectives(
     data: ObjectivesData,
 ): void {
@@ -250,24 +263,33 @@ function paintObjectives(
         );
     const box = $('#objectives-box', document);
     if (!box) return;
-    setHtml(box, presenter.buildBox());
+    repaintInPlace(box, () => {
+        setHtml(box, presenter.buildBox());
+        const frame = $('[data-active-objectives]', box);
+        if (activeObjectives === null) {
+            if (frame !== null) activeObjectives = bindActive(frame);
+            return;
+        }
+        const { frame: kept, list } = activeObjectives;
+        if (frame === null) {
+            list.replaceChildren();
+            return;
+        }
+        list.replaceChildren(
+            ...$required('[data-list="active"]', frame).children,
+        );
+        frame.replaceWith(kept);
+    });
+}
 
-    const activeList = $(
-        '[data-list="active"]', box,
-    );
-    if (!activeList) return;
-    // Each paint draws a new list: the last one's
-    // selection goes with it.
-    objectivesPaint?.abort();
-    const paint = new AbortController();
-    objectivesPaint = paint;
-    const painted = AbortSignal.any([signal, paint.signal]);
+function bindActive(frame: HTMLElement): ActiveObjectives {
+    const list = $required('[data-list="active"]', frame);
     // Objectives open nothing, and have no action that runs
     // on many: a group only moves.
     const selection = new ListSelection<
         HttpMessage<ObjectiveEntity>
     >({
-        list: activeList,
+        list,
         cardAttribute: 'data-objective-id',
         noun: { one: 'objective', many: 'objectives' },
         openId: () => null,
@@ -275,30 +297,27 @@ function paintObjectives(
             const held = heldObjective(id);
             return held === undefined ? [] : [held];
         }),
-        nameOf: m => objectiveName(data, m),
+        nameOf: objectiveName,
         actions: [],
         save: saveObjectivePosition,
         reread: () => void renderObjectives(),
-    }, painted);
+    }, signal);
     initDragReorder(
-        activeList,
+        list,
         '[data-objective-id]',
         'data-objective-id',
         (id, newPosition) =>
             void saveObjectivePosition(id, newPosition),
         selection,
     );
+    return { frame, list };
 }
 
-// The selection on the objectives list last painted.
-let objectivesPaint: AbortController | null = null;
-
 function objectiveName(
-    data: ObjectivesData,
     message: HttpMessage<ObjectiveEntity>,
 ): string {
     const id = message.body().toValue().id;
-    const def = data.defs.get(id);
+    const def = heldObjectives?.defs.get(id);
     if (!def) {
         throw new Error(`objective definition missing for ${id}`);
     }
@@ -392,7 +411,12 @@ export async function init(): Promise<void> {
     if (!container) return;
     pageContainer = container;
     bindStableListeners(container);
+    await load(container);
+}
 
+// The page's reads, which Try Again runs again; what init
+// binds stays bound once.
+async function load(container: HTMLElement): Promise<void> {
     setHtml(
         container,
         buildSkeleton('detail', 4),
@@ -448,7 +472,7 @@ export async function init(): Promise<void> {
         );
         $('[data-retry-btn]', container)
             ?.addEventListener(
-                'click', () => init(),
+                'click', () => void load(container),
                 { signal },
             );
         return;

@@ -41,6 +41,12 @@ function isDialogOpen(): boolean {
     return document.querySelector('dialog[open]') !== null;
 }
 
+// Whether a dialog a panel draws is open: a repaint of the
+// panel would close it, and drop what was typed in it.
+function holdsOpenDialog(panel: HTMLElement): boolean {
+    return panel.querySelector('dialog[open]') !== null;
+}
+
 function initTabs(
     tabSelector: string,
     panelSelector: string,
@@ -191,6 +197,7 @@ export {
     openDialog,
     closeDialog,
     clickedOutside,
+    holdsOpenDialog,
     initTabs,
     isDialogOpen,
 };

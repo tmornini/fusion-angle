@@ -19,11 +19,13 @@ import { CardPicker, repaintPanel } from
     '../app/card-picker.ts';
 import {
     initProjectPanel,
+    leaveProject,
     openProject,
     openProjectId,
     projectIsEditing,
     projectHoldsInput,
     reloadProject,
+    ringProjectPanel,
 } from './project-panel.ts';
 import {
     getProjects,
@@ -152,7 +154,7 @@ function onProjectsLoaded(
 ): Promise<void> {
     // scoreMap already filled by the boot fetch wave.
     panel.classList.remove('hidden');
-    initProjectPanel(panel, signal);
+    initProjectPanel(panel, rereadPanel, signal);
 
     projectState =
         buildInitialProjectListState(projects);
@@ -312,9 +314,8 @@ function isListed(id: string): boolean {
     );
 }
 
-// A write here or in another tab: list again, then read the
-// open project again. One that is gone gives way to the
-// first card, unless its form is open.
+// A write here or in another tab: list again, then ring the
+// panel, which reads now or when its form closes.
 async function refresh(): Promise<void> {
     const ctx = sessionContext();
     const [projects, scores] = await Promise.all([
@@ -326,21 +327,29 @@ async function refresh(): Promise<void> {
     );
     scoreMap = scores;
     rerenderProjects();
+    ringProjectPanel();
+}
+
+// The open project again. One that is gone gives way to the
+// first card.
+async function rereadPanel(): Promise<void> {
     const open = openProjectId();
     if (open !== null && isListed(open)) {
         await reloadProject();
         return;
     }
-    if (projectIsEditing()) return;
+    leaveProject(openFirstProject);
+}
+
+function openFirstProject(): void {
     const first = picker!.firstId();
     if (first === null) {
         repaintPanel(panelEl!, () => panelEl!.replaceChildren());
         return;
     }
     putAddress(itemAddress(getHref(), first));
-    const opened = openProject(first);
+    void openProject(first);
     picker!.markOpen();
-    await opened;
 }
 
 function rerenderProjects(): void {

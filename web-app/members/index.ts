@@ -120,14 +120,6 @@ function currentMemberId(): string {
 export async function init(
     params?: Record<string, string>,
 ): Promise<void> {
-    const memberList = $required(
-        '#member-list', document,
-    );
-    const panel = $required('#member-panel', document);
-    // The named member's read, so the page is ready once
-    // both sides have painted.
-    let opened: Promise<void> = Promise.resolve();
-
     populateIcons([
         ['#add-member-btn-icon', iconPersonPlus(ICON_SIZE.base, '')],
         ['#member-search-icon', iconSearch(ICON_SIZE.base, '')],
@@ -164,12 +156,27 @@ export async function init(
         );
     }
 
+    await load(params);
+}
+
+// The page's reads, which Try Again runs again; what init
+// binds stays bound once.
+async function load(
+    params: Record<string, string> | undefined,
+): Promise<void> {
+    const memberList = $required(
+        '#member-list', document,
+    );
+    const panel = $required('#member-panel', document);
+    // The named member's read, so the page is ready once
+    // both sides have painted.
+    let opened: Promise<void> = Promise.resolve();
     const ctx = sessionContext();
     await loadInto({
         container: memberList,
         skeleton: buildSkeleton('table', 5),
         fetch: async () => ({ members: await getMembers(ctx) }),
-        retry: () => init(params),
+        retry: () => load(params),
         onData: loaded => {
             membersState =
                 buildInitialManagedMembersState(

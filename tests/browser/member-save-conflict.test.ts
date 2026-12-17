@@ -1,7 +1,8 @@
 import { assert, assertEquals } from '@std/assert';
 import {
     adminToken, type Origin, type Page, type PausedRequest,
-    useBrowser, withAdminPage, withHeldRequests,
+    rewriteBehind, stays, stored, useBrowser, withAdminPage,
+    withHeldRequests,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
@@ -19,11 +20,13 @@ import { operationIdHeader } from '../operation-id-header.ts';
 // the page came from: a save over another organization
 // admin's newer write is refused, never lost.
 const browser = useBrowser();
+// Time enough for a read that should not come.
+const HELD_MS = 400;
 // Claude Opus 4.8, seeded at Stark.
 const AI_ID = 'wUkEhqRIJPaecPaeCOKZUg';
 // The signed-in organization admin.
 const PERSON_ID = 'XXZruirZyAOoRpNxaDnpSA';
-const REFUSAL = 'If-Match does not match';
+const REFUSAL = 'this changed since you opened it';
 
 type Stored = Readonly<Record<string, unknown>>;
 
@@ -121,30 +124,6 @@ const KINDS = {
         failedToast: 'Failed to save member',
     },
 } as const satisfies Record<string, Kind>;
-
-async function stored(origin: Origin, path: string): Promise<Stored> {
-    return (await GET<Stored>(
-        origin.db, path, await adminToken(), operationIdHeader(),
-    )).body().toValue();
-}
-
-// Another organization admin's save: the document as it is
-// read now, with `change`, latched on that read.
-async function rewriteBehind(
-    origin: Origin, path: string, change: Stored,
-): Promise<void> {
-    const token = await adminToken();
-    const read = await GET<Stored>(
-        origin.db, path, token, operationIdHeader(),
-    );
-    const { id: _id, ...body } = read.body().toValue();
-    await PUT(
-        origin.db, path, { ...body, ...change }, token,
-        operationIdHeader([
-            ['If-Match', read.query('header.etag').toText()],
-        ]),
-    );
-}
 
 // Ends the member's seat, latched on its read.
 async function removeMembership(
@@ -543,18 +522,6 @@ function personReadsAfter(mark: number): string {
         + `${JSON.stringify(PERSON_READ)}) && r.sent > ${mark})`;
 }
 
-// A refresh's last request is its seats read, sent once its
-// person read has answered: true once a refresh sent after
-// `mark` has had that answered.
-function refreshAnsweredAfter(mark: number): string {
-    return `(() => {
-        const read = ${personReadsAfter(mark)}[0];
-        return read !== undefined && ${REQUESTS}.some(r =>
-            r.path.endsWith('/memberships/')
-            && r.sent > read.ended && r.ended > 0);
-    })()`;
-}
-
 Deno.test(
     'Cancel shows what another person saved meanwhile',
     async () => {
@@ -571,19 +538,20 @@ Deno.test(
             const mark = await page.evaluate<number>(
                 'performance.now()',
             );
+            await page.evaluate(
+                `document.querySelector('[data-member-id]')`
+                + `.dataset.painted = 'before'`,
+            );
             await rewriteBehind(origin, path, { [kind.field]: 'Theirs' });
             await page.until(
-                refreshAnsweredAfter(mark),
-                'the bell\'s refresh answered',
+                `document.querySelector(`
+                + `'[data-member-id][data-painted]') === null`,
+                'the list repainted',
             );
-            // A second would be a refresh no write here began,
-            // which could read the title before theirs.
-            assertEquals(
-                await page.evaluate<number>(
-                    `${personReadsAfter(mark)}.length`,
-                ),
-                1,
-            );
+            // The open form holds the panel's read.
+            const reads = `${personReadsAfter(mark)}.length`;
+            await stays(page, reads, HELD_MS);
+            assertEquals(await page.evaluate<number>(reads), 0);
             await clickCancel(page);
             await readModeShows(page, kind, 'Theirs');
         });
@@ -632,9 +600,8 @@ const TITLE_SAVED = 'Chief Operating Officer';
 const PHONE_THEIRS = '+1 (555) 000-1111';
 const PHONE_MINE = '+1 (555) 987-6543';
 
-// The profile PUT's own notify also starts a refresh that
-// supersedes the read, so this case pins the behavior but
-// does not isolate the PII-hop failure path.
+// The title lands and the phone does not. The page holds the
+// head the title landed, and Cancel reads the phone again.
 Deno.test(
     'Cancel after a refused contact hop shows the stored phone,'
     + ' and the next save lands',

@@ -4,13 +4,12 @@ import {
     createElement, isFormField,
 } from '../app/dom.ts';
 import { showToast } from '../app/toast.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
 import { bindPageListeners } from
     '../app/page-lifecycle.ts';
-import {
-    extractErrorMessage,
-    reportFault,
-} from '../app/error-helpers.ts';
+import { reportFault } from '../app/error-helpers.ts';
 import {
     makeFieldKeyValidator,
 } from '../app/field-key-validator.ts';
@@ -98,9 +97,7 @@ let state: PageState | null = null;
 let projectId: string | null = null;
 let panelEl: HTMLElement | null = null;
 let host: HTMLElement | null = null;
-// A change landed while the edit form was open: the form
-// stays, and closing it reads the project again.
-let stale = false;
+let rings: RingReader | null = null;
 
 const FIELDS: ReadonlySet<ProjectFieldKey> =
     new Set([
@@ -191,15 +188,24 @@ function holdProject(
 }
 
 // The events are bound once, to the panel and the dialogs
-// no repaint replaces.
+// no repaint replaces. reread is the page's: it reads the
+// open project again, or opens another where that one left
+// the list.
 export function initProjectPanel(
-    panel: HTMLElement, signal: AbortSignal,
+    panel: HTMLElement,
+    reread: () => Promise<void>,
+    signal: AbortSignal,
 ): void {
     panelEl = panel;
+    rings = new RingReader({
+        holdsRead: projectIsEditing,
+        holdsPaint: scoresMoved,
+        reread,
+        closes: document,
+    }, signal);
     host = null;
     projectId = null;
     state = null;
-    stale = false;
     bindPageListeners(panel, {
         click: e => onClick(e),
         input: e => onInput(e),
@@ -249,20 +255,35 @@ export function projectIsEditing(): boolean {
 
 // Whether anything typed or dragged here is unsaved.
 export function projectHoldsInput(): boolean {
-    return projectIsEditing()
-        || (host !== null && slidersMoved(host));
+    return projectIsEditing() || scoresMoved();
+}
+
+function scoresMoved(): boolean {
+    return host !== null && slidersMoved(host);
+}
+
+// What the panel shows changed: it reads again, now or when
+// its form closes.
+export function ringProjectPanel(): void {
+    rings?.ring();
+}
+
+// Gives the panel to something other than the open project,
+// once the person lets go of it.
+export function leaveProject(leave: () => void): void {
+    rings?.paint(leave);
 }
 
 export async function openProject(id: string): Promise<void> {
     const panel = panelEl;
-    if (panel === null) {
+    const reader = rings;
+    if (panel === null || reader === null) {
         throw new Error(
             'projects: a project opened before the panel',
         );
     }
     projectId = id;
     state = null;
-    stale = false;
     const next = createElement('div');
     // The id names this load's phases in the page's
     // measurements.
@@ -276,55 +297,50 @@ export async function openProject(id: string): Promise<void> {
     // The objectives' definitions load before the first
     // paint, so the buttons they decide arrive with the
     // card and nothing below them jumps.
-    await loadInto({
+    await reader.reading(() => loadInto({
         container: next,
         skeleton: buildSkeleton('detail', 4),
-        fetch: async () => {
-            const data = await loadProjectDetailData(id, ctx);
-            return {
-                data,
-                defs: await readObjectiveDefinitions(data),
-            };
-        },
+        fetch: () => readProject(id, ctx),
         retry: () => void openProject(id),
-        onData: ({ data, defs }) => {
+        onData: (read) => {
             if (host !== next) return;
-            state = {
-                kind: 'reading',
-                view: data.view,
-                message: data.message,
-                flows: data.flows,
-            };
+            state = reduceProjectSave(read.data);
             buildPresenter().renderShell(next);
             initTabs('[data-tab]', '.tab-panel', 'active');
-            paintActionBar(next, data, defs);
+            paintActionBar(next, read);
         },
-    });
+    }));
 }
 
-// A write changed the open project: read it again and
-// repaint. An open edit form keeps its fields and the head
-// they were read from; the actions and objectives repaint.
+// Everything the panel paints of one project.
+async function readProject(
+    id: string, ctx: RequestContext,
+): Promise<ProjectRead> {
+    const data = await loadProjectDetailData(id, ctx);
+    return { data, defs: await readObjectiveDefinitions(data) };
+}
+
+// The open project, read again and painted over in place.
 export async function reloadProject(): Promise<void> {
     const id = projectId;
     const at = host;
-    if (id === null || at === null || state === null) return;
-    const data = await loadProjectDetailData(
-        id, sessionContext(),
-    );
-    if (host !== at || state === null) return;
-    if (state.kind === 'editing') {
-        stale = true;
-    } else {
-        state = {
-            kind: 'reading',
-            view: data.view,
-            message: data.message,
-            flows: data.flows,
-        };
-        rerender();
-    }
-    await paintActionBarAndObjectives(at, data);
+    const panel = panelEl;
+    if (
+        id === null || at === null || panel === null
+        || state === null
+    ) return;
+    const read = await readProject(id, sessionContext());
+    if (host !== at || !rings?.mayTake()) return;
+    state = reduceProjectSave(read.data);
+    rings.paint(() => {
+        // Another project opened while this paint waited.
+        if (host !== at) return;
+        repaintInPlace(panel, () => {
+            buildPresenter().renderUpdate(at);
+            paintActionBar(at, read);
+        });
+        reconcileActionBarVisibility();
+    });
 }
 
 function buildPresenter():
@@ -376,11 +392,13 @@ function closeEditForm(): void {
         flows: state.flows,
     };
     rerender();
-    if (stale) {
-        stale = false;
-        void reloadProject();
-    }
+    rings?.release();
 }
+
+const CONFIRM_FAILED = {
+    approve: 'Failed to approve project',
+    archive: 'Failed to archive project',
+} as const;
 
 async function onConfirmClick(
     e: Event,
@@ -397,13 +415,12 @@ async function onConfirmClick(
     const ctx = sessionContext();
     try {
         holdProject(await write(ctx, state.message));
-        closeDialog(dialog);
     } catch (err) {
-        const message = extractErrorMessage(err);
-        showToast(message, 'error');
-        closeDialog(dialog);
-        throw err;
+        reportFault(ctx, CONFIRM_FAILED[dialog], err);
+        // Read again, so the next try names the newest head.
+        ringProjectPanel();
     }
+    closeDialog(dialog);
 }
 
 function onClick(
@@ -528,6 +545,9 @@ function onInput(
     if (!(target instanceof Element)) return;
     if (target.matches('input[type="range"]')) {
         onSliderInput(target as HTMLInputElement);
+        // Not mid-drag: a paint would take the slider from
+        // under the pointer.
+        if (e.type === 'change') rings?.release();
         return;
     }
     if (!state || state.kind !== 'editing') {
@@ -547,9 +567,7 @@ function onInput(
     };
 }
 
-// A dragged objective slider reads out its signed value, and
-// Save enables while any slider sits off the value it was
-// painted with.
+// A dragged objective slider reads out its signed value.
 function onSliderInput(slider: HTMLInputElement): void {
     const row = slider.closest('.project-objective-row');
     if (!row || !host) return;
@@ -564,12 +582,16 @@ function onSliderInput(slider: HTMLInputElement): void {
         const sign = v > 0 ? '+' : '';
         valueEl.textContent = sign + String(v);
     }
+    judgeScoreSave(host);
+}
+
+// Save enables while any slider sits off the value it was
+// painted with.
+function judgeScoreSave(at: HTMLElement): void {
     const saveBtn = $button(
-        '[data-action="save-objectives"]', host,
+        '[data-action="save-objectives"]', at,
     );
-    if (saveBtn) {
-        saveBtn.disabled = !slidersMoved(host);
-    }
+    if (saveBtn) saveBtn.disabled = !slidersMoved(at);
 }
 
 function slidersMoved(container: HTMLElement): boolean {
@@ -666,11 +688,21 @@ async function handleSave(): Promise<void> {
         }
     }
     showToast('Project saved', 'success');
-    let data;
+    await rings?.reading(
+        () => showSaved(at, projectId, ctx),
+    );
+}
+
+// A save's reload closes its form. Moved scores stay as
+// they are: the objectives paint when they are let go.
+async function showSaved(
+    at: HTMLElement | null,
+    projectId: string,
+    ctx: RequestContext,
+): Promise<void> {
+    let read: ProjectRead;
     try {
-        data = await loadProjectDetailData(
-            projectId, ctx,
-        );
+        read = await readProject(projectId, ctx);
     } catch (err) {
         reportFault(
             ctx, 'Failed to reload project', err,
@@ -678,10 +710,11 @@ async function handleSave(): Promise<void> {
         return;
     }
     if (host !== at || at === null) return;
-    stale = false;
-    state = reduceProjectSave(data);
+    state = reduceProjectSave(read.data);
     rerender();
-    await paintActionBarAndObjectives(at, data);
+    rings?.paint(() => {
+        if (host === at) paintActionBar(at, read);
+    });
 }
 
 async function handleNewFlowSubmit(
@@ -724,18 +757,6 @@ async function handleNewFlowSubmit(
     });
 }
 
-// Paint the action bar + objectives section from already-
-// held rows. Only getCurrentObjectiveDefinitions is a
-// dependent follow-up fetch (needs active objective ids).
-async function paintActionBarAndObjectives(
-    at: HTMLElement,
-    data: ActionBarData,
-): Promise<void> {
-    const defs = await readObjectiveDefinitions(data);
-    if (host !== at) return;
-    paintActionBar(at, data, defs);
-}
-
 type ActionBarData = Pick<
     ProjectDetailData,
     'view' | 'active' | 'scoring'
@@ -744,6 +765,11 @@ type ActionBarData = Pick<
 type ObjectiveDefinitions = Awaited<
     ReturnType<typeof getCurrentObjectiveDefinitions>
 >;
+
+type ProjectRead = {
+    readonly data: ProjectDetailData;
+    readonly defs: ObjectiveDefinitions;
+};
 
 function readObjectiveDefinitions(
     data: ActionBarData,
@@ -756,8 +782,7 @@ function readObjectiveDefinitions(
 
 function paintActionBar(
     at: HTMLElement,
-    data: ActionBarData,
-    defs: ObjectiveDefinitions,
+    { data, defs }: ProjectRead,
 ): void {
     const pid = projectId;
     if (!pid || !panelEl) return;
@@ -816,6 +841,15 @@ function paintActionBar(
     });
 }
 
+// A slider moved off its score, and what it would save.
+type ScoreMove = {
+    readonly slider: HTMLInputElement;
+    readonly move: {
+        readonly objectiveId: string;
+        readonly score: number;
+    };
+};
+
 async function handleSaveObjectives(
     projectId: string,
 ): Promise<void> {
@@ -826,14 +860,8 @@ async function handleSaveObjectives(
     const rows = $$(
         '.project-objective-row', section,
     );
-    const baselineMoves: {
-        objectiveId: string;
-        score: number;
-    }[] = [];
-    const actualMoves: {
-        objectiveId: string;
-        score: number;
-    }[] = [];
+    const baselineMoves: ScoreMove[] = [];
+    const actualMoves: ScoreMove[] = [];
     rows.forEach(row => {
         const objectiveId = row.getAttribute(
             'data-objective-id',
@@ -852,7 +880,8 @@ async function handleSaveObjectives(
             const value = Number(baseSlider.value);
             if (value !== initial) {
                 baselineMoves.push({
-                    objectiveId, score: value,
+                    slider: baseSlider,
+                    move: { objectiveId, score: value },
                 });
             }
         }
@@ -863,7 +892,8 @@ async function handleSaveObjectives(
             const value = Number(actSlider.value);
             if (value !== initial) {
                 actualMoves.push({
-                    objectiveId, score: value,
+                    slider: actSlider,
+                    move: { objectiveId, score: value },
                 });
             }
         }
@@ -873,17 +903,29 @@ async function handleSaveObjectives(
     // actualAt via the same-ms sequence counter when both
     // fire in the same tick.
     await Promise.all([
-        baselineMoves.length > 0
-            ? postProjectBaselineScoring(
-                ctx, projectId, baselineMoves,
-            )
-            : Promise.resolve(),
-        actualMoves.length > 0
-            ? postProjectActualMeasurement(
-                ctx, projectId, actualMoves,
-            )
-            : Promise.resolve(),
+        saveMoves(baselineMoves, moves =>
+            postProjectBaselineScoring(ctx, projectId, moves)),
+        saveMoves(actualMoves, moves =>
+            postProjectActualMeasurement(ctx, projectId, moves)),
     ]);
+}
+
+// A saved score is moved no longer: its slider starts from
+// it, and the panel reads again, so the paint that waited,
+// read before the save, never shows.
+async function saveMoves(
+    scores: readonly ScoreMove[],
+    post: (
+        moves: { objectiveId: string; score: number }[],
+    ) => Promise<unknown>,
+): Promise<void> {
+    if (scores.length === 0) return;
+    await post(scores.map(({ move }) => move));
+    for (const { slider, move } of scores) {
+        slider.dataset['initialValue'] = String(move.score);
+    }
+    if (host) judgeScoreSave(host);
+    rings?.ring();
 }
 
 function openApproveConfirmation(): void {

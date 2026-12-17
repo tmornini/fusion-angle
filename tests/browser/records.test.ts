@@ -1,4 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
 import {
     SEED_INSTANCE_ID,
     SEED_RECORD_TYPE_ID,
@@ -13,6 +15,9 @@ import { generateIdentifier } from
 import { inPageContext } from '../in-page-facade.ts';
 import {
     adminToken,
+    countNavigations,
+    navigationsCounted,
+    rewriteBehind,
     stays,
     useBrowser,
     withAdminPage,
@@ -27,6 +32,8 @@ import { registryUrl } from
 import { RING_FOLD_MS } from '../../client/notification-keeper.ts';
 
 const browser = useBrowser();
+// Time enough for a read or a repaint that should not come.
+const HELD_MS = 400;
 const SECOND_NAME = 'Zebra Intake';
 const PANEL_NAME = `document.querySelector(`
     + `'#record-panel h2')?.textContent.trim()`;
@@ -823,8 +830,8 @@ function pressFocused(page: Page, id: string): Promise<unknown> {
 }
 
 Deno.test(
-    'a repaint that takes the focused control leaves focus on'
-    + ' the panel',
+    'Edit and Cancel leave focus on the panel, and a bell on its'
+    + ' control',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await openRecords(page, origin);
@@ -854,8 +861,11 @@ Deno.test(
                 + ` && b.dataset.painted === undefined; })()`,
                 'the panel repainted',
             );
-            assert(
-                await page.evaluate<boolean>(FOCUS_ON_PANEL),
+            assertStrictEquals(
+                await page.evaluate<string>(
+                    'document.activeElement.id',
+                ),
+                'record-edit-btn',
                 'after the bell',
             );
         });
@@ -960,5 +970,150 @@ Deno.test('a reload keeps the record\'s shown tab', async () => {
             `document.querySelector('#record-panel ${tab}')`
             + `.classList.contains('active')`,
         ));
+    });
+});
+
+const RENAMED = 'Renamed Behind';
+const FIRST_PATH = `organizations/${STARK_ORGANIZATION}`
+    + `/record-types/${SEED_RECORD_TYPE_ID}`;
+
+// Another person's rename of the open record, once the list
+// has shown it.
+async function renameBehind(
+    page: Page, origin: Origin,
+): Promise<void> {
+    await rewriteBehind(origin, FIRST_PATH, { name: RENAMED });
+    await page.until(
+        `document.querySelector('${card(SEED_RECORD_TYPE_ID)}')`
+        + `.textContent.includes(${JSON.stringify(RENAMED)})`,
+        'the card renamed',
+    );
+}
+
+Deno.test(
+    'a repaint keeps the record where it is scrolled',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await page.setViewport(1280, 600, false);
+            await openRecords(page, origin);
+            const at = `document.querySelector(`
+                + `'#record-panel .list-detail-body').scrollTop`;
+            await page.evaluate(`void (${at} = 120)`);
+            assertStrictEquals(await page.evaluate<number>(at), 120);
+            await renameBehind(page, origin);
+            await untilPanelNames(page, RENAMED);
+            assertStrictEquals(await page.evaluate<number>(at), 120);
+        });
+    },
+);
+
+// One ring is one read of the open record, held until the
+// form closes.
+const RECORD_READS = `performance.getEntriesByType('resource')`
+    + `.filter(e => new URL(e.name).pathname.endsWith(`
+    + `'/record-types/${SEED_RECORD_TYPE_ID}')).length`;
+
+async function cancelReadsAgain(
+    page: Page, origin: Origin,
+    form: {
+        readonly open: () => Promise<unknown>;
+        readonly field: string;
+        readonly cancel: string;
+    },
+): Promise<void> {
+    await form.open();
+    await page.waitFor(form.field);
+    await page.evaluate('performance.clearResourceTimings()');
+    await renameBehind(page, origin);
+    await stays(page, RECORD_READS, HELD_MS);
+    assertStrictEquals(await page.evaluate<number>(RECORD_READS), 0);
+    await page.evaluate(
+        `document.querySelector('${form.cancel}').click()`,
+    );
+    await untilPanelNames(page, RENAMED);
+    await stays(page, RECORD_READS, HELD_MS);
+    assertStrictEquals(await page.evaluate<number>(RECORD_READS), 1);
+}
+
+Deno.test(
+    'Cancel reads the record another person saved meanwhile',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openRecords(page, origin);
+            await cancelReadsAgain(page, origin, {
+                open: () => page.evaluate(
+                    `document.getElementById('record-edit-btn')`
+                    + `.click()`,
+                ),
+                field: '#record-edit-name',
+                cancel: '#record-cancel-btn',
+            });
+        });
+    },
+);
+
+Deno.test(
+    'Cancel on an instance reads the record another person saved',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openRecords(
+                page, origin, 'id=' + SEED_RECORD_TYPE_ID
+                    + '&instance=' + SEED_INSTANCE_ID,
+            );
+            const edit = `[data-action="edit-instance"]`
+                + `[data-instance-id="${SEED_INSTANCE_ID}"]`;
+            await page.waitFor(edit);
+            await cancelReadsAgain(page, origin, {
+                open: () => page.evaluate(
+                    `document.querySelector('${edit}').click()`,
+                ),
+                field: '#record-instance-cancel-btn',
+                cancel: '#record-instance-cancel-btn',
+            });
+        });
+    },
+);
+
+Deno.test('one ring reads the open record once', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openRecords(page, origin);
+        await page.evaluate('performance.clearResourceTimings()');
+        await renameBehind(page, origin);
+        await untilPanelNames(page, RENAMED);
+        await stays(page, RECORD_READS, HELD_MS);
+        assertStrictEquals(
+            await page.evaluate<number>(RECORD_READS), 1,
+        );
+    });
+});
+
+Deno.test('after Try Again one click on New Record acts once',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await withHeldRequests(
+            page, '*/api/*',
+            (request) => request.method === 'GET'
+                && request.url.endsWith('/record-types/'),
+            async (hold) => {
+                await page.navigate(
+                    registryUrl(origin.baseUrl, 'records'),
+                );
+                await hold.answer(await hold.next(), 500);
+                await page.waitFor('#records-list [data-retry-btn]');
+                hold.stopHolding();
+                await hold.releaseHeld();
+                await page.evaluate(
+                    `document.querySelector(`
+                    + `'#records-list [data-retry-btn]').click()`,
+                );
+                await page.waitFor('[data-record-card]');
+            },
+        );
+        await countNavigations(page);
+        await page.evaluate(
+            `document.getElementById('create-record-btn').click()`,
+        );
+        await page.ready('record-create');
+        assertStrictEquals(await navigationsCounted(page), '1');
     });
 });

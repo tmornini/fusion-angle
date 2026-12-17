@@ -1,4 +1,5 @@
-import { assert, assertStrictEquals } from '@std/assert';
+import { assert, assertEquals, assertStrictEquals } from
+    '@std/assert';
 import {
     extractErrorMessage as apiExtract,
 } from '../shared/error-helpers.ts';
@@ -13,8 +14,10 @@ import { putLocation } from
     '../web-app/app/adapters/location.ts';
 import type { RequestContext } from
     '../client/request-context.ts';
+import { RequestError } from '../shared/http-errors.ts';
 import { captureConsole } from
     './fixtures/console-capture.ts';
+import { responseMessage } from './fixtures/response-message.ts';
 
 const layers = [
     ['api', apiExtract] as const,
@@ -299,6 +302,46 @@ Deno.test(
             assertStrictEquals(messages.length, 0);
         } finally {
             dispatch('pageshow');
+            restore();
+        }
+    },
+);
+
+const SUPERSEDED = new RequestError(
+    'If-Match does not match the current document at /x',
+    412, responseMessage({ error: 'refused' }),
+);
+
+Deno.test('a write over a newer one is told without a header', () => {
+    assertStrictEquals(
+        webExtract(SUPERSEDED), 'this changed since you opened it',
+    );
+    assertStrictEquals(
+        webExtract(new RequestError(
+            'already claimed', 409, responseMessage({}),
+        )),
+        'already claimed',
+    );
+});
+
+Deno.test(
+    'reportFault logs the words it does not toast',
+    async () => {
+        const { messages, restore } = installFaultDom();
+        try {
+            initErrorSurfacing();
+            const { calls } = await captureConsole('error', () => {
+                reportFault(
+                    faultCtx, 'Failed to save member', SUPERSEDED,
+                );
+            });
+            assertEquals(messages, [
+                'Failed to save member: this changed since you'
+                + ' opened it',
+            ]);
+            assertStrictEquals(calls.length, 1);
+            assert(Deno.inspect(calls[0]).includes('If-Match'));
+        } finally {
             restore();
         }
     },

@@ -4,7 +4,9 @@ import {
     $required,
 } from '../app/dom.ts';
 import { setHtml } from '../app/safe-html.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
 import {
     HumanMemberDetailPresenter,
     HumanMemberDetailEditPresenter,
@@ -39,6 +41,7 @@ import { trimStrings } from '../app/format.ts';
 import {
     closeDialog,
     handleDialogClick,
+    holdsOpenDialog,
     isDialogOpen,
 } from '../app/dialog.ts';
 import {
@@ -146,17 +149,7 @@ type MemberRead =
 let state: PageState | null = null;
 let pageContainer: HTMLElement | null = null;
 let removal: SeatRemoval | null = null;
-// Each read of the member takes a ticket as it is sent, and
-// lands only if no read sent after it has landed: a bell's
-// read sent before the page's own write never replaces the
-// save's reload, or a later bell's read. A refresh that edit
-// mode ignores lands nothing.
-let readsSent = 0;
-let readLanded = 0;
-// A read the edit form ignored, or a save that failed,
-// left the member stale: the form stays, and closing it
-// reads the member again.
-let stale = false;
+let rings: RingReader | null = null;
 let panelEl: HTMLElement | null = null;
 let memberId: string | null = null;
 
@@ -215,9 +208,11 @@ function buildPresenter():
 }
 
 function rerender(): void {
-    if (!pageContainer) return;
-    buildPresenter()
-        .renderUpdate(pageContainer);
+    const at = pageContainer;
+    if (!at) return;
+    repaintInPlace(
+        requirePanel(), () => buildPresenter().renderUpdate(at),
+    );
 }
 
 // Try human, then AI, then service. A null human read, a
@@ -274,16 +269,24 @@ export type MemberDetailLoad = {
     readonly adminSeatIds: readonly MemberId[];
 };
 
-// The member, then, for a human alone, the organization's
-// admin seats. An AI or a service cannot hold one, so its
-// seats are the empty list, unread (member-detail-cleanup
-// design, Decision 8). An absent member answers null.
+// The member, then its seats. An absent member answers
+// null.
 export async function loadMemberDetail(
     ctx: RequestContext,
     memberId: string,
 ): Promise<MemberDetailLoad | null> {
     const read = await loadMemberByEitherKind(ctx, memberId);
     if (read === null) return null;
+    return withSeats(ctx, read);
+}
+
+// For a human alone, the organization's admin seats. An AI
+// or a service cannot hold one, so its seats are the empty
+// list, unread (member-detail-cleanup design, Decision 8).
+async function withSeats(
+    ctx: RequestContext,
+    read: MemberRead,
+): Promise<MemberDetailLoad> {
     const adminSeatIds = 'profileLatch' in read
         ? await getAdminSeatIds(ctx)
         : [];
@@ -299,13 +302,19 @@ export function initMemberPanel(
     pageContainer = null;
     memberId = null;
     state = null;
-    stale = false;
     bindStableListeners(panel, signal);
+    const reader = new RingReader({
+        holdsRead: memberIsEditing,
+        holdsPaint: () => holdsOpenDialog(panel),
+        reread: reloadMember,
+        closes: document,
+    }, signal);
+    rings = reader;
     subscribeToAny([
         subscribeHumanMemberChanges,
         subscribeAIMemberChanges,
         subscribeServiceMemberChanges,
-    ], () => void refresh());
+    ], () => reader.ring());
 }
 
 export function openMemberId(): string | null {
@@ -330,9 +339,8 @@ export async function openMember(id: string): Promise<void> {
     // A member opens at its top, wherever the panel's own
     // scroll left the last one.
     panel.scrollTop = 0;
-    stale = false;
     const ctx = sessionContext();
-    await repaintPanel(panel, () => loadInto({
+    await rings?.reading(() => repaintPanel(panel, () => loadInto({
         container: next,
         skeleton: buildSkeleton('detail', 4),
         fetch: () => loadMemberDetail(ctx, id),
@@ -352,7 +360,7 @@ export async function openMember(id: string): Promise<void> {
             state = reduceSave(load.read);
             buildPresenter().renderShell(next);
         },
-    }));
+    })));
 }
 
 function showMemberGone(at: HTMLElement): void {
@@ -454,38 +462,29 @@ export function reduceServiceMemberSave(
     };
 }
 
-async function refresh(): Promise<void> {
+// The open member, read again and painted over in place.
+async function reloadMember(): Promise<void> {
     const id = memberId;
     const container = pageContainer;
     if (!container || !state || id === null) return;
     const ctx = sessionContext();
-    const ticket = ++readsSent;
     const load = await loadMemberDetail(ctx, id);
     // Another member opened while this one was read.
     if (pageContainer !== container || !state) return;
-    if (load !== null) {
-        removal = seatRemovalOf(
-            load.adminSeatIds, id, ctx.identity.id,
-        );
-    }
-    if (ticket > readLanded) {
-        const next = reduceRefresh(
-            state, load === null ? null : load.read,
-        );
-        if (next !== state) {
-            readLanded = ticket;
-            stale = false;
-        } else if (state.kind === 'editing') {
-            stale = true;
-        }
-        state = next;
-    }
-    rerender();
+    if (load === null || !rings?.mayTake()) return;
+    removal = seatRemovalOf(
+        load.adminSeatIds, id, ctx.identity.id,
+    );
+    state = reduceRefresh(state, load.read);
+    rings.paint(() => {
+        // Another member opened while this paint waited.
+        if (pageContainer === container) rerender();
+    });
 }
 
 // A save's request failed, so the page may hold a head that
-// is no longer stored. An open form stays, and Cancel reads
-// again; a form Cancel has already closed reads again now.
+// is no longer stored and is owed a read: an open form
+// stays, and closing it reads again.
 function reportSaveFault(
     ctx: RequestContext,
     container: HTMLElement | null,
@@ -494,12 +493,36 @@ function reportSaveFault(
 ): void {
     reportFault(ctx, title, err);
     // Another member opened while this one saved.
-    if (pageContainer !== container) return;
-    if (state?.kind === 'editing') {
-        stale = true;
-        return;
-    }
-    void refresh();
+    if (pageContainer === container) rings?.ring();
+}
+
+// A save's reload closes its form on what is stored now,
+// the seats too: it pays a ring heard while the form was
+// open, which may have been theirs.
+async function showSaved(
+    ctx: RequestContext,
+    container: HTMLElement | null,
+    failure: string,
+    read: () => Promise<MemberRead>,
+): Promise<void> {
+    await rings?.reading(async () => {
+        let fresh: MemberDetailLoad;
+        try {
+            fresh = await withSeats(ctx, await read());
+        } catch (err) {
+            reportSaveFault(ctx, container, failure, err);
+            return;
+        }
+        // Another member opened while this one saved.
+        if (pageContainer !== container) return;
+        removal = seatRemovalOf(
+            fresh.adminSeatIds,
+            fresh.read.member.idForLink(),
+            ctx.identity.id,
+        );
+        state = reduceSave(fresh.read);
+        rerender();
+    });
 }
 
 function bindStableListeners(
@@ -630,10 +653,7 @@ function cancelEdit(): void {
     const { draft: _draft, ...held } = state;
     state = { ...held, kind: 'reading' };
     rerender();
-    if (stale) {
-        stale = false;
-        void refresh();
-    }
+    rings?.release();
 }
 
 function onInput(e: Event): void {
@@ -719,6 +739,8 @@ async function performRemove(): Promise<void> {
         await postMembershipRemoval(ctx, state.member);
     } catch (err) {
         reportFault(ctx, 'Failed to remove member', err);
+        // Read again, so the next try names the newest head.
+        rings?.ring();
         return;
     }
     showToast('Member removed', 'success');
@@ -800,7 +822,7 @@ async function saveHumanMember(
             throw new Error('state not initialized');
         }
         state = reduceProfileSave(state, saved);
-        rerender();
+        if (state.kind === 'reading') rerender();
     }
     if (piiPatch !== undefined) {
         try {
@@ -816,32 +838,18 @@ async function saveHumanMember(
         }
     }
     showToast('Member saved', 'success');
-    const ticket = ++readsSent;
-    let fresh;
-    try {
-        fresh = await getHumanMember(ctx, memberId);
-    } catch (err) {
-        reportSaveFault(
-            ctx, container, 'Failed to reload member', err,
-        );
-        return;
-    }
-    if (fresh === null) {
-        reportSaveFault(
-            ctx, container, 'Failed to reload member',
-            new Error('the member read returned nothing'),
-        );
-        return;
-    }
-    // Another member opened while this one saved.
-    if (pageContainer !== container) return;
-    // A later read has landed, which only a page in read
-    // mode takes: it is newer than this one.
-    if (ticket < readLanded) return;
-    readLanded = ticket;
-    stale = false;
-    state = reduceSave(fresh);
-    rerender();
+    await showSaved(
+        ctx, container, 'Failed to reload member',
+        async () => {
+            const fresh = await getHumanMember(ctx, memberId);
+            if (fresh === null) {
+                throw new Error(
+                    'the member read returned nothing',
+                );
+            }
+            return fresh;
+        },
+    );
 }
 
 async function saveAIMember(
@@ -875,30 +883,15 @@ async function saveAIMember(
             throw new Error('state not initialized');
         }
         state = reduceAIMemberSave(state, saved);
-        rerender();
+        if (state.kind === 'reading') rerender();
     }
     showToast(
         'AI member saved', 'success',
     );
-    const ticket = ++readsSent;
-    let fresh;
-    try {
-        fresh = await getAIMember(ctx, memberId);
-    } catch (err) {
-        reportSaveFault(
-            ctx, container, 'Failed to reload AI member', err,
-        );
-        return;
-    }
-    // Another member opened while this one saved.
-    if (pageContainer !== container) return;
-    // A later read has landed, which only a page in read
-    // mode takes: it is newer than this one.
-    if (ticket < readLanded) return;
-    readLanded = ticket;
-    stale = false;
-    state = reduceSave(fresh);
-    rerender();
+    await showSaved(
+        ctx, container, 'Failed to reload AI member',
+        () => getAIMember(ctx, memberId),
+    );
 }
 
 async function saveServiceMember(
@@ -941,29 +934,13 @@ async function saveServiceMember(
             throw new Error('state not initialized');
         }
         state = reduceServiceMemberSave(state, saved);
-        rerender();
+        if (state.kind === 'reading') rerender();
     }
     showToast(
         'Service member saved', 'success',
     );
-    const ticket = ++readsSent;
-    let fresh;
-    try {
-        fresh = await getServiceMember(ctx, memberId);
-    } catch (err) {
-        reportSaveFault(
-            ctx, container,
-            'Failed to reload service member', err,
-        );
-        return;
-    }
-    // Another member opened while this one saved.
-    if (pageContainer !== container) return;
-    // A later read has landed, which only a page in read
-    // mode takes: it is newer than this one.
-    if (ticket < readLanded) return;
-    readLanded = ticket;
-    stale = false;
-    state = reduceSave(fresh);
-    rerender();
+    await showSaved(
+        ctx, container, 'Failed to reload service member',
+        () => getServiceMember(ctx, memberId),
+    );
 }

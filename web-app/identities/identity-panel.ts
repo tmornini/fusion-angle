@@ -1,5 +1,8 @@
 import { $required, createElement } from '../app/dom.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
+import { reportFault } from '../app/error-helpers.ts';
 import { showToast } from '../app/toast.ts';
 import { log } from '../app/logger.ts';
 import {
@@ -35,7 +38,6 @@ import {
 } from '../../shared/types.ts';
 import {
     IdentityDetailPresenter,
-    type IdentityDetailView,
 } from '../app/presenters/index.ts';
 
 // The panel the identities page opens an identity in, and
@@ -44,6 +46,7 @@ let panelEl: HTMLElement | null = null;
 let pageContainer: HTMLElement | null = null;
 let currentId: string | null = null;
 let lastLoaded: LoadedIdentity | null = null;
+let rings: RingReader | null = null;
 
 function requirePanel(): HTMLElement {
     if (panelEl === null) {
@@ -90,15 +93,28 @@ async function loadIdentity(
     };
 }
 
-function buildView(
-    loaded: LoadedIdentity,
-): IdentityDetailView {
-    return {
-        identity: loaded.identity,
-        pii: loaded.pii,
-        service: loaded.service,
-        registration: loaded.registration,
-    };
+type IdentityRead = {
+    readonly loaded: LoadedIdentity;
+    readonly defaultOrganization: Awaited<
+        ReturnType<typeof defaultOrganizationHtml>
+    >;
+};
+
+// Everything the panel paints of one identity.
+async function readIdentity(id: string): Promise<IdentityRead> {
+    const [loaded, defaultOrganization] = await Promise.all([
+        loadIdentity(id),
+        defaultOrganizationHtml(id),
+    ]);
+    return { loaded, defaultOrganization };
+}
+
+function presenterOf(read: IdentityRead): IdentityDetailPresenter {
+    const { identity, pii, service, registration } = read.loaded;
+    return new IdentityDetailPresenter({
+        identity, pii, service, registration,
+        defaultOrganization: read.defaultOrganization,
+    });
 }
 
 async function defaultOrganizationHtml(
@@ -140,7 +156,18 @@ export function initIdentityPanel(
     currentId = null;
     lastLoaded = null;
     bindListeners(panel, signal);
-    subscribeIdentityChanges(() => void refresh());
+    const reader = new RingReader({
+        // Filled from the held registration.
+        holdsRead: () => document.querySelector(
+            '#client-registration-dialog[open]',
+        ) !== null,
+        // The panel draws no dialog.
+        holdsPaint: () => false,
+        reread: rereadIdentity,
+        closes: document,
+    }, signal);
+    rings = reader;
+    subscribeIdentityChanges(() => reader.ring());
 }
 
 export function openIdentityId(): string | null {
@@ -158,41 +185,37 @@ export async function openIdentity(id: string): Promise<void> {
     // An identity opens at its top, wherever the panel's
     // own scroll left the last one.
     panel.scrollTop = 0;
-    await repaintPanel(panel, () => loadInto({
+    await rings?.reading(() => repaintPanel(panel, () => loadInto({
         container: next,
         skeleton: buildSkeleton('detail', 4),
-        fetch: () => loadIdentity(id),
+        fetch: () => readIdentity(id),
         retry: () => openIdentity(id),
-        onData: async loaded => {
-            const defaultOrganization =
-                await defaultOrganizationHtml(
-                    loaded.identity.idForLink(),
-                );
+        onData: read => {
             // A later pick has opened another identity.
             if (pageContainer !== next) return;
-            lastLoaded = loaded;
-            new IdentityDetailPresenter({
-                ...buildView(loaded),
-                defaultOrganization,
-            }).renderShell(next);
+            lastLoaded = read.loaded;
+            presenterOf(read).renderShell(next);
         },
-    }));
+    })));
 }
 
-async function refresh(): Promise<void> {
+// The open identity, read again and painted over in place.
+async function rereadIdentity(): Promise<void> {
     const id = currentId;
     const container = pageContainer;
     if (id === null || !container || !lastLoaded) return;
-    const loaded = await loadIdentity(id);
-    const defaultOrganization =
-        await defaultOrganizationHtml(id);
+    const read = await readIdentity(id);
     // Another identity opened while this one was read.
-    if (pageContainer !== container) return;
-    lastLoaded = loaded;
-    new IdentityDetailPresenter({
-        ...buildView(loaded),
-        defaultOrganization,
-    }).renderUpdate(container);
+    if (pageContainer !== container || !rings?.mayTake()) return;
+    lastLoaded = read.loaded;
+    rings.paint(() => {
+        // Another identity opened while this paint waited.
+        if (pageContainer !== container) return;
+        repaintInPlace(
+            requirePanel(),
+            () => presenterOf(read).renderUpdate(container),
+        );
+    });
 }
 
 function bindListeners(
@@ -312,10 +335,11 @@ async function performRemove(): Promise<void> {
             'identities', err,
         );
         showToast('Failed to remove PII', 'error');
+        // The next try names the newest head.
+        rings?.ring();
         return;
     }
     showToast('Personal information removed', 'success');
-    await refresh();
 }
 
 function registrationField(
@@ -359,9 +383,10 @@ async function saveRegistration(): Promise<void> {
         );
         return;
     }
+    const ctx = sessionContext();
     try {
         await putClientRegistration(
-            sessionContext(), currentId, {
+            ctx, currentId, {
                 grantTypes,
                 redirectUris: registrationField(
                     '#reg-redirect-uris',
@@ -374,34 +399,27 @@ async function saveRegistration(): Promise<void> {
             lastLoaded.registration,
         );
     } catch (err) {
-        log.error(
-            'putClientRegistration failed',
-            'identities', err,
-        );
-        showToast('Failed to save registration', 'error');
+        reportFault(ctx, 'Failed to save registration', err);
+        // Closing the form reads what is stored now.
+        rings?.ring();
         return;
     }
     showToast('Client registration saved', 'success');
     closeDialog('client-registration');
-    await refresh();
 }
 
 async function deregisterClient(): Promise<void> {
     if (!currentId || !lastLoaded) return;
+    const ctx = sessionContext();
     try {
         await deleteClientRegistration(
-            sessionContext(), currentId,
-            lastLoaded.registration,
+            ctx, currentId, lastLoaded.registration,
         );
     } catch (err) {
-        log.error(
-            'deleteClientRegistration failed',
-            'identities', err,
-        );
-        showToast('Failed to deregister client', 'error');
+        reportFault(ctx, 'Failed to deregister client', err);
+        rings?.ring();
         return;
     }
     showToast('Client registration removed', 'success');
     closeDialog('client-registration');
-    await refresh();
 }

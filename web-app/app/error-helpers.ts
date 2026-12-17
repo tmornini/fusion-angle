@@ -3,11 +3,17 @@ import { showToast } from './toast.ts';
 import {
     HTTP_GONE,
     HTTP_NOT_FOUND,
+    HTTP_PRECONDITION_FAILED,
     RequestError,
 } from '../../shared/http-errors.ts';
 import type {
     RequestContext,
 } from '../../client/request-context.ts';
+
+// A write refused because what it would replace is no longer
+// the latest, whoever changed it. The server's own words name
+// a header and a path.
+const CHANGED = 'this changed since you opened it';
 
 // The human-readable message of a thrown value: an Error's
 // `message`, else the optional `fallback`, else String(value).
@@ -18,6 +24,10 @@ export function extractErrorMessage(
     err: unknown,
     fallback?: string,
 ): string {
+    if (
+        err instanceof RequestError
+        && err.status === HTTP_PRECONDITION_FAILED
+    ) return CHANGED;
     if (err instanceof Error) return err.message;
     return fallback ?? String(err);
 }

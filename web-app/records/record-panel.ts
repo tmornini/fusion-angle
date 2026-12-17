@@ -1,6 +1,8 @@
 import { $, createElement } from '../app/dom.ts';
 import { setHtml, type SafeHtml } from '../app/safe-html.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
 import { showToast } from '../app/toast.ts';
 import {
     readIsGone,
@@ -103,6 +105,7 @@ let loadedInstances: RecordInstance[] = [];
 
 let panelEl: HTMLElement | null = null;
 let host: HTMLElement | null = null;
+let rings: RingReader | null = null;
 
 const REFRESH_FAILED = 'Record refresh failed';
 
@@ -115,17 +118,22 @@ export function initRecordPanel(
     host = null;
     recordId = null;
     bindActions(panel, signal);
-    // A change repaints a painted record in place, so the
-    // panel keeps its height and whatever was scrolled into
-    // view; one not yet painted loads.
-    subscribeRecordChanges(() => {
-        if (pageState.kind !== 'reading' || host === null) return;
-        if (currentView === null) {
-            void load(host);
-            return;
-        }
-        void reloadRecord(host);
-    });
+    const reader = new RingReader({
+        holdsRead: recordIsEditing,
+        // The confirm dialogs live outside the panel.
+        holdsPaint: () => false,
+        reread,
+        closes: document,
+    }, signal);
+    rings = reader;
+    subscribeRecordChanges(() => reader.ring());
+}
+
+// A painted record repaints in place; one not painted yet
+// loads.
+async function reread(): Promise<void> {
+    if (host === null) return;
+    await (currentView === null ? load(host) : reloadRecord(host));
 }
 
 export function openRecordId(): string | null {
@@ -287,16 +295,18 @@ async function load(
     if (!id) return;
     // Before the skeleton takes the tabs' place.
     rememberTab(root);
-    await repaintPanel(requirePanel(), () => loadInto({
-        container: root,
-        skeleton: buildSkeleton('detail', 1),
-        fetch: () => readRecord(sessionContext(), id),
-        retry: () => load(root),
-        onData: loaded => {
-            if (root !== host) return;
-            paintRead(root, loaded);
-        },
-    }));
+    await rings?.reading(() => repaintPanel(
+        requirePanel(), () => loadInto({
+            container: root,
+            skeleton: buildSkeleton('detail', 1),
+            fetch: () => readRecord(sessionContext(), id),
+            retry: () => load(root),
+            onData: loaded => {
+                if (root !== host) return;
+                paintRead(root, loaded);
+            },
+        }),
+    ));
 }
 
 // A painted record, read again and painted over in place,
@@ -311,8 +321,8 @@ async function reloadRecord(root: HTMLElement): Promise<void> {
     try {
         loaded = await readRecord(ctx, id);
     } catch (err) {
-        if (root !== host) return;
-        if (readIsGone(err) && pageState.kind === 'reading') {
+        if (root !== host || !rings?.mayTake()) return;
+        if (readIsGone(err)) {
             repaintPanel(requirePanel(), () => paintLoadFailure(
                 root, err, () => load(root),
             ));
@@ -321,8 +331,22 @@ async function reloadRecord(root: HTMLElement): Promise<void> {
         reportFault(ctx, REFRESH_FAILED, err);
         return;
     }
-    if (root !== host || pageState.kind !== 'reading') return;
-    paintRead(root, loaded);
+    if (root !== host || !rings?.mayTake()) return;
+    rings.paint(() => {
+        // Another record opened while this paint waited.
+        if (root !== host) return;
+        repaintInPlace(
+            requirePanel(), () => paintRead(root, loaded),
+        );
+    });
+}
+
+// A form closes: the record as last read shows again, and a
+// change that rang meanwhile is read now.
+function closeForm(root: HTMLElement): void {
+    pageState = { kind: 'reading' };
+    render(root);
+    rings?.release();
 }
 
 function render(root: HTMLElement): void {
@@ -516,8 +540,7 @@ function onClick(
         return;
     }
     if (btn.id === 'record-cancel-btn') {
-        pageState = { kind: 'reading' };
-        render(root);
+        closeForm(root);
         return;
     }
     if (btn.id === 'record-edit-btn') {
@@ -563,8 +586,7 @@ function onClick(
     if (
         btn.id === 'record-instance-cancel-btn'
     ) {
-        pageState = { kind: 'reading' };
-        render(root);
+        closeForm(root);
         return;
     }
     const action = btn.getAttribute(
@@ -860,6 +882,7 @@ async function handleDeleteInstance(
         reportFault(
             ctx, 'Failed to delete instance', err,
         );
+        rings?.ring();
     } finally {
         saveInProgress = false;
     }
@@ -877,6 +900,8 @@ async function handleArchive(): Promise<void> {
         reportFault(
             ctx, 'Failed to archive Record', err,
         );
+        // Read again, so the next try names the newest head.
+        rings?.ring();
         return;
     }
     showToast('Record archived', 'success');
@@ -1211,8 +1236,7 @@ async function handleSave(
         || originalRecord.descriptionText()
             !== recordFields.description;
     if (!attributesChanged && !recordChanged) {
-        pageState = { kind: 'reading' };
-        render(root);
+        closeForm(root);
         return;
     }
     const ctx = sessionContext();

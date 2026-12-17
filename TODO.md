@@ -1027,37 +1027,24 @@ Each entry carries its oracle.
   outcome is never resent. A latched save answers 412,
   and an error carries its response
   (`RequestError.response`, `shared/http-errors.ts`),
-  yet a page that holds a message
-  and is refused keeps the stale head
-  (`web-app/ideas/idea-panel.ts`, `web-app/ideas/index.ts`,
+  yet an edit form that is refused keeps the stale head
+  (`web-app/ideas/idea-panel.ts`,
   `web-app/projects/project-panel.ts`,
-  `web-app/projects/index.ts`,
-  `web-app/records/record-panel.ts`,
-  `web-app/records/index.ts`, and
-  `web-app/organization/index.ts`),
-  so every
-  retry refuses until a bell refetch or a reload; the
-  members page reads the member again on Cancel after an
-  ignored refresh or a failed save, which brings back
-  the profile head and the PII head together, though
-  `stale` can be cleared under a newer ignored refresh:
-  a save's reload, ticketed before a later refresh, can
-  land after that refresh was ignored while the form
-  was open, and it then clears `stale`, so read mode
-  shows the page's own head while a newer one is
-  stored, until the next bell (spec Decision 6, which
-  has a reload that lands clear it, allows this; the fix
-  idea records the highest ignored ticket and reads
-  again when a reload lands below it), `cancelEdit`
-  clears `stale` before its re-read lands, so a failed
-  re-read leaves no flag, and the members page's `void
-  refresh(…)` calls (the bell subscription,
-  `reportSaveFault` in read mode, and `cancelEdit`)
-  surface a failed read through the unhandled-rejection
-  floor (`initErrorSurfacing`,
-  `web-app/app/error-helpers.ts`), not `reportFault`:
-  the toast appears, but without the gesture's name; the
-  drag reorders surface nothing on a refusal (ideas,
+  `web-app/records/record-panel.ts`, and
+  `web-app/organization/index.ts`), so where no ring came
+  every retry refuses until a reload; the members page
+  reads the member again when its form closes after a
+  failed save (`reportSaveFault`,
+  `web-app/members/member-panel.ts`), and a refused
+  confirm on a panel reads that panel again at once; a
+  read that a ring starts and that fails surfaces through
+  the unhandled-rejection floor (`initErrorSurfacing`,
+  `web-app/app/error-helpers.ts`), not `reportFault`
+  (ideas, projects, members, and identities): the toast
+  appears, but without the gesture's name, and the panel
+  keeps its last paint until the next ring; the
+  drag reorders keep the stale head too, and surface
+  nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
   read-on-412 are the model; and a held-item miss also
@@ -1475,15 +1462,16 @@ measurement, and internal work.
   beside it, and one read follows the first
   Rank: 2 · I · C1
 - A subscriber guards no read in flight. A ring starts
-  a read in every subscriber whatever is already in
-  flight (`reloadRecord`,
-  `web-app/records/record-panel.ts:297`; `reloadIdea`,
-  `web-app/ideas/idea-panel.ts:178`; the members page's
-  `rereadMembers`), so two rings a fold apart can
-  overlap, and the last answer to land paints last, even
-  where it was read first. The subscription API is void
-  callbacks across every page, so the guard is one rule
-  for all of them. Oracle: a ring that arrives while a
+  a read of every page's list whatever is already in
+  flight (`refresh`, `web-app/ideas/index.ts`; the
+  members page's `rereadMembers`), so two rings a fold
+  apart can overlap, and the last answer to land paints
+  last, even where it was read first. The six panels
+  `RingReader` (`web-app/app/ring-reader.ts`) reads for
+  are guarded; the lists, and the pages with no panel,
+  are not. The subscription API is void callbacks across
+  every page, so the guard is one rule for all of them.
+  Oracle: a ring that arrives while a
   subscriber's read is in flight starts no second read
   beside it; one read follows the first
   Rank: 2 · I · C2
@@ -1903,7 +1891,7 @@ measurement, and internal work.
   (`web-app/app/presenters/flow-stats.ts:307`), so Enter
   or a click on Next leaves the keyboard user on the
   body. A ring keeps focus on the stepper
-  (`focusedControlOf`, `web-app/flows/stats.ts:206`); the
+  (`repaintInPlace`, `web-app/app/card-picker.ts`); the
   person's own step does not. It predates the bell.
   Oracle: Enter on Next, and a click on it, leave focus
   on Next while it is enabled
@@ -1911,18 +1899,13 @@ measurement, and internal work.
 - A ring's in-place repaint drops what the person
   selected inside a panel. A painted panel reads again
   and paints over itself on every ring
-  (`reloadRecord`, `web-app/records/record-panel.ts:297`;
-  `reloadIdea`, `web-app/ideas/idea-panel.ts:178`), so
-  a text selection in it is lost, and focus on a control
-  the repaint replaces moves to the panel, even when the
-  read changed nothing the panel shows; any writer in
-  the organization now rings it. The flow stats bar
-  already keeps the focused control across a ring
-  (`focusedControlOf`, `web-app/flows/stats.ts:206`):
-  the records and ideas panels want the same principle.
+  (`repaintInPlace`, `web-app/app/card-picker.ts`), which
+  keeps its scroll and its focused control, but a text
+  selection in it is lost, even when the read changed
+  nothing the panel shows; any writer in the organization
+  rings it.
   Oracle: a ring whose read changes nothing in the open
-  panel leaves its nodes, the selection, and focus as
-  they were
+  panel leaves its nodes and the selection as they were
   Rank: 2 · V · C1
 - The stopped toast at the identity's stream cap says to
   reload, and a reload meets the same cap. An identity
@@ -2392,7 +2375,7 @@ measurement, and internal work.
   `page failed to init`. The empty ideas list arms
   `subscribeOnce` (`client/channels.ts:114-118`), whose
   next wake, a ring or a same-tab idea write, re-runs
-  `init` (`web-app/ideas/index.ts:65`). A same-tab idea
+  `load` (`web-app/ideas/index.ts`). A same-tab idea
   write waking the empty list is accepted: the bell
   reaches the browser spec, R11. Where no
   `#ideas-list` remains, `$required` throws and
@@ -4360,15 +4343,10 @@ measurement, and internal work.
   (name lie —
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
-  detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/member-panel.ts:304-308`,
-  `:457-484`, beside the save's own re-read at
-  `:822`; the reload landing rule, with its ticket
-  guard, `readLanded`, `stale = false`, state, and
-  rerender, now appears three times, in
-  `saveHumanMember`, `saveAIMember`, and
-  `saveServiceMember`, where one `landReload` would hold
-  it); `#noteMutation` / `history()` beside
+  detail's redundant reads (`reloadMember` on every
+  member bell, `web-app/members/member-panel.ts`, beside
+  the save's own re-read in `showSaved`);
+  `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header

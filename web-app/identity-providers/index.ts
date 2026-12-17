@@ -34,7 +34,12 @@ export async function init(
         ?.addEventListener('click', () => {
             navigateTo('identities', { id: identityId });
         });
+    await load(identityId);
+}
 
+// The page's read, which Try Again runs again; what init
+// binds stays bound once.
+async function load(identityId: string): Promise<void> {
     const list = $required(
         '#identity-providers-list', document,
     );
@@ -46,7 +51,7 @@ export async function init(
         fetch: () => getProviderEvents(
             ctx, identityId,
         ),
-        retry: () => init(params),
+        retry: () => load(identityId),
         onData: events => {
             new IdentityProvidersPresenter(
                 events,

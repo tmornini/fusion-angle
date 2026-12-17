@@ -1,4 +1,6 @@
-import { assert, assertStrictEquals } from '@std/assert';
+import {
+    assert, assertAlmostEquals, assertStrictEquals,
+} from '@std/assert';
 import {
     getRecord,
     getRecordEntities,
@@ -33,6 +35,8 @@ import {
 } from './canvas.ts';
 
 const browser = useBrowser();
+// Time enough for a repaint that should not come.
+const HELD_MS = 400;
 const LEAD_TO_CLOSE = 'Lead-to-Close';
 // The record the seed binds Lead-to-Close to.
 const BOUND_RECORD = 'Customer Profile';
@@ -836,11 +840,8 @@ Deno.test(
     },
 );
 
-// The flow's panel holds no form: another tab's write is the
-// repaint that takes a focused control.
 Deno.test(
-    'a repaint that takes the focused control leaves focus on'
-    + ' the panel',
+    'a repaint keeps focus on the panel\'s control',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await openFlows(page, origin);
@@ -857,8 +858,7 @@ Deno.test(
                 'the panel repainted',
             );
             assert(await page.evaluate<boolean>(
-                `document.activeElement`
-                + ` === document.getElementById('flow-panel')`,
+                `document.activeElement === ${link}`,
             ));
         });
     },
@@ -961,6 +961,132 @@ Deno.test(
             assertStrictEquals(
                 await page.evaluate<number>('scrollY'), scrolled,
                 'where the person had scrolled the panel',
+            );
+        });
+    },
+);
+
+const PREVIEW = `document.querySelector('#flow-preview')`;
+const ZOOM_LEVEL = `document.querySelector(`
+    + `'[data-flow-zoom-level]').textContent`;
+// The point of the drawing at the middle of its box, in the
+// drawing's own units.
+const PREVIEW_CENTER = `(() => {
+    const preview = ${PREVIEW};
+    const svg = preview.querySelector('svg');
+    const box = preview.getBoundingClientRect();
+    const at = svg.getBoundingClientRect();
+    const view = svg.viewBox.baseVal;
+    const scale = at.width / view.width;
+    return [
+        view.x + (box.left + preview.clientWidth / 2 - at.left)
+            / scale,
+        view.y + (box.top + preview.clientHeight / 2 - at.top)
+            / scale,
+    ];
+})()`;
+
+async function openLayoutTest(
+    page: Page, origin: Origin,
+): Promise<void> {
+    await openFlows(page, origin);
+    const id = await cardIdOf(page, LAYOUT_TEST);
+    await openFlows(page, origin, 'id=' + id);
+    await untilPanelNames(page, LAYOUT_TEST);
+    await untilDrawn(page);
+}
+
+// Another person's write, until it has repainted what
+// `selector` names.
+async function ringBehind(
+    page: Page, origin: Origin, selector: string,
+): Promise<void> {
+    await page.evaluate(
+        `document.querySelector('${selector}')`
+        + `.dataset.painted = 'before'`,
+    );
+    await writeBehindPages(origin);
+    await page.until(
+        `(() => { const at = document.querySelector('${selector}');`
+        + ` return at !== null`
+        + ` && at.dataset.painted === undefined; })()`,
+        selector + ' repainted',
+    );
+}
+
+Deno.test(
+    'a repaint keeps a drawing where the person put it',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openLayoutTest(page, origin);
+            await page.click('[data-flow-zoom="actual"]');
+            await page.evaluate(
+                `(() => { const p = ${PREVIEW};`
+                + ` p.scrollLeft = 130; p.scrollTop = 70; })()`,
+            );
+            const [x, y] = await page.evaluate<[number, number]>(
+                PREVIEW_CENTER,
+            );
+            await ringBehind(page, origin, '#flow-preview');
+            await untilDrawn(page);
+            assertStrictEquals(
+                await page.evaluate<string>(ZOOM_LEVEL), '100%',
+            );
+            const [atX, atY] = await page.evaluate<
+                [number, number]
+            >(PREVIEW_CENTER);
+            assertAlmostEquals(atX, x, 2);
+            assertAlmostEquals(atY, y, 2);
+        });
+    },
+);
+
+Deno.test(
+    'a repaint fits a drawing nobody moved',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openLayoutTest(page, origin);
+            const fit = await page.evaluate<string>(ZOOM_LEVEL);
+            await ringBehind(page, origin, '#flow-preview');
+            await untilDrawn(page);
+            assertStrictEquals(
+                await page.evaluate<string>(ZOOM_LEVEL), fit,
+            );
+            assert(await page.evaluate<boolean>(
+                `${PREVIEW}.scrollWidth <= ${PREVIEW}.clientWidth`
+                + ` && ${PREVIEW}.scrollHeight`
+                + ` <= ${PREVIEW}.clientHeight`,
+            ));
+        });
+    },
+);
+
+Deno.test(
+    'a drag across the drawing outlives another person\'s write',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openLayoutTest(page, origin);
+            await page.click('[data-flow-zoom="actual"]');
+            const { x, y } = await page.center('#flow-preview');
+            await page.press({ x, y });
+            await page.move({ x: x - 20, y });
+            await ringBehind(page, origin, '[data-flow-card]');
+            await stays(page, `${PREVIEW}.scrollLeft`, HELD_MS);
+            const held = await page.evaluate<number>(
+                `${PREVIEW}.scrollLeft`,
+            );
+            await page.evaluate(
+                `${PREVIEW}.dataset.painted = 'before'`,
+            );
+            await page.move({ x: x - 60, y });
+            await page.until(
+                `${PREVIEW}.scrollLeft === ${held + 40}`,
+                'the drag moved the drawing',
+            );
+            await page.release({ x: x - 60, y });
+            await page.until(
+                `${PREVIEW}.dataset.painted === undefined`,
+                'the panel repainted',
             );
         });
     },
