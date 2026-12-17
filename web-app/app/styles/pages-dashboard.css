@@ -1,10 +1,11 @@
-/* Dashboard overview: gauges stacked in a narrow left
-    column, Objectives filling the remaining width at
-    matching height. Full width only under 768px. */
+/* Dashboard overview: the gauges above the Objectives on a
+    phone; from 768px the gauges stack in a narrow left
+    column and Objectives fill the remaining width at
+    matching height. */
 
 .dashboard-overview-grid {
     display: grid;
-    grid-template-columns: minmax(260px, 320px) 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     align-items: stretch;
 }
@@ -36,7 +37,6 @@
     instead of a fraction of a three-column gauge row. */
 .dashboard-overview-objectives .objective-aggregates-card {
     width: 100%;
-    height: 100%;
     display: flex;
     flex-direction: column;
 }
@@ -46,4 +46,13 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+}
+
+@media (min-width: 768px) {
+    .dashboard-overview-grid {
+        grid-template-columns: minmax(260px, 320px) 1fr;
+    }
+    .dashboard-overview-objectives .objective-aggregates-card {
+        height: 100%;
+    }
 }

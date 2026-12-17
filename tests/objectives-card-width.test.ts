@@ -1,60 +1,49 @@
-import { assert, assertEquals } from '@std/assert';
+import { assertEquals, assertStrictEquals } from '@std/assert';
 import { cssDeclaration } from './fixtures/css-declaration.ts';
 
-// C4 / K27 covenant: the Objectives box fills the
-// remaining width beside the stacked gauge column on
-// desktop, at matching height, and the two stack full
-// width only under 768px. The TEST-PLAN copy states it;
-// this pin keeps the CSS honest.
+// C4 / K27 covenant: from 768px the Objectives box fills the
+// remaining width beside the stacked gauge column, at
+// matching height; under it the two stack full width. The
+// page's own sheet loads after responsive.css and wins over
+// it, so both layouts live in the page's sheet.
 
 const dashboardSrc = Deno.readTextFileSync(
     'web-app/app/styles/pages-dashboard.css',
 );
+const FROM_MD = '\n@media (min-width: 768px) {';
+const [anyWidth = '', fromMd = ''] = dashboardSrc.split(FROM_MD);
+// The block's rules, at the margin cssDeclaration reads.
+const wideRules = fromMd.replaceAll('\n    ', '\n');
 
-Deno.test(
-    'the Objectives card fills the overview grid column',
-    () => {
-        assertEquals(
-            cssDeclaration(
-                dashboardSrc,
-                '.dashboard-overview-objectives'
-                + ' .objective-aggregates-card',
-                'width',
-            ),
-            '100%',
-        );
-    },
-);
+const GRID = '.dashboard-overview-grid';
+const CARD = '.dashboard-overview-objectives'
+    + ' .objective-aggregates-card';
 
-Deno.test(
-    'the Objectives card matches the gauge column height',
-    () => {
-        assertEquals(
-            cssDeclaration(
-                dashboardSrc,
-                '.dashboard-overview-objectives'
-                + ' .objective-aggregates-card',
-                'height',
-            ),
-            '100%',
-        );
-    },
-);
+Deno.test('the Objectives card fills its grid column', () => {
+    assertEquals(cssDeclaration(anyWidth, CARD, 'width'), '100%');
+});
 
-Deno.test('the overview grid stacks full-width under 768px',
-() => {
-    const src = Deno.readTextFileSync(
+Deno.test('the overview stands in one column on a phone', () => {
+    assertEquals(
+        cssDeclaration(anyWidth, GRID, 'grid-template-columns'),
+        'minmax(0, 1fr)',
+    );
+    assertEquals(
+        cssDeclaration(anyWidth, CARD, 'height'), undefined,
+    );
+});
+
+Deno.test('from 768px the card stands beside the gauges', () => {
+    assertEquals(
+        cssDeclaration(wideRules, GRID, 'grid-template-columns'),
+        'minmax(260px, 320px) 1fr',
+    );
+    assertEquals(cssDeclaration(wideRules, CARD, 'height'), '100%');
+});
+
+Deno.test('no other sheet lays the overview grid out', () => {
+    const responsive = Deno.readTextFileSync(
         'web-app/app/styles/responsive.css',
     );
-    const media = src.indexOf(
-        '@media (max-width: 767px) {',
-    );
-    const stacked = src.indexOf(
-        '.dashboard-overview-grid'
-        + ' { grid-template-columns: 1fr; }',
-    );
-    const close = src.indexOf('\n}', media);
-    assert(media >= 0);
-    assert(stacked > media);
-    assert(stacked < close);
+    assertStrictEquals(responsive.includes(GRID), false);
 });

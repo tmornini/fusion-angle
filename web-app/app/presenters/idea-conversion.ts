@@ -822,7 +822,7 @@ export class IdeaConversionPresenter {
                                 } remaining`}
                         </p>
                         <div class="${
-                            'flex gap-3'
+                            'flex flex-wrap gap-3'
                         }">
                             <button
                                 class="${

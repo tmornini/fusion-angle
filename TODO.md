@@ -903,6 +903,21 @@ Each entry carries its oracle.
   reads every inbox card one line tall at 1280×800 and
   `scrollWidth <= innerWidth` at 320px
   Rank: 2 · V · C2
+- The dashboard scrolls sideways from 768 to 1148 px.
+  Its page is 1149 px wide there, sidebar included, and
+  one column is not enough: at 768 that is 805. Three
+  rules change together, and the widths are measured
+  again: the two-column gate at 768
+  (`web-app/app/styles/pages-dashboard.css`); the restack
+  of the score row, which stops at 767
+  (`.objective-aggregates-card .score-row`,
+  `web-app/app/styles/responsive.css`); and the drill
+  row's fixed tracks from 768 up, `16.5rem 110px
+  minmax(0, 1fr) 9.5rem` (`.objective-drill .score-row`,
+  `web-app/app/styles/components-metrics.css`). Oracle:
+  `tests/browser/window-width.test.ts` finds the
+  dashboard no wider than its window at 768 and 1024
+  Rank: 2 · V · C2
 - A latched write aligned to RFC 9110 §13.1.1. When
   its `If-Match` fails, the RFC lets the origin answer
   2xx if it can verify that the requested state change
@@ -1333,19 +1348,6 @@ measurement, and internal work.
   under Auto Fit and switch it back off; zoom in once
   and click empty canvas — each keeping the zoomed
   camera
-  Rank: 2 · I · C1
-- The Flow Designer page overflows sideways at 800x700.
-  Its header outgrows the window, the page's
-  `scrollWidth` is 835, and its canvas runs 465 px wide
-  against the stats page's 430, so the stats page's
-  canvas parity with the designer is promised only
-  where the designer's header and page fit
-  (FLOW-CANVAS.md `## Stats variant`; the parity tests
-  run at 900x700 and up). A designer change of its own.
-  Oracle: a Layer 2 test in
-  `tests/browser/flow-canvas-box.test.ts` finds the
-  designer's `scrollWidth` 800 at 800x700 and its canvas
-  as wide as the stats canvas
   Rank: 2 · I · C1
 - The top-bar bell keeps its invitation count after a
   refused accept until the next navigation: notifying

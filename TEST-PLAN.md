@@ -2242,11 +2242,11 @@ Flows tab; open the tab a case reads.
        tests/presenter-dashboard-objective-aggregates.test.ts
        'heading reads "Objectives"';
        tests/objectives-card-width.test.ts 'the
-       Objectives card fills the overview grid column';
-       tests/objectives-card-width.test.ts 'the
-       Objectives card matches the gauge column height';
+       Objectives card fills its grid column';
+       tests/objectives-card-width.test.ts 'from 768px the
+       card stands beside the gauges';
        tests/objectives-card-width.test.ts 'the overview
-       grid stacks full-width under 768px';
+       stands in one column on a phone';
        exploratory — the visual order/layout of the 4
        surfaces and the painted arcs and zones
 - [ ] **C5** Sidebar navigation links all function correctly. PASS: clicking a sidebar link navigates to the expected page.
@@ -8602,7 +8602,7 @@ NPS", and "Improve employee morale" are not.
        tests/presenter-dashboard-objective-aggregates.test.ts
        'heading reads "Objectives"';
        tests/objectives-card-width.test.ts 'the
-       Objectives card fills the overview grid column';
+       Objectives card fills its grid column';
        exploratory — the live grid placement beside the
        three gauge cards
 - [ ] **K28** Inspect the Impact gauge. PASS: one half

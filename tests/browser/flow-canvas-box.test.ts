@@ -144,19 +144,19 @@ Deno.test(
 
 // Below lg the stats bar takes a second row inside the
 // header, which keeps the designer's height. At 800 the
-// designer's own header outgrows its page (the page scrolls
-// sideways and its canvas runs past the window), so the
-// canvases are compared where the designer fits.
+// designer's own header wraps and grows, so the canvases
+// stand as wide as each other there and not as high.
 const TWO_ROW_WINDOWS: ReadonlyArray<{
-    size: Size; designerFits: boolean;
+    size: Size; designerWraps: boolean;
 }> = [
-    { size: { width: 800, height: 700 }, designerFits: false },
-    { size: { width: 900, height: 700 }, designerFits: true },
+    { size: { width: 800, height: 700 }, designerWraps: true },
+    { size: { width: 900, height: 700 }, designerWraps: false },
 ];
 type Rows = {
     back: number; badge: number; titleWidth: number;
     barTop: number; wrapRight: number; pageWidth: number;
 };
+const PAGE_WIDTH = 'document.documentElement.scrollWidth';
 const ROWS_OF = `JSON.stringify((() => {
     const box = (selector) => document.querySelector(selector)
         .getBoundingClientRect();
@@ -166,7 +166,7 @@ const ROWS_OF = `JSON.stringify((() => {
         titleWidth: box('.flow-stats-title-block').width,
         barTop: box('.flow-stats-bar').top,
         wrapRight: box('${STATS_WRAP}').right,
-        pageWidth: document.documentElement.scrollWidth,
+        pageWidth: ${PAGE_WIDTH},
     };
 })())`;
 
@@ -174,7 +174,7 @@ Deno.test(
     'below lg the stats header holds two rows in the designer\'s'
     + ' height',
     async () => {
-        for (const { size, designerFits } of TWO_ROW_WINDOWS) {
+        for (const { size, designerWraps } of TWO_ROW_WINDOWS) {
             await withAdminPage(
                 browser.get(), async (page, origin) => {
                     await page.setViewport(
@@ -186,11 +186,16 @@ Deno.test(
                     const designer = JSON.parse(
                         await page.evaluate<string>(BOX_OF),
                     ) as Box;
+                    const at = `${size.width}x${size.height}`;
+                    assertStrictEquals(
+                        await page.evaluate<number>(PAGE_WIDTH),
+                        size.width,
+                        `designer page width ${at}`,
+                    );
                     await openStats(page, origin, flowId);
                     const stats = JSON.parse(
                         await page.evaluate<string>(STATS_BOX_OF),
                     ) as StatsBox;
-                    const at = `${size.width}x${size.height}`;
                     // The header token's height, as every
                     // pinned window measures it.
                     for (const { box } of PINNED) {
@@ -199,10 +204,6 @@ Deno.test(
                             `header ${at}`,
                         );
                     }
-                    assertStrictEquals(
-                        stats.header, designer.header,
-                        `header ${at}`,
-                    );
                     assert(
                         stats.headerScrollHeight
                             <= stats.headerClientHeight,
@@ -231,11 +232,15 @@ Deno.test(
                         rows.wrapRight <= size.width,
                         `canvas ends at ${rows.wrapRight} ${at}`,
                     );
-                    if (designerFits) {
+                    assertStrictEquals(
+                        stats.canvasWidth,
+                        designer.canvasWidth,
+                        `canvas width ${at}`,
+                    );
+                    if (!designerWraps) {
                         assertStrictEquals(
-                            stats.canvasWidth,
-                            designer.canvasWidth,
-                            `canvas width ${at}`,
+                            stats.header, designer.header,
+                            `header ${at}`,
                         );
                         assertStrictEquals(
                             stats.canvasHeight,
@@ -390,5 +395,42 @@ Deno.test(
                 );
             },
         );
+    },
+);
+
+// Where the row does not fit it wraps, and no control is cut
+// off or squeezed: the page clips what outgrows it, so its
+// own width cannot say so.
+const ICON_BUTTON_PX = 40;
+const HEADER_CONTROLS = `(() => {
+    const header = document.querySelector('.flow-designer-header');
+    const each = [...header.querySelectorAll('button, select')];
+    return {
+        right: Math.round(Math.max(...each.map(
+            (control) => control.getBoundingClientRect().right))),
+        back: header.querySelector('#flow-back-btn').offsetWidth,
+    };
+})()`;
+
+Deno.test(
+    'the designer header keeps its controls whole in a narrow'
+    + ' window',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            for (const width of [320, 390, 768, 800]) {
+                await page.setViewport(width, 700, false);
+                await openFlow(page, origin, ONBOARDING);
+                const seen = await page.evaluate<{
+                    right: number; back: number;
+                }>(HEADER_CONTROLS);
+                assert(
+                    seen.right <= width,
+                    `a control ends at ${seen.right} of ${width}`,
+                );
+                assertStrictEquals(
+                    seen.back, ICON_BUTTON_PX, `Back at ${width}`,
+                );
+            }
+        });
     },
 );

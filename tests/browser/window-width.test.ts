@@ -1,13 +1,35 @@
 // No page scrolls sideways. A wide part scrolls inside its
-// own box, and on a phone every page the sidebar leads to,
-// and the flow designer, fits the window.
+// own box, and on a phone every page fits the window.
 import { assertEquals } from '@std/assert';
 import { registryUrl } from '../../web-app/app/browser-drive.ts';
+import { PAGE_REGISTRY } from '../../web-app/app/page-registry.ts';
+import { ONBOARDING, openFlow, openStats } from './canvas.ts';
 import {
     type Page, useBrowser, withAdminPage,
 } from './fixtures.ts';
 
 const browser = useBrowser();
+
+const PHONE_WIDTHS: readonly number[] = [390, 320];
+const PHONE_HEIGHT = 800;
+
+// Seed index 0, so a Stark idea.
+const STARK_IDEA = 'YvOylAxOjQcgmNmsSoVBPQ';
+// Marcus Johnson.
+const PERSON_ID = 'SsVAZghfSzMZRZmxNKIizw';
+
+// What a page's address names, where it needs one to load.
+const QUERY_OF: Readonly<Record<string, string>> = {
+    'idea-convert': 'ideaId=' + STARK_IDEA,
+    'identity-tokens': 'identityId=' + PERSON_ID,
+    'identity-providers': 'identityId=' + PERSON_ID,
+};
+
+// A flow's two pages, which open once their drawing does.
+const FLOW_PAGES: readonly string[] = ['flow-detail', 'flow-stats'];
+
+const LOADED = Object.keys(PAGE_REGISTRY)
+    .filter((key) => !FLOW_PAGES.includes(key));
 
 // The page's own width, and the innermost elements that run
 // past the window, which a failure names.
@@ -57,3 +79,24 @@ Deno.test('a wide part scrolls inside its page', async () => {
         );
     });
 });
+
+for (const width of PHONE_WIDTHS) {
+    Deno.test(`no page outgrows a ${width} px phone`, async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await page.setViewport(width, PHONE_HEIGHT, false);
+            const wide: string[] = [];
+            for (const key of LOADED) {
+                await page.navigate(registryUrl(
+                    origin.baseUrl, key, QUERY_OF[key],
+                ));
+                await page.ready(key);
+                wide.push(...await tooWide(page, key, width));
+            }
+            const flowId = await openFlow(page, origin, ONBOARDING);
+            wide.push(...await tooWide(page, 'flow-detail', width));
+            await openStats(page, origin, flowId);
+            wide.push(...await tooWide(page, 'flow-stats', width));
+            assertEquals(wide, []);
+        });
+    });
+}

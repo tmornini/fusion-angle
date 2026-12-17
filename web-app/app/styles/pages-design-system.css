@@ -43,6 +43,16 @@
     gap: var(--space-6);
 }
 
+/* On a phone every grid of three or more stands two across. */
+@media (max-width: 767px) {
+    .ds-grid-3,
+    .ds-grid-4,
+    .ds-grid-5,
+    .ds-grid-6 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .ds-stack {
     display: flex;
     flex-direction: column;
