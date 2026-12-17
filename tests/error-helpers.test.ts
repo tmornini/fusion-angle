@@ -325,7 +325,7 @@ Deno.test('a write over a newer one is told without a header', () => {
 });
 
 Deno.test(
-    'reportFault logs the words it does not toast',
+    'reportFault toasts a gesture\'s own words and logs the fault',
     async () => {
         const { messages, restore } = installFaultDom();
         try {
@@ -334,13 +334,18 @@ Deno.test(
                 reportFault(
                     faultCtx, 'Failed to save member', SUPERSEDED,
                 );
+                reportFault(
+                    faultCtx, 'Failed to save member', SUPERSEDED,
+                    'Nothing was saved.',
+                );
             });
             assertEquals(messages, [
                 'Failed to save member: this changed since you'
                 + ' opened it',
+                'Nothing was saved.',
             ]);
-            assertStrictEquals(calls.length, 1);
-            assert(Deno.inspect(calls[0]).includes('If-Match'));
+            assertStrictEquals(calls.length, 2);
+            assert(Deno.inspect(calls[1]).includes('If-Match'));
         } finally {
             restore();
         }

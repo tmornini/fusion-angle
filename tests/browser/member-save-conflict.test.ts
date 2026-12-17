@@ -26,7 +26,6 @@ const HELD_MS = 400;
 const AI_ID = 'wUkEhqRIJPaecPaeCOKZUg';
 // The signed-in organization admin.
 const PERSON_ID = 'XXZruirZyAOoRpNxaDnpSA';
-const REFUSAL = 'this changed since you opened it';
 
 type Stored = Readonly<Record<string, unknown>>;
 
@@ -42,6 +41,8 @@ type Kind = {
     readonly shown: string;
     readonly savedToast: string;
     readonly failedToast: string;
+    // What a save over a newer write says.
+    readonly refusal: string;
 };
 
 // The text read mode shows beside the label that reads
@@ -102,6 +103,8 @@ const KINDS = {
         shown: shownBeside('Description'),
         savedToast: 'AI member saved',
         failedToast: 'Failed to save AI member',
+        refusal: 'Failed to save AI member: this changed since'
+            + ' you opened it',
     },
     service: {
         open: async (page, origin) => openDetail(
@@ -113,6 +116,8 @@ const KINDS = {
         shown: shownBeside('Description'),
         savedToast: 'Service member saved',
         failedToast: 'Failed to save service member',
+        refusal: 'Failed to save service member: this changed'
+            + ' since you opened it',
     },
     person: {
         open: (page, origin) => openDetail(page, origin, PERSON_ID),
@@ -121,7 +126,9 @@ const KINDS = {
         input: '#member-title',
         shown: shownBeside('Title'),
         savedToast: 'Member saved',
-        failedToast: 'Failed to save member',
+        failedToast: 'This member changed since you opened it',
+        refusal: 'This member changed since you opened it.'
+            + ' Cancel to see what is stored, then edit again.',
     },
 } as const satisfies Record<string, Kind>;
 
@@ -262,9 +269,7 @@ async function refusesSupersededSave(kind: Kind): Promise<void> {
         const path = await saveOverTheirs(page, origin, kind);
         const errors = await errorsOnceSettled(page, kind);
         assert(
-            errors.some((text) => text.includes(
-                `${kind.failedToast}: ${REFUSAL}`,
-            )),
+            errors.some((text) => text.includes(kind.refusal)),
             `no refusal among ${JSON.stringify(errors)}`,
         );
         assertEquals(await fieldValue(page, kind), 'Mine');
@@ -345,8 +350,7 @@ Deno.test(
                     await toastAppears(page, '.toast', kind.savedToast);
                     await hold.release(await hold.next());
                     await toastAppears(
-                        page, '.toast-error',
-                        `${kind.failedToast}: ${REFUSAL}`,
+                        page, '.toast-error', kind.refusal,
                     );
                 },
             );
@@ -448,9 +452,7 @@ async function closesAfterRefusal(
     close: (page: Page) => Promise<void>,
 ): Promise<string> {
     const path = await saveOverTheirs(page, origin, kind);
-    await toastAppears(
-        page, '.toast-error', `${kind.failedToast}: ${REFUSAL}`,
-    );
+    await toastAppears(page, '.toast-error', kind.refusal);
     await close(page);
     await readModeShows(page, kind, 'Theirs');
     return path;
@@ -586,10 +588,7 @@ Deno.test(
                     await hold.release(put);
                 },
             );
-            await toastAppears(
-                page, '.toast-error',
-                `${kind.failedToast}: ${REFUSAL}`,
-            );
+            await toastAppears(page, '.toast-error', kind.refusal);
             await readModeShows(page, kind, 'Theirs');
         });
     },
@@ -600,8 +599,8 @@ const TITLE_SAVED = 'Chief Operating Officer';
 const PHONE_THEIRS = '+1 (555) 000-1111';
 const PHONE_MINE = '+1 (555) 987-6543';
 
-// The title lands and the phone does not. The page holds the
-// head the title landed, and Cancel reads the phone again.
+// The title lands and the phone does not: the form stays open
+// on what was typed, and says which is which.
 Deno.test(
     'Cancel after a refused contact hop shows the stored phone,'
     + ' and the next save lands',
@@ -624,7 +623,15 @@ Deno.test(
             await clickSave(page);
             await toastAppears(
                 page, '.toast-error',
-                `${kind.failedToast}: ${REFUSAL}`,
+                'Saved: title. This person\'s contact details'
+                + ' changed since you opened them. Cancel to see'
+                + ' what is stored, then edit again.',
+            );
+            assertEquals(
+                await page.evaluate<string>(
+                    `document.querySelector('${PHONE_INPUT}').value`,
+                ),
+                PHONE_MINE,
             );
             await clickCancel(page);
             await readModeShows(page, kind, TITLE_SAVED);

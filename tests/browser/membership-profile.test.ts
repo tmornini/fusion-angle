@@ -82,18 +82,31 @@ Deno.test(
                     title.select();
                 })()`);
                 await page.type(EDITED_TITLE);
-                await page.click('#member-save-btn');
-                await page.until(
-                    `[...document.querySelectorAll(`
-                    + `'.toast')].some(t => t.textContent`
-                    + `.includes('Member saved'))`,
-                    'Member saved toast',
+                // A save that changes no contact detail sends
+                // the profile alone.
+                let piiPuts = 0;
+                await withHeldRequests(
+                    page, '*/identities/*',
+                    (request) => {
+                        if (isPiiPut(request)) piiPuts += 1;
+                        return false;
+                    },
+                    async () => {
+                        await page.click('#member-save-btn');
+                        await page.until(
+                            `[...document.querySelectorAll(`
+                            + `'.toast')].some(t => t.textContent`
+                            + `.includes('Member saved'))`,
+                            'Member saved toast',
+                        );
+                        await page.until(
+                            `document.querySelector(`
+                            + `'#member-title') === null`,
+                            'read mode',
+                        );
+                    },
                 );
-                await page.until(
-                    `document.querySelector(`
-                    + `'#member-title') === null`,
-                    'read mode',
-                );
+                assertEquals(piiPuts, 0);
                 assertEquals(
                     await page.evaluate<string | undefined>(
                         PAGE_TITLE,
@@ -261,8 +274,9 @@ Deno.test(
                             `[...document.querySelectorAll(`
                             + `'.toast-error')].some(t => t`
                             + `.textContent.includes(`
-                            + `'Failed to save member'))`,
-                            'Failed to save member toast',
+                            + `'Saved: title. Might not have been'`
+                            + ` + ' saved: phone. Try again.'))`,
+                            'which half was lost',
                         );
                         assertEquals(
                             await page.evaluate<boolean>(

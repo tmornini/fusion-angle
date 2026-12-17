@@ -1466,8 +1466,12 @@ filled from the held read holds the next read until it
 closes, so its save names the head it was filled from. A
 dialog drawn in the panel, or a control moved and not
 saved, holds the paint alone, so a confirm names the
-newest head. A save that a 412 refuses says "this changed
-since you opened it". A channel has two inputs: this tab's own
+newest head. A write refused with 412, where `reportFault`
+tells it, says "this changed since you opened it"; the
+ideas and organization saves toast only their own failure,
+and the member form's save says in words of its own which
+half landed (`web-app/app/human-save-words.ts`). A channel
+has two inputs: this tab's own
 write, through `notify()`, which paints whether or not a
 stream is up, and the ring, which carries every write the
 server rings, this tab's own too, so the writer's tab

@@ -1713,10 +1713,10 @@ Flows tab; open the tab a case reads.
   number, Save. Navigate away, return. PASS: changed
   phone persists, and the address the invitation landed
   is unchanged.
-  Pin: tests/members-detail-reduce.test.ts 'a changed
-       field returns the three editable fields and no
-       address' (decides an edited field produces a PII
-       patch carrying the new value and no address);
+  Pin: tests/human-save-words.test.ts 'each changed field
+       is named in its own document' (decides an edited
+       phone is a contact change, which alone sends the
+       PII PUT);
        tests/browser/member-address.test.ts 'an
        organization admin sees a co-member address as
        text and a name save keeps it' (decides a save
@@ -7693,17 +7693,14 @@ FSM, unlike `flows/detail`).
        profile' (decides a Title edit persists via the
        profile's PUT, whose answer is the head a read
        then finds);
-       tests/members-detail-reduce.test.ts 'a changed
-       field returns the three editable fields and no
-       address' (decides a changed PII field — the
-       fixture changes `name`, and
-       `humanMemberPiiPatchIfDirty` ORs name, phone, and
-       bio, so a Bio edit takes the same path — fires the
-       PII PUT, which carries the address it read);
-       tests/members-detail-reduce.test.ts 'an unchanged
-       draft returns undefined — a detail-only save
-       omits the PUT identities/:id/pii call' (decides a
-       Title-only save omits the PII PUT);
+       tests/human-save-words.test.ts 'each changed field
+       is named in its own document' (decides a Bio edit
+       is a contact change, which fires the PII PUT, and a
+       Title-only save is none, which omits it);
+       tests/browser/member-save-conflict.test.ts 'Cancel
+       after a refused contact hop shows the stored phone,
+       and the next save lands' (decides what a save that
+       lands in half says);
        tests/adapters-ai-members.test.ts 'putAIMember
        updates the agent document' (decides a Skill
        Focus edit persists via

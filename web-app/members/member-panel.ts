@@ -32,6 +32,9 @@ import { showToast } from '../app/toast.ts';
 import { bindPageListeners } from '../app/page-lifecycle.ts';
 import { reportFault } from '../app/error-helpers.ts';
 import {
+    changedFields, contactFailedWords, profileFailedWords,
+} from '../app/human-save-words.ts';
+import {
     buildSkeleton,
     loadInto,
     buildErrorState,
@@ -78,8 +81,6 @@ import {
     ServiceMember,
     type AIAgentEntity,
     type MemberId,
-    type MemberPii,
-    type IdentityPiiEntity,
     type MembershipProfileEntity,
     type ServiceEntity,
 } from '../../shared/types.ts';
@@ -490,8 +491,9 @@ function reportSaveFault(
     container: HTMLElement | null,
     title: string,
     err: unknown,
+    words?: string,
 ): void {
-    reportFault(ctx, title, err);
+    reportFault(ctx, title, err, words);
     // Another member opened while this one saved.
     if (pageContainer === container) rings?.ring();
 }
@@ -747,31 +749,9 @@ async function performRemove(): Promise<void> {
     navigateTo('members');
 }
 
-// The detail save's dirty check for the PII second hop (Phase
-// 10 Task 2, delta 4): compares the draft's three editable
-// contact fields — already normalized by the SAME trimStrings
-// the save applies — against the member's FETCHED pii. The
-// address is frozen, so no draft holds one and putHumanMember
-// sends back the held one. A deleted original has no stored
-// fields to compare, so it baselines against blank strings —
-// the SAME fallback humanMemberDraftFromMember uses to seed
-// the draft in the first place, so an untouched deleted
-// member never fires a spurious PUT. Returns the pii patch to
-// send, or undefined when nothing differs — the detail-only
-// save stays ONE hop.
-export function humanMemberPiiPatchIfDirty(
-    patch: { name: string; phone: string; bio: string },
-    original: MemberPii,
-): Omit<IdentityPiiEntity, 'id' | 'email'> | undefined {
-    const baseline = original.deleted
-        ? { name: '', phone: '', bio: '' }
-        : original;
-    const dirty =
-        patch.name !== baseline.name
-        || patch.phone !== baseline.phone
-        || patch.bio !== baseline.bio;
-    return dirty ? { ...patch } : undefined;
-}
+// How the log names either half of a person's save that
+// failed; the toast says which half.
+const SAVE_FAILED = 'Failed to save member';
 
 async function saveHumanMember(
     s: Extract<
@@ -797,9 +777,7 @@ async function saveHumanMember(
             ? { ...profile.team_dimensions }
             : {},
     };
-    const piiPatch = humanMemberPiiPatchIfDirty(
-        { name, phone, bio }, s.member.pii(),
-    );
+    const changed = changedFields(patch, s.member);
     let saved;
     try {
         saved = await putMembershipProfile(
@@ -808,7 +786,8 @@ async function saveHumanMember(
         );
     } catch (err) {
         reportSaveFault(
-            ctx, container, 'Failed to save member', err,
+            ctx, container, SAVE_FAILED, err,
+            profileFailedWords(err),
         );
         return;
     }
@@ -824,15 +803,17 @@ async function saveHumanMember(
         state = reduceProfileSave(state, saved);
         if (state.kind === 'reading') rerender();
     }
-    if (piiPatch !== undefined) {
+    // A save that changes none of them sends one write.
+    if (changed.contact.length > 0) {
         try {
-            await putMemberPii(
-                ctx, memberId,
-                { current: s.member.pii(), body: piiPatch },
-            );
+            await putMemberPii(ctx, memberId, {
+                current: s.member.pii(),
+                body: { name, phone, bio },
+            });
         } catch (err) {
             reportSaveFault(
-                ctx, container, 'Failed to save member', err,
+                ctx, container, SAVE_FAILED, err,
+                contactFailedWords(changed, err),
             );
             return;
         }

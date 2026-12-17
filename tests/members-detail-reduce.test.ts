@@ -13,7 +13,7 @@ import {
 import {
     reduceAIMemberSave, reduceProfileSave, reduceRefresh,
     reduceSave, reduceServiceMemberSave,
-    humanMemberPiiPatchIfDirty, isAbsentMember,
+    isAbsentMember,
     loadMemberDetail,
 } from '../web-app/members/member-panel.ts';
 import type { HttpMessage } from
@@ -465,88 +465,6 @@ Deno.test(
         assertStrictEquals(next.kind, 'reading');
         assertStrictEquals(next.variant, 'ai');
         assertStrictEquals(next.member, fresh.member);
-    },
-);
-
-// ── humanMemberPiiPatchIfDirty (Phase 10 Task 2, delta 4): the
-// detail save's dirty check — a detail-only save must omit the
-// PUT identities/:id/pii second hop.
-
-const ORIGINAL_PII_FIELDS = {
-    name: 'Sarah Chen',
-    email: 'sarah@example.com',
-    phone: '555-0100',
-    bio: 'Builds things.',
-};
-
-const ORIGINAL_PII = {
-    deleted: false as const,
-    ...ORIGINAL_PII_FIELDS,
-    message: responseMessage<IdentityPiiEntity>({
-        id: 'hw_1', ...ORIGINAL_PII_FIELDS,
-    }),
-};
-
-Deno.test(
-    'an unchanged draft returns undefined — a detail-only save'
-    + ' omits the PUT identities/:id/pii call',
-    () => {
-        const patch = humanMemberPiiPatchIfDirty(
-            {
-                name: ORIGINAL_PII.name,
-                phone: ORIGINAL_PII.phone,
-                bio: ORIGINAL_PII.bio,
-            },
-            ORIGINAL_PII,
-        );
-        assertStrictEquals(patch, undefined);
-    },
-);
-
-// The address is frozen, so the patch names none:
-// putHumanMember sends back the held one.
-Deno.test(
-    'a changed field returns the three editable fields and'
-    + ' no address',
-    () => {
-        const patch = humanMemberPiiPatchIfDirty(
-            {
-                name: 'Sarah C. Chen',
-                phone: ORIGINAL_PII.phone,
-                bio: ORIGINAL_PII.bio,
-            },
-            ORIGINAL_PII,
-        );
-        assertEquals(patch, {
-            name: 'Sarah C. Chen',
-            phone: ORIGINAL_PII.phone,
-            bio: ORIGINAL_PII.bio,
-        });
-    },
-);
-
-Deno.test(
-    'a deleted original baselines against blank fields — an'
-    + ' untouched deleted member never fires a spurious PUT',
-    () => {
-        const patch = humanMemberPiiPatchIfDirty(
-            { name: '', phone: '', bio: '' },
-            { deleted: true },
-        );
-        assertStrictEquals(patch, undefined);
-    },
-);
-
-Deno.test(
-    'a deleted original with a newly entered name IS dirty',
-    () => {
-        const patch = humanMemberPiiPatchIfDirty(
-            { name: 'New Name', phone: '', bio: '' },
-            { deleted: true },
-        );
-        assertEquals(patch, {
-            name: 'New Name', phone: '', bio: '',
-        });
     },
 );
 

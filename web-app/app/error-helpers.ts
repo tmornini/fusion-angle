@@ -91,21 +91,20 @@ export function latchPageLeaving(): void {
 // One voice for a failed gesture: log the fault bound to the
 // operation, then toast the gesture's name with the fault's
 // message. `message` names the WHOLE gesture ('Failed to
-// save member'), never just the first call inside it.
+// save member'), never just the first call inside it. A
+// gesture whose outcome takes words of its own toasts them.
 export function reportFault(
     ctx: RequestContext,
     message: string,
     err: unknown,
+    words = `${message}: ${extractErrorMessage(err)}`,
 ): void {
     if (!shouldSurfaceFault(err, pageUnloading)) {
         return;
     }
     log.with(ctx.operationId)
         .error(message, undefined, err);
-    showToast(
-        `${message}: ${extractErrorMessage(err)}`,
-        'error',
-    );
+    showToast(words, 'error');
 }
 
 // The surfacing floor under every fault no caller handles:
