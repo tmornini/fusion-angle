@@ -2,6 +2,8 @@ import { assert, assertStrictEquals } from '@std/assert';
 import { useBrowser, withAdminPage } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 
 const browser = useBrowser();
 const CARD = (box: string) =>
@@ -63,3 +65,53 @@ async () => {
         assertStrictEquals(wide, false);
     });
 });
+
+// The seeded pending invitation's address, and the most lines
+// it may stand on in its row. It is wider than its column at
+// 1280 and at 320 px, and breaks once after `seed-` and once
+// where the line ends.
+const INVITEE = seedAddress('riley.okafor');
+const ADDRESS_LINES_MAX = 3;
+
+// The address's text and the lines its text stands on: one
+// line box per distinct top among the text's own rectangles.
+const ADDRESS_SEEN = `(() => {
+    const address = [...document.querySelectorAll(
+        '#sent-invitations-list [data-invitation-id]'
+        + ' p.font-medium')]
+        .find((p) => p.textContent.trim() === ${
+            JSON.stringify(INVITEE)});
+    if (address === undefined) return null;
+    const range = document.createRange();
+    range.selectNodeContents(address);
+    const tops = [...range.getClientRects()]
+        .map((each) => Math.round(each.top));
+    return {
+        text: address.textContent.trim(),
+        lines: new Set(tops).size,
+    };
+})()`;
+
+for (const width of [1280, 320]) {
+    Deno.test(
+        `a sent invitation's address stands on few lines at ${
+            width} px`,
+        async () => {
+            await withAdminPage(browser.get(), async (page, origin) => {
+                await page.setViewport(width, 800, false);
+                await page.navigate(
+                    registryUrl(origin.baseUrl, 'organization'));
+                await page.ready('organization');
+                const seen = await page.until<{
+                    text: string; lines: number;
+                }>(ADDRESS_SEEN, 'the invitee\'s row');
+                assertStrictEquals(seen.text, INVITEE);
+                assert(
+                    seen.lines >= 1
+                        && seen.lines <= ADDRESS_LINES_MAX,
+                    `the address stands on ${seen.lines} lines`,
+                );
+            });
+        },
+    );
+}

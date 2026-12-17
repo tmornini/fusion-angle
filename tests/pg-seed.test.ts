@@ -69,6 +69,8 @@ function fakeClient(
 }
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// The seeded organization admin's line of the reveal.
+const SIGN_IN = /^seed-data\+tony\.stark@fusionangle\.com\t/m;
 
 function schemaName(): string {
     const base = Deno.env.get('FA_SCHEMA_NAME')
@@ -303,7 +305,7 @@ async () => {
         },
     );
     const printed = chunks.join('');
-    assertMatch(printed, /demo@example.com\t/);
+    assertMatch(printed, SIGN_IN);
     assert(printed.includes(SEED_REVEAL_HEADER));
     assertStrictEquals(await db.hasSchema(), true);
     assertStrictEquals(chunks.length, 1);
@@ -325,7 +327,7 @@ async () => {
         },
     );
     const printed = chunks.join('');
-    assertMatch(printed, /demo@example.com\t/);
+    assertMatch(printed, SIGN_IN);
     assert(printed.includes(SEED_REVEAL_HEADER));
     assertStrictEquals(await db.hasSchema(), true);
     assertStrictEquals(chunks.length, 1);
@@ -398,10 +400,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         });
         await assertLedgerRoot(sql);
         assertStrictEquals(await isDatabaseEmpty(sql), false);
-        assertMatch(
-            chunks.join(''),
-            /demo@example.com\t/,
-        );
+        assertMatch(chunks.join(''), SIGN_IN);
         const error = await assertRejects(
             () => seedPostgres(
                 sql, adapter, 'bootstrap', {

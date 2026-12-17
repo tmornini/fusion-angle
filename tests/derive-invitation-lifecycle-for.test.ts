@@ -23,6 +23,8 @@ import {
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import type { MembershipEntity } from '../shared/types.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // An invitation's version list reads ONE document's own PUT
 // history, oldest first. The parts are the stored bodies.
@@ -73,9 +75,9 @@ async function invite(
     ));
     assertStrictEquals(res.status, 201);
     await res.body?.cancel();
-    const identity = email === 'sarah.chen@company.com'
+    const identity = email === seedAddress('sarah.chen')
         ? SARAH
-        : email === 'jessica.park@company.com'
+        : email === seedAddress('jessica.park')
             ? JESSICA
             : EMILY;
     return nameOf(identity);
@@ -116,7 +118,7 @@ Deno.test('the version list: pending-only (granted,'
 + ' unanswered) matches deriveInvitationStates\'s own subset',
 async () => {
     const db = await seededDb();
-    const id = await invite(db, 'sarah.chen@company.com');
+    const id = await invite(db, seedAddress('sarah.chen'));
 
     const scoped = await versionStates(db, id);
     assertStrictEquals(scoped?.length, 1);
@@ -134,7 +136,7 @@ Deno.test('the version list: accepted carries both the'
 + ' pending and accepted rows, matching the bulk subset',
 async () => {
     const db = await seededDb();
-    const id = await invite(db, 'sarah.chen@company.com');
+    const id = await invite(db, seedAddress('sarah.chen'));
 
     const accept = await handleRequest(
         db, await invitationLatched(db, req(
@@ -160,7 +162,7 @@ Deno.test('the version list: declined carries both the'
 + ' pending and declined rows, matching the bulk subset',
 async () => {
     const db = await seededDb();
-    const id = await invite(db, 'jessica.park@company.com');
+    const id = await invite(db, seedAddress('jessica.park'));
 
     const decline = await handleRequest(
         db, await invitationLatched(db, req(
@@ -186,7 +188,7 @@ Deno.test('the version list: revoked carries both the'
 + ' pending and revoked rows, matching the bulk subset',
 async () => {
     const db = await seededDb();
-    const id = await invite(db, 'emily.rodriguez@company.com');
+    const id = await invite(db, seedAddress('emily.rodriguez'));
 
     const revoke = await handleRequest(
         db, await invitationLatched(db, req(

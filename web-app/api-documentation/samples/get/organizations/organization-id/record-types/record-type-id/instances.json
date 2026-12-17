@@ -41,7 +41,7 @@
           ],
           [
             "content-length",
-            "1057"
+            "1074"
           ],
           [
             "content-type",
@@ -65,7 +65,7 @@
               "headers": [
                 [
                   "content-length",
-                  "575"
+                  "592"
                 ],
                 [
                   "content-type",
@@ -103,7 +103,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"},{\"attribute_id\":\"ElVKgkCreTEHQXJZPBJDKw\",\"value\":\"Approved. Strong fit.\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"onboard@acme.com\"}]}"
+                "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"},{\"attribute_id\":\"ElVKgkCreTEHQXJZPBJDKw\",\"value\":\"Approved. Strong fit.\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"seed-data+onboard@fusionangle.com\"}]}"
               }
             }
           ],

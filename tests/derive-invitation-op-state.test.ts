@@ -18,6 +18,8 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // The document-head oracle: an invitation GET is ONE document
 // read whose head carries `state`. This file proves it agrees
@@ -119,7 +121,7 @@ Deno.test('an invitation GET: pending (granted, unanswered)'
 + ' reads \'pending\', matching its newest version',
 async () => {
     const db = await seededDb();
-    await invite(db, 'sarah.chen@company.com');
+    await invite(db, seedAddress('sarah.chen'));
     const id = nameOf(SARAH);
 
     assertStrictEquals(
@@ -135,7 +137,7 @@ Deno.test('an invitation GET: accepted reads \'accepted\','
 + ' matching its newest version', async () => {
     const db = await seededDb();
     const id = nameOf(SARAH);
-    await invite(db, 'sarah.chen@company.com');
+    await invite(db, seedAddress('sarah.chen'));
 
     const accept = await handleRequest(
         db, await invitationLatched(db, req(
@@ -164,7 +166,7 @@ Deno.test('an invitation GET: declined reads \'declined\','
 + ' matching its newest version', async () => {
     const db = await seededDb();
     const id = nameOf(JESSICA);
-    await invite(db, 'jessica.park@company.com');
+    await invite(db, seedAddress('jessica.park'));
 
     const decline = await handleRequest(
         db, await invitationLatched(db, req(
@@ -193,7 +195,7 @@ Deno.test('an invitation GET: revoked reads \'revoked\','
 + ' matching its newest version', async () => {
     const db = await seededDb();
     const id = nameOf(EMILY);
-    await invite(db, 'emily.rodriguez@company.com');
+    await invite(db, seedAddress('emily.rodriguez'));
 
     const revoke = await handleRequest(
         db, await invitationLatched(db, req(

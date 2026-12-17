@@ -594,15 +594,14 @@ Each entry carries its oracle.
   the head's `state`, or a PUT whose `flow_graph` drops the
   head's `state`, is refused at the gate.
   Rank: 1L · I · C2
-- The next deploy wipes and reseeds. A seat stored
-  before this branch, by an organization admin's
-  direct seat or revoked → accepted, keeps its head.
-  Its body does not tell it apart, and nothing in the
-  product reads its history. The deploy that ships
-  this branch saves a new FA_JWT_HMAC_SIGNING_KEY in
-  the web service, then runs ./bin/deploy --render
-  TOKEN --commit SHA --postgres mock-data|bootstrap
-  (operator's approval, 2026-12-13).
+- The deploy that ships the seeded addresses wipes and
+  reseeds. Stored seeds keep the old addresses, so the
+  documented sign-ins would answer 401, and mail to a
+  seeded person would go to a domain the product does
+  not own. The operator saves a new
+  FA_JWT_HMAC_SIGNING_KEY in the web service, then runs
+  ./bin/deploy --render TOKEN --commit SHA --postgres
+  mock-data|bootstrap.
   Oracle: the operator confirms that the deploy of a
   master SHA at or past this branch's merge ran with
   --postgres; the master session then removes this
@@ -3551,8 +3550,9 @@ measurement, and internal work.
     the registry alone (`tests/page-registry.test.ts`), and
     `tests/server-zip-metafile.test.ts` regex-checks the
     build scripts and walks one `deno info` graph
-  - The mock-data reveal's 12 printed lines carry
-    `demo@example.com` and `sarah.chen@company.com` by
+  - The mock-data reveal's 12 printed lines carry the
+    addresses of Tony Stark and Sarah Chen
+    (`seedAddress`, `api/mock-data/seed-address.ts`) by
     name, not merely a count of 12 (A3) — Layer 1,
     `tests/pg-seed.test.ts` `'mock-data seed prints every
     human sign-in'`; every `demo@example.com` assertion

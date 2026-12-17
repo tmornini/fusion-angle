@@ -34,6 +34,8 @@ import { imfFixdate } from '../shared/pair-root.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const ME = 'XXZruirZyAOoRpNxaDnpSA';
@@ -237,7 +239,7 @@ Deno.test('a grant\'s 201 carries its own pair\'s three'
             + '/invitations/',
         token,
         body: {
-            email: 'sarah.chen@company.com',
+            email: seedAddress('sarah.chen'),
             at: '2026-06-04T00:00:00.000000Z',
             expiresAt: '2099-12-31T00:00:00.000000Z',
         },

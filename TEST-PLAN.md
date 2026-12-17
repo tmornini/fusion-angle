@@ -819,8 +819,8 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   your demo sign-ins — shown once; copy them
   now.` plus one `username<TAB>password` line
   per seeded human (including
-  `demo@example.com` and
-  `sarah.chen@company.com`); listen stdout has
+  `seed-data+tony.stark@fusionangle.com` and
+  `seed-data+sarah.chen@fusionangle.com`); listen stdout has
   no passwords; seed does not travel over
   HTTP; the harness lists the A3 task as
   running after the listen. A3 is SV1.
@@ -829,8 +829,8 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
        — the live process listening, the A3
        task running under the harness, the
        stdout/HTTP boundary, and that
-       `demo@example.com` and
-       `sarah.chen@company.com` are specifically
+       `seed-data+tony.stark@fusionangle.com` and
+       `seed-data+sarah.chen@fusionangle.com` are specifically
        among the 12 printed lines, including
        Riley Okafor (the test counts lines, not
        names)
@@ -849,7 +849,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
 
 ## AA. Data Entry Workflow
 
-Sign in as `demo@example.com` (Tony Stark), the seed
+Sign in as `seed-data+tony.stark@fusionangle.com` (Tony Stark), the seed
 reveal's admin credential. Stark Industries is the
 active organization throughout — AA never switches to
 the second organization.
@@ -888,7 +888,7 @@ the second organization.
        the AI and Service fields are the dialog's
        fields); exploratory — the live dialog affordance
        and its AI default
-- [ ] **AA5** Sarah Chen (`sarah.chen@company.com`,
+- [ ] **AA5** Sarah Chen (`seed-data+sarah.chen@fusionangle.com`,
   Title: Project Lead, Department: Operations) is
   already seated on Stark — do not invite her; she is a
   member, and the dialog says so (V2). Instead invite a
@@ -900,7 +900,7 @@ the second organization.
   exchange; if AA3's sign-in was less than a minute
   ago, wait a minute first (the B30 note says why).
   Click "Invite member", type
-  `jordan.rivera@company.com`, and click "Send
+  `jordan.rivera@example.com`, and click "Send
   invitation". PASS: the dialog stays open, the Email
   field is cleared and holds the focus, no toast fires,
   and the report under it (`#invite-member-report`,
@@ -1805,7 +1805,7 @@ Flows tab; open the tab a case reads.
   Pin: exploratory — the live validation
 - [ ] **B8** Enter `test@example.com`, password `123`. PASS: "Password must be at least 6 characters" error on password.
   Pin: exploratory — the live validation
-- [ ] **B9** Enter the seeded admin credentials (`demo@example.com` + the password revealed at seed time), click "Sign in". PASS: button shows spinner briefly, then navigates to `dashboard/index.html`. Auto-login is retired, so an unseeded credential is rejected with "Invalid email or password.".
+- [ ] **B9** Enter the seeded admin credentials (`seed-data+tony.stark@fusionangle.com` + the password revealed at seed time), click "Sign in". PASS: button shows spinner briefly, then navigates to `dashboard/index.html`. Auto-login is retired, so an unseeded credential is rejected with "Invalid email or password.".
   Pin: tests/browser/sign-in.test.ts 'sign-in lands on
        the dashboard as the seeded admin';
        tests/browser/sign-in.test.ts 'a wrong password
@@ -1945,7 +1945,7 @@ Flows tab; open the tab a case reads.
 
 ### Zero-membership landing (org gate)
 
-> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `riley.okafor@example.net` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. The member panel's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending for the rest of the walk (V8). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
+> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `seed-data+riley.okafor@fusionangle.com` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. The member panel's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending for the rest of the walk (V8). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
 
 - [ ] **B25** From the zero-membership state (Riley Okafor before B28; Marcus Johnson after it — either drives the same gate), click "Sign out", then sign in again with that member's credentials. PASS: the `refresh_token` cookie is cleared (`Set-Cookie` `Max-Age=0`) — sign-out is not org-fenced; a zero-membership identity must still revoke. Lands directly on `invitations/index.html` — NOT the `?return=` target and NOT the dashboard "Something went wrong" card; no flash of the dashboard shell (the auth-page short-circuit decides before the first navigation). Sidebar renders the member chip from token claims with NO org switcher. Navigating Back after sign-out does not boot into the account.
   Pin: tests/api-identity-token-revocations-self.test.ts
@@ -2009,7 +2009,7 @@ Flows tab; open the tab a case reads.
        after the card renders) and the rest of the
        rendered seeded card: its date line, Pending
        badge, and Accept / Decline buttons
-- [ ] **B28** As the demo admin, open Marcus Johnson in the member panel (`marcus@acmecorp.com` — a seeded single-seat Stark member no later case needs; remove no one else), click Remove, confirm in the alertdialog (its copy says access ends at the next token refresh). PASS: a "Member removed" toast, the roster no longer lists them. The write is `postMembershipRemoval`: the held membership, `accepted` → `removed`. Sign in as that member. PASS: lands on `invitations/index.html` — the gate fires for a made orphan exactly as for the seeded one. Then sign in as an untouched seeded member (e.g. the demo admin) and load a gated page. PASS: lands on the `?return=` target / dashboard as before — the org gate does not fire for an identity that reaches an org (B16/B18 unaffected). Also confirm the demo admin's own panel shows no Remove — it is Stark's only accepted admin. After PASS, sign back in as Riley for B29.
+- [ ] **B28** As the demo admin, open Marcus Johnson in the member panel (`seed-data+marcus.johnson@fusionangle.com` — a seeded single-seat Stark member no later case needs; remove no one else), click Remove, confirm in the alertdialog (its copy says access ends at the next token refresh). PASS: a "Member removed" toast, the roster no longer lists them. The write is `postMembershipRemoval`: the held membership, `accepted` → `removed`. Sign in as that member. PASS: lands on `invitations/index.html` — the gate fires for a made orphan exactly as for the seeded one. Then sign in as an untouched seeded member (e.g. the demo admin) and load a gated page. PASS: lands on the `?return=` target / dashboard as before — the org gate does not fire for an identity that reaches an org (B16/B18 unaffected). Also confirm the demo admin's own panel shows no Remove — it is Stark's only accepted admin. After PASS, sign back in as Riley for B29.
   Pin: tests/api-organization-member-seat.test.ts
        'the last admin seat refuses removal' (decides
        the guard) and 'an admin seat beside another
@@ -2036,9 +2036,9 @@ Flows tab; open the tab a case reads.
 
 ### Forgot password and set-password (`auth/index.html?mode=forgot`, `auth/set-password.html`)
 
-> Note: the origin's mail lands in the outbox directory the origin prints as `Outbox:` — one `<id>.txt` file per message, holding `From`, `To`, `Subject`, a blank line, and the text, whose link names `FA_PUBLIC_ORIGIN`. Start B30 signed out, in one browser; B33 ends signed in as `demo@example.com`, B34 runs on in that browser, and B36 and B37 sign in and out as they say. The edge refuses a client address's sixth request within a minute to `authentication/authorize`, `authentication/password-tickets/`, and the token door's code exchange (a refresh and an exchange are not counted), and every browser on one machine is one client address: a case that says to wait a minute waits for that.
+> Note: the origin's mail lands in the outbox directory the origin prints as `Outbox:` — one `<id>.txt` file per message, holding `From`, `To`, `Subject`, a blank line, and the text, whose link names `FA_PUBLIC_ORIGIN`. Start B30 signed out, in one browser; B33 ends signed in as `seed-data+tony.stark@fusionangle.com`, B34 runs on in that browser, and B36 and B37 sign in and out as they say. The edge refuses a client address's sixth request within a minute to `authentication/authorize`, `authentication/password-tickets/`, and the token door's code exchange (a refresh and an exchange are not counted), and every browser on one machine is one client address: a case that says to wait a minute waits for that.
 
-- [ ] **B30** Open `auth/index.html`, type `demo@example.com` in Email, and click "Forgot password?". PASS: the page switches to forgot mode with the address still typed — title "Forgot your password?", the subtitle "Enter your email to get a link that sets a new one.", and a submit button reading "Send link". Submit. PASS: the one notice "If an account uses that address, a link to set a password is on its way." appears, and one new file lands in the outbox whose `To` is that address and whose text holds a link of the form `<origin>/auth/set-password.html#token=<43 characters>`.
+- [ ] **B30** Open `auth/index.html`, type `seed-data+tony.stark@fusionangle.com` in Email, and click "Forgot password?". PASS: the page switches to forgot mode with the address still typed — title "Forgot your password?", the subtitle "Enter your email to get a link that sets a new one.", and a submit button reading "Send link". Submit. PASS: the one notice "If an account uses that address, a link to set a password is on its way." appears, and one new file lands in the outbox whose `To` is that address and whose text holds a link of the form `<origin>/auth/set-password.html#token=<43 characters>`.
   Pin: tests/browser/set-password.test.ts 'forgot,
        the link, a new password, the dashboard';
        tests/browser/set-password.test.ts 'an address typed
@@ -2078,13 +2078,13 @@ Flows tab; open the tab a case reads.
   Pin: tests/browser/set-password.test.ts 'the server asks
        for a name; a blank one is no name' (a person with
        no seat, landing on `invitations/index.html`)
-- [ ] **B36** Wait a minute after B34. This case sends at most five counted requests, the most a minute allows: a sign-in and its code exchange where one is needed, then the ask, the set, and its code exchange. In the first browser, where B33 left `demo@example.com` signed in (sign in with the password B33 set if it is not), stay signed in. In a second browser, or a private window, ask for a link for that address, open it, and set another password; from here on that password stands. Back in the first browser, load `dashboard/index.html`. PASS: it lands on `auth/index.html`, signed out, with no error toast, and stays there; `ideas/index.html` lands there too.
+- [ ] **B36** Wait a minute after B34. This case sends at most five counted requests, the most a minute allows: a sign-in and its code exchange where one is needed, then the ask, the set, and its code exchange. In the first browser, where B33 left `seed-data+tony.stark@fusionangle.com` signed in (sign in with the password B33 set if it is not), stay signed in. In a second browser, or a private window, ask for a link for that address, open it, and set another password; from here on that password stands. Back in the first browser, load `dashboard/index.html`. PASS: it lands on `auth/index.html`, signed out, with no error toast, and stays there; `ideas/index.html` lands there too.
   Pin: tests/browser/set-password.test.ts 'a reset in one
        browser signs the other out at its next page'; 'an
        exchange refused at boot lands signed out on sign-in'
        (Layer 2 alone: the session ends between boot's
        refresh and its exchange)
-- [ ] **B37** Wait a minute after B36. This case also sends five counted requests before its PASS, and two more after a wait. In the first browser, signed out by B36, sign in as `demo@example.com` with the password B36 set. Still signed in, ask for a link for David Kim's address, `david.kim@company.com` (a seeded Wayne-only member no later case signs in as, so his seeded password may stop working), open it in that same browser, and set a password. PASS: it lands on `dashboard/index.html` signed in as David Kim, whom the sidebar names, not as demo. Then wait a minute and sign in as the demo admin, `demo@example.com`, with the password B36 set, before section C.
+- [ ] **B37** Wait a minute after B36. This case also sends five counted requests before its PASS, and two more after a wait. In the first browser, signed out by B36, sign in as `seed-data+tony.stark@fusionangle.com` with the password B36 set. Still signed in, ask for a link for David Kim's address, `seed-data+david.kim@fusionangle.com` (a seeded Wayne-only member no later case signs in as, so his seeded password may stop working), open it in that same browser, and set a password. PASS: it lands on `dashboard/index.html` signed in as David Kim, whom the sidebar names, not as demo. Then wait a minute and sign in as the demo admin, `seed-data+tony.stark@fusionangle.com`, with the password B36 set, before section C.
   Pin: tests/browser/set-password.test.ts 'a link opened
        while signed in as another replaces that session'
 
@@ -2219,7 +2219,7 @@ Flows tab; open the tab a case reads.
   .objective-aggregates-card`, `width: 100%`,
   `height: 100%`); the two stack full width only under
   768px; card title "Objectives". Sign in as
-  the demo admin (`demo@example.com`, Tony Stark) with
+  the demo admin (`seed-data+tony.stark@fusionangle.com`, Tony Stark) with
   Stark Industries active — surfaces carry seeded scores,
   not zeros. PASS: all 4 render with baseline and current
   values; each card shows its arc,
@@ -3416,7 +3416,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
 
 ## F. Tools
 
-Sign in as `demo@example.com` (Tony Stark); Stark
+Sign in as `seed-data+tony.stark@fusionangle.com` (Tony Stark); Stark
 Industries is the active organization throughout. F's
 working flow is the seeded "Layout Test: Proposal Review
 Cycle" — a long branching graph with back-edges, no
@@ -6568,7 +6568,7 @@ FSM, unlike `flows/detail`).
   empty report (`#invite-member-report`). Enter the
   email of an EXISTING identity who is NOT yet a member
   of the inviting organization and signs in with a
-  password: `david.martinez@company.com` (Wayne-only).
+  password: `seed-data+david.martinez@fusionangle.com` (Wayne-only).
   This grant is invitation A. Click "Send invitation".
   PASS: the report reads "The invitation is sent.", no
   toast fires, the dialog stays open, and the Email
@@ -6603,7 +6603,7 @@ FSM, unlike `flows/detail`).
   already-member** Open the Invite dialog. Submit with
   the Email blank → an "Email is required" toast and no
   POST. Submit the email of someone ALREADY a member of
-  Stark (e.g. `sarah.chen@company.com`) → an inline
+  Stark (e.g. `seed-data+sarah.chen@fusionangle.com`) → an inline
   email-field error "Already a member of this
   organization." (the 409 whose error is
   `ALREADY_MEMBER_REFUSAL` maps to an 'already-member'
@@ -6754,7 +6754,7 @@ FSM, unlike `flows/detail`).
   Grant invitation B first (V4 consumed A). On
   `members/index.html` as Tony Stark, Invite member with
   a fresh EXISTING identity who is not a member of
-  Stark: `alex.kim@company.com` (Wayne-only). PASS:
+  Stark: `seed-data+alex.kim@fusionangle.com` (Wayne-only). PASS:
   the report reads "The invitation is sent.". Sign in
   as Alex Kim. On
   `invitations/` click Decline. PASS: an "Invitation
@@ -6782,7 +6782,7 @@ FSM, unlike `flows/detail`).
   Revoke (admin)** Grant invitation C (V4 consumed A; V5
   declined B). On
   `members/index.html` as Tony Stark, Invite member:
-  `mike.thompson@company.com` (Wayne-only). PASS:
+  `seed-data+mike.thompson@fusionangle.com` (Wayne-only). PASS:
   the report reads "The invitation is sent.". Then on
   `organization/index.html` confirm a "Sent
   invitations" section (`#sent-invitations-box`, h3
@@ -6802,7 +6802,7 @@ FSM, unlike `flows/detail`).
   address, the date, and the badge alone. Expired
   pending invitations do not show.
   TWO rows are pending here: invitation C and the SEEDED
-  pending invitation to `riley.okafor@example.net`
+  pending invitation to `seed-data+riley.okafor@fusionangle.com`
   (present from boot — B25–B29's fixture; do NOT revoke
   it).
   PASS: the section is VISIBLE only when
@@ -6863,7 +6863,7 @@ FSM, unlike `flows/detail`).
 - [ ] **V7 — Authz: non-admin grant/revoke rejected;
   invitee may still read & accept** Sign in as a
   non-admin Stark member (e.g. Sarah Chen,
-  `sarah.chen@company.com`, stdout password). Open the
+  `seed-data+sarah.chen@fusionangle.com`, stdout password). Open the
   Invite dialog (`#invite-member-btn`) and submit a
   grant. Read the 403 from the **network log** on this
   load — never `js()` `fetch` (the bearer is
@@ -6933,9 +6933,9 @@ FSM, unlike `flows/detail`).
   reads it "Not delivered" and V13 resends it. Wait a
   minute after the last sign-in; this case sends four
   counted requests, two sign-ins. Sign in as the admin
-  (`demo@example.com`, the password B36 set) and, on
+  (`seed-data+tony.stark@fusionangle.com`, the password B36 set) and, on
   `members/index.html`, invite
-  `james@acmecorp.com` (James Miller, Wayne-only, whom
+  `seed-data+james.miller@fusionangle.com` (James Miller, Wayne-only, whom
   no other case invites or signs in as). Open the
   Organization page's Sent invitations in that tab; as
   James Miller (stdout password), in a second cookie
@@ -6996,7 +6996,7 @@ FSM, unlike `flows/detail`).
   Stark, with Pending pressed, each pending row's
   delivery line (`[data-delivery]`) sits under its
   "Invited … · expires in N days" sub-line. PASS: the
-  SEEDED invitation to `riley.okafor@example.net` reads
+  SEEDED invitation to `seed-data+riley.okafor@fusionangle.com` reads
   "Not delivered" (the seed lands no delivery event, so
   none was ever sent), and an invitation sent on this
   walk reads "Sent · {local date and time}". The
@@ -7097,7 +7097,7 @@ FSM, unlike `flows/detail`).
 ### Member panel — Human (`members/index.html?id=<hw_*>`)
 
 - [ ] **G19** Be signed in as Tony Stark
-  (`demo@example.com`); sign in again if the session is
+  (`seed-data+tony.stark@fusionangle.com`); sign in again if the session is
   another's. V13 ends in his session, but V7 and V9 ran
   a non-admin one, and `MEMBER_VERBS` grants a member no
   route this
@@ -7346,7 +7346,7 @@ FSM, unlike `flows/detail`).
 - [ ] **G46** On Jessica Park's identity detail (any
   Stark-visible person row other than the signed-in admin
   works, but never Sarah Chen — R21 and SV6/SV7/SV10
-  sign in as `sarah.chen@company.com` later in the walk,
+  sign in as `seed-data+sarah.chen@fusionangle.com` later in the walk,
   and login resolves that email to her identity by
   scanning the live `identity_pii` rows
   (`identityByEmail`, `api/authentication.ts`); removing
@@ -7591,7 +7591,7 @@ FSM, unlike `flows/detail`).
   is stored under `fusion-angle:active-organization-id`
   and boot re-exchanges a scoped token from it). A
   Wayne-only member, such as
-  `mike.thompson@company.com`, sees NO `<select>`: the
+  `seed-data+mike.thompson@fusionangle.com`, sees NO `<select>`: the
   strip's first `header-stat-label` reads "Wayne
   Enterprises" as plain text, beside the
   pending-invitations bell (V3). No greeting renders.
@@ -9020,7 +9020,7 @@ that reads a section opens its tab.
   `['member','admin']` ACL): as the demo admin, click New
   instance on Customer Profile — every field renders
   `data-access="writable"`; sign in as Sarah Chen
-  (`sarah.chen@company.com`, a Stark member) and open New
+  (`seed-data+sarah.chen@fusionangle.com`, a Stark member) and open New
   instance — every field still renders
   `data-access="writable"`. Restricted half (Project
   Brief, Wayne — the seed sets Priority to
@@ -9030,7 +9030,7 @@ that reads a section opens its tab.
   on Project Brief — every field, Priority and Approved
   included, renders `data-access="writable"` (admin
   bypass); sign in as Mike Thompson
-  (`mike.thompson@company.com`, a Wayne-only member) and
+  (`seed-data+mike.thompson@fusionangle.com`, a Wayne-only member) and
   open New instance on Project Brief — Approved renders
   `data-access="readonly"`, Priority is ABSENT from the
   form, and Project Name / Description stay writable.
@@ -9267,7 +9267,7 @@ stays stale once shown, until it navigates, is
        already passed
 - [ ] **SV2** Open `http://localhost:8080/auth/index.html`
   (or follow the unsigned root hop to landing,
-  then Sign In). Sign in as `demo@example.com`
+  then Sign In). Sign in as `seed-data+tony.stark@fusionangle.com`
   with the password B36 set. PASS: the dashboard
   loads from this Deno origin — pages and API are
   one process.
@@ -9328,8 +9328,8 @@ DEFERRED on SV6.
   Postgres). Mint context B with
   `Target.createBrowserContext` (do not
   `new_tab()`). In context A, sign in as
-  `demo@example.com`. In context B, sign in as
-  `sarah.chen@company.com` (stdout password; Sarah
+  `seed-data+tony.stark@fusionangle.com`. In context B, sign in as
+  `seed-data+sarah.chen@fusionangle.com` (stdout password; Sarah
   is Stark, same organization as the admin). PASS:
   both dashboards load; the sidebar member chips
   name different people; one Postgres, two
@@ -9439,7 +9439,7 @@ not FAIL.
 - [ ] **SV10** Context B (Sarah Chen, from SV6/SV7)
   is still signed in and already sitting on
   `ideas/` — do not reload it. Context A was signed
-  out in SV9; re-sign it as `demo@example.com`
+  out in SV9; re-sign it as `seed-data+tony.stark@fusionangle.com`
   first (or open two fresh contexts if neither
   survived). In context A, create a distinctly
   titled idea, then activate context B's tab and

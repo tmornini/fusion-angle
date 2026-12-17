@@ -36,7 +36,7 @@
           ],
           [
             "content-length",
-            "7190"
+            "7291"
           ],
           [
             "content-type",
@@ -60,7 +60,7 @@
               "headers": [
                 [
                   "content-length",
-                  "294"
+                  "312"
                 ],
                 [
                   "content-type",
@@ -98,7 +98,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:RPzLGrWcstxLaHoBcViPLQ\",\"identity_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"identity_kind\":\"person\",\"invitee_email\":\"lisa@acmecorp.com\",\"invitee_name\":\"Lisa Wang\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:RPzLGrWcstxLaHoBcViPLQ\",\"identity_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"identity_kind\":\"person\",\"invitee_email\":\"seed-data+lisa.wang@fusionangle.com\",\"invitee_name\":\"Lisa Wang\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
               }
             },
             {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "301"
+                  "322"
                 ],
                 [
                   "content-type",
@@ -144,7 +144,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:SsVAZghfSzMZRZmxNKIizw\",\"identity_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"identity_kind\":\"person\",\"invitee_email\":\"marcus@acmecorp.com\",\"invitee_name\":\"Marcus Johnson\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:SsVAZghfSzMZRZmxNKIizw\",\"identity_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"identity_kind\":\"person\",\"invitee_email\":\"seed-data+marcus.johnson@fusionangle.com\",\"invitee_name\":\"Marcus Johnson\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

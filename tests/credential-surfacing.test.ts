@@ -17,6 +17,8 @@ import { verifyPassword } from '../shared/password-hash.ts';
 import { deriveCredentialsFor } from
     '../api/derive-identity-spine.ts';
 import { credentialVerifierOf } from './identity-fixtures.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const SEED_PASSWORD_ALPHABET = /^[A-Za-z0-9_-]{22}$/;
@@ -48,7 +50,7 @@ async () => {
     const reveal = currentReveal(
         await postBootstrap(db));
     assert(reveal, 'current credential surfaced');
-    assertStrictEquals(reveal.username, 'demo@example.com');
+    assertStrictEquals(reveal.username, seedAddress('tony.stark'));
     assertSeedPassword(reveal.password);
     const verifier = await adminVerifier(db);
     // the line holds a hash, the suite's hasher's, never the

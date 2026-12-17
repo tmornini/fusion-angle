@@ -18,6 +18,14 @@
     transform: none;
 }
 
+/* A sent invitation's row wraps. Its address, dates, and
+   delivery ask for 12rem, and the badge and the actions go
+   below them where the row has no room beside that. */
+.sent-invitation-words {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
 /* One column on narrow screens. From 1024px, objectives
    sit beside usage and sent invitations, and the two
    columns end on the same line. */

@@ -45,6 +45,8 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 const AI_DRIFT_METHOD_FILTER_1 = generateIdentifier();
 const HUMAN_DRIFT_METHOD_FILTER_1 = generateIdentifier();
@@ -531,7 +533,7 @@ async () => {
 
     // A: fresh grant — pending, named by the pair.
     const sarahGrant = await inviteTo(
-        'sarah.chen@company.com',
+        seedAddress('sarah.chen'),
         '2026-06-01T00:00:00.000000Z',
     );
     assertStrictEquals(sarahGrant.status, 201);
@@ -543,7 +545,7 @@ async () => {
 
     // B: accept — accepted + the membership on the message plane.
     const jessicaGrant = await inviteTo(
-        'jessica.park@company.com',
+        seedAddress('jessica.park'),
         '2026-06-01T00:00:01.000000Z',
     );
     assertStrictEquals(jessicaGrant.status, 201);
@@ -592,7 +594,7 @@ async () => {
 
     // C: decline.
     const emilyGrant = await inviteTo(
-        'emily.rodriguez@company.com',
+        seedAddress('emily.rodriguez'),
         '2026-06-01T00:00:03.000000Z',
     );
     assertStrictEquals(emilyGrant.status, 201);
@@ -607,7 +609,7 @@ async () => {
 
     // D: revoke.
     const marcusGrant = await inviteTo(
-        'marcus@acmecorp.com',
+        seedAddress('marcus.johnson'),
         '2026-06-01T00:00:05.000000Z',
     );
     assertStrictEquals(marcusGrant.status, 201);
@@ -624,7 +626,7 @@ async () => {
     // nothing and does not open another document.
     const beforeDerived = (await deriveInvitations(db)).length;
     const sarahDuplicate = await inviteTo(
-        'sarah.chen@company.com',
+        seedAddress('sarah.chen'),
         '2026-06-01T00:00:07.000000Z',
     );
     assertStrictEquals(sarahDuplicate.status, 200);

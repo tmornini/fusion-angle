@@ -5,6 +5,8 @@
 // (FA_STATIC_ROOT).
 
 import { handleRequest } from '../../api/api.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 import { MemoryStorageBackend } from
     '../../api/backend-memory.ts';
 import {
@@ -73,8 +75,8 @@ import {
     waitPageReady,
 } from '../../web-app/app/browser-drive.ts';
 
-export const ADMIN_EMAIL = 'demo@example.com';
-export const SECOND_EMAIL = 'sarah.chen@company.com';
+export const ADMIN_EMAIL = seedAddress('tony.stark');
+export const SECOND_EMAIL = seedAddress('sarah.chen');
 export const VIEWPORT = { width: 1280, height: 800 };
 const CONDITION_TIMEOUT_MS = 10_000;
 const DRAG_STEPS = 8;

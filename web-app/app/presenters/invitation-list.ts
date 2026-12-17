@@ -218,9 +218,9 @@ function sentInviteeSub(inv: SentInvitation): string {
 function buildSentRow(inv: SentInvitation): SafeHtml {
     return html`
         <div class="${
-            'list-detail-row flex items-center gap-4'
+            'list-detail-row flex flex-wrap items-center gap-4'
         }" data-invitation-id="${inv.id}">
-            <div class="flex-fill min-w-0">
+            <div class="sent-invitation-words">
                 <p class="font-medium break-anywhere">
                     ${sentInviteeTitle(inv)}
                 </p>

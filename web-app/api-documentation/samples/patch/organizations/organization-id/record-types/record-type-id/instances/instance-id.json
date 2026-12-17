@@ -42,13 +42,13 @@
           ],
           [
             "content-length",
-            "383"
+            "400"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"set\":[{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"onboard@acme.com\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"}]}"
+          "text": "{\"set\":[{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"seed-data+onboard@fusionangle.com\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"}]}"
         }
       },
       "response": {
@@ -60,7 +60,7 @@
           ],
           [
             "content-length",
-            "575"
+            "592"
           ],
           [
             "content-type",
@@ -98,10 +98,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"},{\"attribute_id\":\"ElVKgkCreTEHQXJZPBJDKw\",\"value\":\"Approved. Strong fit.\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"onboard@acme.com\"}]}"
+          "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"},{\"attribute_id\":\"ElVKgkCreTEHQXJZPBJDKw\",\"value\":\"Approved. Strong fit.\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"seed-data+onboard@fusionangle.com\"}]}"
         }
       },
-      "curl": "curl -i -X PATCH \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"set\":[{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"onboard@acme.com\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"}]}'"
+      "curl": "curl -i -X PATCH \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"set\":[{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"seed-data+onboard@fusionangle.com\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"}]}'"
     }
   ]
 }

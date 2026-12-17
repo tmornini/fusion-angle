@@ -97,6 +97,7 @@ import {
     TIER_PROJECTS_LIMIT,
     TIER_IDEAS_LIMIT,
 } from './seed-constants.ts';
+import { seedAddress } from './seed-address.ts';
 import {
     daysFromNow,
     humanMemberPoolsByOrganization,
@@ -409,7 +410,7 @@ export const mockStateFieldValues: StateFieldValueEntity[] = [
         id: 'NgDFoYnvUQUoXHdTgLHqVA',
         state_event_id: WO01_REVIEW_EVENT_ID,
         attribute_id: fEmail,
-        value: 'onboard@acme.com',
+        value: seedAddress('onboard'),
     },
     {
         id: 'lZYDJpDRuccNsrUiAPLxSA',
@@ -1238,7 +1239,7 @@ export function bootstrapCurrentMemberPiiBody():
     Record<string, unknown> {
     return {
         name: 'Tony Stark',
-        email: 'demo@example.com',
+        email: seedAddress('tony.stark'),
         phone: '+1 (555) 123-4567',
         bio: 'Passionate about building'
             + ' products that solve'
