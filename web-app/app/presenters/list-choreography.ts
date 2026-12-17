@@ -1,5 +1,6 @@
 import { html, type SafeHtml } from '../safe-html.ts';
 import type { StatusFilter } from './list-filter.ts';
+import { searchMatchOf } from '../../../shared/search-match.ts';
 
 // The list presenters' shared badge choreography: group the
 // items by state, render one badge per present group in `order`,
@@ -23,6 +24,21 @@ export function buildStateFilterBadges<T, S extends string>(
             active === null ? null : g.state === active,
         ));
     return html`${badges}`;
+}
+
+// The items the search box's text matches, in their own
+// order, so a search never reshuffles the list; every item
+// while the box is empty.
+export function searchedItems<T>(
+    items: readonly T[],
+    text: string,
+    fieldsOf: (item: T) => readonly string[],
+): readonly T[] {
+    if (text.trim() === '') return items;
+    return items.filter(
+        item => searchMatchOf(text, fieldsOf(item)).kind
+            === 'matched',
+    );
 }
 
 // The list presenters' shared list choreography: keep the items

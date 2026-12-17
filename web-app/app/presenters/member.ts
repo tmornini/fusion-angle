@@ -10,6 +10,7 @@ import {
     iconMonitor,
 } from '../icons.ts';
 import { MEMBER_WITHOUT_PII_NAME } from '../../../client/index.ts';
+import { mutedEmptyNote } from './empty-note.ts';
 import {
     FormerMember,
     HumanMember,
@@ -56,8 +57,8 @@ export class HumanMemberRowPresenter {
             : pii.email;
         return html`
         <div class="${
-            'card card-hover p-4 cursor-pointer'
-            + ' flex items-center gap-4'
+            'list-detail-row cursor-pointer'
+            + ' flex items-center gap-3'
         }"
             data-self="${
                 isSelf ? 'true' : 'false'
@@ -76,37 +77,28 @@ export class HumanMemberRowPresenter {
                 </span>
             </div>
             <div class="flex-fill min-w-0">
-                <p class="${
-                    'font-medium truncate'
-                }">
+                <h3 class="list-detail-row-title truncate">
                     <a href="${
                         buildPageUrl(
-                            'member-detail',
+                            'members',
                             {
-                                memberId: this
+                                id: this
                                     .#member
                                     .idForLink(),
                             },
                         )
                     }">${name}</a>
-                </p>
-                <p class="${
-                    'text-xs text-muted truncate'
-                }">
-                    ${email}
-                </p>
-                <div class="${
-                    'flex items-center gap-2 mt-1'
-                }">
+                </h3>
+                <div class="list-detail-row-badges">
                     ${this.#buildTitleBadge(
                         profile.present ? profile.title : '',
                     )}
-                    <span class="${
-                        'text-xs text-muted'
-                    }">
-                        ${profile.present ? profile.department : ''}
-                    </span>
                 </div>
+                <p class="list-detail-row-meta truncate">${
+                    profile.present && profile.department !== ''
+                        ? html`${profile.department} · `
+                        : html``
+                }${email}</p>
             </div>
         </div>`;
     }
@@ -114,7 +106,7 @@ export class HumanMemberRowPresenter {
     #buildTitleBadge(title: string): SafeHtml {
         return html`<span
             class="${
-                'badge badge-secondary'
+                'badge badge-secondary text-xs'
             }">
             ${title}
         </span>`;
@@ -135,8 +127,8 @@ export class AIMemberRowPresenter {
     buildRow(): SafeHtml {
         return html`
         <div class="${
-            'card card-hover p-4 cursor-pointer'
-            + ' flex items-center gap-4'
+            'list-detail-row cursor-pointer'
+            + ' flex items-center gap-3'
         }"
             data-member-id="${
                 this.#member.idForLink()
@@ -150,14 +142,12 @@ export class AIMemberRowPresenter {
                 )}
             </div>
             <div class="flex-fill min-w-0">
-                <p class="${
-                    'font-medium truncate'
-                }">
+                <h3 class="list-detail-row-title truncate">
                     <a href="${
                         buildPageUrl(
-                            'member-detail',
+                            'members',
                             {
-                                memberId: this
+                                id: this
                                     .#member
                                     .idForLink(),
                             },
@@ -165,26 +155,19 @@ export class AIMemberRowPresenter {
                     }">${
                         this.#member.nameText()
                     }</a>
-                </p>
-                <p class="${
-                    'text-xs text-muted truncate'
-                }">
-                    ${
-                        this.#member
-                            .descriptionText()
-                    }
-                </p>
-                <div class="${
-                    'flex items-center gap-2 mt-1'
-                }">
+                </h3>
+                <div class="list-detail-row-badges">
                     <span class="${
-                        'badge badge-secondary'
+                        'badge badge-secondary text-xs'
                     }">
                         ${findProviderModel(
                             this.#member.modelId(),
                         )!.name}
                     </span>
                 </div>
+                <p class="list-detail-row-meta truncate">${
+                    this.#member.descriptionText()
+                }</p>
             </div>
         </div>`;
     }
@@ -204,8 +187,8 @@ export class ServiceMemberRowPresenter {
     buildRow(): SafeHtml {
         return html`
         <div class="${
-            'card card-hover p-4 cursor-pointer'
-            + ' flex items-center gap-4'
+            'list-detail-row cursor-pointer'
+            + ' flex items-center gap-3'
         }"
             data-member-id="${
                 this.#member.idForLink()
@@ -219,14 +202,12 @@ export class ServiceMemberRowPresenter {
                 )}
             </div>
             <div class="flex-fill min-w-0">
-                <p class="${
-                    'font-medium truncate'
-                }">
+                <h3 class="list-detail-row-title truncate">
                     <a href="${
                         buildPageUrl(
-                            'member-detail',
+                            'members',
                             {
-                                memberId: this
+                                id: this
                                     .#member
                                     .idForLink(),
                             },
@@ -234,15 +215,10 @@ export class ServiceMemberRowPresenter {
                     }">${
                         this.#member.nameText()
                     }</a>
-                </p>
-                <p class="${
-                    'text-xs text-muted truncate'
-                }">
-                    ${
-                        this.#member
-                            .descriptionText()
-                    }
-                </p>
+                </h3>
+                <p class="list-detail-row-meta truncate">${
+                    this.#member.descriptionText()
+                }</p>
             </div>
         </div>`;
     }
@@ -261,11 +237,11 @@ export class FormerMemberRowPresenter {
 
     buildRow(): SafeHtml {
         return html`
-        <div class="member-row-former">
-            <p class="font-medium truncate">
+        <div class="list-detail-row member-row-former">
+            <h3 class="list-detail-row-title truncate">
                 ${this.#member.name()}
-            </p>
-            <p class="text-xs truncate">
+            </h3>
+            <p class="list-detail-row-meta truncate">
                 ${formatDate(this.#member.at())}
             </p>
         </div>`;
@@ -429,10 +405,8 @@ export class ManagedMembersPresenter {
         if (!self) return html``;
         return html`
             <div class="${
-                'member-section-header'
-                + ' text-xs font-semibold'
-                + ' text-muted'
-            }">YOU</div>
+                'list-detail-group'
+            }">You</div>
             ${self.buildRow(true)}`;
     }
 
@@ -444,13 +418,11 @@ export class ManagedMembersPresenter {
             );
         return html`
             <div class="${
-                'member-section-header'
-                + ' text-xs font-semibold'
-                + ' text-muted mt-4'
-            }">HUMANS</div>
+                'list-detail-group'
+            }">Humans</div>
             ${
                 others.length === 0
-                    ? this.#buildEmptyRow(
+                    ? mutedEmptyNote(
                         'No humans match'
                         + ' your filter.',
                     )
@@ -463,13 +435,11 @@ export class ManagedMembersPresenter {
     #buildAIsSection(): SafeHtml {
         return html`
             <div class="${
-                'member-section-header'
-                + ' text-xs font-semibold'
-                + ' text-muted mt-4'
+                'list-detail-group'
             }">AIs</div>
             ${
                 this.#ais.length === 0
-                    ? this.#buildEmptyRow(
+                    ? mutedEmptyNote(
                         'No AIs match your'
                         + ' filter.',
                     )
@@ -482,13 +452,11 @@ export class ManagedMembersPresenter {
     #buildServicesSection(): SafeHtml {
         return html`
             <div class="${
-                'member-section-header'
-                + ' text-xs font-semibold'
-                + ' text-muted mt-4'
-            }">SERVICES</div>
+                'list-detail-group'
+            }">Services</div>
             ${
                 this.#services.length === 0
-                    ? this.#buildEmptyRow(
+                    ? mutedEmptyNote(
                         'No services match your'
                         + ' filter.',
                     )
@@ -498,10 +466,5 @@ export class ManagedMembersPresenter {
             }`;
     }
 
-    #buildEmptyRow(message: string): SafeHtml {
-        return html`<div class="${
-            'p-4 text-sm text-muted'
-            + ' text-center'
-        }">${message}</div>`;
-    }
+    
 }

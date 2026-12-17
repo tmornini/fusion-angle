@@ -1,11 +1,6 @@
 /* Records: the open record's attribute rows, instance
    editor, conflict banner. */
 
-/* The list's track beside the open record. */
-.list-detail {
-    --list-detail-list-track: min(24rem, 38%);
-}
-
 .record-attribute-row {
     display: grid;
     grid-template-columns:

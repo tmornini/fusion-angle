@@ -1,10 +1,11 @@
 /* List and detail: a list beside the item it opens. */
 
 /* Under the list until the page's breakpoint: lg, or md on a
-    page that says so. Each page names its list's track in
-    --list-detail-list-track. */
+    page that says so. Every page's list takes the same track
+    beside its panel. */
 .list-detail {
     --list-detail-header: var(--height-top-header);
+    --list-detail-list-track: min(26rem, 40%);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
@@ -26,10 +27,124 @@
         calc(var(--list-detail-header) + var(--space-2));
 }
 
+/* The panel is the item's width: an item page's reading
+    measure, and the auto margins that center it, would only
+    leave a gap at its side. */
+.list-detail-panel .entity {
+    max-width: none;
+    margin-left: 0;
+    margin-right: 0;
+}
+
 /* The card whose item the panel holds. */
 .list-detail-list [aria-current="true"] {
     outline: 2px solid hsl(var(--primary));
     outline-offset: -2px;
+}
+
+/* A list's row: its name, its badges, one line of detail. */
+.list-detail-row {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    transition: background-color var(--duration-fast)
+        var(--ease-default);
+}
+
+.list-detail-row:hover {
+    background-color: hsl(var(--muted) / 0.5);
+}
+
+.list-detail-row[aria-current="true"] {
+    background-color: hsl(var(--primary-soft));
+}
+
+.list-detail-row-title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
+}
+
+.list-detail-row-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+
+.list-detail-row-meta {
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+    color: hsl(var(--muted-foreground));
+}
+
+/* A row's badges and its line of detail share one line, so
+    the row is two lines tall and more rows show above the
+    fold. The name keeps a line of its own. */
+.list-detail-row
+    :has(> .list-detail-row-badges + .list-detail-row-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-3);
+}
+
+.list-detail-row
+    :has(> .list-detail-row-badges + .list-detail-row-meta)
+    > :not(.list-detail-row-badges, .list-detail-row-meta) {
+    flex-basis: 100%;
+}
+
+/* A detail line too long for what the badges leave wraps
+    within its own box, beside them. */
+.list-detail-row
+    :has(> .list-detail-row-badges + .list-detail-row-meta)
+    > .list-detail-row-meta {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+/* An id in a row's detail gives up its own end first, so
+    its words and its start stay readable. */
+.list-detail-row-meta:has(> .displayed-id) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+}
+
+.list-detail-row-meta > .displayed-id {
+    min-width: 0;
+}
+
+/* What a row shows at its right edge (a score, an age, a
+    button) sits on the name's line at one size. */
+.list-detail-row-aside {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.list-detail-row-aside strong {
+    font-weight: inherit;
+}
+
+/* A heading over a group of rows, with its count. */
+.list-detail-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-1) 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.05em;
+    color: hsl(var(--muted-foreground));
+}
+
+.list-detail-group:not(:first-child) {
+    margin-top: var(--space-4);
 }
 
 /* The item's name, state, and buttons stay in view while the
@@ -43,6 +158,41 @@
     padding-bottom: var(--space-3);
     background: hsl(var(--background));
     border-bottom: 1px solid hsl(var(--border));
+}
+
+/* The name and the buttons share the head's first line. The
+    lines under the name (its state, who submitted it, its
+    schedule) run the head's full width, under the buttons
+    too, so they need not wrap in the name's narrow column. */
+@media (min-width: 768px) {
+    .list-detail-head:has(> .list-detail-title) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: var(--space-4);
+        row-gap: var(--space-1);
+        align-items: start;
+    }
+
+    .list-detail-head > .list-detail-title {
+        display: contents;
+    }
+
+    .list-detail-head > .list-detail-title > * {
+        grid-column: 1 / -1;
+        justify-self: start;
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+
+    .list-detail-head > .list-detail-title > :first-child {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .list-detail-head > .list-detail-actions {
+        grid-column: 2;
+        grid-row: 1;
+    }
 }
 
 /* Beside the list: the list's track, then the panel's. The
@@ -93,6 +243,216 @@
         top: 0;
         padding-top: 0;
     }
+}
+
+/* Beside the list in a window tall enough for it, the page
+    fills the window: its heading and filters stay put, and
+    the list and the panel each scroll on their own down to
+    the window's bottom, so nothing waits below the fold. A
+    shorter window keeps the page scrolling, as above. */
+@media (min-width: 1024px) and (min-height: 600px) {
+    .sidebar-layout:has(.list-detail) {
+        height: 100vh;
+    }
+
+    .page-content:has(.list-detail),
+    .workspace:has(> .list-detail) {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    /* Its auto margins would shrink it to its content. */
+    .workspace:has(> .list-detail) {
+        width: 100%;
+    }
+
+    .list-detail {
+        flex: 1;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    /* Each side holds what it positions, as screen-reader
+        text: placed against the page, it sits where the
+        unscrolled list would end and stretches the page. */
+    .list-detail-list {
+        position: relative;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .list-detail-panel {
+        position: relative;
+        top: auto;
+        align-self: stretch;
+        max-height: none;
+    }
+
+    /* The panel sits in a bordered box; the list's rows sit
+        on the page. The border is a ring, so it takes no
+        room. */
+    .list-detail-panel {
+        background-color: hsl(var(--card));
+        border-radius: var(--radius-lg);
+        box-shadow:
+            0 0 0 1px hsl(var(--border-strong)),
+            var(--shadow-card);
+    }
+
+    /* The scrolling list would cut a ring drawn outside a
+        row, so a row draws its focus ring inside. */
+    .list-detail-list .list-detail-row:focus-visible {
+        outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    /* The heading takes the box's top padding, so it sticks
+        flush with the box's top. Content without one, as
+        the loading placeholder, takes it instead: the
+        content's box holds still when the heading arrives. */
+    .list-detail-panel {
+        padding: 0 var(--space-6) var(--space-6);
+    }
+
+    .list-detail-panel > :first-child:not(
+        .list-detail-head, :has(.list-detail-head)
+    ) {
+        padding-top: var(--space-6);
+    }
+
+    .list-detail-head {
+        padding-top: var(--space-6);
+        background: hsl(var(--card));
+    }
+
+    /* Only what sits under the heading's line scrolls: the
+        heading, and any tabs, hold still above the body,
+        which scrolls on its own to the box's edge. */
+    .list-detail-panel:has(.list-detail-body) {
+        display: flex;
+        flex-direction: column;
+        padding-bottom: 0;
+        overflow: hidden;
+    }
+
+    .list-detail-panel :has(.list-detail-body) {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .list-detail-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        margin-inline: calc(-1 * var(--space-6));
+        padding: 0 var(--space-6) var(--space-6);
+    }
+}
+
+@media (min-width: 768px) and (min-height: 600px) {
+    .sidebar-layout:has(.list-detail-from-md) {
+        height: 100vh;
+    }
+
+    .page-content:has(.list-detail-from-md),
+    .workspace:has(> .list-detail-from-md) {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    /* Its auto margins would shrink it to its content. */
+    .workspace:has(> .list-detail-from-md) {
+        width: 100%;
+    }
+
+    .list-detail-from-md {
+        flex: 1;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    /* Each side holds what it positions, as screen-reader
+        text: placed against the page, it sits where the
+        unscrolled list would end and stretches the page. */
+    .list-detail-from-md > .list-detail-list {
+        position: relative;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .list-detail-from-md > .list-detail-panel {
+        position: relative;
+        top: auto;
+        align-self: stretch;
+        max-height: none;
+    }
+
+    /* The panel sits in a bordered box; the list's rows sit
+        on the page. The border is a ring, so it takes no
+        room. */
+    .list-detail-from-md > .list-detail-panel {
+        background-color: hsl(var(--card));
+        border-radius: var(--radius-lg);
+        box-shadow:
+            0 0 0 1px hsl(var(--border-strong)),
+            var(--shadow-card);
+    }
+
+    /* The scrolling list would cut a ring drawn outside a
+        row, so a row draws its focus ring inside. */
+    .list-detail-from-md > .list-detail-list .list-detail-row:focus-visible {
+        outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    .list-detail-from-md > .list-detail-panel {
+        padding: var(--space-6);
+    }
+
+    /* A panel with a heading gives its top padding to the
+        heading, which sticks flush with the box's top. */
+    .list-detail-from-md > .list-detail-panel:has(.list-detail-head) {
+        padding-top: 0;
+    }
+
+    /* A panel that is already a card keeps its own border. */
+    .list-detail-from-md > .list-detail-panel.card {
+        box-shadow: var(--shadow-card);
+    }
+
+    .list-detail-from-md .list-detail-head {
+        padding-top: var(--space-6);
+        background: hsl(var(--card));
+    }
+}
+
+/* A detail card's views, the shown one underlined. */
+.list-detail-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+    margin-bottom: var(--space-4);
+    border-bottom: 1px solid hsl(var(--border));
+}
+
+.list-detail-tab {
+    padding: var(--space-2) 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    color: hsl(var(--muted-foreground));
+}
+
+.list-detail-tab.active {
+    border-bottom-color: hsl(var(--primary));
+    color: hsl(var(--foreground));
 }
 
 /* No item, no panel: the list's empty state keeps the row. */

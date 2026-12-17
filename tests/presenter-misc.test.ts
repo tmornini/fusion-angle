@@ -6,7 +6,7 @@ import {
     assertStrictEquals,
     assertThrows,
 } from '@std/assert';
-import { GaugePresenter } from
+import { buildGoalRow, GaugePresenter } from
     '../web-app/app/presenters/gauge.ts';
 import type {
     GaugeData,
@@ -73,6 +73,7 @@ function makeGauge(
         icon: 'dollarSign',
         iconCssClass: 'text-primary',
         theme: 'blue',
+        better: 'lower',
         outer: makeArc(
             over.value, over.max, 'Baseline', '$10k',
         ),
@@ -103,6 +104,7 @@ function makeBipolarGauge(
         icon: 'zap',
         iconCssClass: 'text-warning',
         theme: 'amber',
+        better: 'higher',
         outer: {
             value: outerValue,
             label: 'Baseline',
@@ -176,316 +178,117 @@ function noUnknownMagic(s: string): void {
 
 // GaugePresenter
 
+function gaugeStatus(out: string): string {
+    return /data-status="([^"]*)"/.exec(out)?.[1] ?? '';
+}
+
 Deno.test(
-    'GaugePresenter renders title, icon-box, and'
-    + ' both legend labels',
+    'GaugePresenter shows the title, the actual'
+    + ' value and the baseline in words',
     () => {
         const out = new GaugePresenter(
             makeGauge(
-                { value: 5, max: 10 },
-                { value: 4, max: 10 },
+                { value: 5, max: 5 },
+                { value: 4, max: 5 },
             ),
         ).render().toString();
-        assertMatch(out, /Cost Baseline/);
+        assertMatch(out, /Cost Baseline<\/h3>/);
         assertMatch(out, /class="icon-box"/);
-        assertMatch(out, /Baseline/);
-        assertMatch(out, /Actual/);
-        assertMatch(out, /<svg/);
+        assertMatch(out, />\$8k<\/text>/);
+        assertMatch(
+            out,
+            /Baseline \$10k · 20% under baseline/,
+        );
+        assertMatch(out, /lower is better/);
         noUnknownMagic(out);
     },
 );
 
 Deno.test(
-    'GaugePresenter clamps over-100% value to a'
-    + ' zero dash offset on both arcs',
+    'GaugePresenter reads under the baseline as good'
+    + ' when lower is better, over it as bad',
     () => {
-        const out = new GaugePresenter(
-            makeGauge(
-                { value: 30, max: 10 },
-                { value: 25, max: 10 },
-            ),
-        ).render().toString();
-        // outerOff and innerOff both collapse to 0
-        // when value >= max (full arc drawn).
-        const zeros =
-            out.match(/stroke-dashoffset="0"/g)
-            ?? [];
-        assertStrictEquals(zeros.length, 2);
+        const under = new GaugePresenter(makeGauge(
+            { value: 10, max: 10 },
+            { value: 6, max: 10 },
+        )).render().toString();
+        const over = new GaugePresenter(makeGauge(
+            { value: 10, max: 10 },
+            { value: 14, max: 10 },
+        )).render().toString();
+        assertStrictEquals(gaugeStatus(under), 'success');
+        assertStrictEquals(gaugeStatus(over), 'error');
+        assertMatch(over, /40% over baseline/);
     },
 );
 
 Deno.test(
-    'GaugePresenter with zero max draws no fill'
-    + ' (dash offset equals the full arc length)',
+    'GaugePresenter reads within a tenth of the'
+    + ' baseline as on track',
     () => {
-        const out = new GaugePresenter(
-            makeGauge(
-                { value: 0, max: 0 },
-                { value: 0, max: 0 },
-            ),
-        ).render().toString();
-        // Empty means each fill arc's offset equals
-        // its own dasharray (no visible fill) — the
-        // contract, not the radius-derived number.
-        const arcs = [...out.matchAll(
-            /stroke-dasharray="([\d.]+)"/g,
-        )].map((m) => Number(m[1]));
-        const offs = [...out.matchAll(
-            /stroke-dashoffset="([\d.]+)"/g,
-        )].map((m) => Number(m[1]));
-        assertStrictEquals(arcs.length, 2);
-        assertStrictEquals(offs.length, 2);
-        arcs.forEach((arc, i) => {
-            assert(
-                Math.abs((offs[i] ?? NaN) - arc) < 0.01,
-                'arc ' + i + ' is empty',
-            );
-        });
+        const out = new GaugePresenter(makeGauge(
+            { value: 10, max: 10 },
+            { value: 11, max: 10 },
+        )).render().toString();
+        assertStrictEquals(gaugeStatus(out), 'warning');
+        assertMatch(out, /on baseline/);
     },
 );
 
 Deno.test(
-    'GaugePresenter colors the inner arc with the'
-    + ' error token and adds the overrun class on'
-    + ' heavy overrun',
+    'GaugePresenter reads over the baseline as good'
+    + ' when higher is better',
     () => {
         const out = new GaugePresenter(
-            makeGauge(
-                { value: 10, max: 10 },
-                { value: 20, max: 10 },
-            ),
+            makeBipolarGauge(50, 78),
         ).render().toString();
-        assertMatch(
-            out,
-            /stop-color="hsl\(var\(--error\)\)"/,
-        );
-        assertMatch(
-            out,
-            /class="gauge-arc-inner overrun"/,
-        );
-        assertMatch(out, /--flash-speed:/);
+        assertStrictEquals(gaugeStatus(out), 'success');
+        assertMatch(out, /56% over baseline/);
+        assertNotMatch(out, /lower is better/);
     },
 );
 
 Deno.test(
-    'GaugePresenter derives a kebab-case id from'
-    + ' the title for its gradient defs',
+    'GaugePresenter fills the arc to the actual'
+    + ' value on a scale a quarter past the larger',
     () => {
-        const out = new GaugePresenter(
-            makeGauge(
-                { value: 1, max: 2 },
-                { value: 1, max: 2 },
-            ),
-        ).render().toString();
-        assertMatch(out, /id="outer-cost-baseline"/);
-        assertMatch(out, /id="inner-cost-baseline"/);
-    },
-);
-
-// GaugePresenter — bipolar variant
-
-Deno.test(
-    'GaugePresenter bipolar at zero renders no'
-    + ' fill half-arc paths (track halves only)',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(0, 0),
-        ).render().toString();
-        // The half-arc fill paths start at top
-        // dead center (M 90 20 outer, M 90 40
-        // inner). At zero, neither half fills.
-        assertStrictEquals(
-            /d="M 90 20 A 65 65/.test(out),
-            false,
-            'outer half-arc fill must be absent',
-        );
-        assertStrictEquals(
-            /d="M 90 40 A 45 45/.test(out),
-            false,
-            'inner half-arc fill must be absent',
-        );
+        const out = new GaugePresenter(makeGauge(
+            { value: 5, max: 5 },
+            { value: 4, max: 5 },
+        )).render().toString();
+        // 4 of 6.25 fills 0.64 of the arc.
+        assertMatch(out, /stroke-dashoffset="0.3600"/);
     },
 );
 
 Deno.test(
-    'GaugePresenter bipolar at undefined renders'
-    + ' no fill half-arc paths',
+    'GaugePresenter with no scores draws an empty'
+    + ' track and no verdict',
     () => {
         const out = new GaugePresenter(
             makeBipolarGauge(undefined, undefined),
         ).render().toString();
-        assertStrictEquals(
-            /d="M 90 20 A 65 65/.test(out),
-            false,
-        );
-        assertStrictEquals(
-            /d="M 90 40 A 45 45/.test(out),
-            false,
+        assertStrictEquals(gaugeStatus(out), 'none');
+        assertNotMatch(out, /gauge-goal-fill/);
+        assertNotMatch(out, /gauge-goal-mark/);
+        assertMatch(
+            out,
+            new RegExp('Baseline ' + DISPLAY_ABSENT
+                + '</p>'),
         );
     },
 );
 
 Deno.test(
-    'GaugePresenter stop-opacity values are decimal',
+    'GaugePresenter at a zero baseline and zero'
+    + ' value is on track and draws real numbers',
     () => {
-        const out = new GaugePresenter(
-            makeGauge(
-                { value: 5, max: 10 },
-                { value: 4, max: 10 },
-            ),
-        ).render().toString();
-        const opacities = [
-            ...out.matchAll(/stop-opacity="([^"]*)"/g),
-        ].map(m => m[1]!);
-        assert(opacities.length >= 4);
-        for (const value of opacities) {
-            assertMatch(
-                value, /^\d+(\.\d+)?$/,
-                'stop-opacity ' + value,
-            );
-        }
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar at negative draws'
-    + ' the LEFT half only',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(-50, -50),
-        ).render().toString();
-        // Outer left half = sweep 0 ending at
-        // (25, 85). Inner left half = sweep 0
-        // ending at (45, 85). Right halves
-        // (sweep 1) must be absent.
-        assertMatch(
-            out,
-            /d="M 90 20 A 65 65 0 0 0 25 85"/,
-        );
-        assertMatch(
-            out,
-            /d="M 90 40 A 45 45 0 0 0 45 85"/,
-        );
-        assertStrictEquals(
-            /d="M 90 20 A 65 65 0 0 1 155 85"/
-                .test(out),
-            false,
-            'right half must NOT render',
-        );
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar at positive draws'
-    + ' the RIGHT half only',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(50, 50),
-        ).render().toString();
-        assertMatch(
-            out,
-            /d="M 90 20 A 65 65 0 0 1 155 85"/,
-        );
-        assertMatch(
-            out,
-            /d="M 90 40 A 45 45 0 0 1 135 85"/,
-        );
-        assertStrictEquals(
-            /d="M 90 20 A 65 65 0 0 0 25 85"/
-                .test(out),
-            false,
-            'left half must NOT render',
-        );
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar at -50 sets the'
-    + ' dashoffset to half of the half-arc',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(-50, -50),
-        ).render().toString();
-        // At 50% magnitude each active half is
-        // half-filled: offset is half its dasharray,
-        // independent of the half-arc's radius.
-        const arcs = [...out.matchAll(
-            /stroke-dasharray="([\d.]+)"/g,
-        )].map((m) => Number(m[1]));
-        const offs = [...out.matchAll(
-            /stroke-dashoffset="([\d.]+)"/g,
-        )].map((m) => Number(m[1]));
-        assertStrictEquals(arcs.length, 2);
-        assertStrictEquals(offs.length, 2);
-        arcs.forEach((arc, i) => {
-            assert(
-                Math.abs((offs[i] ?? NaN) - arc / 2)
-                    < 0.01,
-                'half ' + i + ' is half-filled',
-            );
-        });
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar at +-100 fills the'
-    + ' active half completely (offset 0)',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(-100, 100),
-        ).render().toString();
-        // Outer LEFT half fills fully (offset 0)
-        // and inner RIGHT half fills fully too.
-        const zeros = out.match(
-            /stroke-dashoffset="0"/g,
-        ) ?? [];
-        assertStrictEquals(zeros.length, 2);
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar declares the'
-    + ' red-amber-green tri-gradient stops',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(-50, 50),
-        ).render().toString();
-        // Left half: amber center, error
-        // extreme.
-        assertMatch(
-            out,
-            /stop-color="hsl\(var\(--warning\)\)"/,
-        );
-        assertMatch(
-            out,
-            /stop-color="hsl\(var\(--error\)\)"/,
-        );
-        // Right half: amber center, success
-        // extreme.
-        assertMatch(
-            out,
-            /stop-color="hsl\(var\(--success\)\)"/,
-        );
-    },
-);
-
-Deno.test(
-    'GaugePresenter bipolar lets outer and inner'
-    + ' show different signs independently',
-    () => {
-        const out = new GaugePresenter(
-            makeBipolarGauge(2, -21),
-        ).render().toString();
-        // Outer +2 → right half. Inner -21 →
-        // left half.
-        assertMatch(
-            out,
-            /d="M 90 20 A 65 65 0 0 1 155 85"/,
-        );
-        assertMatch(
-            out,
-            /d="M 90 40 A 45 45 0 0 0 45 85"/,
-        );
+        const out = new GaugePresenter(makeGauge(
+            { value: 0, max: 0 },
+            { value: 0, max: 0 },
+        )).render().toString();
+        assertStrictEquals(gaugeStatus(out), 'warning');
+        assertNotMatch(out, /NaN|Infinity/);
     },
 );
 
@@ -539,20 +342,17 @@ Deno.test(
 );
 
 Deno.test(
-    'FlowPresenter shows a project badge only when'
-    + ' a project name is supplied',
+    'FlowPresenter leads the row\'s line with the project'
+    + ' only when a project name is supplied',
     () => {
         const withName = new FlowPresenter(
             makeFlowSummary(), 'Apollo',
         ).render().toString();
-        assertMatch(withName, /badge-outline/);
-        assertMatch(withName, /Apollo/);
+        assertMatch(withName, /row-meta">Apollo · \d/);
         const without = new FlowPresenter(
             makeFlowSummary(), undefined,
         ).render().toString();
-        assertStrictEquals(
-            /badge-outline/.test(without), false,
-        );
+        assertMatch(without, /row-meta">\d/);
     },
 );
 
@@ -1196,5 +996,18 @@ Deno.test(
             ).map(r => r.body().toValue().id),
             [active.id],
         );
+    },
+);
+
+Deno.test(
+    'a goal gauge below zero still fills toward its value',
+    () => {
+        const out = buildGoalRow(-40, -50, 'neg').gauge
+            .toString();
+        const offset = Number(
+            out.match(/stroke-dashoffset="([\d.]+)"/)![1],
+        );
+        assert(offset > 0 && offset < 1);
+        assertMatch(out, /data-status="success"/);
     },
 );

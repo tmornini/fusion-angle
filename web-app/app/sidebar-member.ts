@@ -8,10 +8,10 @@ const SIDEBAR_MEMBER_NAME_IDS = [
 
 export function sidebarMemberNavigation(
     identityId: string,
-): readonly [string, { identityId: string }] {
+): readonly [string, { id: string }] {
     return [
-        'identity-detail',
-        { identityId },
+        'identities',
+        { id: identityId },
     ];
 }
 

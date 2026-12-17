@@ -1,6 +1,10 @@
 import {
-    $required, isFormField,
+    createElement,
+    isFormField,
+    $required,
 } from '../app/dom.ts';
+import { setHtml } from '../app/safe-html.ts';
+import { repaintPanel } from '../app/card-picker.ts';
 import {
     HumanMemberDetailPresenter,
     HumanMemberDetailEditPresenter,
@@ -23,20 +27,19 @@ import {
     seatRemovalOf, type SeatRemoval,
 } from '../app/presenters/index.ts';
 import { showToast } from '../app/toast.ts';
-import {
-    createPageAbort,
-    bindPageListeners,
-} from '../app/page-lifecycle.ts';
+import { bindPageListeners } from '../app/page-lifecycle.ts';
 import { reportFault } from '../app/error-helpers.ts';
 import {
     buildSkeleton,
     loadInto,
+    buildErrorState,
 } from '../app/loading-states.ts';
 import { navigateTo } from '../app/navigation.ts';
 import { trimStrings } from '../app/format.ts';
 import {
     closeDialog,
     handleDialogClick,
+    isDialogOpen,
 } from '../app/dialog.ts';
 import {
     RequestError,
@@ -79,8 +82,6 @@ import {
 } from '../../shared/types.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
-
-const { signal } = createPageAbort();
 
 // A human member holds the latch its profile save sends:
 // the read it was formed from, or the head the page's own
@@ -156,6 +157,15 @@ let readLanded = 0;
 // left the member stale: the form stays, and closing it
 // reads the member again.
 let stale = false;
+let panelEl: HTMLElement | null = null;
+let memberId: string | null = null;
+
+function requirePanel(): HTMLElement {
+    if (panelEl === null) {
+        throw new Error('member panel not initialized');
+    }
+    return panelEl;
+}
 
 function removalOf(): SeatRemoval {
     if (removal === null) {
@@ -280,47 +290,78 @@ export async function loadMemberDetail(
     return { read, adminSeatIds };
 }
 
-export async function init(
-    params?: Record<string, string>,
-): Promise<void> {
-    const memberId = params?.memberId;
-    if (!memberId) {
-        navigateTo('members');
-        return;
-    }
+// The events are bound once, to the panel no repaint
+// replaces.
+export function initMemberPanel(
+    panel: HTMLElement, signal: AbortSignal,
+): void {
+    panelEl = panel;
+    pageContainer = null;
+    memberId = null;
+    state = null;
+    stale = false;
+    bindStableListeners(panel, signal);
+    subscribeToAny([
+        subscribeHumanMemberChanges,
+        subscribeAIMemberChanges,
+        subscribeServiceMemberChanges,
+    ], () => void refresh());
+}
 
-    const container = $required(
-        '#member-detail-content', document,
-    );
-    pageContainer = container;
+export function openMemberId(): string | null {
+    return memberId;
+}
 
+// Whether a form is open whose typed values opening another
+// member would drop.
+export function memberIsEditing(): boolean {
+    return state?.kind === 'editing';
+}
+
+export async function openMember(id: string): Promise<void> {
+    const panel = requirePanel();
+    memberId = id;
+    state = null;
+    removal = null;
+    const next = createElement('div');
+    next.id = 'member-detail-content';
+    pageContainer = next;
+    repaintPanel(panel, () => panel.replaceChildren(next));
+    // A member opens at its top, wherever the panel's own
+    // scroll left the last one.
+    panel.scrollTop = 0;
+    stale = false;
     const ctx = sessionContext();
-    await loadInto({
-        container,
+    await repaintPanel(panel, () => loadInto({
+        container: next,
         skeleton: buildSkeleton('detail', 4),
-        fetch: () => loadMemberDetail(ctx, memberId),
-        retry: () => init(params),
+        fetch: () => loadMemberDetail(ctx, id),
+        retry: () => openMember(id),
         onData: (load) => {
+            // A later pick has opened another member.
+            if (pageContainer !== next) return;
+            // Removed since the list was drawn: say so, and
+            // offer the list as it now stands.
             if (load === null) {
-                navigateTo('members');
+                showMemberGone(next);
                 return;
             }
             removal = seatRemovalOf(
-                load.adminSeatIds, memberId, ctx.identity.id,
+                load.adminSeatIds, id, ctx.identity.id,
             );
-
             state = reduceSave(load.read);
-            buildPresenter()
-                .renderShell(container);
-            bindStableListeners(container);
-
-            subscribeToAny([
-                subscribeHumanMemberChanges,
-                subscribeAIMemberChanges,
-                subscribeServiceMemberChanges,
-            ], () => void refresh(memberId));
+            buildPresenter().renderShell(next);
         },
-    });
+    }));
+}
+
+function showMemberGone(at: HTMLElement): void {
+    setHtml(at, buildErrorState(
+        'That member is no longer here.', 'Reload the list',
+    ));
+    $required('[data-retry-btn]', at).addEventListener(
+        'click', () => navigateTo('members'),
+    );
 }
 
 export function reduceSave(
@@ -413,16 +454,18 @@ export function reduceServiceMemberSave(
     };
 }
 
-async function refresh(
-    memberId: string,
-): Promise<void> {
-    if (!pageContainer || !state) return;
+async function refresh(): Promise<void> {
+    const id = memberId;
+    const container = pageContainer;
+    if (!container || !state || id === null) return;
     const ctx = sessionContext();
     const ticket = ++readsSent;
-    const load = await loadMemberDetail(ctx, memberId);
+    const load = await loadMemberDetail(ctx, id);
+    // Another member opened while this one was read.
+    if (pageContainer !== container || !state) return;
     if (load !== null) {
         removal = seatRemovalOf(
-            load.adminSeatIds, memberId, ctx.identity.id,
+            load.adminSeatIds, id, ctx.identity.id,
         );
     }
     if (ticket > readLanded) {
@@ -445,20 +488,23 @@ async function refresh(
 // again; a form Cancel has already closed reads again now.
 function reportSaveFault(
     ctx: RequestContext,
-    memberId: string,
+    container: HTMLElement | null,
     title: string,
     err: unknown,
 ): void {
     reportFault(ctx, title, err);
+    // Another member opened while this one saved.
+    if (pageContainer !== container) return;
     if (state?.kind === 'editing') {
         stale = true;
         return;
     }
-    void refresh(memberId);
+    void refresh();
 }
 
 function bindStableListeners(
     container: HTMLElement,
+    signal: AbortSignal,
 ): void {
     bindPageListeners(container, {
         click: e => onClick(e),
@@ -488,10 +534,7 @@ function onClick(e: MouseEvent): void {
     const action = actionEl?.getAttribute(
         'data-member-action',
     );
-    if (action === 'back') {
-        navigateTo('members');
-        return;
-    }
+    
     if (action === 'edit') {
         beginEdit();
         return;
@@ -589,7 +632,7 @@ function cancelEdit(): void {
     rerender();
     if (stale) {
         stale = false;
-        void refresh(state.member.idForLink());
+        void refresh();
     }
 }
 
@@ -648,7 +691,7 @@ function onContainerKeydown(
 function onDocumentKeydown(
     e: KeyboardEvent,
 ): void {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || isDialogOpen()) return;
     if (!state || state.kind !== 'editing') {
         return;
     }
@@ -714,6 +757,7 @@ async function saveHumanMember(
         { kind: 'editing' }
     >,
 ): Promise<void> {
+    const container = pageContainer;
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
     const profile = s.member.profile();
@@ -742,18 +786,22 @@ async function saveHumanMember(
         );
     } catch (err) {
         reportSaveFault(
-            ctx, memberId, 'Failed to save member', err,
+            ctx, container, 'Failed to save member', err,
         );
         return;
     }
     // The page holds the head it landed before the save
     // goes on: a PII hop or a reload that fails leaves a
     // retry its own head to replace.
-    if (state === null) {
-        throw new Error('state not initialized');
+    // Another member opened while this one saved: the open
+    // member holds no head of this one's.
+    if (pageContainer === container) {
+        if (state === null) {
+            throw new Error('state not initialized');
+        }
+        state = reduceProfileSave(state, saved);
+        rerender();
     }
-    state = reduceProfileSave(state, saved);
-    rerender();
     if (piiPatch !== undefined) {
         try {
             await putMemberPii(
@@ -762,7 +810,7 @@ async function saveHumanMember(
             );
         } catch (err) {
             reportSaveFault(
-                ctx, memberId, 'Failed to save member', err,
+                ctx, container, 'Failed to save member', err,
             );
             return;
         }
@@ -774,17 +822,19 @@ async function saveHumanMember(
         fresh = await getHumanMember(ctx, memberId);
     } catch (err) {
         reportSaveFault(
-            ctx, memberId, 'Failed to reload member', err,
+            ctx, container, 'Failed to reload member', err,
         );
         return;
     }
     if (fresh === null) {
         reportSaveFault(
-            ctx, memberId, 'Failed to reload member',
+            ctx, container, 'Failed to reload member',
             new Error('the member read returned nothing'),
         );
         return;
     }
+    // Another member opened while this one saved.
+    if (pageContainer !== container) return;
     // A later read has landed, which only a page in read
     // mode takes: it is newer than this one.
     if (ticket < readLanded) return;
@@ -800,6 +850,7 @@ async function saveAIMember(
         { kind: 'editing' }
     >,
 ): Promise<void> {
+    const container = pageContainer;
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
     let saved;
@@ -810,18 +861,22 @@ async function saveAIMember(
         );
     } catch (err) {
         reportSaveFault(
-            ctx, memberId, 'Failed to save AI member', err,
+            ctx, container, 'Failed to save AI member', err,
         );
         return;
     }
     // The page holds the head it landed before the reload
     // goes on: a reload that fails leaves a retry its own
     // head to replace.
-    if (state === null) {
-        throw new Error('state not initialized');
+    // Another member opened while this one saved: the open
+    // member holds no head of this one's.
+    if (pageContainer === container) {
+        if (state === null) {
+            throw new Error('state not initialized');
+        }
+        state = reduceAIMemberSave(state, saved);
+        rerender();
     }
-    state = reduceAIMemberSave(state, saved);
-    rerender();
     showToast(
         'AI member saved', 'success',
     );
@@ -831,10 +886,12 @@ async function saveAIMember(
         fresh = await getAIMember(ctx, memberId);
     } catch (err) {
         reportSaveFault(
-            ctx, memberId, 'Failed to reload AI member', err,
+            ctx, container, 'Failed to reload AI member', err,
         );
         return;
     }
+    // Another member opened while this one saved.
+    if (pageContainer !== container) return;
     // A later read has landed, which only a page in read
     // mode takes: it is newer than this one.
     if (ticket < readLanded) return;
@@ -850,6 +907,7 @@ async function saveServiceMember(
         { kind: 'editing' }
     >,
 ): Promise<void> {
+    const container = pageContainer;
     const patch = trimStrings(
         serviceMemberPatchFromDraft(s.draft),
     );
@@ -869,18 +927,22 @@ async function saveServiceMember(
         );
     } catch (err) {
         reportSaveFault(
-            ctx, memberId, 'Failed to save service member', err,
+            ctx, container, 'Failed to save service member', err,
         );
         return;
     }
     // The page holds the head it landed before the reload
     // goes on: a reload that fails leaves a retry its own
     // head to replace.
-    if (state === null) {
-        throw new Error('state not initialized');
+    // Another member opened while this one saved: the open
+    // member holds no head of this one's.
+    if (pageContainer === container) {
+        if (state === null) {
+            throw new Error('state not initialized');
+        }
+        state = reduceServiceMemberSave(state, saved);
+        rerender();
     }
-    state = reduceServiceMemberSave(state, saved);
-    rerender();
     showToast(
         'Service member saved', 'success',
     );
@@ -890,11 +952,13 @@ async function saveServiceMember(
         fresh = await getServiceMember(ctx, memberId);
     } catch (err) {
         reportSaveFault(
-            ctx, memberId,
+            ctx, container,
             'Failed to reload service member', err,
         );
         return;
     }
+    // Another member opened while this one saved.
+    if (pageContainer !== container) return;
     // A later read has landed, which only a page in read
     // mode takes: it is newer than this one.
     if (ticket < readLanded) return;

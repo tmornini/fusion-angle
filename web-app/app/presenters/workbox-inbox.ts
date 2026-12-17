@@ -4,6 +4,7 @@ import {
 } from '../safe-html.ts';
 import { DISPLAY_ABSENT } from '../format.ts';
 import { idLabel } from './id-label.ts';
+import { mutedEmptyNote } from './empty-note.ts';
 import { buildPageUrl } from '../navigation.ts';
 import {
     type WorkOrder,
@@ -261,42 +262,31 @@ function buildUnplacedRow(
     wait: Wait,
 ): SafeHtml {
     return html`
-        <div class="card p-4 workbox-row"
+        <div class="list-detail-row workbox-row"
             data-level="${levelForRow(wait)}">
-            <div class="flex-fill">
-                <div class="${
-                    'flex items-center'
-                    + ' gap-2 mb-1'
-                }">
-                    <span class="${
-                        'font-semibold'
-                    }">${
+            <div class="flex items-start gap-3">
+                <div class="flex-fill min-w-0">
+                    <h3 class="list-detail-row-title truncate">${
                         item.flowName
-                    }</span>
-                    <span class="${
-                        'text-xs text-muted min-w-0'
-                    }">${
+                    }</h3>
+                    <div class="list-detail-row-badges">
+                        <span
+                            class="badge badge-warning text-xs"
+                            >State unknown</span>
+                    </div>
+                    <p class="list-detail-row-meta truncate">${
                         idLabel('Work order', item.id)
-                    }</span>
+                    }</p>
                 </div>
-                <div class="${
-                    'flex items-center'
-                    + ' gap-2 text-sm'
-                    + ' text-muted'
-                }">
-                    <span
-                        class="badge badge-warning"
-                        >State unknown</span>
-                    ${waitNoteOf(
-                        wait,
-                        item.lastTransitionedAt
-                            ? relativeTime(
-                                item.lastTransitionedAt,
-                            )
-                            : DISPLAY_ABSENT,
-                        'inbox-age ml-auto',
-                    )}
-                </div>
+                ${waitNoteOf(
+                    wait,
+                    item.lastTransitionedAt
+                        ? relativeTime(
+                            item.lastTransitionedAt,
+                        )
+                        : DISPLAY_ABSENT,
+                    'list-detail-row-aside inbox-age',
+                )}
             </div>
         </div>`;
 }
@@ -320,10 +310,10 @@ function buildInboxRow(
         : trusted('');
     const badge = item.completed
         ? html`<span
-            class="badge badge-success"
+            class="badge badge-success text-xs"
             >Complete</span>`
         : html`<span
-            class="badge badge-info"${
+            class="badge badge-info text-xs"${
             titleAttr}
             >${item.stateName}</span>`;
     const age = item.lastTransitionedAt
@@ -331,30 +321,27 @@ function buildInboxRow(
         : DISPLAY_ABSENT;
     return html`
     <div
-        class="card p-4 cursor-pointer workbox-row"
+        class="list-detail-row cursor-pointer workbox-row"
         data-level="${levelForRow(wait)}"
         data-work-order-card="${item.id}">
-        <div class="flex items-start gap-3 mb-2">
-            <a href="${
-                buildPageUrl('workbox', { id: item.id })
-            }" class="flex-fill font-semibold"
-                aria-label="${item.flowName}, work order ${
-                    item.id
-                }">${
-                item.flowName
-            }</a>
+        <div class="flex items-start gap-3">
+            <div class="flex-fill min-w-0">
+                <h3 class="list-detail-row-title truncate">
+                    <a href="${
+                        buildPageUrl('workbox', { id: item.id })
+                    }" aria-label="${item.flowName}, work order ${
+                        item.id
+                    }">${item.flowName}</a>
+                </h3>
+                <div class="list-detail-row-badges">${badge}</div>
+                <p class="list-detail-row-meta truncate">${
+                    idLabel('Work order', item.id)
+                }</p>
+            </div>
             ${waitNoteOf(
-                wait, age, 'inbox-age text-sm text-muted',
+                wait, age,
+                'list-detail-row-aside inbox-age text-muted',
             )}
-        </div>
-        <div class="${
-            'flex flex-wrap items-center'
-            + ' gap-2 text-sm text-muted'
-        }">
-            ${badge}
-            <span class="text-xs min-w-0">${
-                idLabel('Work order', item.id)
-            }</span>
         </div>
     </div>`;
 }
@@ -410,43 +397,40 @@ export function buildInboxLists(
     pressed: PressedPill,
     stepTimes: StepTimes,
 ): SafeHtml {
-    return html`<ul class="workbox-legend mb-3"
+    return html`<ul class="workbox-legend"
         aria-label="Row colors"
         title="${WAIT_LEGEND_RULE}"
         data-step-times="${stepTimes.kind}">${
         WAIT_LEGEND.map((key) => html`<li
         data-level="${key.level}">${key.text}</li>`)}</ul>${
         sections.map(
-            (section, index) => buildInboxSection(
-                section, index === 0, filter, pressed, stepTimes,
+            (section) => buildInboxSection(
+                section, filter, pressed, stepTimes,
             ),
         )}`;
 }
 
 function buildInboxSection(
     section: InboxSection,
-    first: boolean,
     filter: InboxFilter,
     pressed: PressedPill,
     stepTimes: StepTimes,
 ): SafeHtml {
     const rows = section.items.length === 0
-        ? html`<p class="text-muted">${
-            emptyCopyOf(section.kind, filter, pressed)
-        }</p>`
+        ? mutedEmptyNote(
+            emptyCopyOf(section.kind, filter, pressed),
+        )
         : html`${section.items.map(
             (item) => buildInboxRow(item, Date.now(), stepTimes),
         )}`;
     return html`<h2 class="${
-        first
-            ? 'workbox-section-title mb-3'
-            : 'workbox-section-title mt-6 mb-3'
+        'list-detail-group workbox-section-title'
     }" data-section="${section.kind}">${
         LIST_TITLE[section.kind]
     } <span class="text-muted">${section.items.length}</span></h2>
     <div
         id="${LIST_ID[section.kind]}"
-        class="flex flex-col gap-3"
+        class="flex flex-col gap-2 mt-2"
         data-inbox-list="${section.kind}">${rows}</div>`;
 }
 

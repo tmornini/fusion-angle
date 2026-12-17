@@ -40,14 +40,17 @@ import type { HttpMessage } from
 import { sessionContext } from '../app/client.ts';
 import { getRenderableFlowGraph } from '../app/flow-graph-layout.ts';
 import { arrangeFlow } from '../app/flow-arrangement.ts';
+import { MAX_ZOOM, ZOOM_STEP } from '../app/flow-camera.ts';
 import { buildGraphSvg } from '../app/flow-graph.ts';
 import { validateFlowForCreation } from '../app/flow-publish.ts';
 import { nodeBoundsBox } from '../app/flow-interactions.ts';
 import {
     FlowPresenter,
     buildFlowPanel,
+    searchedItems,
     type FlowPanelProblem,
 } from '../app/presenters/index.ts';
+import { bindListSearch } from '../app/list-search.ts';
 
 const { signal } = createPageAbort();
 
@@ -57,15 +60,27 @@ const PREVIEW_MARGIN = 48;
 
 const REFRESH_FAILED = 'Flow refresh failed';
 
+// The drawing at the designer's own size.
+const PREVIEW_ACTUAL_ZOOM = 1;
+
 // What the page holds: the flows as listed, and the flow the
 // panel shows, with the graph its drawing is painted from.
 let flows: readonly FlowWithProjectName[] = [];
+let searchText = '';
 let openId: string | null = null;
 let openGraph: FlowGraph | null = null;
 let listEl: HTMLElement | null = null;
 let panelEl: HTMLElement | null = null;
 let picker: CardPicker | null = null;
 let stopPreviewResize: (() => void) | null = null;
+// The open drawing's zoom: it opens showing the whole flow
+// (its fit), never larger than the designer draws it, and
+// the zoom bar steps it by the designer's step between its
+// fit and the designer's largest. The box's size it was
+// fitted to, so only a change of size fits it again.
+let previewFit = PREVIEW_ACTUAL_ZOOM;
+let previewZoom = PREVIEW_ACTUAL_ZOOM;
+let paintedSize = '';
 
 export async function init(
     params?: Record<string, string>,
@@ -93,7 +108,7 @@ export async function init(
                 + ' from the project'
                 + ' detail page.',
             action: {
-                label: 'View Projects',
+                label: 'View projects',
                 href:
                     '../projects/'
                     + 'index.html',
@@ -145,8 +160,16 @@ async function onFlowsLoaded(
     flowListEl.addEventListener(
         'click', onStatsClick, { signal },
     );
+    bindListSearch(
+        '#flow-search', '#flow-search-icon',
+        onSearch, signal,
+    );
     panel.addEventListener(
         'click', onStatsClick, { signal },
+    );
+    panel.addEventListener('click', onZoomClick, { signal });
+    panel.addEventListener(
+        'pointerdown', onPreviewPress, { signal },
     );
     subscribeFlowChanges(() => void refresh());
 
@@ -167,10 +190,22 @@ function isListed(id: string): boolean {
     return flows.some(f => f.summary.id === id);
 }
 
+// A search narrows the list only: the open flow stays open.
+function onSearch(text: string): void {
+    searchText = text;
+    renderList();
+}
+
 function renderList(): void {
     const list = listEl;
     if (!list || !picker) return;
-    const cards = html`${flows.map(({ summary, projectName }) =>
+    const shown = searchedItems(
+        flows, searchText,
+        ({ summary, projectName }) => [
+            summary.name, projectName ?? '',
+        ],
+    );
+    const cards = html`${shown.map(({ summary, projectName }) =>
         new FlowPresenter(summary, projectName).render())}`;
     picker.repaintCards(() => setHtml(list, cards));
     picker.markOpen();
@@ -233,10 +268,16 @@ function paintFlow(
     }));
     paintPreview();
     stopPreviewResize?.();
-    const preview = panel.querySelector('#flow-preview');
+    const preview = panel.querySelector<HTMLElement>(
+        '#flow-preview',
+    );
     stopPreviewResize = preview === null
         ? null
-        : subscribeResize(preview, paintPreview);
+        : subscribeResize(preview, () => {
+            if (sizeOf(preview) !== paintedSize) {
+                paintPreview();
+            }
+        });
 }
 
 // The painted flow, read again and painted over in place,
@@ -294,9 +335,14 @@ function paintPreview(): void {
     const host = panelEl?.querySelector<HTMLElement>(
         '.flow-preview-canvas',
     );
-    if (!graph || !host) return;
-    const w = host.clientWidth;
-    const h = host.clientHeight;
+    const preview = host?.parentElement;
+    if (!graph || !host || !preview) return;
+    paintedSize = sizeOf(preview);
+    // Measured with nothing drawn, so a drawing too big for
+    // the box takes no scrollbar's width from it.
+    setHtml(host, html``);
+    const w = preview.clientWidth;
+    const h = preview.clientHeight;
     if (w <= 0 || h <= 0) return;
     const arranged = arrangeFlow(
         graph, { kind: 'measured', w, h },
@@ -322,12 +368,16 @@ function paintPreview(): void {
         arranged.edgeWaypoints,
         '',
     ));
-    fitToDrawing(host);
+    fitToDrawing(host, preview);
 }
 
 // Widen the view to what was actually drawn — loop-backs
-// and labels can reach past the states' box.
-function fitToDrawing(host: HTMLElement): void {
+// and labels can reach past the states' box — and open it
+// at its fit: the whole flow in the box, no larger than
+// the designer's size.
+function fitToDrawing(
+    host: HTMLElement, preview: HTMLElement,
+): void {
     const svg = host.querySelector('svg');
     const content = host.querySelector('.flow-content');
     if (
@@ -336,12 +386,131 @@ function fitToDrawing(host: HTMLElement): void {
     ) return;
     const b = content.getBBox();
     if (b.width <= 0 || b.height <= 0) return;
+    const width = b.width + PREVIEW_MARGIN;
+    const height = b.height + PREVIEW_MARGIN;
     svg.setAttribute('viewBox', [
         b.x - PREVIEW_MARGIN / 2,
         b.y - PREVIEW_MARGIN / 2,
-        b.width + PREVIEW_MARGIN,
-        b.height + PREVIEW_MARGIN,
+        width,
+        height,
     ].join(' '));
+    sizeDrawing(svg, 0);
+    preview.dataset.fitted = '';
+    previewFit = Math.min(
+        PREVIEW_ACTUAL_ZOOM,
+        preview.clientWidth / width,
+        preview.clientHeight / height,
+    );
+    zoomPreview(preview, previewFit);
+}
+
+// The box's outer size, which no scrollbar changes.
+function sizeOf(preview: HTMLElement): string {
+    return `${preview.offsetWidth}x${preview.offsetHeight}`;
+}
+
+// The drawing's size at a zoom, from its view.
+function sizeDrawing(svg: SVGSVGElement, zoom: number): void {
+    const view = svg.viewBox.baseVal;
+    svg.setAttribute('width', String(Math.round(view.width * zoom)));
+    svg.setAttribute(
+        'height', String(Math.round(view.height * zoom)),
+    );
+}
+
+// Zoom the drawing about the middle of what the box shows,
+// and set the bar: its level, and each button that would
+// change nothing turned off. A drawing larger than its box
+// can be dragged.
+function zoomPreview(preview: HTMLElement, zoom: number): void {
+    const svg = preview.querySelector('svg');
+    const frame = preview.parentElement;
+    if (!(svg instanceof SVGSVGElement) || !frame) return;
+    const midX = (preview.scrollLeft + preview.clientWidth / 2)
+        / preview.scrollWidth;
+    const midY = (preview.scrollTop + preview.clientHeight / 2)
+        / preview.scrollHeight;
+    previewZoom = zoom;
+    sizeDrawing(svg, zoom);
+    preview.scrollLeft =
+        midX * preview.scrollWidth - preview.clientWidth / 2;
+    preview.scrollTop =
+        midY * preview.scrollHeight - preview.clientHeight / 2;
+    preview.toggleAttribute(
+        'data-pannable',
+        preview.scrollWidth > preview.clientWidth
+            || preview.scrollHeight > preview.clientHeight,
+    );
+    const level = frame.querySelector('[data-flow-zoom-level]');
+    if (level) level.textContent = `${Math.round(zoom * 100)}%`;
+    const unchanged: Record<string, boolean> = {
+        out: zoom <= previewFit,
+        in: zoom >= MAX_ZOOM,
+        fit: zoom === previewFit,
+        actual: zoom === PREVIEW_ACTUAL_ZOOM,
+    };
+    for (
+        const button of frame.querySelectorAll<HTMLButtonElement>(
+            '[data-flow-zoom]',
+        )
+    ) {
+        button.disabled = unchanged[
+            getRequiredAttribute(button, 'data-flow-zoom')
+        ]!;
+    }
+}
+
+// A zoom bar button: a step out or in, the whole flow, or
+// the designer's size.
+function onZoomClick(e: MouseEvent): void {
+    if (!(e.target instanceof Element)) return;
+    const button = e.target.closest<HTMLElement>('[data-flow-zoom]');
+    const preview = panelEl?.querySelector<HTMLElement>(
+        '#flow-preview',
+    );
+    if (!button || !preview) return;
+    // A step out that would stop short of the fit by less
+    // than half a step lands on it.
+    const out = previewZoom - ZOOM_STEP;
+    const steps: Record<string, number> = {
+        out: out < previewFit + ZOOM_STEP / 2 ? previewFit : out,
+        in: Math.min(MAX_ZOOM, previewZoom + ZOOM_STEP),
+        fit: previewFit,
+        actual: PREVIEW_ACTUAL_ZOOM,
+    };
+    zoomPreview(
+        preview,
+        steps[getRequiredAttribute(button, 'data-flow-zoom')]!,
+    );
+}
+
+// A drag across a drawing larger than its box moves it,
+// as the scrollbars and the wheel do.
+function onPreviewPress(e: PointerEvent): void {
+    if (!e.isPrimary || e.button !== 0) return;
+    if (!(e.target instanceof Element)) return;
+    const preview = e.target.closest<HTMLElement>(
+        '#flow-preview[data-pannable]',
+    );
+    if (!preview) return;
+    e.preventDefault();
+    preview.setPointerCapture(e.pointerId);
+    preview.dataset.panning = '';
+    const press = new AbortController();
+    let lastX = e.clientX;
+    let lastY = e.clientY;
+    preview.addEventListener('pointermove', (m) => {
+        preview.scrollLeft -= m.clientX - lastX;
+        preview.scrollTop -= m.clientY - lastY;
+        lastX = m.clientX;
+        lastY = m.clientY;
+    }, { signal: press.signal });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+        preview.addEventListener(type, () => {
+            delete preview.dataset.panning;
+            press.abort();
+        }, { signal: press.signal });
+    }
 }
 
 // A Statistics button, on a card or in the panel, goes to

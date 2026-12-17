@@ -6,7 +6,6 @@ import { initials } from '../format.ts';
 import { displayText } from '../format.ts';
 import {
     ICON_SIZE,
-    iconArrowLeft,
     iconExternalLink,
     iconMail,
     iconPhone,
@@ -45,31 +44,18 @@ function buildShell(container: HTMLElement): void {
 <div class="identity-detail-host">
     <div class="entity">
         <div class="${
-            'flex items-start'
-            + ' justify-between gap-4 mb-6'
+            'list-detail-head flex flex-wrap items-start'
+            + ' justify-between gap-4 mb-4'
         }">
-            <div class="${
-                'flex items-center gap-4'
-            }">
-                <button
-                    class="${
-                        'btn btn-ghost btn-icon'
-                    }"
-                    id="identity-back-btn"
-                    data-identity-action="back"
-                    aria-label="Back">
-                    ${iconArrowLeft(ICON_SIZE.xl, '')}
-                </button>
-                <div class="identity-title-slot">
-                </div>
+            <div class="list-detail-title identity-title-slot min-w-0">
             </div>
             <div class="${
-                'flex items-center gap-2'
-                + ' identity-actions-slot'
+                'list-detail-actions flex flex-wrap'
+                + ' items-center gap-2 identity-actions-slot'
             }"></div>
         </div>
         <div class="${
-            'stack-lg identity-cards-slot'
+            'list-detail-body stack-lg identity-cards-slot'
         }"></div>
     </div>
 </div>`);
@@ -100,11 +86,11 @@ function buildTitleSection(
         <div class="${
             'flex flex-wrap items-center gap-3'
         }">
-            <h1 class="${
+            <h2 class="${
                 'text-xl font-display font-bold'
             }">
                 ${name}
-            </h1>
+            </h2>
             <span class="badge badge-secondary text-xs">
                 ${KIND_LABEL[kind]}
             </span>
@@ -133,7 +119,7 @@ function buildPersonalInfoCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display font-semibold mb-4'
+                'text-lg font-display font-semibold mb-4'
             }">Personal Information</h3>
             <div class="${
                 'flex items-start gap-6 mb-6'
@@ -199,7 +185,7 @@ function buildRegistrationCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display font-semibold mb-4'
+                'text-lg font-display font-semibold mb-4'
             }">Client registration</h3>
             ${
                 registration.registered
@@ -227,7 +213,7 @@ function buildLinksCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display font-semibold mb-4'
+                'text-lg font-display font-semibold mb-4'
             }">Connections</h3>
             <div class="flex flex-col gap-3">
                 <button
@@ -235,7 +221,7 @@ function buildLinksCard(
                     data-identity-link="providers"
                     data-identity-id="${id}">
                     ${iconExternalLink(ICON_SIZE.base, '')}
-                    Identity Providers
+                    Identity providers
                 </button>
                 <button
                     class="btn btn-outline gap-2"

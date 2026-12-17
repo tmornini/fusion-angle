@@ -31,9 +31,11 @@ const TYPO = 'Rodrigez';
 // the page painted its roster.
 const NEWCOMER = 'Quillfeather';
 // One ring wakes the human, AI, and service channels at
-// once, and the page hears all three with one handler: one
-// read of the roster.
-const BELL_READS = 1;
+// once, and the list hears all three with one handler: one
+// read of the roster. The member open beside it, a person,
+// hears them with one handler too, and reads the admin
+// seats at the roster's own address: one read more.
+const BELL_READS = 2;
 // Long enough for a surplus read to be sent and held.
 const STAY_MS = 1500;
 

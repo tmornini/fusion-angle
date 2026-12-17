@@ -55,9 +55,9 @@ async function openDetail(
     page: Page, origin: Origin, id: string,
 ): Promise<string> {
     await page.navigate(registryUrl(
-        origin.baseUrl, 'member-detail', `memberId=${id}`,
+        origin.baseUrl, 'members', `id=${id}`,
     ));
-    await page.ready('member-detail');
+    await page.ready('members');
     await page.waitFor('#member-edit-btn');
     return id;
 }

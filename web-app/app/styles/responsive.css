@@ -32,7 +32,8 @@
     .objective-aggregates-card .score-row {
         grid-template-columns: minmax(0, 1fr) 110px;
     }
-    .objective-aggregates-card .score-row-sparkline {
+    .objective-aggregates-card .score-row-sparkline,
+    .objective-aggregates-card .score-row-words {
         grid-column: 1 / -1;
     }
 }

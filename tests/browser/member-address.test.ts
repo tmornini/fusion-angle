@@ -80,9 +80,9 @@ async function openDetail(
     page: Page, baseUrl: string, memberId: string,
 ): Promise<void> {
     await page.navigate(registryUrl(
-        baseUrl, 'member-detail', `memberId=${memberId}`,
+        baseUrl, 'members', `id=${memberId}`,
     ));
-    await page.ready('member-detail');
+    await page.ready('members');
     await page.waitFor('#member-edit-btn');
 }
 

@@ -1283,13 +1283,13 @@ Deno.test('the box shows one of its two views', () => {
     const presenter = makePresenter();
     const review = presenter.buildPage('review').toString();
     assertMatch(
-        review, /class="work-order-tab active"\s+data-tab="review"/,
+        review, /class="list-detail-tab active"\s+data-tab="review"/,
     );
     assertMatch(review, /class="tab-panel hidden"\s+id="tab-history"/);
     const history = presenter.buildPage('history').toString();
     assertMatch(
         history,
-        /class="work-order-tab active"\s+data-tab="history"/,
+        /class="list-detail-tab active"\s+data-tab="history"/,
     );
     assertMatch(history, /class="tab-panel hidden"\s+id="tab-review"/);
     assert(!history.includes('<details'));

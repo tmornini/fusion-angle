@@ -1573,7 +1573,7 @@ measurement, and internal work.
   (`web-app/app/styles/components-inputs.css:21-25`,
   `8abbfd4b`); a text input matches `:focus-visible`
   on a click, a select does not
-  (`web-app/identities/detail.html:74`). Oracle: the
+  (`web-app/identities/index.html:114`). Oracle: the
   owner keeps 0.3 and deletes this bullet, or a
   `.input:focus-visible` rule carries 0.3 and
   `.input:focus` 0.2.
@@ -3968,7 +3968,7 @@ measurement, and internal work.
   - Member detail's keys — Enter in a text field saving
     it (G23), and Escape discarding an edit on a human
     page with no failed save (G22) — Layer 2; both
-    handlers are inline in `web-app/members/detail.ts`.
+    handlers are inline in `web-app/members/member-panel.ts`.
     The Save button's own toast and return to read mode
     are pinned (`tests/browser/member-strengths.test.ts`),
     and so is Escape after a refused AI save, which reads
@@ -4361,9 +4361,9 @@ measurement, and internal work.
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
   detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/detail.ts:317-321`,
-  `:416-441`, beside the save's own re-read at
-  `:774`; the reload landing rule, with its ticket
+  bell, `web-app/members/member-panel.ts:304-308`,
+  `:457-484`, beside the save's own re-read at
+  `:822`; the reload landing rule, with its ticket
   guard, `readLanded`, `stale = false`, state, and
   rerender, now appears three times, in
   `saveHumanMember`, `saveAIMember`, and

@@ -66,6 +66,7 @@ import {
     renderMeasureName,
 } from '../app/page-performance.ts';
 import { initDragReorder } from '../app/drag-reorder.ts';
+import { ListSelection } from '../app/list-selection.ts';
 import {
     nextPosition,
 } from '../app/drag-reorder-positions.ts';
@@ -255,18 +256,65 @@ function paintObjectives(
         '[data-list="active"]', box,
     );
     if (!activeList) return;
+    // Each paint draws a new list: the last one's
+    // selection goes with it.
+    objectivesPaint?.abort();
+    const paint = new AbortController();
+    objectivesPaint = paint;
+    const painted = AbortSignal.any([signal, paint.signal]);
+    // Objectives open nothing, and have no action that runs
+    // on many: a group only moves.
+    const selection = new ListSelection<
+        HttpMessage<ObjectiveEntity>
+    >({
+        list: activeList,
+        cardAttribute: 'data-objective-id',
+        noun: { one: 'objective', many: 'objectives' },
+        openId: () => null,
+        itemsOf: ids => ids.flatMap(id => {
+            const held = heldObjective(id);
+            return held === undefined ? [] : [held];
+        }),
+        nameOf: m => objectiveName(data, m),
+        actions: [],
+        save: saveObjectivePosition,
+        reread: () => void renderObjectives(),
+    }, painted);
     initDragReorder(
         activeList,
         '[data-objective-id]',
         'data-objective-id',
-        async (id, newPosition) => {
-            const held = heldObjective(id);
-            if (!held) return;
-            holdObjective(await putObjectivePosition(
-                sessionContext(), held, newPosition,
-            ));
-        },
+        (id, newPosition) =>
+            void saveObjectivePosition(id, newPosition),
+        selection,
     );
+}
+
+// The selection on the objectives list last painted.
+let objectivesPaint: AbortController | null = null;
+
+function objectiveName(
+    data: ObjectivesData,
+    message: HttpMessage<ObjectiveEntity>,
+): string {
+    const id = message.body().toValue().id;
+    const def = data.defs.get(id);
+    if (!def) {
+        throw new Error(`objective definition missing for ${id}`);
+    }
+    return def.name;
+}
+
+// One objective's new place, from a drag, the handle's
+// arrow keys, or the selection bar.
+async function saveObjectivePosition(
+    id: string, position: number,
+): Promise<void> {
+    const held = heldObjective(id);
+    if (!held) return;
+    holdObjective(await putObjectivePosition(
+        sessionContext(), held, position,
+    ));
 }
 
 async function renderObjectives(): Promise<void> {

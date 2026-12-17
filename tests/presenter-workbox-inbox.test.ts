@@ -225,8 +225,8 @@ Deno.test(
 );
 
 Deno.test(
-    'the workbox search box sits between the title'
-    + ' and the create button',
+    'the workbox search box sits under the header,'
+    + ' before the filter pills',
     async () => {
         const page = await Deno.readTextFile(
             new URL(
@@ -235,7 +235,7 @@ Deno.test(
             ),
         );
         const wrapper = page.indexOf(
-            'class="search-wrapper search-wrapper-wide"',
+            'class="search-wrapper"',
         );
         const input = /<input[^>]*id="workbox-search"[^>]*>/
             .exec(page);
@@ -251,11 +251,11 @@ Deno.test(
             true,
         );
         const at = (needle: string) => page.indexOf(needle);
-        const title = at('class="page-title"');
-        const search = at('id="workbox-search"');
         const create = at('id="create-work-order-btn"');
+        const search = at('id="workbox-search"');
+        const pills = at('id="workbox-pills"');
         assertEquals(
-            title >= 0 && title < search && search < create,
+            create >= 0 && create < search && search < pills,
             true,
         );
     },
@@ -459,7 +459,9 @@ Deno.test('a row with no move on record is not marked', () => {
     );
     assertStringIncludes(out, 'data-level="normal"');
     assertStringIncludes(
-        out, '<span class="inbox-age text-sm text-muted">—</span>',
+        out,
+        '<span class="list-detail-row-aside inbox-age text-muted">'
+        + '—</span>',
     );
 });
 

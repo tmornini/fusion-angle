@@ -140,13 +140,13 @@ function buildReadonlyTitleSection(
             'flex flex-wrap items-center'
             + ' gap-3 mb-2'
         }">
-            <h1 class="${
+            <h2 class="${
                 'text-xl'
                 + ' font-display'
                 + ' font-bold'
             }">
                 ${name}
-            </h1>
+            </h2>
         </div>
         <p class="text-sm text-muted">
             ${profile.present ? profile.title : ''}
@@ -168,13 +168,13 @@ function buildEditableTitleSection(
             'flex flex-wrap items-center'
             + ' gap-3 mb-2'
         }">
-            <h1 class="${
+            <h2 class="${
                 'text-xl'
                 + ' font-display'
                 + ' font-bold'
             }">
                 ${name}
-            </h1>
+            </h2>
         </div>
         <p class="text-sm text-muted">
             ${draft.title}
@@ -267,7 +267,7 @@ function buildPersonalInfoCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display'
+                'text-lg font-display'
                 + ' font-semibold mb-4'
             }">Personal Information</h3>
             ${body}
@@ -398,7 +398,7 @@ function buildStrengthsCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display font-semibold'
+                'text-lg font-display font-semibold'
                 + ' mb-4 flex items-center gap-2'
             }">${
                 iconStar(ICON_SIZE.xl, 'text-primary')

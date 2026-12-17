@@ -714,11 +714,11 @@ export class WorkboxDetailPresenter {
 }
 
 function buildTabButtons(shown: WorkOrderTab): SafeHtml {
-    return html`<div class="work-order-tabs"
+    return html`<div class="list-detail-tabs"
         aria-label="Work order views">${WORK_ORDER_TABS.map(
             ({ id, label }) => html`<button
                 type="button"
-                class="work-order-tab${
+                class="list-detail-tab${
                     id === shown ? ' active' : ''
                 }"
                 data-tab="${id}">${label}</button>`,

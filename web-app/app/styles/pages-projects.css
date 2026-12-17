@@ -1,23 +1,5 @@
 /* Projects: the list beside the open project. */
 
-/* The list's track beside the open project. */
-.list-detail {
-    --list-detail-list-track: min(26rem, 40%);
-}
-
-/* A narrow card wraps its title, cutting only a word
-    longer than the card, and moves the score and ring
-    below a title too narrow to hold a word. */
-.project-card-title {
-    flex: 1 1 10rem;
-    min-width: 0;
-}
-
-.project-card-title h3 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 /* The title, and its input while editing, take the width
     the buttons leave. */
 .list-detail-head .project-title-slot {
@@ -159,35 +141,66 @@
     }
 }
 
-/* Beside the open project the cards are narrow: the metrics
-    take their own line under the title, score, and ring. */
-.project-metric-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
+/* The open project's figures: no boxes, so all three and
+    the schedule show without scrolling. */
+.metric-cell-label {
+    display: flex;
     align-items: center;
-    flex-shrink: 0;
-    order: 1;
-    width: 100%;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: hsl(var(--muted-foreground));
 }
 
-.metric-cell {
-    padding: var(--space-4);
-    border-radius: var(--radius-lg);
-    background: hsl(var(--muted) / 0.3);
-    border: 1px solid hsl(var(--border));
+.metric-cell-actual {
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
 }
 
-.metric-cell-row-divider {
-    padding-top: var(--space-2);
-    border-top: 1px solid
-        hsl(var(--border));
+.metric-cell-plan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
 }
 
-.summary-stat-cell {
-    padding: var(--space-3);
-    border-radius: var(--radius);
-    background: hsl(var(--muted) / 0.5);
+.project-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid hsl(var(--border));
+}
+
+.project-schedule-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* A list row's figures: one small line. */
+.project-row-figures {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: hsl(var(--muted-foreground));
+}
+
+.project-row-figures strong {
+    color: hsl(var(--foreground));
+    font-weight: var(--font-weight-semibold);
+}
+
+.project-row-figures strong[data-tone="good"] {
+    color: hsl(var(--success-text));
+}
+
+.project-row-figures strong[data-tone="bad"] {
+    color: hsl(var(--error-text));
 }
 
 .flow-icon-pill {

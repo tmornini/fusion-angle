@@ -2,25 +2,40 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">Records</h1>
-            <p class="text-sm text-muted">
+            <p class="page-subtitle">
                 Data shapes that bind to flows
             </p>
         </div>
-        <button
-            class="btn btn-hero gap-2"
-            id="create-record-btn"
-        >
-            <span id="create-btn-icon"></span>
-            <span class="hidden-mobile"
-            >Add Record</span><span
-                class="visible-mobile"
-            >New Record</span>
-        </button>
+        <div class="page-header-actions">
+            <button
+                class="btn btn-primary gap-2"
+                id="create-record-btn"
+            >
+                <span class="btn-icon-slot" id="create-btn-icon"></span>
+                <span class="hidden-mobile"
+                >Add record</span><span
+                    class="visible-mobile"
+                >Add</span>
+            </button>
+        </div>
     </div>
 
-    <div class="mb-6">
+    <div class="page-toolbar">
+        <div class="search-wrapper">
+            <span
+                class="search-icon"
+                id="record-search-icon"
+            ></span>
+            <input
+                id="record-search"
+                type="search"
+                class="input search-input"
+                placeholder="Search records…"
+                aria-label="Search records"
+            />
+        </div>
         <div
-            class="flex items-center gap-2"
+            class="badge-row flex items-center gap-2"
             id="status-badges"
         ></div>
     </div>
@@ -28,7 +43,7 @@
     <div class="list-detail">
         <div
             id="records-list"
-            class="list-detail-list flex flex-col gap-3 min-w-0"
+            class="list-detail-list flex flex-col gap-2 min-w-0"
         ></div>
         <section
             id="record-panel"

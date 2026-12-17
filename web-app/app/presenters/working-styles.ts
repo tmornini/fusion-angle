@@ -72,7 +72,7 @@ export class WorkingStylesPresenter {
         return html`
     <div class="card card-hover p-6 mb-6">
         <h3 class="${
-            'font-display font-semibold'
+            'text-lg font-display font-semibold'
             + ' mb-4'
         }">Working Styles</h3>
         ${this.buildRows()}

@@ -1,22 +1,95 @@
 /* Flows: the list beside the open flow, and its drawing. */
 
-/* The list's track beside the open flow. */
-.list-detail {
-    --list-detail-list-track: min(24rem, 38%);
-}
 
-/* The drawing is read-only: it fills its box and passes the
-    pointer through, so the page scrolls over it. */
-.flow-preview {
-    height: max(22rem, 55vh);
+/* One canvas, the zoom bar included: the designer's
+    surface and dot grid (flow-graph.ts: a 24px cell, a
+    0.7px dot), painted on the frame so it runs past the
+    drawing's own edges. */
+.flow-preview-frame {
     border: 1px solid hsl(var(--border));
     border-radius: var(--radius);
     overflow: hidden;
+    background-color: hsl(var(--background));
+    background-image: radial-gradient(
+        circle,
+        hsl(var(--muted-foreground)) 0.7px,
+        transparent 1.4px
+    );
+    background-size: 24px 24px;
 }
 
+.flow-preview-canvas .flow-grid-bg,
+.flow-preview-canvas .flow-grid-dots {
+    display: none;
+}
+
+/* A strip across the drawing's top, so it covers no state:
+    the problems, on one line that scrolls sideways, and the
+    zoom bar at its end. One line keeps every flow's drawing
+    one size. */
+.flow-preview-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-1) var(--space-1)
+        var(--space-3);
+    border-bottom: 1px solid hsl(var(--border));
+    /* The strip is the panel's, not the canvas's. */
+    background-color: hsl(var(--card));
+}
+
+.flow-preview-problems {
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    color: hsl(var(--warning));
+}
+
+.flow-preview-problems > * + *::before {
+    content: " · ";
+}
+
+.flow-preview-zoom {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: auto;
+}
+
+.flow-preview-zoom-level {
+    min-width: 3rem;
+    text-align: center;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: hsl(var(--muted-foreground));
+}
+
+/* The drawing is read-only: it passes the pointer through,
+    so a wheel scrolls its box. Every flow's box is one
+    size; the drawing stands centered in it, and scrolls
+    once zoomed past it. */
+.flow-preview {
+    --flow-preview-cap: max(22rem, 55vh);
+    display: flex;
+    height: var(--flow-preview-cap);
+    overflow: hidden;
+}
+
+.flow-preview[data-pannable] {
+    cursor: grab;
+}
+
+.flow-preview[data-panning] {
+    cursor: grabbing;
+    user-select: none;
+}
+
+/* Auto margins center it, and unlike centering by
+    alignment leave all of a larger drawing in reach. */
 .flow-preview-canvas {
-    width: 100%;
-    height: 100%;
+    margin: auto;
     pointer-events: none;
 }
 
@@ -38,22 +111,40 @@
     color: hsl(var(--danger));
 }
 
-/* Beside the list: the panel's height less 9rem, about its
-    heading's. */
-@media (min-width: 1024px) {
+/* Beside the list, where the panel fills the window, the
+    drawing takes the rest of it down to its bottom edge:
+    nothing under it to scroll to. */
+@media (min-width: 1024px) and (min-height: 600px) {
+    .list-detail-body:has(> .flow-preview-frame) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .flow-preview-frame {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+
     .flow-preview {
-        height: max(
-            22rem,
-            calc(
-                100vh - var(--height-top-header)
-                - 2 * var(--space-8) - 9rem
-            )
-        );
+        flex: 1;
+        height: auto;
+        min-height: 0;
     }
 }
 
 @media (max-width: 767px) {
     .flow-preview {
-        height: 20rem;
+        --flow-preview-cap: 20rem;
     }
+}
+
+.flow-preview[data-fitted] {
+    overflow: auto;
+}
+
+/* Its own size at the chosen zoom, not the box's width. */
+.flow-preview[data-fitted] .flow-preview-canvas svg {
+    max-width: none;
 }

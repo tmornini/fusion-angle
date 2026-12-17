@@ -1,0 +1,83 @@
+/* Rows selected together, and the bar that acts on them. */
+
+/* A row in a group of two or more wears the open row's ring,
+    which shows over a row's own colors (the Workbox's ages). */
+[data-selecting] [data-selected] {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: -2px;
+    background-image: linear-gradient(
+        hsl(var(--primary) / 0.12),
+        hsl(var(--primary) / 0.12)
+    );
+}
+
+/* A card being dragged, alone or with its group. */
+[data-lifting] {
+    opacity: 0.4;
+}
+
+/* During a group, the open item looks selected only when it
+    is in the group. */
+.list-detail-list[data-selecting] [aria-current="true"]:not(
+    [data-selected]
+) {
+    outline: none;
+    background-color: transparent;
+}
+
+/* Floats at the bottom, centered on the list and its panel;
+    the page sets the center. */
+.list-selection-bar {
+    position: fixed;
+    bottom: var(--space-5);
+    left: var(--list-selection-center);
+    translate: -50% 0;
+    z-index: var(--z-fixed);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    width: max-content;
+    max-width: min(64rem, calc(100vw - 3rem));
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid hsl(var(--primary) / 0.55);
+    border-radius: var(--radius-lg);
+    background-color: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    box-shadow: var(--shadow-lg);
+}
+
+.list-selection-arrive .list-selection-bar {
+    animation: list-selection-arrive var(--duration-normal)
+        var(--ease-out);
+}
+
+@keyframes list-selection-arrive {
+    from {
+        transform: translateY(calc(100% + var(--space-6)));
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .list-selection-arrive .list-selection-bar {
+        animation: none;
+    }
+}
+
+.list-selection-count {
+    margin-right: var(--space-1);
+    font-size: var(--text-sm);
+}
+
+.list-selection-hint {
+    margin-left: auto;
+    font-size: var(--text-xs);
+    color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 640px) {
+    .list-selection-hint {
+        display: none;
+    }
+}

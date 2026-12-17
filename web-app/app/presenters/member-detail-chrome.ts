@@ -1,7 +1,6 @@
 import { html, SafeHtml, setHtml } from '../safe-html.ts';
 import {
     ICON_SIZE,
-    iconArrowLeft,
     iconEdit,
     iconSave,
     iconTrash,
@@ -31,7 +30,7 @@ export function seatRemovalOf(
 }
 
 // Remove and its confirm, the identities page's alertdialog
-// shape (web-app/identities/detail.html). Rendered inside
+// shape (web-app/identities/index.html). Rendered inside
 // the page container so the page's own click delegate
 // drives open, cancel, and backdrop through
 // handleDialogClick. Absent for the last admin seat.
@@ -89,31 +88,18 @@ export function buildMemberShell(
 <div class="member-detail-host">
     <div class="entity">
         <div class="${
-            'flex items-start'
-            + ' justify-between gap-4 mb-6'
+            'list-detail-head flex flex-wrap items-start'
+            + ' justify-between gap-4 mb-4'
         }">
-            <div class="${
-                'flex items-center gap-4'
-            }">
-                <button
-                    class="${
-                        'btn btn-ghost btn-icon'
-                    }"
-                    id="member-back-btn"
-                    data-member-action="back"
-                    aria-label="Back">
-                    ${iconArrowLeft(ICON_SIZE.xl, '')}
-                </button>
-                <div class="member-title-slot">
-                </div>
+            <div class="list-detail-title member-title-slot min-w-0">
             </div>
             <div class="${
-                'flex items-center gap-2'
-                + ' member-actions-slot'
+                'list-detail-actions flex flex-wrap'
+                + ' items-center gap-2 member-actions-slot'
             }"></div>
         </div>
         <div class="${
-            'stack-lg member-cards-slot'
+            'list-detail-body stack-lg member-cards-slot'
         }"></div>
     </div>
 </div>`);

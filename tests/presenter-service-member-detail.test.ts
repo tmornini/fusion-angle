@@ -109,7 +109,7 @@ Deno.test(
         assertStrictEquals(
             out.includes(
                 'href="' + buildPageUrl(
-                    'identity-detail', { identityId: 'svc_1' },
+                    'identities', { id: 'svc_1' },
                 ) + '"',
             ),
             true,

@@ -9,23 +9,16 @@
     align-items: stretch;
 }
 
+/* The three cards share the column's height, which the
+    Objectives card sets; each arc grows to fill its card. */
 .dashboard-overview-gauges.gauge-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, minmax(11rem, 1fr));
     gap: var(--space-4);
 }
 
 .dashboard-overview-gauges .gauge-card {
-    padding: var(--space-3) var(--space-5) var(--space-3);
-}
-
-.dashboard-overview-gauges .gauge-arc-container {
-    margin-top: -2.8rem;
-}
-
-.dashboard-overview-gauges .gauge-arc-container svg {
-    width: 100%;
-    height: auto;
-    max-width: 180px;
+    padding: var(--space-3) var(--space-4);
 }
 
 .dashboard-overview-objectives {

@@ -14,11 +14,11 @@ Deno.test('design-system render is byte-stable',
 async () => {
     const rendered = buildDesignSystemPage().toString();
     const digest = await sha256Hex(rendered);
-    assertStrictEquals(rendered.length, 58301);
+    assertStrictEquals(rendered.length, 58343);
     assertStrictEquals(
         digest,
-        '36cb3e9f27257e288f1bdaa1964b751bc1516861'
-        + '389348ca4ec78d81c43a7d6f',
+        '9301907addaf5cdbf9a3e170af0cff54e396fa56'
+        + '516a90e748ed601b040d8482',
     );
 });
 

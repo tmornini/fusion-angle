@@ -95,8 +95,6 @@ const RECORDED_ARCH: Record<typeof Deno.build.arch, string> = {
 // Detail pages whose URL must be scraped from a list page.
 const DETAIL_FROM_LIST: Record<string, string> = {
     'flow-detail': 'flows',
-    'member-detail': 'members',
-    'identity-detail': 'identities',
 };
 
 // ── CLI ──────
@@ -226,6 +224,26 @@ async function discoverFirstIdeaId(
     return id;
 }
 
+async function discoverFirstIdentityId(
+    cdp: CdpClient,
+    baseUrl: string,
+): Promise<string> {
+    await pageNavigate(cdp, registryUrl(baseUrl, 'identities'));
+    await waitPageReady(cdp, 'list identities', PAGE_READY_MS);
+    const id = await evaluateJson<string | null>(
+        cdp,
+        `document.querySelector('[data-identity-id]')
+            ?.getAttribute('data-identity-id') ?? null`,
+    );
+    if (id === null || id.length === 0) {
+        throw new Error(
+            'Identity discovery failed on list page'
+            + ' "identities": no [data-identity-id] found',
+        );
+    }
+    return id;
+}
+
 async function discoverDetailUrls(
     cdp: CdpClient,
     baseUrl: string,
@@ -239,12 +257,7 @@ async function discoverDetailUrls(
         if (key === 'flow-stats') {
             needDetail.add('flow-detail');
         }
-        if (
-            key === 'identity-providers'
-            || key === 'identity-tokens'
-        ) {
-            needDetail.add('identity-detail');
-        }
+        
     }
     const discovered: Record<string, string> = {};
     for (const detailKey of [...needDetail].sort()) {
@@ -302,10 +315,14 @@ async function discoverDetailUrls(
             'ideaId=' + await discoverFirstIdeaId(cdp, baseUrl),
         );
     }
-    const identityDetail =
-        discovered['identity-detail'];
-    if (identityDetail !== undefined) {
-        const q = queryOf(identityDetail);
+    // Identities open beside their list, so the first card
+    // names the identity whose providers and tokens open.
+    if (
+        pageKeys.includes('identity-providers')
+        || pageKeys.includes('identity-tokens')
+    ) {
+        const q = 'identityId='
+            + await discoverFirstIdentityId(cdp, baseUrl);
         if (pageKeys.includes(
             'identity-providers',
         )) {

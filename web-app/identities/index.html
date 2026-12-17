@@ -2,15 +2,134 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">Identities</h1>
-            <p class="text-sm text-muted">
+            <p class="page-subtitle">
                 People and services across the
                 platform
             </p>
         </div>
     </div>
 
-    <div
-        id="identity-list"
-        class="flex flex-col gap-3"
-    ></div>
+    <div class="page-toolbar">
+        <div class="search-wrapper">
+            <span
+                class="search-icon"
+                id="identity-search-icon"
+            ></span>
+            <input
+                id="identity-search"
+                type="search"
+                class="input search-input"
+                placeholder="Search identities…"
+                aria-label="Search identities"
+            />
+        </div>
+    </div>
+
+    <div class="list-detail">
+        <div
+            id="identity-list"
+            class="list-detail-list flex flex-col gap-2 min-w-0"
+        ></div>
+        <section
+            id="identity-panel"
+            class="list-detail-panel min-w-0"
+            aria-label="Identity"
+            tabindex="-1"
+        ></section>
+    </div>
+
+
+    <dialog id="confirm-remove-dialog"
+        class="dialog dialog-narrow"
+        role="alertdialog"
+        aria-labelledby="confirm-remove-title"
+        aria-describedby="confirm-remove-message">
+        <div class="dialog-header">
+            <h3 id="confirm-remove-title"
+                class="dialog-title">
+                Remove personal information?</h3>
+        </div>
+        <p id="confirm-remove-message"
+            class="text-sm text-muted">
+            The identity itself survives; only its
+            personal information is removed from the
+            application.
+        </p>
+        <div class="dialog-footer">
+            <button class="btn btn-outline"
+                data-dialog-cancel="confirm-remove">
+                Cancel
+            </button>
+            <button class="btn btn-destructive"
+                data-action="confirm-remove">
+                Remove
+            </button>
+        </div>
+    </dialog>
+
+    <dialog id="client-registration-dialog"
+        class="dialog dialog-xwide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="client-registration-title">
+        <div class="dialog-header">
+            <h3 id="client-registration-title"
+                class="dialog-title">
+                Client registration</h3>
+            <p class="dialog-description">
+                OAuth client configuration for this
+                service identity.
+            </p>
+        </div>
+        <div class="flex flex-col gap-3 py-4">
+            <div>
+                <label class="label mb-1 block"
+                    for="reg-grant-types">Grant types</label>
+                <input class="input" id="reg-grant-types"
+                    placeholder="client_credentials" />
+            </div>
+            <div>
+                <label class="label mb-1 block"
+                    for="reg-redirect-uris">
+                    Redirect URIs</label>
+                <input class="input" id="reg-redirect-uris"
+                    placeholder="https://app.example.com/cb" />
+            </div>
+            <div>
+                <label class="label mb-1 block"
+                    for="reg-aud">Audience</label>
+                <input class="input" id="reg-aud"
+                    placeholder="fusion-angle" />
+            </div>
+            <div>
+                <label class="label mb-1 block"
+                    for="reg-jwks">JWKS</label>
+                <textarea class="textarea" rows="4"
+                    id="reg-jwks"
+                    placeholder='{"keys":[]}'></textarea>
+            </div>
+            <div>
+                <label class="label mb-1 block"
+                    for="reg-status">Status</label>
+                <select class="input" id="reg-status">
+                    <option value="active">Active</option>
+                    <option value="disabled">Disabled</option>
+                </select>
+            </div>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-destructive hidden"
+                id="client-registration-deregister">
+                Deregister
+            </button>
+            <button class="btn btn-outline"
+                data-dialog-cancel="client-registration">
+                Cancel
+            </button>
+            <button class="btn btn-primary"
+                id="client-registration-submit">
+                Save
+            </button>
+        </div>
+    </dialog>
 </div>

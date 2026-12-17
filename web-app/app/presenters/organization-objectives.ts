@@ -51,7 +51,7 @@ export class OrganizationObjectivesPresenter {
                 + ' justify-between mb-4'
             }">
                 <h3 class="${
-                    'font-display'
+                    'text-lg font-display'
                     + ' font-semibold'
                     + ' flex items-center gap-2'
                 }">Objectives</h3>
@@ -115,7 +115,7 @@ export class OrganizationObjectivesPresenter {
         }
         const date = this.#archivedAt.get(o.id);
         return html`
-            <li class="objective-list-item"
+            <li class="objective-list-item list-detail-row"
                 data-objective-id="${o.id}"
                 data-position="${o.position}"
                 data-archived="${isArchived}">

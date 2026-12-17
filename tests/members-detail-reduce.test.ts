@@ -15,7 +15,7 @@ import {
     reduceSave, reduceServiceMemberSave,
     humanMemberPiiPatchIfDirty, isAbsentMember,
     loadMemberDetail,
-} from '../web-app/members/detail.ts';
+} from '../web-app/members/member-panel.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import {

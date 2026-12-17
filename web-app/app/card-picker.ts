@@ -140,6 +140,11 @@ export class CardPicker {
             putAddress(itemAddress(getHref(), id));
             this.markOpen();
         }
+        this.showPanel();
+    }
+
+    // A panel under the list is scrolled to.
+    showPanel(): void {
         if (this.panelIsUnder()) {
             this.#picking.panel.scrollIntoView({ block: 'start' });
         }

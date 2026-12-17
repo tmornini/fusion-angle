@@ -11,11 +11,12 @@ import {
 } from '../icons.ts';
 import type {
     BipolarArc,
+    GaugeBetter,
     GaugeData,
     GaugeIcon,
     GaugeTheme,
-    RatioGauge,
 } from '../dashboard.ts';
+import { formatSigned } from '../scoring-format.ts';
 
 type GaugeTone =
     'primary' | 'success' | 'warning';
@@ -223,166 +224,353 @@ export function buildBipolarGaugeSvg(
         </svg>`;
 }
 
-function buildRatioGaugeSvg(
-    data: RatioGauge,
+// The dashboard card: one half circle filled to the
+// actual value, a tick at the baseline, and the track
+// tinted good, on track and bad on either side of it.
+const GOAL_CX = 90;
+const GOAL_CY = 80;
+const GOAL_R = 60;
+const GOAL_ARC_D =
+    `M ${GOAL_CX - GOAL_R} ${GOAL_CY}`
+    + ` A ${GOAL_R} ${GOAL_R} 0 0 1`
+    + ` ${GOAL_CX + GOAL_R} ${GOAL_CY}`;
+const GOAL_VIEWBOX = '14 4 152 84';
+const GOAL_MARK_INNER_R = 48;
+const GOAL_MARK_OUTER_R = 72;
+// A value within this share of the baseline is on track.
+const ON_TRACK_SHARE = 0.1;
+// The scale runs this far past the larger of the two
+// values, so neither end of the arc is ever full.
+const SCALE_HEADROOM = 1.25;
+// The on-track band never draws thinner than this share
+// of the arc, so a small baseline still shows it.
+const BAND_MIN_SHARE = 0.08;
+// Clip wedges fan out from the center well past the arc.
+const WEDGE_REACH = 200;
+const WEDGE_STEPS = 24;
+// Below the baseline, so a wedge at either end also
+// takes in that end's round cap.
+const WEDGE_CAP_Y = 100;
+
+type GaugeStatus = 'success' | 'warning' | 'error';
+
+interface GoalVerdict {
+    readonly status: GaugeStatus;
+    readonly words: string;
+}
+
+function goalVerdict(
+    actual: number,
+    baseline: number,
+    better: GaugeBetter,
+    baselineWord: string,
+): GoalVerdict {
+    const gap = actual - baseline;
+    const share = baseline === 0
+        ? Math.sign(gap)
+        : gap / Math.abs(baseline);
+    if (Math.abs(share) <= ON_TRACK_SHARE) {
+        return {
+            status: 'warning',
+            words: 'on ' + baselineWord,
+        };
+    }
+    const side = gap < 0 ? 'under' : 'over';
+    const pct = baseline === 0
+        ? ''
+        : Math.round(Math.abs(share) * 100) + '% ';
+    const improved = better === 'lower'
+        ? gap < 0
+        : gap > 0;
+    return {
+        status: improved ? 'success' : 'error',
+        words: pct + side + ' ' + baselineWord,
+    };
+}
+
+function arcPoint(
+    share: number,
+    r: number,
+): readonly [number, number] {
+    const a = Math.PI * (1 - share);
+    return [
+        GOAL_CX + r * Math.cos(a),
+        GOAL_CY - r * Math.sin(a),
+    ];
+}
+
+function wedgeClip(
+    id: string,
+    from: number,
+    to: number,
+): SafeHtml {
+    const pts: (readonly [number, number])[] = [
+        [GOAL_CX, GOAL_CY],
+    ];
+    for (let k = 0; k <= WEDGE_STEPS; k++) {
+        pts.push(arcPoint(
+            from + (to - from) * k / WEDGE_STEPS,
+            WEDGE_REACH,
+        ));
+    }
+    const left = GOAL_CX - WEDGE_REACH;
+    const right = GOAL_CX + WEDGE_REACH;
+    if (to >= 1) pts.push([right, WEDGE_CAP_Y]);
+    if (from <= 0) pts.push([left, WEDGE_CAP_Y]);
+    if (from <= 0 && to >= 1) {
+        pts.push([right, WEDGE_CAP_Y]);
+    } else if (from <= 0 || to >= 1) {
+        pts.push([GOAL_CX, WEDGE_CAP_Y]);
+    }
+    const points = pts.map(
+        p => p.map(n => n.toFixed(1)).join(','),
+    ).join(' ');
+    return html`<clipPath id="${id}"
+                clipPathUnits="userSpaceOnUse"><polygon
+                points="${points}"/></clipPath>`;
+}
+
+interface GoalScale {
+    readonly at: (x: number) => number;
+}
+
+function goalScale(
+    actual: number,
+    baseline: number,
+): GoalScale {
+    // Zero is always on the arc, with headroom past the
+    // farthest value on either side of it.
+    const lo = Math.min(0, actual, baseline)
+        * SCALE_HEADROOM;
+    const hi = Math.max(0, actual, baseline)
+        * SCALE_HEADROOM;
+    const span = hi - lo;
+    return {
+        at: x => span > 0
+            ? Math.max(0, Math.min(
+                1, (x - lo) / span,
+            ))
+            : 0,
+    };
+}
+
+function buildGoalZones(
+    baseline: number,
+    better: GaugeBetter,
+    scale: GoalScale,
     elementId: string,
 ): SafeHtml {
-    const outer = data.outer;
-    const inner = data.inner;
-    const outerPct =
-        outer.max > 0
-            ? Math.min(
-                (outer.value
-                    / outer.max)
-                    * 100,
-                100,
-            )
-            : 0;
-    const innerPct =
-        inner.max > 0
-            ? Math.min(
-                (inner.value
-                    / inner.max)
-                    * 100,
-                100,
-            )
-            : 0;
-    const outerArc =
-        Math.PI * ARC_OUTER_R;
-    const innerArc =
-        Math.PI * ARC_INNER_R;
-    const isOverrun =
-        inner.value > inner.max;
-    const stop0 =
-        'hsl(var(--success))';
-    const stop1 = isOverrun
-        ? 'hsl(var(--error))'
-        : 'hsl(var(--success))';
-
-    let innerClass = 'gauge-arc-inner';
-    let innerStyle =
-        '--dash-full:' + innerArc;
-    if (inner.max > 0) {
-        const ratio =
-            inner.value / inner.max;
-        if (ratio > 1.5) {
-            const dur = Math.max(
-                0.333,
-                1 - (ratio - 1.5)
-                    * 0.667,
-            );
-            innerClass += ' overrun';
-            innerStyle +=
-                ';--flash-speed:'
-                + dur.toFixed(3) + 's';
-        }
-    }
-
-    const outerOff =
-        outerArc
-        - (outerPct / 100) * outerArc;
-    const innerOff =
-        innerArc
-        - (innerPct / 100) * innerArc;
-
+    const mark = scale.at(baseline);
+    const band = Math.abs(baseline) * ON_TRACK_SHARE;
+    const bandStart = Math.max(0, Math.min(
+        scale.at(baseline - band),
+        mark - BAND_MIN_SHARE,
+    ));
+    const badId = 'goal-bad-' + elementId;
+    const midId = 'goal-mid-' + elementId;
+    const bad = better === 'lower'
+        ? wedgeClip(badId, mark, 1)
+        : wedgeClip(badId, 0, mark);
     return html`
-        <svg width="180" height="95"
-            viewBox="0 0 180 95"
-            class="overflow-visible">
             <defs>
-                <linearGradient
-                    id="${
-                        'outer-' + elementId
-                    }"
-                    x1="0%" y1="0%"
-                    x2="100%" y2="0%">
-                    <stop offset="0%"
-                        stop-color="${
-                            'hsl(var('
-                            + '--primary))'
-                        }"
-                        stop-opacity="${
-                            '0.4'
-                        }"/>
-                    <stop offset="100%"
-                        stop-color="${
-                            'hsl(var('
-                            + '--primary))'
-                        }"
-                        stop-opacity="${
-                            '1'
-                        }"/>
-                </linearGradient>
-                <linearGradient
-                    id="${
-                        'inner-' + elementId
-                    }"
-                    x1="0%" y1="0%"
-                    x2="100%" y2="0%">
-                    <stop offset="0%"
-                        stop-color="${stop0}"
-                        stop-opacity="${
-                            '0.4'
-                        }"/>
-                    <stop offset="100%"
-                        stop-color="${stop1}"
-                        stop-opacity="${
-                            '1'
-                        }"/>
-                </linearGradient>
+                ${bad}
+                ${wedgeClip(midId, bandStart, mark)}
             </defs>
-            <path class="gauge-arc-track"
-                d="${OUTER_PATH_D}"
-                fill="none"
-                stroke="${
-                    'hsl(var(--muted))'
-                }"
-                stroke-linecap="round"
-                opacity="0.3"/>
-            <path
-                class="gauge-arc-outer"
-                d="${OUTER_PATH_D}"
-                fill="none"
-                stroke="${
-                    'url(#outer-'
-                    + elementId + ')'
-                }"
-                stroke-linecap="round"
-                stroke-dasharray="${
-                    outerArc
-                }"
-                stroke-dashoffset="${
-                    outerOff
-                }"
-                style="${
-                    '--dash-full:'
-                    + outerArc
-                }"/>
-            <path class="gauge-arc-track"
-                d="${INNER_PATH_D}"
-                fill="none"
-                stroke="${
-                    'hsl(var(--muted))'
-                }"
-                stroke-linecap="round"
-                opacity="0.3"/>
-            <path
-                class="${innerClass}"
-                d="${INNER_PATH_D}"
-                fill="none"
-                stroke="${
-                    'url(#inner-'
-                    + elementId + ')'
-                }"
-                stroke-linecap="round"
-                stroke-dasharray="${
-                    innerArc
-                }"
-                stroke-dashoffset="${
-                    innerOff
-                }"
-                style="${innerStyle}"/>
-        </svg>`;
+            <path class="gauge-goal-zone"
+                data-zone="good"
+                d="${GOAL_ARC_D}"/>
+            <path class="gauge-goal-zone"
+                data-zone="bad"
+                clip-path="${'url(#' + badId + ')'}"
+                d="${GOAL_ARC_D}"/>
+            <path class="gauge-goal-zone"
+                data-zone="mid"
+                clip-path="${'url(#' + midId + ')'}"
+                d="${GOAL_ARC_D}"/>`;
+}
+
+function buildGoalMark(
+    baseline: number,
+    scale: GoalScale,
+): SafeHtml {
+    const at = scale.at(baseline);
+    const [x1, y1] = arcPoint(at, GOAL_MARK_INNER_R);
+    const [x2, y2] = arcPoint(at, GOAL_MARK_OUTER_R);
+    return html`
+            <line class="gauge-goal-mark"
+                x1="${x1.toFixed(1)}"
+                y1="${y1.toFixed(1)}"
+                x2="${x2.toFixed(1)}"
+                y2="${y2.toFixed(1)}"/>`;
+}
+
+// The fill path's length is 1, so its dash offset is
+// the unfilled share of the arc.
+function buildGoalFill(
+    actual: number,
+    scale: GoalScale,
+): SafeHtml {
+    const offset = 1 - scale.at(actual);
+    return html`
+            <path class="gauge-goal-fill"
+                d="${GOAL_ARC_D}"
+                pathLength="1"
+                stroke-dasharray="1 2"
+                stroke-dashoffset="${offset.toFixed(4)}"/>`;
+}
+
+interface GoalParts {
+    readonly status: GaugeStatus | undefined;
+    readonly svgBody: SafeHtml;
+    readonly words: string;
+}
+
+function goalParts(
+    data: GaugeData,
+    elementId: string,
+): GoalParts {
+    const actual = data.inner.value;
+    const baseline = data.outer.value;
+    const baselineWord =
+        data.outer.label.toLowerCase();
+    const named = data.outer.label + ' '
+        + data.outer.display;
+    if (actual === undefined
+        || baseline === undefined) {
+        return {
+            status: undefined,
+            svgBody: html`
+            <path class="gauge-goal-zone"
+                d="${GOAL_ARC_D}"/>`,
+            words: named,
+        };
+    }
+    const scale = goalScale(actual, baseline);
+    const verdict = goalVerdict(
+        actual, baseline, data.better, baselineWord,
+    );
+    const lowerNote = data.better === 'lower'
+        ? ' · lower is better'
+        : '';
+    return {
+        status: verdict.status,
+        svgBody: html`
+            ${buildGoalZones(
+                baseline, data.better, scale, elementId,
+            )}
+            ${buildGoalFill(actual, scale)}
+            ${buildGoalMark(baseline, scale)}`,
+        words: named + ' · ' + verdict.words
+            + lowerNote,
+    };
+}
+
+// A score row's gauge and its verdict: the card's half
+// circle at row size, filled to the latest actual score and
+// ticked at the baseline, and the same facts in words, with
+// an arrow, so the state never rests on color alone.
+export interface GoalRow {
+    readonly gauge: SafeHtml;
+    readonly words: SafeHtml;
+}
+
+const VERDICT_ARROW: Record<GaugeStatus, Record<'up' | 'down', string>> = {
+    success: { up: '↑', down: '↓' },
+    warning: { up: '→', down: '→' },
+    error: { up: '↑', down: '↓' },
+};
+
+// A baseline with nothing measured against it yet: its
+// tick on an unfilled gauge.
+function unmeasuredGoalRow(
+    baseline: number,
+    elementId: string,
+): GoalRow {
+    const base = formatSigned(Math.round(baseline));
+    const scale = goalScale(baseline, baseline);
+    return {
+        gauge: html`
+            <svg class="gauge-goal gauge-goal-row"
+                viewBox="${GOAL_VIEWBOX}"
+                role="img"
+                aria-label="${'Not scored yet, baseline ' + base}">
+            ${buildGoalZones(
+                baseline, 'higher', scale, elementId,
+            )}
+            ${buildGoalMark(baseline, scale)}
+            </svg>`,
+        words: html`
+            <span class="score-row-words">
+                <span class="text-muted">Not scored yet</span>
+                <span class="text-muted">${
+                    'baseline score ' + base
+                }</span>
+            </span>`,
+    };
+}
+
+export function buildGoalRow(
+    actual: number | undefined,
+    baseline: number | undefined,
+    elementId: string,
+): GoalRow {
+    if (actual === undefined && baseline !== undefined) {
+        return unmeasuredGoalRow(baseline, elementId);
+    }
+    if (actual === undefined || baseline === undefined) {
+        return {
+            gauge: html`
+            <svg class="gauge-goal gauge-goal-row"
+                viewBox="${GOAL_VIEWBOX}"
+                aria-hidden="true">
+            <path class="gauge-goal-zone"
+                d="${GOAL_ARC_D}"/>
+            </svg>`,
+            words: html`
+            <span class="score-row-words">
+                <span class="text-muted">Not scored yet</span>
+            </span>`,
+        };
+    }
+    const scale = goalScale(actual, baseline);
+    const verdict = goalVerdict(
+        actual, baseline, 'higher', 'baseline',
+    );
+    const shown = formatSigned(Math.round(actual));
+    const base = formatSigned(Math.round(baseline));
+    const arrow = VERDICT_ARROW[verdict.status][
+        actual < baseline ? 'down' : 'up'
+    ];
+    return {
+        gauge: html`
+            <svg class="gauge-goal gauge-goal-row"
+                data-status="${verdict.status}"
+                viewBox="${GOAL_VIEWBOX}"
+                role="img"
+                aria-label="${
+                    shown + ', baseline ' + base
+                    + ' · ' + verdict.words
+                }">
+            ${buildGoalZones(
+                baseline, 'higher', scale, elementId,
+            )}
+            ${buildGoalFill(actual, scale)}
+            ${buildGoalMark(baseline, scale)}
+            <text class="gauge-goal-value"
+                x="${GOAL_CX}" y="74"
+                text-anchor="middle">${shown}</text>
+            </svg>`,
+        words: html`
+            <span class="score-row-words">
+                <span class="score-row-verdict"
+                    data-status="${verdict.status}">${
+                    arrow + ' ' + verdict.words
+                }</span>
+                <span class="text-muted">${
+                    'baseline score ' + base
+                }</span>
+            </span>`,
+    };
 }
 
 export class GaugePresenter {
@@ -399,22 +587,14 @@ export class GaugePresenter {
             .toLowerCase();
         const tone = THEME_TONE[data.theme];
         const iconFn = ICON_FNS[data.icon];
-        const svgArcs = data.kind === 'ratio'
-            ? buildRatioGaugeSvg(
-                data, elementId,
-            )
-            : buildBipolarGaugeSvg(
-                data.outer,
-                data.inner,
-                elementId,
-                'large',
-            );
+        const parts = goalParts(data, elementId);
+        const label = data.title + ': '
+            + data.inner.display + ', '
+            + parts.words;
         return html`
-    <div class="card gauge-card"
-        data-tone="${tone}">
-        <div class="${
-            'flex items-center gap-3 mb-5'
-        }">
+    <div class="card gauge-card gauge-goal-card"
+        data-status="${parts.status ?? 'none'}">
+        <div class="gauge-goal-head">
             <div class="icon-box"
                 data-tone="${tone}">
                 ${iconFn(
@@ -427,51 +607,19 @@ export class GaugePresenter {
             }">${data.title}</h3>
         </div>
         <div class="gauge-arc-container">
-            ${svgArcs}
+            <svg class="gauge-goal"
+                viewBox="${GOAL_VIEWBOX}"
+                role="img"
+                aria-label="${label}">
+            ${parts.svgBody}
+            <text class="gauge-goal-value"
+                x="${GOAL_CX}" y="74"
+                text-anchor="middle">${
+                    data.inner.display
+                }</text>
+            </svg>
         </div>
-        ${this.#renderLegend()}
+        <p class="gauge-goal-words">${parts.words}</p>
     </div>`;
-    }
-
-    #renderLegend(): SafeHtml {
-        const inner = this.#data.inner;
-        const outer = this.#data.outer;
-        return html`
-        <div class="${
-            'grid grid-cols-2 gap-4'
-        }">
-            <div class="legend-cell">
-                <div class="${
-                    'flex items-center '
-                    + 'justify-center gap-2 mb-1'
-                }">
-                    <div class="legend-dot"
-                        data-tone="success">
-                    </div>
-                    <span
-                        class="legend-cell-label"
-                    >${inner.label}</span>
-                </div>
-                <p class="legend-cell-value">${
-                    inner.display
-                }</p>
-            </div>
-            <div class="legend-cell">
-                <div class="${
-                    'flex items-center '
-                    + 'justify-center gap-2 mb-1'
-                }">
-                    <div class="legend-dot"
-                        data-tone="primary">
-                    </div>
-                    <span
-                        class="legend-cell-label"
-                    >${outer.label}</span>
-                </div>
-                <p class="legend-cell-value">${
-                    outer.display
-                }</p>
-            </div>
-        </div>`;
     }
 }

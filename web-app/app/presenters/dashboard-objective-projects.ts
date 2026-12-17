@@ -1,6 +1,6 @@
 import { html, type SafeHtml } from '../safe-html.ts';
 import { buildPageUrl } from '../navigation.ts';
-import { buildBipolarGaugeSvg } from './gauge.ts';
+import { buildGoalRow } from './gauge.ts';
 import { buildSparkline } from './sparkline.ts';
 import type { ProjectObjectiveRow } from
     '../scoring-aggregate.ts';
@@ -50,19 +50,9 @@ export class DashboardObjectiveProjectsPresenter {
     }
 
     #row(item: ProjectObjectiveRow): SafeHtml {
-        const gauge = buildBipolarGaugeSvg(
-            {
-                value: item.baseline,
-                label: 'Baseline',
-                display: '',
-            },
-            {
-                value: item.latestActual,
-                label: 'Actual',
-                display: '',
-            },
+        const goal = buildGoalRow(
+            item.latestActual, item.baseline,
             'drill-' + item.projectId,
-            'small',
         );
         return html`
             <li class="score-row"
@@ -80,11 +70,12 @@ export class DashboardObjectiveProjectsPresenter {
                         )}">${item.title}</a>
                 </span>
                 <span class="score-row-gauge">
-                    ${gauge}
+                    ${goal.gauge}
                 </span>
                 <span class="score-row-sparkline">
                     ${buildSparkline(item.points)}
                 </span>
+                ${goal.words}
             </li>
         `;
     }

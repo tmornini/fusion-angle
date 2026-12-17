@@ -25,14 +25,14 @@ const PILL = `[data-workbox-pill="flow"]`
     + `[data-flow-name="${FLOW}"]`;
 
 // Every row in the left box, placed or not.
-const ROWS = `#work-order-lists [data-inbox-list] > .card`;
+const ROWS = `#work-order-lists [data-inbox-list] > .workbox-row`;
 
 const ROW_IDS = `JSON.stringify([...document`
     + `.querySelectorAll('${ROWS}')]`
     + `.map(c => c.getAttribute('data-work-order-card')))`;
 
 const ROW_FLOWS = `[...document.querySelectorAll('${ROWS}')]`
-    + `.map(c => c.querySelector('.font-semibold')`
+    + `.map(c => c.querySelector('.list-detail-row-title')`
     + `.textContent.trim())`;
 
 async function workOrderOf(
@@ -104,7 +104,7 @@ Deno.test(
             assertStrictEquals(
                 await page.evaluate<number>(
                     `document.querySelectorAll(`
-                    + `'#claimed-list > .card').length`,
+                    + `'#claimed-list > .workbox-row').length`,
                 ),
                 claimed,
             );

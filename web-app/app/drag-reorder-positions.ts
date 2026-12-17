@@ -67,6 +67,29 @@ export function computeNewPosition(
     );
 }
 
+// The positions a group of count items takes when it lands
+// at idx among the items that stay, in the order given:
+// spread evenly through the gap there, or a POSITION_GAP
+// apart before the head or past the tail.
+export function groupPositions(
+    positions: readonly number[],
+    idx: number,
+    count: number,
+): number[] {
+    const slots = Array.from({ length: count }, (_, i) => i);
+    if (positions.length === 0 || idx >= positions.length) {
+        const tail = nextPosition(positions) - POSITION_GAP;
+        return slots.map(i => tail + (i + 1) * POSITION_GAP);
+    }
+    const right = positions[idx]!;
+    if (idx === 0) {
+        return slots.map(i => right - (count - i) * POSITION_GAP);
+    }
+    const left = positions[idx - 1]!;
+    return slots.map(i =>
+        left + (right - left) * (i + 1) / (count + 1));
+}
+
 export function followTranslateY(
     startClientY: number,
     clientY: number,

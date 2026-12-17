@@ -1,4 +1,4 @@
-import { assertEquals, assertNotEquals } from '@std/assert';
+import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import {
     type Origin, type Page, type PausedRequest, stays, useBrowser,
     withAdminPage, withHeldRequests,
@@ -68,10 +68,10 @@ Deno.test(
                 assertNotEquals(before.team_dimensions, {});
                 await page.navigate(registryUrl(
                     origin.baseUrl,
-                    'member-detail',
-                    `memberId=${ADMIN_MEMBER_ID}`,
+                    'members',
+                    `id=${ADMIN_MEMBER_ID}`,
                 ));
-                await page.ready('member-detail');
+                await page.ready('members');
                 await page.waitFor('#member-edit-btn');
                 await page.click('#member-edit-btn');
                 await page.waitFor('#member-title');
@@ -181,10 +181,10 @@ Deno.test(
                 );
                 await page.navigate(registryUrl(
                     origin.baseUrl,
-                    'member-detail',
-                    `memberId=${ADMIN_MEMBER_ID}`,
+                    'members',
+                    `id=${ADMIN_MEMBER_ID}`,
                 ));
-                await page.ready('member-detail');
+                await page.ready('members');
                 await saveTitle(FIRST_TITLE);
                 assertEquals(
                     await stored(), createdProfile(FIRST_TITLE),
@@ -214,10 +214,10 @@ async function editTitleAndPhone(
 ): Promise<void> {
     await page.navigate(registryUrl(
         origin.baseUrl,
-        'member-detail',
-        `memberId=${ADMIN_MEMBER_ID}`,
+        'members',
+        `id=${ADMIN_MEMBER_ID}`,
     ));
-    await page.ready('member-detail');
+    await page.ready('members');
     await page.waitFor('#member-edit-btn');
     await page.evaluate(`document.querySelector(`
         + `'#member-edit-btn').click()`);
@@ -324,6 +324,10 @@ function isSeatsRead(request: PausedRequest): boolean {
 // member channel with one handler, so the ring, which
 // wakes them all at once, is one refresh.
 const REFRESHES_BEFORE_CONTACT_HOP = 2;
+// The members list beside the panel hears those same two
+// with one handler of its own, and reads its roster at the
+// seats read's own address once for each.
+const LIST_READS_BEFORE_CONTACT_HOP = 2;
 
 // The profile's bell starts refreshes whose member reads
 // answer before the contact hop lands. Held at their next
@@ -356,18 +360,34 @@ Deno.test(
                         // refresh's member read has answered,
                         // which the held contact hop precedes.
                         await hold.heldAtLeast(
-                            1 + REFRESHES_BEFORE_CONTACT_HOP,
+                            1 + REFRESHES_BEFORE_CONTACT_HOP
+                            + LIST_READS_BEFORE_CONTACT_HOP,
                         );
                         // A surplus refresh would be held in
                         // this window too, and counted.
                         await sleep(STAY_MS);
                         hold.stopHolding();
-                        assertEquals(kinds, [
+                        // The list's reads go out at once, so
+                        // they may come before the contact hop.
+                        assertEquals([...kinds].sort(), [
                             'pii',
-                            ...Array(REFRESHES_BEFORE_CONTACT_HOP)
-                                .fill('seats'),
+                            ...Array(
+                                REFRESHES_BEFORE_CONTACT_HOP
+                                + LIST_READS_BEFORE_CONTACT_HOP,
+                            ).fill('seats'),
                         ]);
-                        const pii = await hold.next();
+                        // Each held request, in the order it
+                        // was held: the contact hop goes on
+                        // now, and the seats reads once the
+                        // save has landed.
+                        const seats: string[] = [];
+                        let pii: string | undefined;
+                        for (const kind of kinds) {
+                            const id = await hold.next();
+                            if (kind === 'pii') pii = id;
+                            else seats.push(id);
+                        }
+                        assert(pii !== undefined, 'the contact hop');
                         await hold.release(pii);
                         await page.until(
                             `[...document.querySelectorAll(`
@@ -379,7 +399,9 @@ Deno.test(
                             + JSON.stringify(EDITED_PHONE),
                             'saved, in read mode, with the new phone',
                         );
-                        await hold.releaseHeld();
+                        for (const id of seats) {
+                            await hold.release(id);
+                        }
                         await stays(page, PAGE_PHONE, STAY_MS);
                     },
                 );

@@ -6,7 +6,7 @@ import type {
     ObjectiveId,
 } from '../../../shared/types.ts';
 import { ICON_SIZE, iconTrendingUp } from '../icons.ts';
-import { buildBipolarGaugeSvg } from './gauge.ts';
+import { buildGoalRow } from './gauge.ts';
 import type { TrendPoint } from '../scoring-aggregate.ts';
 import { buildSparkline } from './sparkline.ts';
 
@@ -88,19 +88,8 @@ export class DashboardObjectiveAggregatesPresenter {
             ? agg.baselineMean : undefined;
         const actual = agg
             ? agg.latestActualMean : undefined;
-        const gauge = buildBipolarGaugeSvg(
-            {
-                value: baseline,
-                label: 'Baseline',
-                display: '',
-            },
-            {
-                value: actual,
-                label: 'Actual',
-                display: '',
-            },
-            'objective-' + o.id,
-            'small',
+        const goal = buildGoalRow(
+            actual, baseline, 'objective-' + o.id,
         );
         const points = this.#trendlines.get(o.id) ?? [];
         return html`
@@ -114,11 +103,12 @@ export class DashboardObjectiveAggregatesPresenter {
                     }</span>
                 </span>
                 <span class="score-row-gauge">
-                    ${gauge}
+                    ${goal.gauge}
                 </span>
                 <span class="score-row-sparkline">
                     ${buildSparkline(points)}
                 </span>
+                ${goal.words}
             </li>
         `;
     }

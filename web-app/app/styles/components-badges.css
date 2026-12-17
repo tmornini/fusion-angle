@@ -200,11 +200,45 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-4);
 }
 .page-title {
     font-family: var(--font-display);
     font-size: var(--text-2xl);
     font-weight: var(--font-weight-bold);
     color: hsl(var(--foreground));
+}
+.page-subtitle {
+    font-size: var(--text-sm);
+    color: hsl(var(--muted-foreground));
+}
+.page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+/* The row under the header: search, then sort, then
+    filters. */
+.page-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+}
+/* A set width, not the whole row, so the sort and the
+    filters sit beside it. */
+.page-toolbar > .search-wrapper {
+    flex: 0 1 20rem;
+}
+
+/* A row the page's script fills with badges: it holds one
+    badge's height from the first paint, so what sits below
+    it does not jump when they arrive. */
+.badge-row {
+    min-height: calc(
+        1.25rem + 2 * var(--space-1) + 2px
+    );
 }

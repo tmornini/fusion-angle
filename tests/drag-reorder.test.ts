@@ -1,10 +1,11 @@
-import { assertStrictEquals } from '@std/assert';
+import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
     computeNewPosition,
     dropIndex,
     FIRST_POSITION,
     followTranslateY,
     followTranslate,
+    groupPositions,
     nextPosition,
     positionBetween,
     type CardRect,
@@ -207,6 +208,34 @@ Deno.test(
         assertStrictEquals(
             followTranslate(50, 50, 50, 50),
             'translate(0px, 0px)',
+        );
+    },
+);
+
+Deno.test(
+    'groupPositions spreads a group through the gap it lands'
+    + ' in, in its order',
+    () => {
+        assertEquals(groupPositions([1, 2, 5], 2, 2), [3, 4]);
+    },
+);
+
+Deno.test(
+    'groupPositions stacks a group before the head and past'
+    + ' the tail a gap apart',
+    () => {
+        assertEquals(groupPositions([3, 4], 0, 2), [1, 2]);
+        assertEquals(groupPositions([3, 4], 2, 2), [5, 6]);
+    },
+);
+
+Deno.test(
+    'groupPositions seeds an empty list from the first'
+    + ' position',
+    () => {
+        assertEquals(
+            groupPositions([], 0, 2),
+            [FIRST_POSITION, FIRST_POSITION + 1],
         );
     },
 );

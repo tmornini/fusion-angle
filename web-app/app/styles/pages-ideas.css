@@ -1,10 +1,5 @@
 /* Ideas: the list and its open idea, create, conversion. */
 
-/* The list's track beside the open idea. */
-.list-detail {
-    --list-detail-list-track: min(24rem, 38%);
-}
-
 /* The title, and its input while editing, take the width
     the buttons leave. */
 .list-detail-head .idea-title-slot {

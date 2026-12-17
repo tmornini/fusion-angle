@@ -9,6 +9,7 @@ import { stateBadge } from './state-badge.ts';
 import {
     buildStateFilterBadges,
     filteredSortedList,
+    searchedItems,
 } from './list-choreography.ts';
 import {
     displayText, formatDateTime,
@@ -160,17 +161,17 @@ function buildShell(
     <div class="entity">
         <div class="${
             'list-detail-head flex flex-wrap items-start'
-            + ' justify-between gap-4 mb-6'
+            + ' justify-between gap-4 mb-4'
         }">
-            <div class="idea-title-slot min-w-0">
+            <div class="list-detail-title idea-title-slot min-w-0">
             </div>
             <div class="${
-                'flex flex-wrap items-center gap-2'
-                + ' idea-actions-slot'
+                'list-detail-actions flex flex-wrap'
+                + ' items-center gap-2 idea-actions-slot'
             }"></div>
         </div>
         <div class="${
-            'stack-lg idea-cards-slot'
+            'list-detail-body stack-lg idea-cards-slot'
         }"></div>
     </div>
     <div class="idea-dialogs-slot"></div>
@@ -203,17 +204,16 @@ function buildReadonlyTitleSection(
 ): SafeHtml {
     const cfg = IDEA_STATE_CONFIG[idea.stateValue()];
     return html`
-        <div class="${
-            'flex flex-wrap items-center'
-            + ' gap-3 mb-2'
+        <h2 class="${
+            'text-xl'
+            + ' font-display'
+            + ' font-bold mb-2'
         }">
-            <h2 class="${
-                'text-xl'
-                + ' font-display'
-                + ' font-bold'
-            }">
-                ${idea.titleText()}
-            </h2>
+            ${idea.titleText()}
+        </h2>
+        <div class="${
+            'flex flex-wrap items-center gap-3'
+        }">
             <span class="${
                 'badge '
                 + cfg.className
@@ -222,8 +222,8 @@ function buildReadonlyTitleSection(
                 ${cfg.label}
             </span>
             ${buildIdeaReadinessSlot(idea, submission)}
-        </div>
-        ${buildSubmittedByLine(submission)}`;
+            ${buildSubmittedByLine(submission)}
+        </div>`;
 }
 
 function buildEditableTitleSection(
@@ -347,7 +347,7 @@ function buildSubmitConvertButtons(
                     'submit-review'
                 }">
                 ${iconClipboardCheck(ICON_SIZE.base, '')}
-                Submit for Review
+                Submit for review
             </button>` : html``}
         ${idea.isConvertible()
             ? html`<button
@@ -375,7 +375,7 @@ function buildApprovalButtons(): SafeHtml {
                 'approval-send-back'
             }">
             ${iconXCircle(ICON_SIZE.base, '')}
-            Send Back
+            Send back
         </button>
         <button
             class="${
@@ -462,7 +462,7 @@ function buildApprovalDialogs(): SafeHtml {
                 data-idea-action="${
                     'send-back-confirm'
                 }">
-                Send Back
+                Send back
             </button>
         </div>
     </dialog>`;
@@ -520,7 +520,7 @@ function buildProblemSolutionReadonlyCard(
     idea: Idea,
 ): SafeHtml {
     return html`
-<div class="card p-6">
+<section>
     <h2 class="${
         'text-lg font-display'
         + ' font-semibold mb-4'
@@ -549,14 +549,14 @@ function buildProblemSolutionReadonlyCard(
             idea.successMetricsText(),
         )}
     </div>
-</div>`;
+</section>`;
 }
 
 function buildProblemSolutionEditableCard(
     draft: IdeaDraftFields,
 ): SafeHtml {
     return html`
-<div class="card p-6">
+<section>
     <h2 class="${
         'text-lg font-display'
         + ' font-semibold mb-4'
@@ -595,7 +595,7 @@ function buildProblemSolutionEditableCard(
             draft.successMetrics,
         )}
     </div>
-</div>`;
+</section>`;
 }
 
 export class IdeaPresenter {
@@ -612,6 +612,13 @@ export class IdeaPresenter {
 
     idForLink(): string {
         return this.#idea.idForLink();
+    }
+
+    searchFields(): readonly string[] {
+        return [
+            this.#idea.titleText(),
+            this.#idea.problemStatementText(),
+        ];
     }
 
     isReviewable(): boolean {
@@ -660,13 +667,13 @@ export class IdeaPresenter {
     ): SafeHtml {
         return html`
     <div class="${
-        'card card-hover p-5 cursor-pointer'
+        'list-detail-row cursor-pointer'
     }"
         data-idea-card="${this.#idea.idForLink()}"
         data-position="${
             this.#idea.positionSortKey()}">
         <div class="${
-            'flex items-center gap-4'
+            'flex items-start gap-3'
         }">
             ${showGrip ? html`<button
                 type="button"
@@ -678,14 +685,14 @@ export class IdeaPresenter {
                     'Reorder '
                     + this.#idea.titleText()
                 }">${
-                iconGripVertical(ICON_SIZE.xl, '')
+                iconGripVertical(ICON_SIZE.base, '')
             }</button>` : html``}
-            <div class="flex-fill">
+            <div class="flex-fill min-w-0">
                 ${this.#buildHeading()}
             </div>
             <div class="${
                 'flex flex-col items-end'
-                + ' gap-2 ml-6'
+                + ' gap-2'
             }">
                 ${this.#buildActions()}
             </div>
@@ -699,9 +706,7 @@ export class IdeaPresenter {
         ];
         return html`
         <h3 class="${
-            'font-display'
-            + ' font-semibold'
-            + ' truncate'
+            'list-detail-row-title truncate'
         }">
             <a href="${
                 buildPageUrl(
@@ -710,14 +715,7 @@ export class IdeaPresenter {
                 )
             }">${this.#idea.titleText()}</a>
         </h3>
-        <p class="${
-            'text-sm text-muted mt-1'
-        }" data-idea-submitter="${
-            this.#idea.idForLink()
-        }">${buildIdeaSubmitterSlot(this.#submission)}</p>
-        <div class="${
-            'flex items-center gap-2 mt-1'
-        }">
+        <div class="list-detail-row-badges">
             <span class="${
                 'badge '
                 + cfg.className
@@ -732,7 +730,11 @@ export class IdeaPresenter {
             }">${buildIdeaReadinessSlot(
                 this.#idea, this.#submission,
             )}</span>
-        </div>`;
+        </div>
+        <p class="list-detail-row-meta"
+            data-idea-submitter="${
+                this.#idea.idForLink()
+            }">${buildIdeaSubmitterSlot(this.#submission)}</p>`;
     }
 
     #buildActions(): SafeHtml {
@@ -922,13 +924,17 @@ export type IdeaListState = {
     ideas: Idea[];
     submissions: ReadonlyMap<string, IdeaSubmission>;
     filter: IdeaListFilter;
+    search: string;
 };
 
 export function buildInitialIdeaListState(
     ideas: Idea[],
 ): IdeaListState {
     return {
-        ideas, submissions: new Map(), filter: { kind: 'all' },
+        ideas,
+        submissions: new Map(),
+        filter: { kind: 'all' },
+        search: '',
     };
 }
 
@@ -962,9 +968,17 @@ export function applyIdeaFilterToggle(
     return { ...listState, filter: next };
 }
 
+export function applyIdeaSearch(
+    state: IdeaListState,
+    search: string,
+): IdeaListState {
+    return { ...state, search };
+}
+
 export class IdeaListPresenter {
     #ideas: IdeaPresenter[];
     #filter: IdeaListFilter;
+    #search: string;
 
     constructor(state: IdeaListState) {
         this.#ideas = state.ideas.map(
@@ -975,6 +989,7 @@ export class IdeaListPresenter {
             ),
         );
         this.#filter = state.filter;
+        this.#search = state.search;
     }
 
     activeFilter():
@@ -1011,9 +1026,13 @@ export class IdeaListPresenter {
     }
 
     #buildList(): SafeHtml {
-        const hasGrip = this.#filter.kind === 'all';
+        const hasGrip = this.#filter.kind === 'all'
+            && this.#search.trim() === '';
         return filteredSortedList(
-            this.#ideas,
+            searchedItems(
+                this.#ideas, this.#search,
+                i => i.searchFields(),
+            ),
             this.#filter,
             (i, status) => i.matchesState(status),
             items => items.toSorted(

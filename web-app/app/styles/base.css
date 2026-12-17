@@ -14,10 +14,14 @@ html {
     font-size: 16px;
     tab-size: 4;
     color-scheme: dark;
-    /* A scrolling page and a page that fits differ
-        by a classic scrollbar. That viewport change
-        aborts the cross-document view transition. */
-    scrollbar-gutter: stable;
+}
+
+/* No scrollbar is drawn anywhere; wheel, touch and keys
+    still scroll. A scrolling page and one that fits are
+    then one width, which the cross-document view
+    transition needs. */
+* {
+    scrollbar-width: none;
 }
 
 body {
@@ -141,8 +145,11 @@ p { line-height: var(--leading-normal); }
     view-transition-name: page-content;
 }
 
+/* The page left goes at once: fading it out under the page
+    arriving drew both pages over each other. */
 ::view-transition-old(page-content) {
-    animation: var(--duration-fast) var(--ease-in) fade-out;
+    animation: none;
+    opacity: 0;
 }
 
 ::view-transition-new(page-content) {
@@ -169,7 +176,3 @@ p { line-height: var(--leading-normal); }
     }
 }
 
-@keyframes fade-out {
-    from { opacity: 1; }
-    to { opacity: 0; }
-}

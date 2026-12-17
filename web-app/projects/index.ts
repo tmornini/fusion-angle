@@ -27,6 +27,9 @@ import {
 } from './project-panel.ts';
 import {
     getProjects,
+    postProjectApproval,
+    ProjectNotReadyError,
+    postProjectArchival,
     projectOf,
     putProjectPosition,
     subscribeProjectChanges,
@@ -45,12 +48,17 @@ import {
     buildInitialProjectListState,
     applyProjectListUpdate,
     applyProjectFilterToggle,
+    applyProjectSearch,
     applyProjectSortToggle,
     type ProjectListState,
 } from '../app/presenters/index.ts';
+import { bindListSearch } from '../app/list-search.ts';
 import {
     initDragReorder,
 } from '../app/drag-reorder.ts';
+import {
+    ListSelection, type MassAction,
+} from '../app/list-selection.ts';
 
 const { signal } = createPageAbort();
 
@@ -113,7 +121,7 @@ export async function init(
             description:
                 'Ideas, when promoted, become a project.',
             action: {
-                label: 'Create Idea',
+                label: 'Create idea',
                 href: '../ideas/create.html',
             },
             onEmpty: () => {
@@ -183,6 +191,10 @@ function onProjectsLoaded(
             { signal },
         );
     }
+    bindListSearch(
+        '#project-search', '#project-search-icon',
+        onSearch, signal,
+    );
 
     // A project, a score, or an objective changed: the
     // list, its impact column, and the open project follow.
@@ -192,27 +204,24 @@ function onProjectsLoaded(
         subscribeObjectiveChanges,
     ], () => void refresh());
 
+    const selection = new ListSelection<Project>({
+        list: listEl,
+        cardAttribute: 'data-project-card',
+        noun: { one: 'project', many: 'projects' },
+        openId: openProjectId,
+        itemsOf: listedProjects,
+        nameOf: project => project.titleText(),
+        actions: PROJECT_ACTIONS,
+        save: saveProjectPosition,
+        reread: () => void refresh(),
+    }, signal);
     initDragReorder(
         listEl,
         '[data-project-card]',
         'data-project-card',
-        async (id, newPosition) => {
-            if (!projectState) return;
-            const project = projectState.projects
-                .find(p => p.idForLink() === id);
-            if (!project) return;
-            const saved = await putProjectPosition(
-                sessionContext(), project.message, newPosition,
-            );
-            // The next drag of this card latches the head this
-            // save made, not the one it replaced.
-            if (!projectState) return;
-            projectState = applyProjectListUpdate(
-                projectState,
-                projectState.projects.map(p =>
-                    p.idForLink() === id ? projectOf(saved) : p),
-            );
-        },
+        (id, newPosition) =>
+            void saveProjectPosition(id, newPosition),
+        selection,
     );
 
     const named = params?.id;
@@ -223,6 +232,78 @@ function onProjectsLoaded(
     const opened = openProject(id);
     cards.markOpen();
     return opened;
+}
+
+// What the bar offers a group of projects: each action the
+// panel offers one, under the panel's own rule. A project
+// whose scores are not ready is refused by the write, as
+// it is for one.
+const PROJECT_ACTIONS: readonly MassAction<Project>[] = [
+    {
+        id: 'approve',
+        label: 'Approve',
+        done: 'Approved',
+        can: project => project.stateValue() === 'submitted'
+            || project.stateValue() === 'under_review'
+            || project.stateValue() === 'sent_back',
+        why: 'not in review',
+        run: project => postProjectApproval(
+            sessionContext(), project.message,
+        ),
+        warning: 'Approving records the baseline scores as'
+            + ' final and marks each project as approved.',
+        passOver: err => err instanceof ProjectNotReadyError
+            ? 'an objective has no baseline score'
+            : null,
+        danger: false,
+    },
+    {
+        id: 'archive',
+        label: 'Archive',
+        done: 'Archived',
+        can: project => project.stateValue() === 'approved',
+        why: 'not approved',
+        run: project => postProjectArchival(
+            sessionContext(), project.message,
+        ),
+        warning: 'Every baseline-scored objective must have'
+            + ' at least one actual measurement.',
+        passOver: err => err instanceof ProjectNotReadyError
+            ? 'a scored objective has no actual measurement'
+            : null,
+        danger: true,
+    },
+];
+
+function listedProjects(
+    ids: readonly string[],
+): readonly Project[] {
+    if (!projectState) return [];
+    const projects = projectState.projects;
+    return ids.flatMap(id =>
+        projects.filter(p => p.idForLink() === id));
+}
+
+// One card's new place in the list, from a drag, the
+// handle's arrow keys, or the selection bar.
+async function saveProjectPosition(
+    id: string, position: number,
+): Promise<void> {
+    if (!projectState) return;
+    const project = projectState.projects
+        .find(p => p.idForLink() === id);
+    if (!project) return;
+    const saved = await putProjectPosition(
+        sessionContext(), project.message, position,
+    );
+    // The next drag of this card latches the head this
+    // save made, not the one it replaced.
+    if (!projectState) return;
+    projectState = applyProjectListUpdate(
+        projectState,
+        projectState.projects.map(p =>
+            p.idForLink() === id ? projectOf(saved) : p),
+    );
 }
 
 function isListed(id: string): boolean {
@@ -278,6 +359,12 @@ function rerenderProjects(): void {
         presenter.renderList(projectListEl!);
     });
     picker!.markOpen();
+}
+
+// A search narrows the list only, as a filter does.
+function onSearch(text: string): void {
+    projectState = applyProjectSearch(projectState!, text);
+    rerenderProjects();
 }
 
 function onSortClick(e: MouseEvent): void {

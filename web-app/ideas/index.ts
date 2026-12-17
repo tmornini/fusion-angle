@@ -32,6 +32,7 @@ import {
     getIdeas,
     getIdeaSubmissions,
     ideaOf,
+    postIdeaStateChange,
     putIdea,
     subscribeIdeaChanges,
     type IdeaSubmission,
@@ -45,6 +46,7 @@ import {
     buildInitialIdeaListState,
     applyIdeaListUpdate,
     applyIdeaFilterToggle,
+    applyIdeaSearch,
     applyIdeaSubmission,
     buildIdeaReadinessSlot,
     buildIdeaSubmitterSlot,
@@ -53,6 +55,10 @@ import {
 import {
     initDragReorder,
 } from '../app/drag-reorder.ts';
+import { bindListSearch } from '../app/list-search.ts';
+import {
+    ListSelection, type MassAction,
+} from '../app/list-selection.ts';
 
 const { signal } = createPageAbort();
 
@@ -87,7 +93,7 @@ export async function init(
                 + ' your first idea.',
             action: {
                 label: html`${iconPlus(ICON_SIZE.base, '')}
-                    Create Your First Idea`,
+                    Create your first idea`,
                 href: 'create.html',
             },
             onEmpty: () => {
@@ -228,36 +234,30 @@ function onIdeasLoaded(
         'click', onConvertClick,
         { signal },
     );
+    bindListSearch(
+        '#idea-search', '#idea-search-icon',
+        onSearch, signal,
+    );
 
     subscribeIdeaChanges(() => void refresh());
 
+    const selection = new ListSelection<Idea>({
+        list: teamListEl,
+        cardAttribute: 'data-idea-card',
+        noun: { one: 'idea', many: 'ideas' },
+        openId: openIdeaId,
+        itemsOf: listedIdeas,
+        nameOf: idea => idea.titleText(),
+        actions: IDEA_ACTIONS,
+        save: saveIdeaPosition,
+        reread: () => void refresh(),
+    }, signal);
     initDragReorder(
         listEl,
         '[data-idea-card]',
         'data-idea-card',
-        async (id, newPosition) => {
-            if (!ideaState) return;
-            const held = ideaState.ideas
-                .find(idea => idea.idForLink() === id);
-            if (!held) return;
-            const saved = await putIdea(
-                sessionContext(), held.message,
-                {
-                    ...documentFieldsOf(held.message),
-                    position: newPosition,
-                },
-            );
-            // The next drag of this card latches the head this
-            // save made, not the one it replaced.
-            if (!ideaState) return;
-            ideaState = applyIdeaListUpdate(
-                ideaState,
-                ideaState.ideas.map(idea =>
-                    idea.idForLink() === id
-                        ? ideaOf(saved)
-                        : idea),
-            );
-        },
+        (id, newPosition) => void saveIdeaPosition(id, newPosition),
+        selection,
     );
 
     const named = params?.id;
@@ -268,6 +268,88 @@ function onIdeasLoaded(
     const opened = openIdea(id);
     cards.markOpen();
     return opened;
+}
+
+// What the bar offers a group of ideas: each action the
+// panel offers one, under the panel's own rule.
+const IDEA_ACTIONS: readonly MassAction<Idea>[] = [
+    {
+        id: 'submit-review',
+        label: 'Submit for review',
+        done: 'Submitted',
+        can: idea => idea.canBeSubmittedForReview()
+            && ideaState?.submissions.get(idea.idForLink())
+                ?.kind === 'recorded',
+        why: 'not ready, or not active or sent back',
+        run: idea => postIdeaStateChange(
+            sessionContext(), idea.message, 'in_review',
+        ),
+        warning: null,
+        passOver: null,
+        danger: false,
+    },
+    {
+        id: 'approve',
+        label: 'Approve',
+        done: 'Approved',
+        can: idea => idea.isReviewable(),
+        why: 'not in review',
+        run: idea => postIdeaStateChange(
+            sessionContext(), idea.message, 'approved',
+        ),
+        warning: null,
+        passOver: null,
+        danger: false,
+    },
+    {
+        id: 'archive',
+        label: 'Archive',
+        done: 'Archived',
+        can: idea => idea.canBeArchived(),
+        why: 'in review, or already a project',
+        run: idea => postIdeaStateChange(
+            sessionContext(), idea.message, 'archived',
+        ),
+        warning: 'Archived ideas leave the Ideas list. They'
+            + ' can\'t be restored from the app.',
+        passOver: null,
+        danger: true,
+    },
+];
+
+function listedIdeas(ids: readonly string[]): readonly Idea[] {
+    if (!ideaState) return [];
+    const ideas = ideaState.ideas;
+    return ids.flatMap(id =>
+        ideas.filter(idea => idea.idForLink() === id));
+}
+
+// One card's new place in the list, from a drag, the
+// handle's arrow keys, or the selection bar.
+async function saveIdeaPosition(
+    id: string, position: number,
+): Promise<void> {
+    if (!ideaState) return;
+    const held = ideaState.ideas
+        .find(idea => idea.idForLink() === id);
+    if (!held) return;
+    const saved = await putIdea(
+        sessionContext(), held.message,
+        {
+            ...documentFieldsOf(held.message),
+            position,
+        },
+    );
+    // The next drag of this card latches the head this
+    // save made, not the one it replaced.
+    if (!ideaState) return;
+    ideaState = applyIdeaListUpdate(
+        ideaState,
+        ideaState.ideas.map(idea =>
+            idea.idForLink() === id
+                ? ideaOf(saved)
+                : idea),
+    );
 }
 
 function isListed(ideas: readonly Idea[], id: string): boolean {
@@ -334,6 +416,13 @@ function onBadgeClick(e: MouseEvent): void {
     ideaState = applyIdeaFilterToggle(
         ideaState, s,
     );
+    rerenderIdeas();
+}
+
+// A search narrows the list only, as a filter does.
+function onSearch(text: string): void {
+    if (!ideaState) return;
+    ideaState = applyIdeaSearch(ideaState, text);
     rerenderIdeas();
 }
 

@@ -159,28 +159,17 @@ export class RecordInstancesPresenter {
 
     buildCard(): SafeHtml {
         return html`<div
-            class="card mb-6 p-6"
             id="record-instances-section">
-            <div class="${
-                'flex items-center'
-                + ' justify-between gap-4 mb-4'
-            }">
-                <h2 class="${
-                    'text-lg font-semibold'
-                }">Instances</h2>
-                ${this.#view.editing === null
-                    ? html`<button type="button"
-                        id="record-new-instance-btn"
-                        class="${
-                            'btn btn-ghost btn-sm'
-                        }">
-                        ${iconPlus(
-                            ICON_SIZE.sm, '',
-                        )}
-                        New instance
-                    </button>`
-                    : html``}
-            </div>
+            ${this.#view.editing === null
+                ? html`<div class="${
+                    'flex justify-end mb-4'
+                }"><button type="button"
+                    id="record-new-instance-btn"
+                    class="btn btn-ghost btn-sm">
+                    ${iconPlus(ICON_SIZE.sm, '')}
+                    New instance
+                </button></div>`
+                : html``}
             ${this.#view.editing !== null
                 ? this.#buildEditForm(
                     this.#view.editing,
@@ -433,6 +422,47 @@ export class RecordInstancesPresenter {
     }
 }
 
+// The record's views: one shows at a time, so each part is
+// a click away, not a scroll.
+export type RecordTab =
+    | 'record-attributes'
+    | 'record-instances'
+    | 'record-flows'
+    | 'record-work-orders';
+
+const RECORD_TABS: readonly {
+    readonly id: RecordTab;
+    readonly label: string;
+}[] = [
+    { id: 'record-attributes', label: 'Attributes' },
+    { id: 'record-instances', label: 'Instances' },
+    { id: 'record-flows', label: 'Bound flows' },
+    { id: 'record-work-orders', label: 'Work orders' },
+];
+
+export function isRecordTab(tab: string): tab is RecordTab {
+    return RECORD_TABS.some(t => t.id === tab);
+}
+
+function buildTabButtons(shown: RecordTab): SafeHtml {
+    return html`<div class="list-detail-tabs"
+        aria-label="Record views">${RECORD_TABS.map(
+            ({ id, label }) => html`<button
+                type="button"
+                class="list-detail-tab${
+                    id === shown ? ' active' : ''
+                }"
+                data-tab="${id}">${label}</button>`,
+        )}</div>`;
+}
+
+function panelClass(
+    panel: RecordTab,
+    shown: RecordTab,
+): string {
+    return panel === shown ? 'tab-panel' : 'tab-panel hidden';
+}
+
 export interface RecordDetailView {
     readonly record: RecordModel;
     readonly attributes:
@@ -457,7 +487,7 @@ export class RecordDetailPresenter {
         this.#view = view;
     }
 
-    buildPage(): SafeHtml {
+    buildPage(shown: RecordTab): SafeHtml {
         const state =
             this.#view.record.stateValue();
         const cfg = RECORD_STATE_CONFIG[state];
@@ -465,11 +495,11 @@ export class RecordDetailPresenter {
             <div class="${
                 'list-detail-head flex flex-wrap'
                 + ' items-start justify-between gap-4'
-                + ' mb-6'
+                + ' mb-4'
             }">
-                <div class="min-w-0">
+                <div class="list-detail-title min-w-0">
                     <h2 class="${
-                        'text-2xl'
+                        'text-xl'
                         + ' font-display'
                         + ' font-bold'
                     }">${
@@ -482,7 +512,7 @@ export class RecordDetailPresenter {
                         cfg.className
                     }">${cfg.label}</span>
                 </div>
-                <div class="flex gap-2">
+                <div class="list-detail-actions flex gap-2">
                     ${this.#buildAdminActions()}
                 </div>
             </div>
@@ -491,12 +521,27 @@ export class RecordDetailPresenter {
                     this.#view.record
                         .descriptionText()
                 }</p>
-            ${this.#buildAttributesCard()}
-            ${new RecordInstancesPresenter(
-                this.#view.instances,
-            ).buildCard()}
-            ${this.#buildBoundFlowsCard()}
-            ${this.#buildWorkOrdersCard()}
+            ${buildTabButtons(shown)}
+            <div class="list-detail-body">
+                <div class="${panelClass('record-attributes', shown)}"
+                    id="tab-record-attributes">
+                    ${this.#buildAttributesCard()}
+                </div>
+                <div class="${panelClass('record-instances', shown)}"
+                    id="tab-record-instances">
+                    ${new RecordInstancesPresenter(
+                        this.#view.instances,
+                    ).buildCard()}
+                </div>
+                <div class="${panelClass('record-flows', shown)}"
+                    id="tab-record-flows">
+                    ${this.#buildBoundFlowsCard()}
+                </div>
+                <div class="${panelClass('record-work-orders', shown)}"
+                    id="tab-record-work-orders">
+                    ${this.#buildWorkOrdersCard()}
+                </div>
+            </div>
         </div>`;
     }
 
@@ -510,7 +555,7 @@ export class RecordDetailPresenter {
         return html`${this.#buildArchiveButton()}
                     <button
                         id="record-edit-btn"
-                        class="btn btn-primary">
+                        class="btn btn-outline gap-2">
                         ${iconEdit(ICON_SIZE.base, '')}
                         Edit
                     </button>`;
@@ -536,10 +581,8 @@ export class RecordDetailPresenter {
             (a, b) =>
                 a.sortOrder - b.sortOrder,
         );
-        return html`<div class="card mb-6 p-6">
-            <h2 class="${
-                'text-lg font-semibold mb-4'
-            }">Attributes</h2>
+        // The tab names the section: no heading or card.
+        return html`<div>
             ${rows.length === 0
                 ? html`<p class="text-muted"
                     >No attributes yet.</p>`
@@ -569,10 +612,7 @@ export class RecordDetailPresenter {
     }
 
     #buildBoundFlowsCard(): SafeHtml {
-        return html`<div class="card mb-6 p-6">
-            <h2 class="${
-                'text-lg font-semibold mb-4'
-            }">Bound flows</h2>
+        return html`<div>
             ${this.#view.boundFlows.length === 0
                 ? html`<p class="text-muted"
                     >No flows are bound to
@@ -594,10 +634,7 @@ export class RecordDetailPresenter {
     }
 
     #buildWorkOrdersCard(): SafeHtml {
-        return html`<div class="card mb-6 p-6">
-            <h2 class="${
-                'text-lg font-semibold mb-4'
-            }">Work orders using this Record</h2>
+        return html`<div>
             ${this.#view.workOrders.length === 0
                 ? html`<p class="text-muted"
                     >No work orders yet.</p>`
@@ -683,7 +720,7 @@ export class RecordDetailEditPresenter {
         return html`<div class="entity">
             <div class="${
                 'list-detail-head flex items-start'
-                + ' justify-between gap-4 mb-6'
+                + ' justify-between gap-4 mb-4'
             }">
                 <div class="${
                     'flex items-center gap-4'
@@ -712,19 +749,21 @@ export class RecordDetailEditPresenter {
                     Save
                 </button>
             </div>
-            <div class="mb-6">
-                <label class="label"
-                    for="record-edit-desc"
-                    >Description</label>
-                <textarea
-                    id="record-edit-desc"
-                    class="input"
-                    rows="3"
-                    >${
-                        this.#draft.description
-                    }</textarea>
+            <div class="list-detail-body">
+                <div class="mb-6">
+                    <label class="label"
+                        for="record-edit-desc"
+                        >Description</label>
+                    <textarea
+                        id="record-edit-desc"
+                        class="input"
+                        rows="3"
+                        >${
+                            this.#draft.description
+                        }</textarea>
+                </div>
+                ${this.#buildAttributeEditor()}
             </div>
-            ${this.#buildAttributeEditor()}
         </div>`;
     }
 
@@ -767,7 +806,7 @@ export class RecordDetailEditPresenter {
                         'btn btn-ghost btn-sm'
                     }">
                     ${iconPlus(ICON_SIZE.sm, '')}
-                    Add Attribute
+                    Add attribute
                 </button>
             </div>
         </div>`;

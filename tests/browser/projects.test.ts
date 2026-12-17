@@ -377,8 +377,13 @@ Deno.test('one ring reads the score column once', async () => {
     });
 });
 
+// Under the heading and the tabs, only the body scrolls.
+const PANEL_BODY = JSON.stringify(
+    '#project-panel .list-detail-body',
+);
+
 Deno.test(
-    'the project heading stays while the panel scrolls',
+    'the project heading stays while its body scrolls',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await page.setViewport(1280, 600, false);
@@ -387,16 +392,16 @@ Deno.test(
                 + `'.list-detail-head')`
                 + `.getBoundingClientRect().top`;
             await page.evaluate(
-                `document.getElementById('project-panel')`
+                `document.querySelector(${PANEL_BODY})`
                 + `.scrollTop = 40`,
             );
             const held = await page.evaluate<number>(headTop);
             await page.evaluate(
-                `document.getElementById('project-panel')`
+                `document.querySelector(${PANEL_BODY})`
                 + `.scrollTop = 400`,
             );
             assert(await page.evaluate<boolean>(
-                `document.getElementById('project-panel')`
+                `document.querySelector(${PANEL_BODY})`
                 + `.scrollTop > 40`,
             ));
             assertStrictEquals(
@@ -546,12 +551,16 @@ const PANEL_PARTS = `(() => {
     const children = (selector) => [
         ...panel.querySelector(selector).children,
     ].slice(0, 2);
+    const metrics = layout(children('.score-grid'));
+    const dates = layout(children(
+        '.project-summary-slot .grid-cols-2',
+    ));
+    // The objectives live on their own tab.
+    panel.querySelector('[data-tab="project-objectives"]').click();
     const row = panel.querySelector('.project-objective-row');
     return {
-        metrics: layout(children('.score-grid')),
-        dates: layout(children(
-            '.project-summary-slot .grid-cols-2',
-        )),
+        metrics,
+        dates,
         objective: layout([
             '.project-objective-header',
             '.project-objective-gauge',

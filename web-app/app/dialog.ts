@@ -35,6 +35,12 @@ function closeDialog(dialogId: string): void {
     dialogElement(dialogId).close();
 }
 
+// Escape belongs to an open dialog first: a page's own
+// Escape stands back while one shows.
+function isDialogOpen(): boolean {
+    return document.querySelector('dialog[open]') !== null;
+}
+
 function initTabs(
     tabSelector: string,
     panelSelector: string,
@@ -186,4 +192,5 @@ export {
     closeDialog,
     clickedOutside,
     initTabs,
+    isDialogOpen,
 };

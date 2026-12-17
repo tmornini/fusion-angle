@@ -21,20 +21,19 @@
     flex-shrink: 0;
 }
 
-.card[data-self="true"] {
-    position: relative;
-    background: hsl(var(--primary) / 0.05);
+.list-detail-row[data-self="true"] {
     border-left: 3px solid hsl(var(--primary));
 }
 
-.card[data-self="true"]:hover {
+.list-detail-row[data-self="true"]:not([aria-current="true"]) {
+    background: hsl(var(--primary) / 0.05);
+}
+
+.list-detail-row[data-self="true"]:not([aria-current="true"]):hover {
     background: hsl(var(--primary) / 0.1);
 }
 
-.member-section-header {
-    padding: 0.5rem 0.25rem;
-    letter-spacing: 0.05em;
-}
+
 
 .sidebar-member {
     cursor: pointer;
@@ -51,12 +50,14 @@
    muted and offers no edit affordance. */
 .member-row-former {
     color: hsl(var(--muted-foreground));
-    border: 1px solid hsl(var(--border));
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+}
+
+/* The kind and membership pills: one of each group is
+   always chosen, so the others dim as an unchosen state
+   pill does on the other lists. */
+.badge[data-kind-chip][aria-pressed="false"],
+.badge[data-membership-state][aria-pressed="false"] {
+    opacity: 0.4;
 }
 
 /* The invite dialog's report of a delivery. Information,

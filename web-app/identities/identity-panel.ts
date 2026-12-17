@@ -1,5 +1,5 @@
-import { $required } from '../app/dom.ts';
-import { createPageAbort } from '../app/page-lifecycle.ts';
+import { $required, createElement } from '../app/dom.ts';
+import { repaintPanel } from '../app/card-picker.ts';
 import { showToast } from '../app/toast.ts';
 import { log } from '../app/logger.ts';
 import {
@@ -38,11 +38,19 @@ import {
     type IdentityDetailView,
 } from '../app/presenters/index.ts';
 
-const { signal } = createPageAbort();
-
+// The panel the identities page opens an identity in, and
+// the container the open identity paints into.
+let panelEl: HTMLElement | null = null;
 let pageContainer: HTMLElement | null = null;
 let currentId: string | null = null;
 let lastLoaded: LoadedIdentity | null = null;
+
+function requirePanel(): HTMLElement {
+    if (panelEl === null) {
+        throw new Error('identity panel not initialized');
+    }
+    return panelEl;
+}
 
 interface LoadedIdentity {
     identity: Identity;
@@ -122,55 +130,74 @@ async function defaultOrganizationHtml(
     );
 }
 
-export async function init(
-    params?: Record<string, string>,
-): Promise<void> {
-    const identityId = params?.identityId;
-    if (!identityId) {
-        navigateTo('identities');
-        return;
-    }
-    currentId = identityId;
+// The events are bound once, to the panel no repaint
+// replaces.
+export function initIdentityPanel(
+    panel: HTMLElement, signal: AbortSignal,
+): void {
+    panelEl = panel;
+    pageContainer = null;
+    currentId = null;
+    lastLoaded = null;
+    bindListeners(panel, signal);
+    subscribeIdentityChanges(() => void refresh());
+}
 
-    const container = $required(
-        '#identity-detail-content', document,
-    );
-    pageContainer = container;
+export function openIdentityId(): string | null {
+    return currentId;
+}
 
-    await loadInto({
-        container,
+export async function openIdentity(id: string): Promise<void> {
+    const panel = requirePanel();
+    currentId = id;
+    lastLoaded = null;
+    const next = createElement('div');
+    next.id = 'identity-detail-content';
+    pageContainer = next;
+    repaintPanel(panel, () => panel.replaceChildren(next));
+    // An identity opens at its top, wherever the panel's
+    // own scroll left the last one.
+    panel.scrollTop = 0;
+    await repaintPanel(panel, () => loadInto({
+        container: next,
         skeleton: buildSkeleton('detail', 4),
-        fetch: () => loadIdentity(identityId),
-        retry: () => init(params),
+        fetch: () => loadIdentity(id),
+        retry: () => openIdentity(id),
         onData: async loaded => {
+            const defaultOrganization =
+                await defaultOrganizationHtml(
+                    loaded.identity.idForLink(),
+                );
+            // A later pick has opened another identity.
+            if (pageContainer !== next) return;
             lastLoaded = loaded;
             new IdentityDetailPresenter({
                 ...buildView(loaded),
-                defaultOrganization:
-                    await defaultOrganizationHtml(
-                        loaded.identity.idForLink(),
-                    ),
-            }).renderShell(container);
-            bindListeners(container);
-            subscribeIdentityChanges(
-                () => void refresh(),
-            );
+                defaultOrganization,
+            }).renderShell(next);
         },
-    });
+    }));
 }
 
 async function refresh(): Promise<void> {
-    if (!currentId || !pageContainer) return;
-    const loaded = await loadIdentity(currentId);
+    const id = currentId;
+    const container = pageContainer;
+    if (id === null || !container || !lastLoaded) return;
+    const loaded = await loadIdentity(id);
+    const defaultOrganization =
+        await defaultOrganizationHtml(id);
+    // Another identity opened while this one was read.
+    if (pageContainer !== container) return;
     lastLoaded = loaded;
     new IdentityDetailPresenter({
         ...buildView(loaded),
-        defaultOrganization:
-            await defaultOrganizationHtml(currentId),
-    }).renderUpdate(pageContainer);
+        defaultOrganization,
+    }).renderUpdate(container);
 }
 
-function bindListeners(container: HTMLElement): void {
+function bindListeners(
+    container: HTMLElement, signal: AbortSignal,
+): void {
     container.addEventListener(
         'click', e => void onClick(e),
         { signal },
@@ -262,10 +289,7 @@ async function onClick(e: MouseEvent): Promise<void> {
     const action = actionEl?.getAttribute(
         'data-identity-action',
     );
-    if (action === 'back') {
-        navigateTo('identities');
-        return;
-    }
+    
     if (action === 'remove') {
         openDialog('confirm-remove');
         return;

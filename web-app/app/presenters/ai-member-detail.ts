@@ -85,13 +85,13 @@ function buildReadonlyTitleSection(
             'flex flex-wrap items-center'
             + ' gap-3 mb-2'
         }">
-            <h1 class="${
+            <h2 class="${
                 'text-xl'
                 + ' font-display'
                 + ' font-bold'
             }">
                 ${member.nameText()}
-            </h1>
+            </h2>
             <span class="${
                 'badge badge-default'
                 + ' text-xs'
@@ -113,13 +113,13 @@ function buildEditableTitleSection(
             'flex flex-wrap items-center'
             + ' gap-3 mb-2'
         }">
-            <h1 class="${
+            <h2 class="${
                 'text-xl'
                 + ' font-display'
                 + ' font-bold'
             }">
                 ${member.nameText()}
-            </h1>
+            </h2>
             <span class="${
                 'badge badge-default'
                 + ' text-xs'
@@ -277,8 +277,8 @@ function buildIdentityLink(
     return html`
         <a class="btn btn-outline gap-2"
             href="${buildPageUrl(
-                'identity-detail',
-                { identityId: member.idForLink() },
+                'identities',
+                { id: member.idForLink() },
             )}">
             ${iconExternalLink(ICON_SIZE.base, '')}
             Identity
@@ -291,7 +291,7 @@ function buildIdentityCard(
     return html`
         <div class="card p-6">
             <h3 class="${
-                'font-display'
+                'text-lg font-display'
                 + ' font-semibold mb-4'
             }">AI Member</h3>
             ${body}

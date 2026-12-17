@@ -85,6 +85,7 @@ function makeProject(overrides: {
         | 'declined' | 'archived' | 'deleted';
     progress?: number;
     estimatedCost?: number;
+    actualCost?: number;
     position?: number;
 }) {
     return new Project(responseMessage({
@@ -98,7 +99,7 @@ function makeProject(overrides: {
         target_end_date: '2026-06-01',
         estimated_cost:
             overrides.estimatedCost ?? 50000,
-        actual_cost: 25000,
+        actual_cost: overrides.actualCost ?? 25000,
         position: overrides.position ?? 0,
         state: overrides.state ?? 'approved',
     }), overrides.state ?? 'approved');
@@ -146,6 +147,50 @@ Deno.test(
         assertMatch(out, /100%/);
         assertMatch(
             out, /data-project-card="pr-1"/,
+        );
+    },
+);
+
+Deno.test(
+    'ProjectPresenter.buildCard sets each figure over'
+    + ' its baseline',
+    () => {
+        const p = new ProjectPresenter(
+            makeProject({}),
+        );
+        const out = p.buildCard(false, {
+            projectId: 'pr-1',
+            baselineAvg: 49,
+            latestActualAvg: 70,
+            baselineCount: 4,
+            totalActiveObjectives: 4,
+        }).toString();
+        assertMatch(out, /Time <strong/);
+        assertMatch(out, /Cost <strong/);
+        assertMatch(
+            out,
+            /Impact <strong data-tone="good">70<\/strong>\/49/,
+        );
+    },
+);
+
+Deno.test(
+    'ProjectPresenter.buildCard shows a zero figure as zero',
+    () => {
+        const p = new ProjectPresenter(
+            makeProject({ actualCost: 0 }),
+        );
+        const out = p.buildCard(false, {
+            projectId: 'pr-1',
+            baselineAvg: 0,
+            latestActualAvg: 0,
+            baselineCount: 1,
+            totalActiveObjectives: 1,
+        }).toString();
+        assertMatch(out, />\$0k<\/strong>/);
+        assertMatch(
+            out,
+            /Impact <strong data-tone="even">0<\/strong>\/0/,
         );
     },
 );
@@ -266,7 +311,7 @@ Deno.test(
 );
 
 Deno.test(
-    'ProjectDetailPresenter offers a New Flow'
+    'ProjectDetailPresenter offers a Create flow'
     + ' button for approved projects and a'
     + ' gating message otherwise',
     () => {
@@ -279,7 +324,7 @@ Deno.test(
             [],
         ).renderShell(approvedRec.container);
         const approved = approvedRec.allHtml();
-        assertMatch(approved, /New Flow/);
+        assertMatch(approved, /Create flow/);
         assertStrictEquals(
             approved.includes('Approve to add flows'),
             false,

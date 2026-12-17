@@ -74,6 +74,8 @@ Deno.test(
             observe(): void {}
         };
         g['document'] = {
+            // Nothing holds focus when the list repaints.
+            activeElement: null,
             addEventListener: () => {},
             querySelector: (selector: string) => {
                 const known = elements.get(selector);

@@ -5,6 +5,7 @@ export {
     buildInitialIdeaListState,
     applyIdeaListUpdate,
     applyIdeaFilterToggle,
+    applyIdeaSearch,
     applyIdeaSubmission,
     buildIdeaReadinessSlot,
     buildIdeaSubmitterSlot,
@@ -40,6 +41,7 @@ export {
     buildInitialProjectListState,
     applyProjectListUpdate,
     applyProjectFilterToggle,
+    applyProjectSearch,
     applyProjectSortToggle,
     type ProjectListState,
     type ProjectListFilter,
@@ -190,6 +192,7 @@ export {
     buildInitialRecordListState,
     applyRecordListUpdate,
     applyRecordFilterToggle,
+    applyRecordSearch,
     type RecordListState,
     type RecordListFilter,
 } from './record-list.ts';
@@ -198,12 +201,14 @@ export {
     RecordDetailEditPresenter,
     RecordInstancesPresenter,
     recordDraftFromView,
+    isRecordTab,
     allowedConstraintKinds,
     formatConstraint,
     projectInstanceFields,
     instanceListItems,
     INSTANCE_CONFLICT_NOTICE,
     type RecordDetailView,
+    type RecordTab,
     type RecordDetailDraft,
     type AttributeDraft,
     type InstancesSectionView,
@@ -219,6 +224,7 @@ export {
 } from './identity-detail.ts';
 export {
     IdentityRosterPresenter,
+    identitySearchFields,
 } from './identity-list.ts';
 export {
     IdentityProvidersPresenter,
@@ -226,3 +232,4 @@ export {
 export {
     IdentityTokensPresenter,
 } from './identity-tokens.ts';
+export { searchedItems } from './list-choreography.ts';

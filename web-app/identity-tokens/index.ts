@@ -32,7 +32,7 @@ export async function init(
     ]);
     $('#identity-tokens-back', document)
         ?.addEventListener('click', () => {
-            navigateTo('identity-detail', { identityId });
+            navigateTo('identities', { id: identityId });
         });
 
     const list = $required(

@@ -2,17 +2,33 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">Flows</h1>
-            <p class="text-sm text-muted">
+            <p class="page-subtitle">
                 Visual state machine flows
                 for your projects
             </p>
         </div>
     </div>
 
+    <div class="page-toolbar">
+        <div class="search-wrapper">
+            <span
+                class="search-icon"
+                id="flow-search-icon"
+            ></span>
+            <input
+                id="flow-search"
+                type="search"
+                class="input search-input"
+                placeholder="Search flows…"
+                aria-label="Search flows"
+            />
+        </div>
+    </div>
+
     <div class="list-detail">
         <div
             id="flow-list"
-            class="list-detail-list flex flex-col gap-3 min-w-0"
+            class="list-detail-list flex flex-col gap-2 min-w-0"
         >
         </div>
         <section

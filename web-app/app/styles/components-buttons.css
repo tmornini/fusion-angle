@@ -148,3 +148,13 @@
     border: 0;
     padding: 0;
 }
+
+/* A button's icon the page's script fills: it holds the
+    base icon size from the first paint, so the button does
+    not widen when the icon arrives. */
+.btn-icon-slot {
+    display: inline-block;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+}

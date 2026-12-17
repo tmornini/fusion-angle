@@ -3,6 +3,8 @@ import {
     ICON_SIZE,
     iconBarChart,
     iconFolderKanban,
+    iconMinus,
+    iconPlus,
 } from '../icons.ts';
 import { buildPageUrl } from '../navigation.ts';
 
@@ -27,7 +29,7 @@ function counted(n: number, one: string, many: string): string {
     return `${n} ${n === 1 ? one : many}`;
 }
 
-// One line per kind of problem, naming its states in the
+// One entry per kind of problem, naming its states in the
 // order the flow holds them.
 const PROBLEM_LINES: readonly {
     readonly kind: FlowPanelProblem['kind'];
@@ -37,25 +39,35 @@ const PROBLEM_LINES: readonly {
     { kind: 'dead_end', label: 'No way out' },
 ];
 
+// The problems on one line along the drawing's top. Where
+// they run past it the line scrolls, by swipe or by the
+// arrow keys, so every state is reachable; the whole of it
+// is also the line's title. The heading's badge counts the
+// states.
 function buildProblems(
     problems: readonly FlowPanelProblem[],
 ): SafeHtml {
-    return html`${PROBLEM_LINES.map(({ kind, label }) => {
-        const names = problems
+    const entries = PROBLEM_LINES.map(({ kind, label }) => ({
+        kind,
+        label,
+        names: problems
             .filter(p => p.kind === kind)
-            .map(p => p.stateName);
-        return names.length === 0
-            ? html``
-            : html`<p data-flow-problem="${kind}"><span
+            .map(p => p.stateName),
+    })).filter(e => e.names.length > 0);
+    const whole = entries
+        .map(e => `${e.label}: ${e.names.join(', ')}`)
+        .join(' · ');
+    return html`<p class="flow-preview-problems" tabindex="0"
+        title="${whole}">${entries.map(({ kind, label, names }) =>
+            html`<span data-flow-problem="${kind}"><span
                 class="font-semibold">${label}:</span> ${
                 names.join(', ')
-            }</p>`;
-    })}`;
+            }</span>`)}</p>`;
 }
 
-// The Flows page's open flow. Its name, readiness and the
-// ways into its designer and statistics stay in view; the
-// problems and the drawing scroll beneath them. The drawing
+// The Flows page's open flow: its name, readiness and the
+// ways into its designer and statistics, then its drawing,
+// with its problems along the drawing's top. The drawing
 // is painted into #flow-preview after the panel is in the
 // page, when its box can be measured.
 export function buildFlowPanel(v: FlowPanelView): SafeHtml {
@@ -66,10 +78,10 @@ export function buildFlowPanel(v: FlowPanelView): SafeHtml {
     );
     return html`<div class="${
         'list-detail-head flex flex-wrap items-start'
-        + ' justify-between gap-4 mb-6'
+        + ' justify-between gap-4 mb-4'
     }">
-        <div class="min-w-0 flex flex-col gap-2">
-            <h2 class="text-2xl font-display font-bold">${
+        <div class="list-detail-title min-w-0 flex flex-col gap-2">
+            <h2 class="text-xl font-display font-bold">${
                 v.name
             }</h2>
             <div class="${
@@ -106,7 +118,7 @@ export function buildFlowPanel(v: FlowPanelView): SafeHtml {
                 }</span>
             </div>
         </div>
-        <div class="flex gap-2">
+        <div class="list-detail-actions flex gap-2">
             <button class="btn btn-outline gap-2"
                 data-flow-stats="${v.id}"
                 >${
@@ -118,15 +130,41 @@ export function buildFlowPanel(v: FlowPanelView): SafeHtml {
                 )}">Open in designer</a>
         </div>
     </div>
-    ${ready
-        ? html``
-        : html`<div class="${
-            'flex flex-col gap-1 mb-6 text-sm text-warning'
-        }">${
-            buildProblems(v.problems)
-        }</div>`}
-    <div id="flow-preview" class="flow-preview"
-        role="img" aria-label="${
-            `Drawing of ${v.name}: ${states}, ${transitions}`
-        }"><div class="flow-preview-canvas" inert></div></div>`;
+    <div class="list-detail-body">
+        <div class="flow-preview-frame">
+            <div class="flow-preview-bar">
+                ${ready ? html`` : buildProblems(v.problems)}
+                ${buildZoomBar()}
+            </div>
+            <div id="flow-preview" class="flow-preview"
+                role="img" aria-label="${
+                    `Drawing of ${v.name}: ${states}, ${transitions}`
+                }"><div class="flow-preview-canvas" inert></div></div>
+        </div>
+    </div>`;
+}
+
+// The drawing's zoom, beside it rather than in it: the
+// drawing is one image to assistive technology. The level
+// is filled in once the drawing is measured.
+function buildZoomBar(): SafeHtml {
+    return html`<div class="flow-preview-zoom" role="toolbar"
+        aria-label="Zoom the drawing">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm"
+            data-flow-zoom="out" title="Zoom out"
+            aria-label="Zoom out"
+            >${iconMinus(ICON_SIZE.base, '')}</button>
+        <span class="flow-preview-zoom-level"
+            data-flow-zoom-level aria-live="polite"></span>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm"
+            data-flow-zoom="in" title="Zoom in"
+            aria-label="Zoom in"
+            >${iconPlus(ICON_SIZE.base, '')}</button>
+        <button type="button" class="btn btn-ghost btn-sm"
+            data-flow-zoom="fit"
+            title="Show the whole flow">Fit</button>
+        <button type="button" class="btn btn-ghost btn-sm"
+            data-flow-zoom="actual"
+            title="Show at the designer's size">Full size</button>
+    </div>`;
 }

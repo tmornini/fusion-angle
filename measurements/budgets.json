@@ -35,9 +35,6 @@
     "identities": {
         "readyMs": 36
     },
-    "identity-detail": {
-        "readyMs": 35
-    },
     "identity-providers": {
         "readyMs": 33
     },
@@ -49,9 +46,6 @@
     },
     "landing": {
         "readyMs": 25
-    },
-    "member-detail": {
-        "readyMs": 44
     },
     "members": {
         "readyMs": 46

@@ -30,13 +30,13 @@ Deno.test(
 );
 
 Deno.test(
-    'the root reserves a scrollbar gutter',
+    'no element draws a scrollbar',
     () => {
-        const open = src.indexOf('html {');
+        const open = src.indexOf('\n* {');
         assert(open >= 0);
         const close = src.indexOf('\n}', open);
         assert(close > open);
         const block = src.slice(open, close);
-        assert(block.includes('scrollbar-gutter: stable;'));
+        assert(block.includes('scrollbar-width: none;'));
     },
 );

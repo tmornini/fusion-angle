@@ -32,7 +32,6 @@ Deno.test('empty instances section shows empty state', () => {
         instances: [],
         editing: null,
     }).buildCard().toString();
-    assertMatch(html, /Instances/);
     assertMatch(html, /No instances yet/);
     assertMatch(
         html, /id="record-new-instance-btn"/,

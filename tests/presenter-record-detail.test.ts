@@ -46,7 +46,7 @@ function pageFor(
             editing: null,
         },
         roles,
-    }).buildPage().toString();
+    }).buildPage('record-attributes').toString();
 }
 
 Deno.test(

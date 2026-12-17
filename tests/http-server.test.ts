@@ -451,7 +451,7 @@ Deno.test('no web-app HTML carries a CSP meta; the server does',
         }
     };
     walk('web-app');
-    assert(files.length >= 30);
+    assert(files.length >= 29);
     for (const path of files) {
         assertNotMatch(
             Deno.readTextFileSync(path),

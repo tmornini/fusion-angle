@@ -136,24 +136,98 @@ is a `.btn.btn-sm` named for what pressing it does:
 check icon and a `.btn-outline` "Release". While its
 write is in flight it is disabled.
 
-**List and detail.** Five pages show a list beside the
-item it opens: the Workbox, Records, Flows, Ideas, and
-Projects. `components-list-detail.css` holds the layout
-once: `.list-detail` is the two sides, `.list-detail-list`
-the list, `.list-detail-panel` the panel, and
-`.list-detail-head` the panel's sticky heading. A page
-declares one value in its `pages-X.css`, its list's track,
-as `--list-detail-list-track`: `min(24rem, 38%)` on
-Records, Flows, and Ideas, `min(26rem, 40%)` on Projects,
-and `min(27.5rem, 40%)` on the Workbox. The panel sits
-under the list until `lg`, or until `md` where the page
-adds `.list-detail-from-md`, as the Workbox does. Beside
-the list the panel is sticky under the top header and
-scrolls on its own; under the list the page scrolls, and
-the heading sticks below the page's header. A hidden
-panel leaves the list the whole row. The header heights
-are `--height-top-header` and `--height-mobile-header`
-in `tokens.css`.
+**List and detail.** Seven pages show a list beside the
+item it opens: the Workbox, Records, Flows, Ideas,
+Projects, Members, and Identities.
+`components-list-detail.css` holds the layout once:
+`.list-detail` is the two sides, `.list-detail-list` the
+list, `.list-detail-panel` the panel, and
+`.list-detail-head` the panel's heading. Every list takes
+one track, `--list-detail-list-track`, `min(26rem, 40%)`.
+The panel sits under the list until `lg`, or until `md`
+where the page adds `.list-detail-from-md`, as the Workbox
+does. The header heights are `--height-top-header` and
+`--height-mobile-header` in `tokens.css`. In the
+mobile header the buttons keep their size, and the app
+name and the organization are cut with an ellipsis.
+Below `sm` the organization menu, where one shows,
+stands in place of the app name.
+
+**One item stays open.** A list page opens on the item its
+address names, or its first where none is listed; a click
+opens another, and the panel has no close button. A filter
+or search that hides the open item keeps it open. Under
+the list the same item sits below it, and a pick scrolls
+there. Only a page with no item to open hides the panel,
+and a hidden panel leaves the list the whole row.
+
+Pin: tests/browser/ideas.test.ts 'the ideas page opens
+the first idea beside the list', 'an address naming no
+listed idea opens the first card', and 'a filter that
+hides the open card keeps its idea open';
+tests/browser/workbox-box.test.ts 'arriving opens the
+first row and leaves the address';
+tests/browser/flows.test.ts 'with no flows the empty
+state takes the row and no panel shows'.
+
+**Window fit.** Beside the list, in a window at least
+600px tall, the page fills the window: its heading and
+filters stay put, and the list and the panel each scroll on
+their own down to the window's bottom. The panel sits in a
+bordered box; the list's rows sit on the page, unfilled. No
+scrollbar is drawn, there or anywhere. The Organization's
+objectives and sent invitations are lists too: each row is
+a `.list-detail-row`, and no card is drawn around them. Nothing waits below
+the fold. A shorter window, or
+a panel under the list, keeps one scrolling page, and the
+panel's heading sticks below the page's header. The
+panel's heading, and any tabs, hold still; only
+`.list-detail-body` under them scrolls.
+
+Pin: tests/browser/list-fit.test.ts 'in a tall window the
+list and the panel scroll on their own, and nothing waits
+below the fold', 'the list takes no fill and neither side
+draws a scrollbar', 'in a short window the page scrolls',
+and 'the other lists draw outlined rows with no card around
+them';
+tests/browser/flows.test.ts 'beside the list the drawing
+runs to the panel\'s bottom, one size for every flow;
+stacked, the heading stays in view'.
+
+**Panel tabs.** A panel that needs long scrolling splits
+into views: `.list-detail-tabs` of `.list-detail-tab`
+buttons, driven by `initTabs` with `data-tab` and
+`tab-{name}`. The shown view's button is underlined. The
+card's title, state and actions stay above the tabs.
+Projects has Overview, Objectives and Flows; Records has
+Attributes, Instances, Bound flows and Work orders.
+
+**Page header and toolbar.** Every list page opens with
+`.page-header`: its title and `.page-subtitle`, and its
+buttons in `.page-header-actions`. The row under it is
+`.page-toolbar`: search, then sort, then filters. Both
+live in `components-badges.css`.
+
+**Selecting several.** `ListSelection`
+(`web-app/app/list-selection.ts`) adds a group on top of
+the open item on the Workbox, Records, Ideas, Projects,
+and Organization objectives. A click selects one,
+Shift-click a range, Cmd- or Ctrl-click adds or removes
+one, Shift with an arrow extends, and Escape or a click
+elsewhere clears. A modified click on a card's title stays
+the link's. With two or more, a floating bar names the
+count and offers what applies to all; each action uses the
+rule the panel applies to one, asks first where that
+warns, and writes one item at a time. A refusal the action
+can pass over skips that item and names it; any other
+stops the run. Move to top, Move to bottom and group drag
+appear only where reorder handles show. Styles:
+`components-list-selection.css`.
+
+Pin: tests/browser/list-selection.test.ts 'Shift-click
+selects a range, Cmd-click toggles, Esc clears', 'a
+searched list offers a group no moves', and 'a project not
+ready is passed over, and the toast says why'.
 
 `CardPicker` (`web-app/app/card-picker.ts`) is the list's
 behaviour, bound to a page by its list, its panel, the

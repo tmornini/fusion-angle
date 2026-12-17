@@ -5,9 +5,6 @@ import {
 import {
     ICON_SIZE,
     iconBarChart,
-    iconCircle,
-    iconShare,
-    iconFolderKanban,
 } from '../icons.ts';
 import type {
     FlowSummary,
@@ -31,79 +28,36 @@ export class FlowPresenter {
         const projectName = this.#projectName;
         return html`
     <div class="${
-        'card card-hover p-4 cursor-pointer'
+        'list-detail-row cursor-pointer'
     }"
         data-flow-card="${f.id}">
         <div class="${
             'flex items-start '
-            + 'justify-between gap-4'
+            + 'justify-between gap-3'
         }">
-            <div class="flex-fill">
-                <div class="${
-                    'flex flex-wrap '
-                    + 'items-center'
-                    + ' gap-2 mb-2'
-                }">
-                    ${projectName
-                        ? html`<span
-                            class="${
-                                'badge'
-                                + ' badge-outline'
-                                + ' text-xs'
-                            }">${
-                            iconFolderKanban(
-                                ICON_SIZE.xs, '',
-                            )
-                        } ${
-                            projectName
-                        }</span>`
-                        : html``}
-                </div>
-                <h3 class="${
-                    'font-semibold mb-1'
-                }"><a href="${
+            <div class="flex-fill min-w-0">
+                <h3 class="list-detail-row-title"><a href="${
                     buildPageUrl(
                         'flows',
                         { id: f.id },
                     )
                 }">${f.name}</a></h3>
-                <div class="${
-                    'flex flex-wrap '
-                    + 'items-center'
-                    + ' gap-3 '
-                    + 'text-sm'
-                    + ' text-muted'
-                }">
-                    <span class="${
-                        'flex'
-                        + ' items-center'
-                        + ' gap-1'
-                    }">${
-                        iconCircle(ICON_SIZE.sm, '')
-                    } ${
-                        f.nodeCount
-                    } ${
-                        f.nodeCount === 1
-                            ? 'state'
-                            : 'states'
-                    }</span>
-                    <span class="${
-                        'flex'
-                        + ' items-center'
-                        + ' gap-1'
-                    }">${
-                        iconShare(ICON_SIZE.sm, '')
-                    } ${
-                        f.edgeCount
-                    } ${
-                        f.edgeCount === 1
-                            ? 'transition'
-                            : 'transitions'
-                    }</span>
-                </div>
+                <p class="list-detail-row-meta">${
+                    projectName
+                        ? html`${projectName} · `
+                        : html``
+                }${f.nodeCount} ${
+                    f.nodeCount === 1
+                        ? 'state'
+                        : 'states'
+                } · ${f.edgeCount} ${
+                    f.edgeCount === 1
+                        ? 'transition'
+                        : 'transitions'
+                }</p>
             </div>
             <div class="${
-                'flex items-center gap-1'
+                'list-detail-row-aside flex items-center gap-1'
             }"><button
                 class="${
                     'btn btn-ghost'

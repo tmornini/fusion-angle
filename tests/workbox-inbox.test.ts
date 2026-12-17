@@ -826,7 +826,7 @@ Deno.test(
             NO_STEP_TIMES,
         ).toString();
         const [, firstRow, secondRow] =
-            captured.split('class="card p-4');
+            captured.split('class="list-detail-row ');
         assert(firstRow !== undefined);
         assert(secondRow !== undefined);
         const placedRow = firstRow.includes(
@@ -842,7 +842,7 @@ Deno.test(
             assertStringIncludes(placedRow, present);
         }
         for (const present of [
-            'class="badge badge-warning"',
+            'class="badge badge-warning text-xs"',
             'State unknown', 'Test flow',
             'Work order <code class="displayed-id">'
             + unplaced.id + '</code>',

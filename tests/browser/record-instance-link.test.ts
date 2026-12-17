@@ -31,28 +31,26 @@ async function openRecordDetail(
     await page.waitFor(ROW);
 }
 
-function rowTopFromViewport(page: Page): Promise<number> {
-    return page.evaluate<number>(
-        `document.querySelector(${JSON.stringify(ROW)})`
-        + `.getBoundingClientRect().top`,
-    );
+// Shown and inside the window: a row on a tab not shown, or
+// below the fold, is out of view.
+function rowInView(page: Page): Promise<boolean> {
+    return page.evaluate<boolean>(`(() => {
+        const box = document.querySelector(${
+            JSON.stringify(ROW)
+        }).getBoundingClientRect();
+        return box.height > 0 && box.top >= 0
+            && box.top < innerHeight;
+    })()`);
 }
 
 // A short viewport puts the row well below the fold, so
 // scrolling it into view is something a repaint can undo.
-async function shortViewport(page: Page): Promise<number> {
+async function shortViewport(page: Page): Promise<void> {
     await page.setViewport(1280, 400, false);
-    return page.evaluate<number>('innerHeight');
 }
 
-async function assertRowInView(
-    page: Page, viewportHeight: number,
-): Promise<void> {
-    const top = await rowTopFromViewport(page);
-    assert(
-        top >= 0 && top < viewportHeight,
-        `the linked row is in view (${top} vs ${viewportHeight})`,
-    );
+async function assertRowInView(page: Page): Promise<void> {
+    assert(await rowInView(page), 'the linked row is in view');
 }
 
 const RENAMED = 'Renamed behind the page';
@@ -70,44 +68,31 @@ async function renameBehindThePage(origin: Origin): Promise<void> {
 }
 
 Deno.test(
-    'an instance link scrolls its row into view',
+    'an instance link brings its row into view',
     async () => {
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                // A short viewport puts the row well below
-                // the fold, so the precondition holds with
-                // room to spare.
+                // A short viewport, and a record that opens on
+                // its attributes, keep the row out of view
+                // until the link asks for it.
                 await page.setViewport(1280, 400, false);
-                const viewportHeight =
-                    await page.evaluate<number>(
-                        'innerHeight',
-                    );
                 await openRecordDetail(
                     page, origin.baseUrl,
                     'id=' + SEED_RECORD_TYPE_ID,
                 );
-                const unlinkedTop =
-                    await rowTopFromViewport(page);
                 assert(
-                    unlinkedTop >= viewportHeight,
-                    `the row starts below the fold`
-                    + ` (${unlinkedTop} vs`
-                    + ` ${viewportHeight})`,
+                    !await rowInView(page),
+                    'the row starts out of view',
                 );
                 await openRecordDetail(
                     page, origin.baseUrl,
                     'id=' + SEED_RECORD_TYPE_ID
                     + '&instance=' + SEED_INSTANCE_ID,
                 );
-                const linkedTop =
-                    await rowTopFromViewport(page);
                 assert(
-                    linkedTop >= 0
-                    && linkedTop < viewportHeight,
-                    `the linked row is in view`
-                    + ` (${linkedTop} vs`
-                    + ` ${viewportHeight})`,
+                    await rowInView(page),
+                    'the linked row is in view',
                 );
             },
         );
@@ -120,13 +105,13 @@ Deno.test(
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                const viewportHeight = await shortViewport(page);
+                await shortViewport(page);
                 await openRecordDetail(
                     page, origin.baseUrl,
                     'id=' + SEED_RECORD_TYPE_ID
                     + '&instance=' + SEED_INSTANCE_ID,
                 );
-                await assertRowInView(page, viewportHeight);
+                await assertRowInView(page);
                 await renameBehindThePage(origin);
                 await page.until(
                     `document.querySelector('#record-panel h2')`
@@ -135,7 +120,7 @@ Deno.test(
                     }`,
                     'the panel repainted with the new name',
                 );
-                await assertRowInView(page, viewportHeight);
+                await assertRowInView(page);
             },
         );
     },

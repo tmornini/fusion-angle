@@ -676,7 +676,7 @@ export class IdeaConversionPresenter {
                             'btn btn-ghost gap-2'
                         }"
                         id="convert-open-organization">
-                        Open Organization
+                        Open organization
                     </button>
                 </div>
             </div>`;

@@ -280,10 +280,26 @@ html.sidebar-collapsed .main-content {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-2);
     padding: 0 var(--space-4);
 }
 
+/* On a narrow phone the name and the organization give
+    way; the buttons keep their size. */
+#mobile-sidebar-open,
+.mobile-header .header-actions {
+    flex: none;
+}
+
+.mobile-header-title,
+#mobile-header-organization {
+    min-width: 0;
+}
+
 .mobile-header-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-family: var(--font-display);
     font-size: var(--text-lg);
     font-weight: var(--font-weight-bold);
@@ -292,6 +308,14 @@ html.sidebar-collapsed .main-content {
 
 #mobile-header-organization:empty {
     display: none;
+}
+
+/* Below sm there is room for one: the organization menu
+    says where the reader is, so it stands for the name. */
+@media (max-width: 639px) {
+    .mobile-header:has(.org-switcher) .mobile-header-title {
+        display: none;
+    }
 }
 
 /* Responsive layout: desktop/mobile element visibility */

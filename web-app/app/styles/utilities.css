@@ -163,11 +163,6 @@
     to { transform: rotate(360deg); }
 }
 
-@keyframes gauge-flash {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.15; }
-}
-
 .animate-fade-in {
     animation: fade-in var(--duration-normal)
         var(--ease-out) forwards;

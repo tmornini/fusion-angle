@@ -25,6 +25,9 @@ export type GaugeIcon =
     | 'dollarSign'
     | 'zap';
 
+// Which side of the baseline is the good one.
+export type GaugeBetter = 'lower' | 'higher';
+
 export type GaugeTheme =
     | 'blue'
     | 'green'
@@ -49,6 +52,7 @@ export interface RatioGauge {
     readonly icon: GaugeIcon;
     readonly iconCssClass: string;
     readonly theme: GaugeTheme;
+    readonly better: GaugeBetter;
     readonly outer: RatioArc;
     readonly inner: RatioArc;
 }
@@ -59,6 +63,7 @@ export interface BipolarGauge {
     readonly icon: GaugeIcon;
     readonly iconCssClass: string;
     readonly theme: GaugeTheme;
+    readonly better: GaugeBetter;
     readonly outer: BipolarArc;
     readonly inner: BipolarArc;
 }
@@ -133,6 +138,7 @@ export function getDashboardGauges(
             icon: 'clock',
             iconCssClass: 'text-success',
             theme: 'green',
+            better: 'lower',
             outer: {
                 value: sumBaselineDays,
                 max: sumBaselineDays,
@@ -154,6 +160,7 @@ export function getDashboardGauges(
             icon: 'dollarSign',
             iconCssClass: 'text-primary',
             theme: 'blue',
+            better: 'lower',
             outer: {
                 value: estCost,
                 max: estCost,
@@ -179,6 +186,7 @@ export function getDashboardGauges(
             icon: 'zap',
             iconCssClass: 'text-warning',
             theme: 'amber',
+            better: 'higher',
             outer: {
                 value: impact.baselineMean,
                 label: 'Baseline',

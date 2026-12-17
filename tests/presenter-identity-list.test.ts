@@ -53,7 +53,7 @@ Deno.test('person row shows name, email, and Person badge',
     ]).render(rec.container);
     const out = rec.html();
     assertMatch(out, /data-identity-id="pnXmXrxOWayANgDLdCjuBw"/);
-    assertMatch(out, /card card-hover/);
+    assertMatch(out, /list-detail-row/);
     assertMatch(out, /Ada/);
     assertMatch(out, /ada@x\.io/);
     assertMatch(out, /Person/);

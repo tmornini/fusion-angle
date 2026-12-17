@@ -9,6 +9,7 @@ import {
     MS_PER_DAY,
     msSinceUtc,
 } from '../../shared/types.ts';
+import { DISPLAY_ABSENT } from './format.ts';
 import {
     latestPerPair,
     weightedMeanByPosition,
@@ -17,6 +18,41 @@ import type { ObjectiveScore } from
     '../../client/project-scoring.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
+
+export function plannedDays(project: Project): number {
+    const start = new Date(project.startDateValue()).getTime();
+    const end = new Date(project.targetEndDateValue()).getTime();
+    if (isNaN(start) || isNaN(end)) return 0;
+    return Math.max(0, Math.ceil((end - start) / MS_PER_DAY));
+}
+
+export function elapsedDays(project: Project): number {
+    const elapsed = msSinceUtc(project.startDateValue());
+    if (isNaN(elapsed)) return 0;
+    return Math.max(0, Math.floor(elapsed / MS_PER_DAY));
+}
+
+// A figure with its unit, or the dash where there is none:
+// zero is a figure.
+export function figureText(
+    value: number | null, prefix: string, unit: string,
+): string {
+    return value === null
+        ? DISPLAY_ABSENT
+        : prefix + value + unit;
+}
+
+// How an actual figure stands against its baseline.
+export function varianceTone(
+    baseline: number | null,
+    actual: number | null,
+    isLowerBetter: boolean,
+): 'good' | 'bad' | 'even' | 'absent' {
+    if (baseline === null || actual === null) return 'absent';
+    if (actual === baseline) return 'even';
+    return (actual < baseline) === isLowerBetter
+        ? 'good' : 'bad';
+}
 
 export class ProjectView {
     readonly #project: Project;
@@ -103,31 +139,11 @@ export class ProjectView {
     }
 
     timeBaselineDays(): number {
-        const start = new Date(
-            this.#project
-                .startDateValue(),
-        ).getTime();
-        const end = new Date(
-            this.#project
-                .targetEndDateValue(),
-        ).getTime();
-        if (isNaN(start) || isNaN(end))
-            return 0;
-        return Math.max(0, Math.ceil(
-            (end - start)
-            / (MS_PER_DAY),
-        ));
+        return plannedDays(this.#project);
     }
 
     timeActualDays(): number {
-        const elapsed = msSinceUtc(
-            this.#project
-                .startDateValue(),
-        );
-        if (isNaN(elapsed)) return 0;
-        return Math.max(0, Math.floor(
-            elapsed / MS_PER_DAY,
-        ));
+        return elapsedDays(this.#project);
     }
 
     costBaselineK(): number {

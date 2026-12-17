@@ -85,6 +85,11 @@ Deno.test(
         const createButton = makeHideableStub();
         // The open idea's panel: the empty list hides it.
         const panel = makeHideableStub();
+        const searchBox = {
+            maxLength: 0,
+            value: '',
+            addEventListener: () => {},
+        };
         const win = {
             addEventListener: () => {},
         };
@@ -92,16 +97,22 @@ Deno.test(
             // Nothing holds focus when the list repaints.
             activeElement: null,
             addEventListener: () => {},
+            // The list's selection bar is built at init and
+            // parked on the body.
             createElement: () => ({
                 className: '',
                 setAttribute: () => {},
+                addEventListener: () => {},
+                append: () => {},
             }),
+            body: { append: () => {} },
             querySelector: (sel: string) => {
                 if (sel === '#ideas-list') return listStub;
                 if (sel === '#idea-panel') return panel;
                 if (sel === '#create-idea-btn') {
                     return createButton;
                 }
+                if (sel === '#idea-search') return searchBox;
                 return null;
             },
         };

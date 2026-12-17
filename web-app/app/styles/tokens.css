@@ -77,7 +77,7 @@
     /* Page-content widths — named by the kind of work
         the page supports, not by their measurements. */
     --width-entity: 48rem;
-    --width-overview: 64rem;
+    
     --width-workspace: 96rem;
 
     /* Page chrome: the sticky top header from md up, and

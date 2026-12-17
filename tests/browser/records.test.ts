@@ -590,6 +590,7 @@ const PANEL_TOP = `document.getElementById('record-panel')`
 // Cards enough to put the panel below a phone's fold.
 const FOLD_FILLING_NAMES = [
     'Shape One', 'Shape Two', 'Shape Three', 'Shape Four',
+    'Shape Five', 'Shape Six', 'Shape Seven', 'Shape Eight',
 ];
 
 async function recordNamed(
@@ -627,7 +628,7 @@ async () => {
             'the panel starts below the fold',
         );
         await press(page, card(last));
-        await untilPanelNames(page, 'Shape Four');
+        await untilPanelNames(page, 'Shape Eight');
         assert(await page.until<boolean>(
             `(() => { const t = ${PANEL_TOP};`
             + ` return t >= 0 && t < innerHeight; })()`,
@@ -683,7 +684,7 @@ async () => {
             'the panel starts below the fold',
         );
         await press(page, card(last));
-        await untilPanelNames(page, 'Shape Four');
+        await untilPanelNames(page, 'Shape Eight');
         // In view, and clear of the sticky top header.
         assert(await page.until<boolean>(
             `(() => { const t = ${PANEL_TOP};`
@@ -935,5 +936,29 @@ async () => {
             ),
             'the record still reads as gone',
         );
+    });
+});
+
+Deno.test('a reload keeps the record\'s shown tab', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openRecords(page, origin);
+        const tab = '[data-tab="record-instances"]';
+        await page.waitFor(`#record-panel ${tab}`);
+        await page.click(`#record-panel ${tab}`);
+        await page.evaluate(
+            `document.querySelector('#record-panel .tab-panel')`
+            + `.dataset.before = 'true'`,
+        );
+        await writeBehindPages(origin);
+        await page.until(
+            `document.querySelector('#record-panel .tab-panel')`
+            + ` !== null && !document.querySelector(`
+            + `'#record-panel [data-before]')`,
+            'the panel read again',
+        );
+        assert(await page.evaluate<boolean>(
+            `document.querySelector('#record-panel ${tab}')`
+            + `.classList.contains('active')`,
+        ));
     });
 });

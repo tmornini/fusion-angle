@@ -7,7 +7,6 @@ import {
     ICON_SIZE,
     iconClock,
     iconDollarSign,
-    iconCalendar, iconTarget,
     iconCheckCircle2,
     iconPlus,
     iconArrowUpRight, iconArrowDownRight,
@@ -23,7 +22,9 @@ import {
 } from '../format.ts';
 import type { ProjectFieldsPatch } from '../../../client/index.ts';
 import type { ProjectState } from '../../../shared/types.ts';
-import type { ProjectView } from '../project-view.ts';
+import {
+    type ProjectView, figureText, varianceTone,
+} from '../project-view.ts';
 import {
     PROJECT_STATE_CONFIG,
 } from './state-display.ts';
@@ -110,45 +111,65 @@ function buildShell(
 ): void {
     setHtml(container, html`
 <div class="project-detail-host">
-    <div class="list-detail-head mb-6">
+    <div class="${
+        'list-detail-head flex flex-wrap items-start'
+        + ' justify-between gap-4 mb-4'
+    }">
+        <div class="list-detail-title project-title-slot">
+        </div>
         <div class="${
-            'flex flex-wrap items-start'
-            + ' justify-between gap-4'
+            'list-detail-actions flex flex-wrap'
+            + ' items-start gap-2'
         }">
-            <div class="project-title-slot"></div>
-            <div class="${
-                'flex flex-wrap items-start gap-2'
-            }">
-                <div id="project-review-actions">
-                </div>
-                <div id="project-lifecycle-actions">
-                </div>
-                <div class="${
-                    'flex gap-2'
-                    + ' project-actions-slot'
-                }"></div>
+            <div id="project-review-actions">
             </div>
+            <div id="project-lifecycle-actions">
+            </div>
+            <div class="${
+                'flex gap-2'
+                + ' project-actions-slot'
+            }"></div>
         </div>
     </div>
 
-    <div class="stack-lg">
-        <div class="project-summary-slot"></div>
-        <div class="project-metrics-slot"></div>
-        <div id="project-objectives-section"></div>
-        <div class="project-sidebar-slot"></div>
+    ${buildTabButtons()}
+    <div class="list-detail-body">
+        <div class="tab-panel stack-lg"
+            id="tab-project-overview">
+            <div class="project-metrics-slot"></div>
+            <div class="project-summary-slot"></div>
+        </div>
+        <div class="tab-panel hidden"
+            id="tab-project-objectives">
+            <div id="project-objectives-section"></div>
+        </div>
+        <div class="tab-panel hidden"
+            id="tab-project-flows">
+            <div class="project-sidebar-slot"></div>
+        </div>
     </div>
     ${buildNewFlowDialog()}
 </div>`);
 }
 
-function buildSubtitle(
-    view: ProjectView,
-): SafeHtml {
-    return html`
-        <p class="text-sm text-muted">
-            ${view.progressPercent()}%
-            of schedule elapsed
-        </p>`;
+// The project's views: one shows at a time, so its
+// objectives and flows are a click away, not a scroll.
+const PROJECT_TABS = [
+    { id: 'project-overview', label: 'Overview' },
+    { id: 'project-objectives', label: 'Objectives' },
+    { id: 'project-flows', label: 'Flows' },
+] as const;
+
+function buildTabButtons(): SafeHtml {
+    return html`<div class="list-detail-tabs"
+        aria-label="Project views">${PROJECT_TABS.map(
+            ({ id, label }, index) => html`<button
+                type="button"
+                class="list-detail-tab${
+                    index === 0 ? ' active' : ''
+                }"
+                data-tab="${id}">${label}</button>`,
+        )}</div>`;
 }
 
 function buildReadonlyTitleSection(
@@ -156,16 +177,15 @@ function buildReadonlyTitleSection(
 ): SafeHtml {
     const cfg = PROJECT_STATE_CONFIG[view.stateValue()];
     return html`
-        <div class="${
-            'flex flex-wrap items-center'
-            + ' gap-3 mb-2'
+        <h2 class="${
+            'text-xl font-display'
+            + ' font-bold mb-2'
         }">
-            <h2 class="${
-                'text-xl font-display'
-                + ' font-bold'
-            }">
-                ${view.titleText()}
-            </h2>
+            ${view.titleText()}
+        </h2>
+        <div class="${
+            'flex flex-wrap items-center gap-3'
+        }">
             <span class="${
                 'badge '
                 + cfg.className
@@ -174,12 +194,10 @@ function buildReadonlyTitleSection(
                 ${iconCheckCircle2(ICON_SIZE.sm, '')}
                 ${cfg.label}
             </span>
-        </div>
-        ${buildSubtitle(view)}`;
+        </div>`;
 }
 
 function buildEditableTitleSection(
-    view: ProjectView,
     draft: ProjectDraftFields,
 ): SafeHtml {
     const stateOptions =
@@ -212,8 +230,7 @@ function buildEditableTitleSection(
                 data-project-field="state">
                 ${stateOptions}
             </select>
-        </div>
-        ${buildSubtitle(view)}`;
+        </div>`;
 }
 
 function buildReadonlyActionButtons(
@@ -251,54 +268,33 @@ function buildEditableActionButtons(
 }
 
 function buildReadonlyDateCell(
-    icon: (
-        size: IconSize, cls: string,
-    ) => SafeHtml,
     label: string,
     savedDate: string,
 ): SafeHtml {
     return html`
-        <div class="${
-            'flex items-center gap-3'
-            + ' summary-stat-cell'
-        }">
-            ${icon(ICON_SIZE.xl, 'text-primary')}
-            <div>
-                <p class="${
-                    'text-xs text-muted'
-                }">${label}</p>
-                <p class="${
-                    'text-sm font-medium'
-                }">${formatCalendarDate(savedDate)}</p>
-            </div>
+        <div>
+            <p class="text-xs text-muted">${label}</p>
+            <p class="text-sm font-medium">${
+                formatCalendarDate(savedDate)
+            }</p>
         </div>`;
 }
 
 function buildEditableDateCell(
-    icon: (
-        size: IconSize, cls: string,
-    ) => SafeHtml,
     label: string,
     id: string,
     field: ProjectFieldKey,
     value: string,
 ): SafeHtml {
     return html`
-        <div class="${
-            'flex items-center gap-3'
-            + ' summary-stat-cell'
-        }">
-            ${icon(ICON_SIZE.xl, 'text-primary')}
-            <div>
-                <p class="${
-                    'text-xs text-muted'
-                }">${label}</p>
-                <input type="date"
-                    id="${id}"
-                    data-project-field="${field}"
-                    value="${value}"
-                    class="input mt-1" />
-            </div>
+        <div>
+            <label class="text-xs text-muted"
+                for="${id}">${label}</label>
+            <input type="date"
+                id="${id}"
+                data-project-field="${field}"
+                value="${value}"
+                class="input mt-1" />
         </div>`;
 }
 
@@ -306,108 +302,73 @@ function buildScheduleProgress(
     view: ProjectView,
 ): SafeHtml {
     return html`
-        <div class="mt-6">
-            <div class="${
-                'flex items-center'
-                + ' justify-between mb-2'
-            }">
-                <span class="${
-                    'text-sm font-medium'
-                }">
-                    Schedule Progress
-                </span>
-                <span class="${
-                    'text-sm font-bold'
-                    + ' text-primary'
-                }">${
-                    view.progressPercent()
-                }%</span>
-            </div>
-            <div class="progress"><div
-                class="progress-fill"
+        <div class="project-schedule-progress">
+            <div class="progress flex-fill"
+                role="progressbar"
+                aria-label="Schedule progress"
+                aria-valuemin="0" aria-valuemax="100"
+                aria-valuenow="${view.progressPercent()}"
+            ><div class="progress-fill"
                 style="--progress-fill:${
                     view.progressPercent()
                 }%"></div></div>
+            <span class="text-sm font-bold text-primary">${
+                view.progressPercent()
+            }%</span>
         </div>`;
+}
+
+// The schedule, then the description: what the project is
+// reads under how it is doing.
+function buildProjectSummary(
+    view: ProjectView,
+    dates: SafeHtml,
+    description: SafeHtml,
+): SafeHtml {
+    return html`
+        <section class="project-summary">
+            <h2 class="sr-only">Project Summary</h2>
+            <div class="grid grid-cols-2 gap-4">${dates}</div>
+            ${buildScheduleProgress(view)}
+            ${description}
+        </section>`;
 }
 
 function buildReadonlyProjectSummary(
     view: ProjectView,
 ): SafeHtml {
-    return html`
-        <div class="card p-6">
-            <h2 class="${
-                'text-lg font-display'
-                + ' font-semibold mb-4'
-            }">
-                Project Summary
-            </h2>
-            <p class="${
-                'text-sm text-muted mb-6'
-            }">${view.descriptionText()}</p>
-            <div class="${
-                'grid grid-cols-2 gap-4'
-            }">
-                ${buildReadonlyDateCell(
-                    iconCalendar,
-                    'Start Date',
-                    view.startDateValue(),
-                )}
-                ${buildReadonlyDateCell(
-                    iconTarget,
-                    'Target End',
-                    view.targetEndDateValue(),
-                )}
-            </div>
-            ${buildScheduleProgress(view)}
-        </div>`;
+    return buildProjectSummary(
+        view,
+        html`${buildReadonlyDateCell(
+            'Start Date', view.startDateValue(),
+        )}${buildReadonlyDateCell(
+            'Target End', view.targetEndDateValue(),
+        )}`,
+        html`<p class="text-sm text-muted">${
+            view.descriptionText()
+        }</p>`,
+    );
 }
 
 function buildEditableProjectSummary(
     view: ProjectView,
     draft: ProjectDraftFields,
 ): SafeHtml {
-    return html`
-        <div class="card p-6">
-            <h2 class="${
-                'text-lg font-display'
-                + ' font-semibold mb-4'
-            }">
-                Project Summary
-            </h2>
-            <textarea class="${
-                'textarea mb-6'
-                + ' resize-none'
-            }"
-                id="${
-                    'project-edit-description'
-                }"
-                data-project-field="${
-                    'description'
-                }"
-                rows="3">${
-                    draft.description
-                }</textarea>
-            <div class="${
-                'grid grid-cols-2 gap-4'
-            }">
-                ${buildEditableDateCell(
-                    iconCalendar,
-                    'Start Date',
-                    'project-edit-start-date',
-                    'startDate',
-                    draft.startDate,
-                )}
-                ${buildEditableDateCell(
-                    iconTarget,
-                    'Target End',
-                    'project-edit-end-date',
-                    'targetEndDate',
-                    draft.targetEndDate,
-                )}
-            </div>
-            ${buildScheduleProgress(view)}
-        </div>`;
+    return buildProjectSummary(
+        view,
+        html`${buildEditableDateCell(
+            'Start Date', 'project-edit-start-date',
+            'startDate', draft.startDate,
+        )}${buildEditableDateCell(
+            'Target End', 'project-edit-end-date',
+            'targetEndDate', draft.targetEndDate,
+        )}`,
+        html`<textarea class="textarea resize-none"
+            id="project-edit-description"
+            data-project-field="description"
+            aria-label="Description"
+            rows="3">${draft.description}</textarea>`,
+    );
 }
 
 interface MetricArgs {
@@ -431,93 +392,54 @@ function buildVariance(
     unit: string,
     prefix: string,
 ): SafeHtml {
+    const tone = varianceTone(
+        baseline, actual, isLowerBetter,
+    );
     if (baseline === null || actual === null) {
         return html`<span class="text-muted"
             >${DISPLAY_ABSENT}</span>`;
     }
     const diff = actual - baseline;
-    if (diff === 0)
+    if (tone === 'even')
         return html`<span class="text-muted"
             >${iconMinus(ICON_SIZE.base, '')} 0</span>`;
-    const good = isLowerBetter
-        ? diff < 0
-        : diff > 0;
     const icon = diff < 0
         ? iconArrowDownRight(ICON_SIZE.base, '')
         : iconArrowUpRight(ICON_SIZE.base, '');
-    const tone = good
-        ? 'variance-good'
-        : 'variance-bad';
     return html`<span class="${
         'flex items-center gap-1'
         + ' font-bold text-sm '
-        + tone
+        + 'variance-' + tone
     }">${icon} ${prefix}${
         Math.abs(diff)
     }${unit}</span>`;
 }
 
+// The actual figure first and large, then what it is
+// measured against and by how much it differs.
 function buildMetricCell(
     m: MetricArgs,
     baselineCell: SafeHtml,
 ): SafeHtml {
     return html`
         <div class="metric-cell">
-            <div class="${
-                'flex items-center'
-                + ' gap-2 mb-3'
-            }">
-                ${m.icon(ICON_SIZE.xl, 'text-primary')}
-                <span class="font-medium">
-                    ${m.label}
-                </span>
-            </div>
-            <div class="${
-                'flex flex-col gap-2'
-            }">
-                <div class="${
-                    'flex items-center'
-                    + ' justify-between'
-                }">
-                    <span class="${
-                        'text-xs text-muted'
-                    }">Actual</span>
-                    <span class="${
-                        'text-sm font-medium'
-                    }">${
-                        m.actual
-                            ? m.prefix
-                                + m.actual
-                                + m.unit
-                            : DISPLAY_ABSENT
-                    }</span>
-                </div>
-                <div class="${
-                    'flex items-center'
-                    + ' justify-between'
-                }">
-                    <span class="${
-                        'text-xs text-muted'
-                    }">Baseline</span>
-                    ${baselineCell}
-                </div>
-                <div class="${
-                    'flex items-center'
-                    + ' justify-between'
-                    + ' metric-cell-row-divider'
-                }">
-                    <span class="${
-                        'text-xs font-medium'
-                        + ' text-muted'
-                    }">Variance</span>
-                    ${buildVariance(
-                        m.baseline,
-                        m.actual,
-                        m.isLowerBetter,
-                        m.unit,
-                        m.prefix,
-                    )}
-                </div>
+            <p class="metric-cell-label">
+                ${m.icon(ICON_SIZE.base, 'text-primary')}
+                ${m.label}
+            </p>
+            <p class="metric-cell-actual">${
+                figureText(m.actual, m.prefix, m.unit)
+            }</p>
+            <div class="metric-cell-plan">
+                <span class="text-muted">of</span>
+                ${baselineCell}
+                ${buildVariance(
+                    m.baseline,
+                    m.actual,
+                    m.isLowerBetter,
+                    m.unit,
+                    m.prefix,
+                )}
             </div>
         </div>`;
 }
@@ -528,9 +450,7 @@ function buildReadonlyBaselineCell(
     return html`<span class="${
         'text-sm font-medium'
     }">${
-        m.baseline
-            ? m.prefix + m.baseline + m.unit
-            : DISPLAY_ABSENT
+        figureText(m.baseline, m.prefix, m.unit)
     }</span>`;
 }
 
@@ -599,23 +519,8 @@ function buildMetrics(
         },
     ];
     return html`
-        <div class="card p-6">
-            <div class="${
-                'flex items-center'
-                + ' justify-between mb-6'
-            }">
-                <h2 class="${
-                    'text-lg font-display'
-                    + ' font-semibold'
-                }">
-                    Project Metrics
-                </h2>
-                <span class="${
-                    'text-xs text-muted'
-                }">
-                    Real-time comparison
-                </span>
-            </div>
+        <section>
+            <h2 class="sr-only">Project Metrics</h2>
             <div class="score-grid">
                 ${metrics.map(m =>
                     buildMetricCell(
@@ -623,7 +528,7 @@ function buildMetrics(
                         baselineCell(m),
                     ))}
             </div>
-        </div>`;
+        </section>`;
 }
 
 function buildFlowCard(
@@ -692,7 +597,7 @@ function buildFlowsSection(
                         + ' btn-sm gap-2'
                     }">
                     ${iconPlus(ICON_SIZE.sm, '')}
-                    New Flow
+                    Create flow
                 </button>`
                 : html`<span class="${
                     'status-badge'
@@ -910,9 +815,7 @@ export class ProjectDetailEditPresenter {
         mutateSlot(
             container,
             '.project-title-slot',
-            buildEditableTitleSection(
-                this.#view, this.#draft,
-            ),
+            buildEditableTitleSection(this.#draft),
         );
         mutateSlot(
             container,

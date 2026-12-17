@@ -6,6 +6,7 @@ import { stateBadge } from './state-badge.ts';
 import {
     buildStateFilterBadges,
     filteredSortedList,
+    searchedItems,
 } from './list-choreography.ts';
 import {
     type IconSize,
@@ -43,6 +44,7 @@ export type RecordListFilter =
 export type RecordListState = {
     records: RecordWithCounts[];
     filter: RecordListFilter;
+    search: string;
 };
 
 export function buildInitialRecordListState(
@@ -51,6 +53,7 @@ export function buildInitialRecordListState(
     return {
         records,
         filter: { kind: 'all' },
+        search: '',
     };
 }
 
@@ -91,6 +94,13 @@ export class RecordPresenter {
         return this.#record.idForLink();
     }
 
+    searchFields(): readonly string[] {
+        return [
+            this.#record.nameText(),
+            this.#record.descriptionText(),
+        ];
+    }
+
     positionSortKey(): number {
         return this.#record.positionSortKey();
     }
@@ -116,7 +126,7 @@ export class RecordPresenter {
     buildCard(showGrip: boolean): SafeHtml {
         return html`
     <div class="${
-        'card card-hover p-5 cursor-pointer'
+        'list-detail-row cursor-pointer'
     }"
         data-record-card="${
             this.#record.idForLink()
@@ -125,7 +135,7 @@ export class RecordPresenter {
             this.#record.positionSortKey()
         }">
         <div class="${
-            'flex items-center gap-4'
+            'flex items-start gap-3'
         }">
             ${showGrip ? html`<button
                 type="button"
@@ -137,7 +147,7 @@ export class RecordPresenter {
                     'Reorder '
                     + this.#record.nameText()
                 }">${
-                iconGripVertical(ICON_SIZE.xl, '')
+                iconGripVertical(ICON_SIZE.base, '')
             }</button>` : html``}
             <div class="flex-fill min-w-0">
                 ${this.#buildHeading()}
@@ -153,9 +163,7 @@ export class RecordPresenter {
         ];
         return html`
         <h3 class="${
-            'font-display'
-            + ' font-semibold'
-            + ' truncate'
+            'list-detail-row-title truncate'
         }">
             <a href="${
                 buildPageUrl(
@@ -167,48 +175,49 @@ export class RecordPresenter {
                 )
             }">${this.#record.nameText()}</a>
         </h3>
-        <p class="${
-            'text-sm text-muted truncate'
-            + ' mt-1'
-        }">
-            ${this.#record.descriptionText()}
-        </p>
-        <span class="${
-            'badge '
-            + cfg.className
-            + ' text-xs badge-fixed-w mt-2'
-        }">${
-            STATE_ICONS[
-                this.#record.stateValue()
-            ]!(14, '')
-        } ${cfg.label}</span>`;
+        <div class="list-detail-row-badges">
+            <span class="${
+                'badge '
+                + cfg.className
+                + ' text-xs badge-fixed-w'
+            }">${
+                STATE_ICONS[
+                    this.#record.stateValue()
+                ]!(14, '')
+            } ${cfg.label}</span>
+        </div>`;
     }
 
     #buildMetadata(): SafeHtml {
         return html`
-        <div class="${
-            'flex flex-wrap gap-3'
-            + ' text-xs text-muted mt-2'
-        }">
+        <p class="list-detail-row-meta">
             <span>${String(this.#attributeCount)}
             attribute${
                 this.#attributeCount === 1
                     ? ''
                     : 's'
-            }</span>
+            }</span> ·
             <span>${String(this.#boundFlowCount)}
             bound flow${
                 this.#boundFlowCount === 1
                     ? ''
                     : 's'
             }</span>
-        </div>`;
+        </p>`;
     }
+}
+
+export function applyRecordSearch(
+    state: RecordListState,
+    search: string,
+): RecordListState {
+    return { ...state, search };
 }
 
 export class RecordListPresenter {
     #records: RecordPresenter[];
     #filter: RecordListFilter;
+    #search: string;
 
     constructor(state: RecordListState) {
         this.#records = state.records.map(
@@ -219,6 +228,7 @@ export class RecordListPresenter {
             ),
         );
         this.#filter = state.filter;
+        this.#search = state.search;
     }
 
     activeFilter(): RecordState | null {
@@ -245,7 +255,7 @@ export class RecordListPresenter {
     // badge leaves no card.
     firstId(): string | null {
         const filter = this.#filter;
-        const [first] = this.#records
+        const [first] = this.#searched()
             .filter((r) => filter.kind === 'all'
                 || r.matchesState(filter.status))
             .toSorted(
@@ -254,6 +264,13 @@ export class RecordListPresenter {
                     - b.positionSortKey(),
             );
         return first === undefined ? null : first.idForLink();
+    }
+
+    #searched(): readonly RecordPresenter[] {
+        return searchedItems(
+            this.#records, this.#search,
+            r => r.searchFields(),
+        );
     }
 
     #buildBadges(): SafeHtml {
@@ -268,9 +285,10 @@ export class RecordListPresenter {
     }
 
     #buildList(): SafeHtml {
-        const hasGrip = this.#filter.kind === 'all';
+        const hasGrip = this.#filter.kind === 'all'
+            && this.#search.trim() === '';
         return filteredSortedList(
-            this.#records,
+            this.#searched(),
             this.#filter,
             (r, status) => r.matchesState(status),
             items => items.toSorted(

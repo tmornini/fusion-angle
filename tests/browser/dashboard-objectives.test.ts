@@ -44,6 +44,8 @@ Deno.test(
             await other.waitFor(
                 `${SLIDER}.actual-slider:not([disabled])`,
             );
+            // The sliders live on the project's Objectives tab.
+            await other.click('[data-tab="project-objectives"]');
             await other.evaluate(`(() => {
                 const slider = document.querySelector(${
                     JSON.stringify(SLIDER)

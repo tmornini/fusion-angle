@@ -7,15 +7,12 @@ import {
 const SESSION_IDENTITY = 'pnXmXrxOWayANgDLdCjuBw';
 
 Deno.test(
-    'the identity chip opens identity-detail',
+    'the identity chip opens its identity on identities',
     () => {
         const [page, params] =
             sidebarMemberNavigation(SESSION_IDENTITY);
-        assertStrictEquals(page, 'identity-detail');
-        assertStrictEquals(
-            params.identityId,
-            SESSION_IDENTITY,
-        );
+        assertStrictEquals(page, 'identities');
+        assertStrictEquals(params.id, SESSION_IDENTITY);
         assertStrictEquals(
             Object.hasOwn(params, 'memberId'),
             false,
@@ -33,7 +30,7 @@ Deno.test(
             src.includes('member-detail'),
             false,
         );
-        assertMatch(src, /identity-detail/);
+        assertMatch(src, /'identities'/);
         assertMatch(src, /sidebarMemberNavigation/);
     },
 );

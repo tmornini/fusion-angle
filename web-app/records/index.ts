@@ -38,11 +38,14 @@ import {
     buildInitialRecordListState,
     applyRecordListUpdate,
     applyRecordFilterToggle,
+    applyRecordSearch,
     type RecordListState,
 } from '../app/presenters/index.ts';
+import { bindListSearch } from '../app/list-search.ts';
 import {
     initDragReorder,
 } from '../app/drag-reorder.ts';
+import { ListSelection } from '../app/list-selection.ts';
 
 const { signal } = createPageAbort();
 
@@ -77,7 +80,7 @@ export async function init(
                 'Define a data shape to bind'
                 + ' to one or more flows.',
             action: {
-                label: 'Add Your First Record',
+                label: 'Add your first record',
                 href: 'create.html',
             },
             onEmpty: () => {
@@ -148,48 +151,35 @@ function onRecordsLoaded(
             { signal },
         );
     }
+    bindListSearch(
+        '#record-search', '#record-search-icon',
+        onSearch, signal,
+    );
     panel.classList.remove('hidden');
     initRecordPanel(panel, signal);
 
-    subscribeRecordChanges(async () => {
-        if (!recordState || !listEl) return;
-        const updated = await getRecords(
-            sessionContext(),
-        );
-        recordState = applyRecordListUpdate(
-            recordState, updated,
-        );
-        rerenderRecords();
-    });
+    subscribeRecordChanges(refreshRecords);
 
+    // Records have no action that runs on many: a group
+    // only moves.
+    const selection = new ListSelection<RecordWithCounts>({
+        list: listEl,
+        cardAttribute: 'data-record-card',
+        noun: { one: 'record', many: 'records' },
+        openId: openRecordId,
+        itemsOf: listedRecords,
+        nameOf: r => r.record.nameText(),
+        actions: [],
+        save: saveRecordPosition,
+        reread: () => void refreshRecords(),
+    }, signal);
     initDragReorder(
         listEl,
         '[data-record-card]',
         'data-record-card',
-        async (id, newPosition) => {
-            if (!recordState) return;
-            const found =
-                recordState.records.find(
-                    r => r.record.idForLink()
-                        === id,
-                );
-            if (!found) return;
-            const held = found.record.message;
-            const saved = await putRecord(
-                sessionContext(), held,
-                { ...documentFieldsOf(held), position: newPosition },
-            );
-            // The next drag of this card latches the head this
-            // save made, not the one it replaced.
-            if (!recordState) return;
-            recordState = applyRecordListUpdate(
-                recordState,
-                recordState.records.map(r =>
-                    r.record.idForLink() === id
-                        ? { ...r, record: recordOf(saved) }
-                        : r),
-            );
-        },
+        (id, newPosition) =>
+            void saveRecordPosition(id, newPosition),
+        selection,
     );
 
     const first = new RecordListPresenter(recordState)
@@ -199,6 +189,53 @@ function onRecordsLoaded(
     const opened = openRecord(id, params?.instance);
     cards.markOpen();
     return opened;
+}
+
+function listedRecords(
+    ids: readonly string[],
+): readonly RecordWithCounts[] {
+    if (!recordState) return [];
+    const records = recordState.records;
+    return ids.flatMap(id =>
+        records.filter(r => r.record.idForLink() === id));
+}
+
+async function refreshRecords(): Promise<void> {
+    if (!recordState || !listEl) return;
+    const updated = await getRecords(
+        sessionContext(),
+    );
+    recordState = applyRecordListUpdate(
+        recordState, updated,
+    );
+    rerenderRecords();
+}
+
+// One card's new place in the list, from a drag, the
+// handle's arrow keys, or the selection bar.
+async function saveRecordPosition(
+    id: string, position: number,
+): Promise<void> {
+    if (!recordState) return;
+    const found = recordState.records.find(
+        r => r.record.idForLink() === id,
+    );
+    if (!found) return;
+    const held = found.record.message;
+    const saved = await putRecord(
+        sessionContext(), held,
+        { ...documentFieldsOf(held), position },
+    );
+    // The next drag of this card latches the head this
+    // save made, not the one it replaced.
+    if (!recordState) return;
+    recordState = applyRecordListUpdate(
+        recordState,
+        recordState.records.map(r =>
+            r.record.idForLink() === id
+                ? { ...r, record: recordOf(saved) }
+                : r),
+    );
 }
 
 // A linked instance belongs to the record the link opened:
@@ -218,6 +255,13 @@ function rerenderRecords(): void {
     const list = listEl;
     picker.repaintCards(() => presenter.renderList(list));
     picker.markOpen();
+}
+
+// A search narrows the list only, as a filter does.
+function onSearch(text: string): void {
+    if (!recordState) return;
+    recordState = applyRecordSearch(recordState, text);
+    rerenderRecords();
 }
 
 function onBadgeClick(e: MouseEvent): void {

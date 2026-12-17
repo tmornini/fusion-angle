@@ -1,4 +1,6 @@
-import { $$, createElement } from './dom.ts';
+import {
+    $$, createElement, getRequiredAttribute,
+} from './dom.ts';
 import {
     computeNewPosition,
     dropIndex as computeDropIndex,
@@ -10,12 +12,28 @@ const INDICATOR_COLOR =
     'hsl(var(--primary))';
 const INDICATOR_BORDER_RADIUS = '2px';
 const INDICATOR_MARGIN = '2px 0';
-const DRAGGING_OPACITY = '0.4';
+// A card being dragged; the stylesheet dims it.
+const LIFTING = 'data-lifting';
 const DRAG_HANDLE_SELECTOR = '.drag-handle';
+// A pointer that travels less than this pressed the handle
+// and dragged nothing.
+const DRAG_SLOP_PX = 4;
 
 type CardRect = {
     readonly top: number;
     readonly height: number;
+};
+
+// Cards selected together, which a drag on any one of
+// them moves as one block. idx counts the cards that stay.
+export type DragGroup = {
+    readonly group: () => readonly string[];
+    // While a group saves, no card moves.
+    readonly busy: () => boolean;
+    readonly moveGroup: (
+        ids: readonly string[],
+        idx: number,
+    ) => Promise<void>;
 };
 
 type DragState =
@@ -42,6 +60,7 @@ export function initDragReorder(
         id: string,
         newPosition: number,
     ) => void,
+    grouping: DragGroup,
 ): void {
     let drag: DragState =
         { kind: 'idle' };
@@ -192,6 +211,7 @@ export function initDragReorder(
                 );
             }
             e.preventDefault();
+            if (grouping.busy()) return;
             card.setPointerCapture(
                 e.pointerId,
             );
@@ -204,8 +224,17 @@ export function initDragReorder(
                 startClientY: e.clientY,
                 card,
             };
-            card.style.opacity =
-                DRAGGING_OPACITY;
+            card.setAttribute(LIFTING, '');
+            const group = grouping.group();
+            if (!group.includes(id)) return;
+            for (const c of cards()) {
+                const cid = getRequiredAttribute(
+                    c, idAttribute,
+                );
+                if (group.includes(cid)) {
+                    c.setAttribute(LIFTING, '');
+                }
+            }
         },
     );
 
@@ -264,6 +293,9 @@ export function initDragReorder(
                     e.clientY, null,
                 );
             const card = drag.card;
+            const travelled = Math.abs(
+                e.clientY - drag.startClientY,
+            ) >= DRAG_SLOP_PX;
             clearIndicator();
             card.style.transform = '';
             drag = { kind: 'idle' };
@@ -273,7 +305,22 @@ export function initDragReorder(
                 committedIdx,
             );
             for (const c of items) {
-                c.style.opacity = '';
+                c.removeAttribute(LIFTING);
+            }
+            const group = grouping.group();
+            if (group.includes(draggedId)) {
+                if (!travelled) return;
+                const ahead = items
+                    .slice(0, committedIdx)
+                    .filter(c => group.includes(
+                        getRequiredAttribute(
+                            c, idAttribute,
+                        ),
+                    )).length;
+                void grouping.moveGroup(
+                    group, committedIdx - ahead,
+                );
+                return;
             }
             onReorder(draggedId, newPos);
         },
@@ -289,7 +336,7 @@ export function initDragReorder(
             card.style.transform = '';
             drag = { kind: 'idle' };
             for (const c of cards()) {
-                c.style.opacity = '';
+                c.removeAttribute(LIFTING);
             }
         },
     );
@@ -329,6 +376,7 @@ export function initDragReorder(
                 );
             if (!card) return;
             e.preventDefault();
+            if (grouping.busy()) return;
             const items = cards();
             const idx = items.indexOf(card);
             const isUp =

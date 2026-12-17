@@ -57,3 +57,10 @@
 #mobile-header-organization .org-switcher {
     margin-left: 0;
 }
+
+/* In the phone header a long name is cut, not the
+    buttons beside it. */
+#mobile-header-organization .org-switcher {
+    max-width: 100%;
+    text-overflow: ellipsis;
+}

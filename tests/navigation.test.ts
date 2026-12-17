@@ -33,8 +33,8 @@ Deno.test('buildPageUrl resolves an index page', () => {
 
 Deno.test('buildPageUrl resolves a detail page', () => {
     assertStrictEquals(
-        buildPageUrl('member-detail'),
-        '../members/detail.html',
+        buildPageUrl('flow-detail'),
+        '../flows/detail.html',
     );
 });
 
@@ -56,8 +56,8 @@ Deno.test('buildPageUrl resolves a standalone page', () => {
 
 Deno.test('buildPageUrl appends a single query param', () => {
     assertStrictEquals(
-        buildPageUrl('member-detail', { id: 'abc' }),
-        '../members/detail.html?id=abc',
+        buildPageUrl('flow-detail', { id: 'abc' }),
+        '../flows/detail.html?id=abc',
     );
 });
 
@@ -80,8 +80,8 @@ Deno.test('buildPageUrl omits "?" when params is empty', () => {
 
 Deno.test('buildPageUrl percent-encodes param values', () => {
     assertStrictEquals(
-        buildPageUrl('member-detail', { id: 'a b' }),
-        '../members/detail.html?id=a+b',
+        buildPageUrl('flow-detail', { id: 'a b' }),
+        '../flows/detail.html?id=a+b',
     );
 });
 
@@ -123,10 +123,10 @@ Deno.test('navigateTo sets location to the page URL', () => {
 
 Deno.test('navigateTo carries params into the URL', () => {
     fakeLocation.href = '';
-    navigateTo('member-detail', { id: 'x9' });
+    navigateTo('flow-detail', { id: 'x9' });
     assertStrictEquals(
         fakeLocation.href,
-        '../members/detail.html?id=x9',
+        '../flows/detail.html?id=x9',
     );
 });
 

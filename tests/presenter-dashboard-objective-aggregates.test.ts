@@ -117,17 +117,17 @@ Deno.test('zero-contributor row renders dimmed', () => {
     );
 });
 
-Deno.test('row renders the small bipolar gauge SVG', () => {
+Deno.test('row renders the goal gauge SVG', () => {
     const p = new DashboardObjectiveAggregatesPresenter(
         activeObjs, defs, aggregates, trendlines,
     );
     const html = p.buildCard().toString();
     assert(
-        html.includes('data-size="small"'),
-        'small bipolar gauge must be present',
+        html.includes('class="gauge-goal gauge-goal-row"'),
+        'row goal gauge must be present',
     );
     assert(
-        html.includes('viewBox="0 0 180 95"'),
+        html.includes('viewBox="14 4 152 84"'),
         'gauge SVG viewBox must be present',
     );
 });
@@ -148,10 +148,9 @@ Deno.test(
     'row gauge reflects the aggregate baseline and'
     + ' actual signs',
     () => {
-        // ohqxgUBEaFQwYbXsonRPmg has baseline=+32 (right half on outer)
-        // and actual=+25 (right half on inner). The
-        // half-arc fill paths starting at M 90 20
-        // (outer) and M 90 40 (inner) must appear.
+        // ohqxgUBEaFQwYbXsonRPmg has baseline=+32 and
+        // actual=+25: 22% under its baseline, a fall, so
+        // the gauge and its words read bad.
         const p =
             new DashboardObjectiveAggregatesPresenter(
                 activeObjs, defs, aggregates, trendlines,
@@ -159,13 +158,22 @@ Deno.test(
         const html = p.buildCard().toString();
         assertMatch(
             html,
-            /d="M 90 20 A 65 65 0 0 1 155 85"/,
-            'outer right-half fill expected for +32',
+            /class="gauge-goal gauge-goal-row"\s+data-status="error"/,
+            'the gauge reads bad below its baseline',
         );
         assertMatch(
             html,
-            /d="M 90 40 A 45 45 0 0 1 135 85"/,
-            'inner right-half fill expected for +25',
+            />\+25<\/text>/,
+            'the gauge shows the actual score',
+        );
+        assertMatch(
+            html,
+            /data-status="error">↓ 22% under baseline</,
+            'the words say how far under',
+        );
+        assert(
+            html.includes('baseline score +32'),
+            'the words name the baseline',
         );
     },
 );

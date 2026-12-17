@@ -2,6 +2,11 @@ import {
     $, $$, $input, populateIcons, getRequiredAttribute,
 } from '../app/dom.ts';
 import {
+    RequestError,
+    HTTP_CONFLICT,
+    HTTP_PRECONDITION_FAILED,
+} from '../../shared/http-errors.ts';
+import {
     html, setHtml, type SafeHtml,
 } from '../app/safe-html.ts';
 import { log } from '../app/logger.ts';
@@ -31,6 +36,9 @@ import {
     isClaimedAndUnlapsed,
     subscribeWorkOrderChanges,
     type RequestContext,
+    deleteWorkOrderClaim,
+    putWorkOrderClaim,
+    getWorkOrder,
     type WorkOrder,
 } from '../../client/index.ts';
 import { sessionContext } from '../app/client.ts';
@@ -69,6 +77,9 @@ import {
 } from '../app/item-address.ts';
 import { CardPicker } from '../app/card-picker.ts';
 import {
+    ListSelection, type MassAction,
+} from '../app/list-selection.ts';
+import {
     firstWorkOrder,
     nextWorkOrder,
 } from '../app/workbox-next.ts';
@@ -82,8 +93,6 @@ const { signal } = createPageAbort();
 // The pause after the last keystroke before the search
 // sends its QUERY.
 const SEARCH_PAUSE_MS = 200;
-// Where pages-workbox.css gives the header its phone grid.
-const PHONE_HEADER_QUERY = '(max-width: 767px)';
 
 const NO_FILTER: InboxFilter = { kind: 'none' };
 
@@ -155,7 +164,7 @@ export async function init(
     ]);
 
     const ctx = sessionContext();
-    bindPhoneOrder();
+    
     const memberId = (await getCurrentHumanMember(ctx)).id;
     currentMemberId = memberId;
     // The box's events reach the page it belongs to.
@@ -194,6 +203,22 @@ export async function init(
         workOrderBox,
         picker,
     };
+    // Work orders are placed by their flows, not by hand: a
+    // group claims or releases, and never moves.
+    new ListSelection<WorkOrder>({
+        list: listsEl,
+        cardAttribute: 'data-work-order-card',
+        noun: { one: 'work order', many: 'work orders' },
+        openId: () => workOrderBox.openId(),
+        itemsOf: listedWorkOrders,
+        nameOf: wo => wo.flowGraph.name,
+        actions: workOrderActions(page),
+        save: null,
+        reread: () => {
+            void refreshInboxLists(searchEl, page, ctx);
+            workOrderBox.reload();
+        },
+    }, signal);
     bindRegions(page, searchEl, ctx);
     // The address names the work order to open: a reload
     // keeps the box, and a link can name one.
@@ -218,6 +243,87 @@ export async function init(
         ),
         initCreateDropdown(ctx, workOrderBox),
     ]);
+}
+
+// What the bar offers a group of work orders: the box's
+// Claim and Release, under the box's own rule. A written
+// claim moves its row as the box's does; one someone else
+// holds is passed over.
+function workOrderActions(
+    page: WorkboxPage,
+): readonly MassAction<WorkOrder>[] {
+    return [
+        {
+            id: 'claim',
+            label: 'Claim',
+            done: 'Claimed',
+            can: wo => !isArchived(wo)
+                && !rowsOnHand().activeClaimsByWo.has(wo.id),
+            why: 'claimed already, or complete',
+            run: async wo => onClaimMoved(
+                page,
+                await putWorkOrderClaim(sessionContext(), wo),
+            ),
+            warning: null,
+            passOver: heldByAnother,
+            danger: false,
+        },
+        {
+            id: 'release',
+            label: 'Release',
+            done: 'Released',
+            can: wo => rowsOnHand().activeClaimsByWo
+                .get(wo.id)?.memberId === requireCurrentMemberId(),
+            why: 'not claimed by you',
+            run: async wo => onClaimMoved(
+                page,
+                await deleteWorkOrderClaim(sessionContext(), wo),
+            ),
+            warning: null,
+            passOver: heldByAnother,
+            danger: false,
+        },
+    ];
+}
+
+// A claim taken since the lists were read answers 409, or
+// 412 where the write named the head from before it: then
+// the work order is read again to see who holds it.
+async function heldByAnother(
+    err: unknown, wo: WorkOrder,
+): Promise<string | null> {
+    if (!(err instanceof RequestError)) return null;
+    const held = 'someone else holds it';
+    if (err.status === HTTP_CONFLICT) return held;
+    if (err.status !== HTTP_PRECONDITION_FAILED) return null;
+    const { claim } = await getWorkOrder(sessionContext(), wo.id);
+    return isClaimedAndUnlapsed(claim)
+        && claim.memberId !== requireCurrentMemberId()
+        ? held
+        : null;
+}
+
+// The rows the lists draw from: a search's answer while
+// one shows, else the last full read.
+function rowsOnHand(): InboxRows {
+    return inboxView.kind === 'matched'
+        ? inboxView.rows
+        : requireInboxRows();
+}
+
+function isArchived(wo: WorkOrder): boolean {
+    return wo.flowGraph.nodes.some(
+        node => node.id === wo.nodeId && node.isArchive,
+    );
+}
+
+function listedWorkOrders(
+    ids: readonly string[],
+): readonly WorkOrder[] {
+    if (inboxRows === null) return [];
+    const workOrders = rowsOnHand().workOrders;
+    return ids.flatMap(id =>
+        workOrders.filter(wo => wo.id === id));
 }
 
 function bindRegions(
@@ -275,31 +381,6 @@ function onSearchInput(
 
 function searchText(searchEl: HTMLInputElement): string {
     return searchEl.value.trim();
-}
-
-// CSS order moves no focus, and the DOM puts the search
-// before the button and the claimed list before the
-// available one, so a phone's stacked order is the DOM's
-// own.
-function bindPhoneOrder(): void {
-    const phone = matchMedia(PHONE_HEADER_QUERY);
-    followPhoneOrder(phone.matches);
-    phone.addEventListener('change', e => {
-        followPhoneOrder(e.matches);
-    }, { signal });
-}
-
-function followPhoneOrder(phone: boolean): void {
-    const search = $(
-        '.workbox-header > .search-wrapper', document,
-    );
-    const actions = $('#workbox-header-actions', document);
-    if (!search || !actions) return;
-    if (phone) {
-        actions.after(search);
-    } else {
-        actions.before(search);
-    }
 }
 
 // Every list is built after init resolves the caller.

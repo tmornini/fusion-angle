@@ -5,7 +5,7 @@ Deno.test(
     'identity detail reads and commits the default',
     () => {
         const src = Deno.readTextFileSync(
-            'web-app/identities/detail.ts',
+            'web-app/identities/identity-panel.ts',
         );
         assertMatch(
             src, /readDefaultOrganizationField/,
@@ -28,7 +28,7 @@ Deno.test(
             ),
         );
         assertMatch(
-            src, /defaultOrganizationHtml\(currentId\)/,
+            src, /defaultOrganizationHtml\(id\)/,
         );
         assertStrictEquals(
             src.includes('ACTIVE_ORGANIZATION_ID'),

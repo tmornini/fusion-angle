@@ -127,10 +127,7 @@ Deno.test(
         assertMatch(out, /ada@example\.com/);
         assertMatch(out, /555-0100/);
         assertMatch(out, /First programmer\./);
-        // Back affordance present
-        assertMatch(
-            out, /data-identity-action="back"/,
-        );
+        
         // Links to providers and tokens views
         assertMatch(out, /data-identity-link="providers"/);
         assertMatch(out, /data-identity-link="tokens"/);
@@ -224,7 +221,7 @@ Deno.test(
         assertMatch(out, new RegExp(UNNAMED_SERVICE_NAME));
         assertNotMatch(out, /Credentials/);
         assertNotMatch(
-            out, /<h1[^>]*>\s*BhdhBLQPyktOCbdJzGsggg/,
+            out, /<h2[^>]*>\s*BhdhBLQPyktOCbdJzGsggg/,
         );
         assertNotMatch(
             out, />\s*BhdhBLQPyktOCbdJzGsggg\s*</,

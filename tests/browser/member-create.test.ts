@@ -142,9 +142,8 @@ Deno.test(
                     JSON.stringify(row)
                 }).scrollIntoView({block: 'center'})`);
                 await page.click(row);
-                await page.ready('member-detail');
                 const identityLink = 'a[href="' + buildPageUrl(
-                    'identity-detail', { identityId: memberId },
+                    'identities', { id: memberId },
                 ) + '"]';
                 await page.until(
                     `document.querySelector(${
@@ -152,11 +151,9 @@ Deno.test(
                     })?.checkVisibility() === true`,
                     'identity link visible',
                 );
-                // The click-navigation from the roster runs a
-                // cross-document view transition; while it
-                // plays, a pointer reaches only <html>
-                // (measured: elementFromPoint at the button's
-                // centre), so wait until Remove is reachable.
+                // The click opens the member in the panel;
+                // wait until its Remove button takes a
+                // pointer.
                 await page.until(
                     `(() => {
                         const btn = document.querySelector(

@@ -47,21 +47,16 @@ function buildPageHeader(
     actions: SafeHtml,
 ): SafeHtml {
     return html`
-        <div class="${
-            'flex items-center'
-            + ' justify-between gap-4'
-            + ' mb-2 flex-wrap'
-        }">
+        <div class="page-header">
             <div>
-                <h1
-                    class="text-3xl font-display
-                           font-bold mb-2"
-                >Organization</h1>
-                <p class="text-muted">
+                <h1 class="page-title">Organization</h1>
+                <p class="page-subtitle">
                     Manage your organization
                 </p>
             </div>
-            ${actions}
+            <div class="page-header-actions">
+                ${actions}
+            </div>
         </div>`;
 }
 
@@ -231,7 +226,7 @@ function buildUsageCard(
     return html`
         <div class="card card-hover p-6">
             <h3
-                class="font-display
+                class="text-lg font-display
                        font-semibold mb-4
                        flex items-center gap-2"
             >

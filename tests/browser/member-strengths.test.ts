@@ -19,15 +19,26 @@ const EXPECTED = [
     'Agile Methods',
 ];
 
+// The chips sit low in the member's panel, which scrolls
+// on its own: each comes into view before its click.
+async function clickChip(
+    page: Page, name: string,
+): Promise<void> {
+    const chip = JSON.stringify(`[data-strength="${name}"]`);
+    await page.evaluate(`document.querySelector(${chip})`
+        + `.scrollIntoView({ block: 'center' })`);
+    await page.click(`[data-strength="${name}"]`);
+}
+
 async function openAdminDetail(
     page: Page, baseUrl: string,
 ): Promise<void> {
     await page.navigate(registryUrl(
         baseUrl,
-        'member-detail',
-        `memberId=${ADMIN_MEMBER_ID}`,
+        'members',
+        `id=${ADMIN_MEMBER_ID}`,
     ));
-    await page.ready('member-detail');
+    await page.ready('members');
     await page.waitFor('#member-edit-btn');
 }
 
@@ -44,18 +55,14 @@ Deno.test(
                 await page.waitFor(
                     '[data-strength="Data Analysis"]',
                 );
-                await page.click(
-                    '[data-strength="Data Analysis"]',
-                );
+                await clickChip(page, 'Data Analysis');
                 await page.until(
                     `!document.querySelector(`
                     + `'[data-strength="Data Analysis"]')`
                     + `.classList.contains('btn-primary')`,
                     'Data Analysis off',
                 );
-                await page.click(
-                    '[data-strength="Agile Methods"]',
-                );
+                await clickChip(page, 'Agile Methods');
                 await page.until(
                     `document.querySelector(`
                     + `'[data-strength="Agile Methods"]')`

@@ -285,16 +285,18 @@ function buildFlowPropPanel(): SafeHtml {
 export function buildDesignSystemPage(): SafeHtml {
     return html`
     <div class="ds-page">
-        <div>
-            <h1 class="${
-                'text-3xl font-bold font-display'
-                }">Fusion Angle Design System</h1>
-            <p class="text-muted mt-2">${
-                'A production-ready design system '
-                + 'for enterprise applications '
-                + 'prioritizing clarity, trust, '
-                + 'focus, and calm decision-making.'
+        <div class="page-header">
+            <div>
+                <h1 class="page-title">${
+                    'Fusion Angle Design System'
+                }</h1>
+                <p class="page-subtitle">${
+                    'A production-ready design system '
+                    + 'for enterprise applications '
+                    + 'prioritizing clarity, trust, '
+                    + 'focus, and calm decision-making.'
                 }</p>
+            </div>
         </div>
 
         <hr class="ds-hr"/>

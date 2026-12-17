@@ -7,6 +7,17 @@
     display: none;
 }
 
+/* The objectives and the sent invitations are lists: their
+    rows are the boxes, so the card around each draws none. */
+#objectives-box > .card,
+#sent-invitations-box > .card {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+}
+
 /* One column on narrow screens. From 1024px, objectives
    sit beside usage and sent invitations, and the two
    columns end on the same line. */

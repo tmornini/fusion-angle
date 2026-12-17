@@ -80,7 +80,7 @@ function inviteeDateLine(inv: InvitationView): string {
 function buildInviteeRow(inv: InviteeRow): SafeHtml {
     return html`
         <div class="${
-            'card p-4 flex items-center gap-4'
+            'list-detail-row flex items-center gap-4'
         }" data-invitation-id="${inv.id}">
             <div class="flex-fill min-w-0">
                 <p class="font-medium truncate">
@@ -218,7 +218,7 @@ function sentInviteeSub(inv: SentInvitation): string {
 function buildSentRow(inv: SentInvitation): SafeHtml {
     return html`
         <div class="${
-            'card p-4 flex items-center gap-4'
+            'list-detail-row flex items-center gap-4'
         }" data-invitation-id="${inv.id}">
             <div class="flex-fill min-w-0">
                 <p class="font-medium break-anywhere">
@@ -360,7 +360,7 @@ export class SentInvitationsPresenter {
                     + ' flex-wrap gap-2'
                 }">
                     <h3 class="${
-                        'font-display'
+                        'text-lg font-display'
                         + ' font-semibold'
                         + ' flex items-center gap-2'
                     }">Sent invitations</h3>

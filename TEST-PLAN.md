@@ -528,8 +528,8 @@ not repeat the note in every case.
   then dispatch a bubbling `change` — which is not
   an API fetch. If a menu is already open, click
   outside it; never send Escape, which cancels the
-  edit on member detail and closes the Add Member
-  dialog.
+  edit in the member panel once no dialog takes it
+  first.
 
 ### Scoring
 
@@ -609,19 +609,19 @@ limit that note already names.
 | AA. Data Entry Workflow | 46 |
 | B. Entry Pages | 38 |
 | C. Core: Dashboard | 9 |
-| D. Core: Ideas Workflow | 43 |
-| E. Core: Projects | 16 |
+| D. Core: Ideas Workflow | 45 |
+| E. Core: Projects | 18 |
 | F. Tools | 76 |
-| F2. Workbox | 44 |
+| F2. Workbox | 45 |
 | FS. Flow Statistics | 9 |
-| G. Admin Pages | 45 |
+| G. Admin Pages | 46 |
 | H. Reference & System | 2 |
 | I. Cross-Cutting Concerns | 26 |
-| K. Objectives & Scoring | 30 |
-| R. Records | 30 |
+| K. Objectives & Scoring | 31 |
+| R. Records | 32 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **436** |
+| **Total** | **445** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -629,7 +629,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 436 distinct
+The per-section table above counts 445 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
@@ -791,16 +791,16 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
 - [ ] **A1** Run `./bin/build` from a clean working directory. PASS: exits 0, prints no errors, creates `~/Desktop/fusion-angle-<short SHA>.zip` (`git rev-parse --short HEAD`).
   Pin: exploratory — the exit code and the ZIP
        file appearing on disk
-- [ ] **A2** Unzip the A1 ZIP (or run `./bin/build --no-zip /tmp/fusion-test/`). PASS: the temp dir contains the `fusion-angle` executable and `site/` with content-hashed assets — `assets/app.<hash>.js` (plus its code-split chunks), `assets/styles.<hash>.css`, the `pages-*.<hash>.css` bundles, and the `*.<hash>.woff2` fonts, where each `<hash>` is sixteen lowercase hex digits that change with the file's content, so read a build's names from its `site/asset-manifest.json` rather than expecting fixed ones — 18 page directories (`api-documentation`, `auth`, `billing`, `dashboard`, `design-system`, `flows`, `ideas`, `identities`, `identity-providers`, `identity-tokens`, `invitations`, `landing`, `members`, `not-found`, `organization`, `projects`, `records`, `workbox`) with 26 HTML page files (including `api-documentation/index.html`, `auth/set-password.html`, `flows/stats.html`, `identities/index.html`, `identities/detail.html`, `identity-providers/index.html`, `identity-tokens/index.html`, and `invitations/index.html`), plus root `index.html`. The samples under `api-documentation/samples/` are generated JSON, not PAGE_REGISTRY pages — do not count them as the 26.
-  The 26 are the `PAGE_REGISTRY` HTML files; do
-  **not** count root `index.html` inside the 26
+- [ ] **A2** Unzip the A1 ZIP (or run `./bin/build --no-zip /tmp/fusion-test/`). PASS: the temp dir contains the `fusion-angle` executable and `site/` with content-hashed assets — `assets/app.<hash>.js` (plus its code-split chunks), `assets/styles.<hash>.css`, the `pages-*.<hash>.css` bundles, and the `*.<hash>.woff2` fonts, where each `<hash>` is sixteen lowercase hex digits that change with the file's content, so read a build's names from its `site/asset-manifest.json` rather than expecting fixed ones — 18 page directories (`api-documentation`, `auth`, `billing`, `dashboard`, `design-system`, `flows`, `ideas`, `identities`, `identity-providers`, `identity-tokens`, `invitations`, `landing`, `members`, `not-found`, `organization`, `projects`, `records`, `workbox`) with 24 HTML page files (including `api-documentation/index.html`, `auth/set-password.html`, `flows/stats.html`, `identities/index.html`, `identity-providers/index.html`, `identity-tokens/index.html`, and `invitations/index.html`), plus root `index.html`. The samples under `api-documentation/samples/` are generated JSON, not PAGE_REGISTRY pages — do not count them as the 24.
+  The 24 are the `PAGE_REGISTRY` HTML files; do
+  **not** count root `index.html` inside the 24
   (it stays the separate "plus root `index.html`");
   do **not** count the samples under
   `api-documentation/samples/`.
-  Pin: tests/page-registry.test.ts 'PAGE_REGISTRY is 26
+  Pin: tests/page-registry.test.ts 'PAGE_REGISTRY is 24
        HTML page files including the api-documentation
        index'; exploratory — that a real `./bin/build` run
-       actually emits those 26 files (the eight named
+       actually emits those 24 files (the seven named
        above included) into `site/`, the 18
        directories, the `fusion-angle` executable,
        the hashed `site/assets/app.<hash>.js` and
@@ -867,7 +867,7 @@ the second organization.
 - [ ] **AA4** Navigate to Members (sidebar). PASS: the
   header holds "Invite member" (`#invite-member-btn`, a
   secondary button with a mail icon) beside "+ Add
-  Member". Click "+ Add Member". PASS: dialog opens with
+  member". Click "+ Add member". PASS: dialog opens with
   a Kind toggle (AI / Service, AI selected by default)
   and no Human choice — a person joins only by
   invitation (AA5); the AI form shows Name, a Model
@@ -957,7 +957,7 @@ the second organization.
   is the accepted view — the seeded humans and Jordan
   Rivera (AA5) all re-render.
   Pin: exploratory — the live post-reload re-render
-- [ ] **AA7a** Click "+ Add Member"; the Kind toggle
+- [ ] **AA7a** Click "+ Add member"; the Kind toggle
   opens on AI. PASS: the AI form shows; the AIs group
   already holds Claude Opus
   4.8, Claude Sonnet 4.6, GPT-5.5, and Grok 4.3 (seated
@@ -979,9 +979,10 @@ the second organization.
 
 ### AA3. Member Detail & Organization
 
-- [ ] **AA8** On Members, click the current user's
-  (Tony Stark's) row. PASS: navigates to
-  `member-detail` for that human. Read mode shows
+- [ ] **AA8** On Members, click another row, then the
+  current user's (Tony Stark's) row. PASS: the panel
+  beside the list holds that human and the address
+  names them (`?id=`). Read mode shows
   avatar, name, title • department subtitle, Personal
   Information card (Name, Email, Phone, Title,
   Department, Bio), Working Styles card, and Strengths
@@ -995,7 +996,7 @@ the second organization.
        Styles card
 - [ ] **AA8a** From the Members list, click a seeded AI
   member's row (e.g. Claude Sonnet 4.6). PASS:
-  navigates to `member-detail` for that AI. Read mode
+  the panel holds that AI. Read mode
   shows the AI identity card (Name, Model as "{name} —
   {provider}", Description) and a Skill Focus row;
   there is no Auth Token row.
@@ -1160,10 +1161,10 @@ the second organization.
   other `active` idea, is seeded with an empty Expected
   Outcome, so it is `incomplete`: its panel shows
   an "Incomplete" pill next to the Active badge and
-  renders no Submit for Review button yet (Edit is
+  renders no Submit for review button yet (Edit is
   still present). Click "Edit", fill in Expected
   Outcome (any non-empty text), click "Save". PASS: the
-  Incomplete pill is gone and a Submit for Review
+  Incomplete pill is gone and a Submit for review
   button now appears. Click it. PASS: it transitions
   from active to in_review, button disappears.
   Pin: tests/presenter-idea.test.ts
@@ -1209,7 +1210,7 @@ the second organization.
   Segmentation, Predictive Maintenance System, or Smart
   Inventory Optimization, which are already seeded
   project titles too). PASS: it opens in the panel
-  with Send Back / Approve buttons in its header next
+  with Send back / Approve buttons in its header next
   to Edit.
   Pin: exploratory — the live header action buttons on
        an in_review idea
@@ -1324,6 +1325,11 @@ the second organization.
 
 ### AA8. Score and Approve Projects
 
+The open project's panel has three tabs: Overview,
+Objectives, and Flows. AA8, AA9, E, and K read the
+objectives on the Objectives tab and the flows on the
+Flows tab; open the tab a case reads.
+
 - [ ] **AA24a** From the Projects list, click into
   Market Sentiment Analyzer (`PIfhHMLQQxTxKFDdabXbOw`),
   the only Stark `submitted` project — not a K26
@@ -1340,8 +1346,8 @@ the second organization.
   Approve; confirm. PASS: status flips to `approved`;
   the action bar re-renders with `Archive` / `View
   history`, and the per-objective actual sliders become
-  editable. The project is now eligible for the New
-  Flow gate in AA25. (Without approving, a project
+  editable. The project is now eligible for the
+  Create flow gate in AA25. (Without approving, a project
   stays hidden behind the `Approve to add flows` info
   badge.)
   Pin: tests/adapters-project-publish.test.ts
@@ -1368,12 +1374,12 @@ the second organization.
 
 - [ ] **AA25** Navigate to Projects. Click into Sales
   Pipeline Modernization (approved, seeded with the
-  Lead-to-Close flow). PASS: a "Flows" section lists
-  Lead-to-Close (not "No flows yet") and a "New Flow"
-  button. Click into Market Sentiment Analyzer
+  Lead-to-Close flow). PASS: the Flows tab lists
+  Lead-to-Close (not "No flows yet") and a "Create
+  flow" button. Click into Market Sentiment Analyzer
   (approved by AA24a, no flows yet). PASS: the Flows
-  section shows a "No flows yet" empty state and a "New
-  Flow" button. Click into Smart Inventory Optimization
+  section shows a "No flows yet" empty state and a
+  "Create flow" button. Click into Smart Inventory Optimization
   (`sent_back`, not approved — view only, do not
   Approve or Archive it: K's audit reserves it). PASS:
   an info badge reads "Approve to add flows" in place
@@ -1384,16 +1390,16 @@ the second organization.
        the flow name and node/edge counts' (decides the
        populated Flows section renders a flow's name
        and counts); tests/presenter-projects-organization.test.ts
-       'ProjectDetailPresenter offers a New Flow button
+       'ProjectDetailPresenter offers a Create flow button
        for approved projects and a gating message
-       otherwise' (decides "New Flow" renders and
+       otherwise' (decides "Create flow" renders and
        "Approve to add flows" does not for `approved`,
        and "Approve to add flows" renders for a
        non-approved state); exploratory — the live "No
        flows yet" copy and the exact "Flow creation
        limited to..." string
 - [ ] **AA26** On Market Sentiment Analyzer's detail
-  page (from AA25), click "New Flow". PASS: a "New
+  page (from AA25), click "Create flow". PASS: a "New
   Flow" dialog opens with a Flow Name input and
   Create/Cancel buttons. Enter a name (e.g. "Sentiment
   Review") and click Create — AA27–AA35 need this
@@ -1702,8 +1708,8 @@ the second organization.
        designer left (F30)' (decides a node's own name
        survives a save and reread); exploratory — the
        live navigate-away/return cycle
-- [ ] **AA41** Edit human member: navigate to Jordan
-  Rivera's (AA5) detail page, click Edit, change phone
+- [ ] **AA41** Edit human member: open Jordan
+  Rivera (AA5) in the member panel, click Edit, change phone
   number, Save. Navigate away, return. PASS: changed
   phone persists, and the address the invitation landed
   is unchanged.
@@ -1939,7 +1945,7 @@ the second organization.
 
 ### Zero-membership landing (org gate)
 
-> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `riley.okafor@example.net` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. Member detail's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending for the rest of the walk (V8). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
+> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `riley.okafor@example.net` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. The member panel's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending for the rest of the walk (V8). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
 
 - [ ] **B25** From the zero-membership state (Riley Okafor before B28; Marcus Johnson after it — either drives the same gate), click "Sign out", then sign in again with that member's credentials. PASS: the `refresh_token` cookie is cleared (`Set-Cookie` `Max-Age=0`) — sign-out is not org-fenced; a zero-membership identity must still revoke. Lands directly on `invitations/index.html` — NOT the `?return=` target and NOT the dashboard "Something went wrong" card; no flash of the dashboard shell (the auth-page short-circuit decides before the first navigation). Sidebar renders the member chip from token claims with NO org switcher. Navigating Back after sign-out does not boot into the account.
   Pin: tests/api-identity-token-revocations-self.test.ts
@@ -2003,7 +2009,7 @@ the second organization.
        after the card renders) and the rest of the
        rendered seeded card: its date line, Pending
        badge, and Accept / Decline buttons
-- [ ] **B28** As the demo admin, open Marcus Johnson's detail page (`marcus@acmecorp.com` — a seeded single-seat Stark member no later case needs; remove no one else), click Remove, confirm in the alertdialog (its copy says access ends at the next token refresh). PASS: a "Member removed" toast, the roster no longer lists them. The write is `postMembershipRemoval`: the held membership, `accepted` → `removed`. Sign in as that member. PASS: lands on `invitations/index.html` — the gate fires for a made orphan exactly as for the seeded one. Then sign in as an untouched seeded member (e.g. the demo admin) and load a gated page. PASS: lands on the `?return=` target / dashboard as before — the org gate does not fire for an identity that reaches an org (B16/B18 unaffected). Also confirm the demo admin's own detail page shows no Remove — it is Stark's only accepted admin. After PASS, sign back in as Riley for B29.
+- [ ] **B28** As the demo admin, open Marcus Johnson in the member panel (`marcus@acmecorp.com` — a seeded single-seat Stark member no later case needs; remove no one else), click Remove, confirm in the alertdialog (its copy says access ends at the next token refresh). PASS: a "Member removed" toast, the roster no longer lists them. The write is `postMembershipRemoval`: the held membership, `accepted` → `removed`. Sign in as that member. PASS: lands on `invitations/index.html` — the gate fires for a made orphan exactly as for the seeded one. Then sign in as an untouched seeded member (e.g. the demo admin) and load a gated page. PASS: lands on the `?return=` target / dashboard as before — the org gate does not fire for an identity that reaches an org (B16/B18 unaffected). Also confirm the demo admin's own panel shows no Remove — it is Stark's only accepted admin. After PASS, sign back in as Riley for B29.
   Pin: tests/api-organization-member-seat.test.ts
        'the last admin seat refuses removal' (decides
        the guard) and 'an admin seat beside another
@@ -2202,25 +2208,24 @@ the second organization.
        exploratory — the rendered header and the
        absence of the retired greeting
 - [ ] **C4** Dashboard renders 4 surfaces in order: three
-  visually-equivalent arc-gauge cards (Time and Cost are
-  ratio arc-gauges — dual concentric semicircles: outer
-  baseline track + inner actual fill; Impact is a bipolar
-  arc — left/right split from a center apex; all three
-  share the same card chrome), stacked in a narrow left
-  column, and beside them an Objectives box filling the
-  remaining width at matching height
+  goal-gauge cards (Time, Cost, Impact; each one half
+  circle filled to the current value, with a tick at the
+  baseline, the track tinted good, on track, and bad, and
+  a line of words under it such as "Baseline 658d · 27%
+  under baseline · lower is better"), stacked in a narrow
+  left column, and beside them an Objectives box filling
+  the remaining width at matching height
   (`.dashboard-overview-objectives
   .objective-aggregates-card`, `width: 100%`,
   `height: 100%`); the two stack full width only under
-  768px; card title "Objectives"). Sign in as
+  768px; card title "Objectives". Sign in as
   the demo admin (`demo@example.com`, Tony Stark) with
   Stark Industries active — surfaces carry seeded scores,
   not zeros. PASS: all 4 render with baseline and current
-  values; the Time and Cost cards each show dual
-  concentric ratio arcs and the Impact card shows a
-  bipolar arc; the Objectives box shows one row per
-  objective, each with a small bipolar arc gauge and a
-  sparkline trendline. A `—` Impact or a `data-empty` row
+  values; each card shows its arc,
+  baseline tick, and words; the Objectives box shows one
+  row per objective, each with a small goal gauge, its
+  words, and a sparkline trendline. A `—` Impact or a `data-empty` row
   is a FAIL.
   Pin: tests/adapters-dashboard.test.ts
        'getDashboardGauges returns the three sibling
@@ -2231,7 +2236,7 @@ the second organization.
        tests/presenter-dashboard-objective-aggregates.test.ts
        'renders one row per active objective';
        tests/presenter-dashboard-objective-aggregates.test.ts
-       'row renders the small bipolar gauge SVG';
+       'row renders the goal gauge SVG';
        tests/presenter-dashboard-objective-aggregates.test.ts
        'row renders colored segments and dots';
        tests/presenter-dashboard-objective-aggregates.test.ts
@@ -2243,8 +2248,7 @@ the second organization.
        tests/objectives-card-width.test.ts 'the overview
        grid stacks full-width under 768px';
        exploratory — the visual order/layout of the 4
-       surfaces and the painted dual-concentric and
-       bipolar arcs
+       surfaces and the painted arcs and zones
 - [ ] **C5** Sidebar navigation links all function correctly. PASS: clicking a sidebar link navigates to the expected page.
   Click `.sidebar-nav-item`, never `#sidebar-toggle`
   (the brand is collapse, and a screenshot-xy click
@@ -2286,7 +2290,7 @@ the second organization.
   Pin: exploratory — the sidebar's fixed position
        while the main content scrolls
 - [ ] **C7** Check that seed data populates all 4 dashboard
-  surfaces (three arc-gauge cards + Objectives box). PASS:
+  surfaces (three goal-gauge cards + Objectives box). PASS:
   no "No data" empty states on a fresh mock-data load.
   NOTE: the mock seed now spans TWO orgs (Stark Industries + Wayne
   Enterprises; the demo admin belongs to both) and the
@@ -2397,8 +2401,8 @@ covering the D20–D24 run between them.
        on a card's title is left to the link'
        (decides the page leaves that click to the
        browser); exploratory — the new tab
-- [ ] **D4** "New Idea" or "Create Idea" button is
-  visible. PASS: clicking it navigates to
+- [ ] **D4** "Create idea" button ("Create" on
+  mobile) is visible. PASS: clicking it navigates to
   `ideas/create.html`.
   Pin: exploratory — the live button and navigation
        (no CLI or browser test clicks the button)
@@ -2495,7 +2499,10 @@ its submission was not recorded.)
 ### Idea Panel (`ideas/index.html?id=<id>`)
 
 The open idea sits beside the list on `ideas/`; below
-1024px it stacks under the list. `ideas/detail.html` is
+1024px it stacks under the list. Beside it in a window at
+least 600px tall, the list and the panel each scroll on
+their own and the page does not; in a shorter window the
+page scrolls (tests/browser/list-fit.test.ts). `ideas/detail.html` is
 gone.
 
 - [ ] **D10** Navigate to
@@ -2556,7 +2563,7 @@ write. The seed holds none and the walk cannot lose a
 write on demand. tests/browser/idea-incomplete.test.ts
 is the coverage: such an idea lists with the
 Incomplete pill, its panel opens with "No
-submission recorded" and no Submit for Review button,
+submission recorded" and no Submit for review button,
 and Edit → Save records the submission naming the
 idea's creator and creation time, read from its first
 version, whoever saves it — tests/adapters-ideas.test.ts
@@ -2571,13 +2578,13 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        test exercises the page's click handler)
 - [ ] **D15** For an idea in "in_review"
   status: clicking the card opens it in the
-  panel with Send Back / Approve buttons in its
+  panel with Send back / Approve buttons in its
   header next to Edit.
   Pin: tests/presenter-idea.test.ts
        'IdeaPresenter state predicates reflect the
        wrapped idea state' (decides `isReviewable()`
        is true for `in_review`, the gate the header
-       actions slot renders Send Back / Approve
+       actions slot renders Send back / Approve
        from); exploratory — the live click and
        the rendered button pair itself
 - [ ] **D16** Convert is on the list card
@@ -2658,7 +2665,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        `active`, ready idea shows the button, and
        every other state/readiness combination does
        not); exploratory — the live button placement
-- [ ] **D19** Click "Submit for Review". PASS:
+- [ ] **D19** Click "Submit for review". PASS:
   toast "Submitted for review"; the idea stays
   open, and its status badge in the panel and on
   its card now reads "In Review".
@@ -2698,7 +2705,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        placement
 - [ ] **D21** Click "Edit", modify a field,
   click "Save". PASS: idea updates. Click
-  "Submit for Review". PASS: the idea stays
+  "Submit for review". PASS: the idea stays
   open, now "In Review". Stay on Wayne for
   D22.
   Pin: tests/presenter-idea.test.ts
@@ -2709,7 +2716,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        Save write); tests/adapters-ideas.test.ts
        'postIdeaStateChange records a state event
        without changing non-lifecycle entity fields
-       on GET' (decides the Submit for Review
+       on GET' (decides the Submit for review
        transition); exploratory — the live toasts
        and repaint
 
@@ -2886,7 +2893,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
   `ideas/index.html?id=<id>` for an in_review
   idea (entity ids are identifiers, not sequential
   integers — copy a real id from the Ideas list).
-  PASS: the panel opens the idea with Send Back /
+  PASS: the panel opens the idea with Send back /
   Approve buttons in its header next to Edit.
   Pin: tests/presenter-idea.test.ts
        'IdeaPresenter state predicates reflect the
@@ -2911,7 +2918,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        state' (decides the idea stays open, with
        Convert in the panel and on its card);
        exploratory — the live toast text
-- [ ] **D31** Click "Send Back" on a DIFFERENT
+- [ ] **D31** Click "Send back" on a DIFFERENT
   in_review idea than D30's — D30 already moved its
   idea to `approved`, and Send Back needs
   `in_review`. PASS: confirm dialog opens. Confirm.
@@ -2922,7 +2929,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        without changing non-lifecycle entity fields
        on GET' (decides the transition lands);
        exploratory — the live confirm dialog
-- [ ] **D32** Open a non-in_review idea. PASS: no Send Back / Approve buttons are shown.
+- [ ] **D32** Open a non-in_review idea. PASS: no Send back / Approve buttons are shown.
   Pin: tests/presenter-idea.test.ts
        'IdeaPresenter state predicates reflect the
        wrapped idea state' (decides `isReviewable()`
@@ -2933,12 +2940,12 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        than the one tested
 - [ ] **D32a** On an in_review idea, click "Edit".
   PASS: `.idea-actions-slot` contains only Cancel /
-  Save — no Send Back, Approve, Submit, or Convert
+  Save — no Send back, Approve, Submit, or Convert
   *in that slot*. Buttons inside a closed
   `<dialog>` in `.idea-dialogs-slot` (including
   `data-idea-action="send-back-confirm"`) are the
   confirm dialog, not the header. Click Cancel: the
-  read header (Send Back / Approve / Edit in
+  read header (Send back / Approve / Edit in
   `.idea-actions-slot`) returns.
   Pin: exploratory — no CLI test renders
        `.idea-actions-slot`; `IdeaEditPresenter`'s
@@ -3022,7 +3029,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
   long fields and scroll the panel. PASS: the idea's
   title, status, and buttons stay at the top of the
   panel while the fields scroll under them; the list
-  scrolls with the page. Below 1024px the panel sits
+  scrolls on its own. Below 1024px the panel sits
   under the list and its header sticks under the top
   bar; there a card click scrolls to the panel, clear
   of the page's header, at 900px as on a phone. With
@@ -3040,7 +3047,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        panel'; 'under the list a card click scrolls to
        the panel' (at 900px); 'with no ideas the empty
        state takes the row and no panel shows';
-       exploratory — the list scrolling with the page
+       exploratory — the list scrolling on its own
 - [ ] **D40** Click "Edit" on the open idea, then
   click another card. PASS: an info toast reads "Save
   or cancel your changes first"; the form, its typed
@@ -3079,6 +3086,43 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        tests/browser/ideas.test.ts 'the reorder handle
        keeps its arrow keys'; tests/browser/ideas.test.ts
        'a list repaint keeps focus on its card'
+- [ ] **D43 — Search.** Type part of an idea's title in
+  "Search ideas…". PASS: the list narrows to the matches,
+  in the list's order, with a one-letter typo forgiven; the open
+  idea stays open; the reorder handles hide while text is
+  in the box and return when it is cleared.
+  Pin: tests/search-match.test.ts 'rankedBySearch keeps
+       hits, fewest edits first' (the ranking);
+       exploratory — the live box and the handles
+- [ ] **D44 — Select several.** Click a card, then
+  Shift-click the third. PASS: the three are outlined, a
+  bar reads "3 ideas selected", and the panel keeps the
+  first. Cmd/Ctrl-click the second. PASS: it leaves the
+  group. Press Shift+Down. PASS: the group extends. Press
+  Esc, or click off the list. PASS: the group and the bar
+  go. Cmd/Ctrl-click a card's title. PASS: it still opens
+  in a new tab. Select two ideas in review and one active
+  idea. PASS: the button reads "Approve 2 of 3"; pressing
+  it approves the two and leaves the third. Select two
+  active ideas and press Archive. PASS: a dialog says
+  archived ideas can't be restored and names them;
+  Cancel and Escape run nothing; Archive, pressed again,
+  archives both. Select two cards and press "Move to
+  bottom", or drag one by its handle. PASS: both move and
+  the order survives a reload. Press a state pill, or
+  search, and select two. PASS: the bar offers no moves.
+  Pin: tests/browser/list-selection.test.ts 'a searched
+       list offers a group no moves'; 'Shift-click
+       selects a range, Cmd-click toggles, Esc clears';
+       'Shift with an arrow key extends the selection';
+       'Shift with an arrow key extends after a Cmd-click';
+       'a click off the list clears the group'; 'an action
+       runs on those it allows and names the rest';
+       'Archive asks first, and Cancel runs nothing';
+       'Move to bottom moves the group and persists';
+       'dragging a selected card moves the whole group';
+       exploratory — the new tab
+
 
 ---
 
@@ -3086,13 +3130,28 @@ version, whoever saves it — tests/adapters-ideas.test.ts
 
 ### Projects List (`projects/`)
 
-- [ ] **E1** Navigate to `projects/`. PASS: list shows the active org's projects (≈16 for Stark on the mock seed — the list is org-scoped, so this is a tolerant lower bound, not the old fixed 6) with title, status, and progress. Each project card shows three metrics (time, cost, impact). Em-dash ("—") substitutes for the entire metric when its **baseline (denominator) is missing**; a zero current value over a non-zero baseline renders as `0d / 213d`, `$0k / $120k`, or `0 / 85 pts` — not em-dash. Em-dash signals "no baseline to compare against," not "zero current value." When the current is missing but the baseline is present, the half-em-dash form (e.g. `— / 46 pts`) renders the absent current side only — distinct from full em-dash (both absent) and from `0d / 213d` (zero current over present baseline).
+- [ ] **E1** Navigate to `projects/`. PASS: list shows the
+  active org's projects (≈16 for Stark on the mock seed —
+  the list is org-scoped, so this is a tolerant lower
+  bound), each a row with its title, status badge,
+  projected impact ("—" with none), a line "N/M
+  objectives scored · P% of timeline" (the scored half
+  only for a project with scores), and a line of figures,
+  actual over baseline: "Time 60d/90d Cost $51k/$88k
+  Impact 70/49" ("—" where a figure is missing), the
+  actual green when it beats its baseline and red when it
+  misses it.
   Pin: tests/presenter-projects-organization.test.ts
        'ProjectPresenter.buildCard renders title,
        status label and timeline progress';
+       tests/presenter-projects-organization.test.ts
+       'ProjectPresenter.buildCard sets each figure over
+       its baseline';
+       tests/presenter-projects-organization.test.ts
+       'ProjectPresenter.buildCard shows a zero figure as
+       zero';
        exploratory — the org-scoped card count, the
-       paint-timing wait, and the metric grid's
-       em-dash / half-em-dash rendering
+       paint-timing wait, and the live row
 - [ ] **E2** Click a status filter badge (e.g. "Approved"). PASS: project list filters to show only projects with that status. Click the same badge again. PASS: full list returns.
   Pin: tests/presenter-misc.test.ts 'toggleStatusFilter
        from all moves to filtered on the clicked
@@ -3124,25 +3183,30 @@ version, whoever saves it — tests/adapters-ideas.test.ts
 
 ### The open project (`projects/?id=<id>`)
 
-- [ ] **E4** The panel shows a project summary
-  card (description, dates, progress bar) and
-  baseline vs. current metrics. PASS: all cards
-  render with data. Baseline/current metrics
-  show em dash when values are zero or missing.
+- [ ] **E4** The panel's Overview tab, shown first,
+  holds Time, Cost, and Impact (the actual figure large,
+  "of" its baseline and the variance under it), then the
+  dates, the schedule bar with its percent, and the
+  description, with no card around any of them. PASS: all
+  render with data, and at 1512×801 they show without
+  scrolling. A missing figure shows an em dash; zero reads
+  as zero.
   Pin: tests/presenter-projects-organization.test.ts
        'ProjectDetailPresenter renders a read view
        with title, description and summary/metrics
-       sections'; exploratory — the dates and
+       sections'; tests/browser/list-fit.test.ts 'a
+       project\'s overview shows whole beside the list';
+       exploratory — the dates and
        progress bar rendering, and the em-dash rule
        for the Time, Cost, and Impact metrics
-- [ ] **E5** The panel shows the Flows section
+- [ ] **E5** The panel's Flows tab shows the flows
   (Team card has been retired with the team
   data model). PASS: no Team card in
   the panel.
   Pin: exploratory — the absence of a Team card
-- [ ] **E6** Flows section shows linked flows with
-  node/edge counts. For approved projects, a "New
-  Flow" button is visible. For non-approved
+- [ ] **E6** The Flows tab shows linked flows with
+  node/edge counts. For approved projects, a "Create
+  flow" button is visible. For non-approved
   projects, an info badge "Approve to add flows"
   appears instead and empty state reads "Flow
   creation limited to approved projects only".
@@ -3151,7 +3215,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
   Projects page opens with that project in its
   panel.
   Pin: tests/presenter-projects-organization.test.ts
-       'ProjectDetailPresenter offers a New Flow
+       'ProjectDetailPresenter offers a Create flow
        button for approved projects and a gating
        message otherwise';
        tests/presenter-projects-organization.test.ts
@@ -3161,8 +3225,8 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        designer goes back to the project it left';
        exploratory — the zero-flows empty-state
        copy actually painting
-- [ ] **E7** On an approved project, click "New
-  Flow" button. PASS: a "New Flow" dialog opens
+- [ ] **E7** On an approved project, click the
+  "Create flow" button. PASS: a "New Flow" dialog opens
   with a Flow Name input and Create/Cancel
   buttons. Enter a name and click Create. PASS: a
   new flow is created and the browser navigates to
@@ -3175,7 +3239,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
 
 ### The open project — Edit Mode
 
-- [ ] **E8** Click the open project's "Edit" button. PASS: fields become editable inputs/textareas, Save and Cancel buttons appear.
+- [ ] **E8** Click the open project's "Edit" button. PASS: fields become editable inputs/textareas, Save and Cancel buttons appear. Cancel, open the Objectives tab, and click Edit. PASS: the panel turns to Overview, where the form is.
   Pin: tests/presenter-projects-organization.test.ts
        'ProjectDetailEditPresenter renders an
        editable title input, state select and
@@ -3201,8 +3265,8 @@ version, whoever saves it — tests/adapters-ideas.test.ts
   `.hidden` class (`display: none` from
   utilities.css), not the HTML `hidden`
   attribute. The inner `.action-bar` keeps
-  `display:flex`. The objectives and Flows
-  sections stay visible in edit mode.
+  `display:flex`. The Objectives and Flows
+  tabs stay available in edit mode.
   Pin: exploratory — the action-bar buttons hiding
        on Edit and reappearing on Cancel
 
@@ -3279,7 +3343,7 @@ version, whoever saves it — tests/adapters-ideas.test.ts
   the window for any other width. End the case with no
   override.
   Pin: tests/browser/projects.test.ts 'the project
-       heading stays while the panel scrolls';
+       heading stays while its body scrolls';
        tests/browser/projects.test.ts 'the projects page
        fits a 900px viewport'; tests/browser/projects.test.ts
        'the list sits beside the project from 1024 wide,
@@ -3299,8 +3363,8 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        'at 1280 wide the panel sets its parts side by side'
 - [ ] **E15 — Arrow keys.** Click a card, then press
   Down and Up. PASS: focus and the open project move one
-  card at a time and stop at either end. Move an objective
-  slider without saving, focus a card, and press an arrow.
+  card at a time and stop at either end. On the Objectives
+  tab move a slider without saving, focus a card, and press an arrow.
   PASS: focus moves, and the panel and the slider stay.
   The same holds while the edit form is open; below 1024
   wide, where the list sits above the project, the arrows
@@ -3322,6 +3386,31 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        tests/browser/projects.test.ts 'the reorder handle
        keeps its arrow keys'; tests/browser/projects.test.ts
        'a repaint keeps focus on its card'
+- [ ] **E16 — Search.** Type part of a project's title in
+  "Search projects…". PASS: the list narrows to the
+  matches, in the list's order; the open project stays
+  open; the
+  reorder handles hide until the box is cleared.
+  Pin: tests/search-match.test.ts 'rankedBySearch keeps
+       hits, fewest edits first' (the ranking);
+       exploratory — the live box and the handles
+- [ ] **E17 — Select several.** Shift-click a range of
+  cards. PASS: a bar offers Approve, Move to top, Move to
+  bottom, Archive, and Clear, each action counting the
+  cards it allows. Approve and Archive each ask first,
+  saying what they do. Approve a group holding a project
+  with an unscored objective. PASS: the others are
+  approved, and the toast names the one skipped and why.
+  Move two to the bottom, then drag one of a selected pair.
+  PASS: both move and the order survives a reload. Under
+  a sort other than position, a state pill, or a search:
+  no move buttons.
+  Pin: tests/browser/list-selection.test.ts 'a project not
+       ready is passed over, and the toast says why';
+       'Move to bottom moves the group and persists'; 'dragging a
+       selected card moves the whole group'; exploratory —
+       the project actions and their confirm dialogs
+
 
 ---
 
@@ -3347,8 +3436,9 @@ rather than looking for the reminders here.
 
 - [ ] **F1** Navigate to `flows/`. PASS: the page lists
   flow cards beside the open flow (above it below
-  1024px), each with the flow name, a project-name
-  badge, and state/transition counts. At least the four
+  1024px), each with the flow name and a line
+  "Project · N states · N transitions" (the project only
+  when its name resolves). At least the four
   seeded Stark flows appear — Customer Onboarding, Fusion
   Angle Flow, Lead-to-Close, and Layout Test: Proposal
   Review Cycle — plus whatever AA26 and E7 minted earlier
@@ -3356,10 +3446,9 @@ rather than looking for the reminders here.
   Flows Yet" across the row, with no panel beside it.
   Pin: tests/presenter-misc.test.ts 'FlowPresenter
        renders the flow name and a data-flow-card hook';
-       tests/presenter-misc.test.ts 'FlowPresenter shows
-       a project badge only when a project name is
-       supplied' (decides the badge renders only for a
-       flow whose project name resolves);
+       tests/presenter-misc.test.ts 'FlowPresenter leads
+       the row's line with the project only when a project
+       name is supplied';
        tests/presenter-misc.test.ts 'FlowPresenter
        pluralizes states and transitions for counts other
        than one' (decides the "N states / N transitions"
@@ -3372,12 +3461,13 @@ rather than looking for the reminders here.
        it below that'; tests/browser/flows.test.ts 'with
        no flows the empty state takes the row and no
        panel shows'; exploratory — the live card list
-- [ ] **F2** Flow-list search. RETIRED / N/A: `flows/` has
-  no search input (never shipped on the list page). Do not
-  assert a filter control. PASS vacuously; re-open only if
-  a flow-list search UI is added later.
-  Pin: exploratory — confirming the list page renders no
-       search input
+- [ ] **F2 — Search.** Type part of a flow's name in
+  "Search flows…". PASS: the list narrows to the matches,
+  in the list's order, and the open flow stays open. Clear the
+  box. PASS: every flow returns.
+  Pin: tests/search-match.test.ts 'rankedBySearch keeps
+       hits, fewest edits first' (the ranking);
+       exploratory — the live box
 - [ ] **F3** Click a flow card. PASS: the flow opens in
   the panel beside the list, the card is outlined, and the
   address reads `flows/index.html?id=<id>`; the page does
@@ -3407,9 +3497,12 @@ rather than looking for the reminders here.
   the first card's flow opens beside the list. Its name,
   a readiness badge, the project, the counts, the bound
   record (or "No record bound"), Statistics and Open in
-  designer stay in view while the rest scrolls. On Layout
-  Test the badge reads "15 states need attention" and a
-  line names them after "No members:"; Lead-to-Close reads
+  designer stay in view. Under them the problems
+  line and the zoom bar share one strip, and the drawing
+  opens showing the whole flow. On Layout
+  Test the badge reads "15 states need attention" and the
+  strip names them after "No members:" on one line that
+  scrolls sideways to the last; Lead-to-Close reads
   "Record: Customer Profile". Below, the flow is drawn
   read-only in the designer's colours, its hazard glyphs
   in the designer's red and yellow, without ports, and
@@ -3434,8 +3527,12 @@ rather than looking for the reminders here.
        by problem, in the flow's order';
        tests/item-address.test.ts 'opening names the item
        beside the organization';
-       tests/browser/flows.test.ts 'the open flow's heading
-       stays in view while the rest scrolls';
+       tests/browser/flows.test.ts 'beside the list
+       the drawing runs to the panel's bottom, one size for
+       every flow; stacked, the heading stays in view';
+       tests/browser/flows.test.ts 'the drawing opens
+       showing the whole flow, and the zoom bar steps it and
+       fits it again';
        tests/browser/flows.test.ts 'the panel names the
        record its flow is bound to';
        tests/browser/flows.test.ts 'the drawing wears the
@@ -3444,8 +3541,10 @@ rather than looking for the reminders here.
        listed flow opens the first one';
        tests/browser/flows.test.ts 'a flow whose record
        names cannot be read says so, and Try Again reads
-       them'; exploratory — the other tab's rename, and
-       the painted look at each width
+       them'; tests/flow-problems-strip.test.ts 'the
+       problems strip scrolls with no ellipsis'; exploratory
+       — the other tab's rename, and the painted look at
+       each width
 - [ ] **F78 — Arrow keys.** On `flows/`, click a card, then
   press Down and Up. PASS: focus and the open flow move
   one card at a time and stop at either end, and the
@@ -4404,8 +4503,9 @@ that the canvas re-renders after each step.)
   renders unchanged from its unlocked appearance.
   Untoggle Locked: ports return, the Delete
   button re-enables, panel controls become
-  editable, the Members checkboxes become
-  interactive again, and per-type colors return
+  editable, the human Members checkboxes become
+  interactive again (an AI member's is display-only
+  and stays disabled), and per-type colors return
   (Create green, Archive red, Regular blue,
   Cycle amber).
   Pin: tests/flow-graph-locked.test.ts 'a locked canvas
@@ -5037,7 +5137,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 ### Workbox Source Flow
 
 - [ ] **AA-WB-SETUP** Verify Customer Onboarding is
-  READY in Create Work Order — its Review node names
+  READY in Create work order — its Review node names
   Sarah Chen and Emily Rodriguez. Workbox's Create Work
   Order draws only on flows the mock seed already
   publishes; it does not depend on any AA or F case
@@ -5051,10 +5151,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 ### Workbox Inbox (`workbox/`)
 
 - [ ] **WB1** Navigate to `workbox/`. PASS: the page
-  shows the "Workbox" title, no subtitle, the "Search
-  work orders..." box, and a "Create Work Order" button
+  shows the "Workbox" title, no subtitle, and a
+  "Create work order" button
   (plus icon + label; mobile short label "Create").
-  Below the header a pill group labelled "Filter work
+  Under the header sits the "Search
+  work orders…" box, and below it a pill group labelled "Filter work
   orders" holds "Claimed by Me", "Archived by Me", a
   thin divider, then one pill per flow by name. The left
   box lists "Work Orders claimed by me" above "Work
@@ -5146,7 +5247,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 
 ### Workbox — Create Work Order
 
-- [ ] **WB4** Click "+ Create Work Order". PASS: a
+- [ ] **WB4** Click "+ Create work order". PASS: a
   dropdown opens with up to two labeled sections — READY
   (clickable rows, one per publishable flow) includes at
   least Customer Onboarding and Lead-to-Close. It may
@@ -5206,7 +5307,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 - [ ] **WB5a** Click the Data Capture → Review `submit`
   edge to select it, then click the Delete (trash)
   toolbar button — F28's own gesture. Reload Workbox and
-  open Create Work Order. PASS: the subject sits in
+  open Create work order. PASS: the subject sits in
   `NOT READY` with subtitle "1 node needs attention".
   Restore the edge the same way (or via Undo), reload.
   PASS: the subject returns to `READY`.
@@ -5319,7 +5420,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        bind chrome'; tests/presenter-workbox-detail.test.ts
        'the binding badge links to its instance' (decides
        the link); tests/browser/record-instance-link.test.ts
-       'an instance link scrolls its row into view'
+       'an instance link brings its row into view'
        (decides the scroll)
 - [ ] **WB10b — Unclaimed fields disabled with values.**
   Open an unclaimed (or lapsed) work order that has
@@ -5340,11 +5441,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   PASS: that work order opens. Cmd/Ctrl-click a row's
   title. PASS: a new tab opens
   `workbox/index.html?id=<id>` with it open. From
-  Customer Profile on the Records page, click a work order
-  link. The link shows while the record is open for
-  reading, not in its edit form, and its card is drawn
-  below the panel's others: `scrollIntoView` the link
-  (`block: "center"`) before the click. PASS: the workbox
+  Customer Profile on the Records page, open the Work
+  orders tab and click a work order. The tab shows while
+  the record is open for reading, not in its edit form:
+  `scrollIntoView` the work order (`block: "center"`)
+  before the click. PASS: the workbox
   opens it in the box.
   Pin: tests/browser/workbox-box.test.ts 'opening a row
        fills the box, marks the row, and sets the id';
@@ -5385,6 +5486,20 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        opens is the box's';
        tests/workbox-next.test.ts 'a first row that was
        sent on is passed over'
+- [ ] **WB36 — Select several.** Shift-click a range of
+  work orders. PASS: each is outlined over its age color,
+  and a bar offers Claim and Release, each counting the
+  rows it allows, with no move buttons. Press Claim. PASS:
+  the allowed rows are claimed and the toast counts them,
+  and one another member claimed first is skipped by
+  name. Type in the search box, then select and Release
+  mine. PASS: the rows update at once.
+  Pin: tests/list-selection.test.ts 'a plain click selects
+       one, Shift a range, Cmd or Ctrl toggles' (the
+       gestures); tests/browser/workbox-box.test.ts 'a bulk
+       claim skips a row another member took first';
+       exploratory — the live Release mine
+
 - [ ] **WB28 — The claim place.** Open, in turn, an
   unclaimed work order, one I claim, one another member
   claims, and an archived one. PASS: a "Claim" button;
@@ -6187,7 +6302,7 @@ FSM, unlike `flows/detail`).
   "Members" with a static subtitle "Manage humans, AIs, and
   services in your organization" (no count display — header text is
   static, populated counts live in the sidebar header and
-  the table grouping). A `+ Add Member` button
+  the table grouping). A `+ Add member` button
   on the right opens the kind-picker dialog. Below the
   header sit a search input, four kind chips (All /
   Humans / AIs / Services, with All pressed by default),
@@ -6195,7 +6310,8 @@ FSM, unlike `flows/detail`).
   Members pressed). Both are segmented controls: one
   `aria-pressed` in each group. The list
   table groups members under YOU (the signed-in human),
-  then HUMANS, then AIs, then SERVICES, each group
+  then HUMANS, then AIs, then SERVICES, beside the panel that
+  holds the first row's member, each group
   showing avatar/name, title (humans) or the model name
   (AIs), and department (humans only); a service row
   shows its avatar and name. The YOU group is a separate header, not
@@ -6225,8 +6341,8 @@ FSM, unlike `flows/detail`).
        and the filter chips
 - [ ] **G12** Click the sidebar member chip (lower-left:
   name/avatar in the sidebar footer). PASS: navigates to
-  the signed-in identity's identity-detail page
-  (`identities/detail.html?identityId=<id>`). (The old
+  Identities with the signed-in identity open
+  (`identities/index.html?id=<id>`). (The old
   header greeting that also linked to the profile has
   been removed — the sidebar member chip is now the only
   "click → profile" affordance. Source:
@@ -6240,7 +6356,7 @@ FSM, unlike `flows/detail`).
        renders the correct name per signed-in identity
        across two contexts);
        tests/sidebar-member.test.ts 'the identity chip
-       opens identity-detail';
+       opens its identity on identities';
        tests/sidebar-member.test.ts 'the chip no longer
        opens member-detail'; exploratory — the live chip
        click
@@ -6284,7 +6400,8 @@ FSM, unlike `flows/detail`).
   click "Identities" in the sidebar). PASS: the header
   reads "Identities" with no create button
   (G44); `#identity-list` renders one
-  `.card[data-identity-id]` per identity — a person row
+  `.list-detail-row[data-identity-id]` per identity, beside
+  the panel that holds the first — a person row
   shows an initials avatar + name + email sub-line + a
   "Person" badge; a service row shows a shield avatar
   plus "Service account" + "—", then a "Service"
@@ -6329,7 +6446,7 @@ FSM, unlike `flows/detail`).
        exploratory — the live named-row census and the
        shield-avatar/service-badge styling
 - [ ] **G14** Return to `members/index.html` (G43 left
-  the explorer on Identities). Click `+ Add Member`. PASS:
+  the explorer on Identities). Click `+ Add member`. PASS:
   dialog opens with the Kind toggle, AI and Service,
   defaulting to AI: the AI form visible, with a Model
   pulldown and a Skill Focus textarea, and the Service
@@ -6374,7 +6491,7 @@ FSM, unlike `flows/detail`).
   happens. Fill both ("CI bot" and a description) and
   click Create. PASS: toast "Service member added", and
   the row appears under SERVICES. Click the row. PASS: the
-  member's detail shows its name and description and
+  panel shows its name and description and
   links its identity, whose registration card is G47.
   Click Edit, change the description, and Save. PASS:
   toast "Service member saved" and the new description
@@ -6977,7 +7094,7 @@ FSM, unlike `flows/detail`).
        toast, which no test provokes on the page, and the
        two-jar drive
 
-### Member detail — Human (`members/detail.html?memberId=<hw_*>`)
+### Member panel — Human (`members/index.html?id=<hw_*>`)
 
 - [ ] **G19** Be signed in as Tony Stark
   (`demo@example.com`); sign in again if the session is
@@ -6993,7 +7110,8 @@ FSM, unlike `flows/detail`).
   real fault the page
   re-throws rather than the AI-fallback path. From
   `members/index.html`, click any human
-  member's row. PASS: navigates to `member-detail`. Read
+  member's row. PASS: the panel holds that member and the
+  address names them. Read
   mode shows avatar (initials), name,
   title • department subtitle, Personal Information card
   (Name, Email, Phone, Title, Department,
@@ -7063,11 +7181,11 @@ FSM, unlike `flows/detail`).
        call), and reload persistence
 - [ ] **G21a** At Stark, as Tony Stark (the seeded
   organization admin, who holds a seat at Stark and a
-  second at Wayne): open his own detail, click Edit,
-  change Title, click Save. PASS: toast "Member saved";
-  read mode shows the new title. Switch to the second
-  organization (Wayne) and open the same member's
-  detail. PASS: Wayne's title is unchanged ("Contractor"),
+  second at Wayne): open his own member panel, click
+  Edit, change Title, click Save. PASS: toast "Member
+  saved"; read mode shows the new title. Switch to the
+  second organization (Wayne) and open the same
+  member's panel. PASS: Wayne's title is unchanged ("Contractor"),
   and Stark's reads the edited title: the title belongs
   to each seat's profile, and an edit at one
   organization never reaches the other.
@@ -7094,18 +7212,24 @@ FSM, unlike `flows/detail`).
   mode.
   Pin: exploratory — the live Enter-triggers-save
        keydown handler, the toast, and the read-mode
-       return (`web-app/members/detail.ts`'s keydown
+       return (`web-app/members/member-panel.ts`'s keydown
        handling carries no CLI or browser test)
-- [ ] **G23a** From `member-detail`, click the back
-  button. PASS: returns to `members/index.html`.
-  Pin: exploratory — the live back-button navigation
-       (`member-detail`'s back-button click handler
-       carries no CLI or browser test)
+- [ ] **G23a** With a member open for reading, click
+  another row. PASS: the panel holds that member and the
+  address names them. Press Edit, then click a third row.
+  PASS: a toast reads "Save or cancel your changes first"
+  and the form stays. With the form open, open "Add
+  member" and press Escape. PASS: the dialog closes and
+  the form stays; Escape again cancels it. On a phone,
+  follow the sidebar's member chip. PASS: the page lands
+  on your own panel.
+  Pin: exploratory — the live pick, the held form, the
+       two Escapes, and the phone landing
 
-### Member detail — AI (`members/detail.html?memberId=<ai_*>`)
+### Member panel — AI (`members/index.html?id=<ai_*>`)
 
 - [ ] **G24** From `members/index.html`, click any AI
-  member's row. PASS: navigates to `member-detail`. Read
+  member's row. PASS: the panel holds that AI. Read
   mode shows the AI Member card (Name, Model as
   "{name} — {provider}", Description, Skill Focus), a
   link to the AI's identity, and a Remove button; there
@@ -7178,7 +7302,7 @@ FSM, unlike `flows/detail`).
        tests/api-ai-agents.test.ts 'an AI PUT rewrites
        the four fields; GET returns them' decides
 
-### Identities (list & detail) (`identities/`, `identities/detail.html`)
+### Identities (list and panel) (`identities/`)
 
 - [ ] **G44** Navigate to `identities/index.html`. PASS:
   the page lists identities and offers no create: no
@@ -7189,9 +7313,9 @@ FSM, unlike `flows/detail`).
   Pin: tests/browser/dialogs.test.ts 'the identities
        page offers no create'.
 - [ ] **G45** From the roster, click a person row
-  (`.card[data-identity-id]`). PASS: navigates to
-  `identities/detail.html?identityId=<id>`, which
-  renders the back button (`#identity-back-btn`), the
+  (`.list-detail-row[data-identity-id]`). PASS: the panel
+  beside the list holds that identity, the address
+  gains `?id=<id>`, and the panel renders the
   name + a kind badge, a "Personal Information"
   card (Name/Email/Phone/Bio — each empty field rendered
   as "—" via `DISPLAY_ABSENT`), a "Connections" card
@@ -7200,12 +7324,12 @@ FSM, unlike `flows/detail`).
   (`#identity-remove-btn`). A service identity instead
   shows no Credentials card and NO remove button (only
   persons carry removable PII). Source:
-  `web-app/identities/index.ts` (`onListClick`),
-  `web-app/identities/detail.ts`,
+  `web-app/identities/index.ts`,
+  `web-app/identities/identity-panel.ts`,
   `web-app/app/presenters/identity-detail.ts`.
   Pin: tests/presenter-identity-detail.test.ts 'person
        detail renders the Person badge and personal-info
-       fields' (decides the back button, the Personal
+       fields' (decides the Personal
        Information card, and the Providers/Tokens links for
        a person); tests/presenter-identity-detail.test.ts
        'named service detail shows its name and Service
@@ -7246,7 +7370,7 @@ FSM, unlike `flows/detail`).
   remains in superseded pairs in the owner-only ledger;
   derived reads and login show none. Cancel/Escape
   (`data-dialog-cancel="confirm-remove"`) leaves the PII
-  unchanged. Source: `web-app/identities/detail.ts`
+  unchanged. Source: `web-app/identities/identity-panel.ts`
   (`performRemove` → `deleteIdentityPii`). Drive the
   native `<dialog>` directly — no `window.confirm` stub
   needed.
@@ -7283,8 +7407,8 @@ FSM, unlike `flows/detail`).
        which no Layer 1 test pins
 - [ ] **G47** On the members page (organization admin
   session), add a new Service member "CI bot" as in
-  G14b, open its detail, follow
-  its Identity link → the identity detail page, where a
+  G14b, open it, follow
+  its Identity link → Identities with it open, where a
   "Client registration" card renders showing "Not
   registered." and a "Register client" button
   (`data-identity-action="registration"`). Click it →
@@ -7307,7 +7431,7 @@ FSM, unlike `flows/detail`).
   shows "Grant types, audience, and JWKS are required"
   and keeps the dialog open. Cancel
   (`data-dialog-cancel="client-registration"`) discards
-  edits. Source: `web-app/identities/detail.ts`
+  edits. Source: `web-app/identities/identity-panel.ts`
   (`saveRegistration` / `deregisterClient`),
   `web-app/app/presenters/identity-detail.ts`
   (`buildRegistrationCard`). Wire:
@@ -7545,14 +7669,21 @@ FSM, unlike `flows/detail`).
        'resolveActiveOrganization prefers a reachable
        identity default'; exploratory — the toast and the
        login landing in Wayne
+- [ ] **G49 — Search identities.** Type a name, an email,
+  or "service" in "Search identities…". PASS: the list
+  narrows to the matches and the open identity stays open.
+  Pin: tests/search-match.test.ts 'rankedBySearch keeps
+       hits, fewest edits first' (the ranking);
+       exploratory — the live box
+
 - [ ] **G41** Person and agent writes land on the message
-  plane. On a human detail page, click Edit, change
-  Title or Bio, and Save. PASS: `PUT
+  plane. In a human's member panel, click Edit,
+  change Title or Bio, and Save. PASS: `PUT
   organizations/:id/invitations/:membership-id/profile`
   (and `PUT identities/:id/pii` when contact fields
   change) persists the profile; reload shows the new
-  values. On an AI
-  detail page, change Description or Skill Focus and
+  values. In an AI's
+  panel, change Description or Skill Focus and
   Save. PASS: `PUT organizations/:id/ai-agents/:id`
   persists, latched on the `If-Match` of the read it came
   from; reload shows the new values. No composing POST writes
@@ -7754,9 +7885,12 @@ next case.
 - [ ] **I11** Tap/click the hamburger menu. PASS: mobile sidebar sheet slides in from the left with navigation links.
   Drive `#mobile-sidebar-open` by selector, not
   screenshot-xy on the hamburger (Apple menu).
-  Pin: exploratory — the live drawer slide-in;
-       `initMobileDrawer` carries no CLI or browser
-       test today
+  Pin: tests/browser/viewport.test.ts 'the menu button
+       keeps its size at 320px'; 'the menu button keeps
+       its size at 375px'; 'a phone shows the organization
+       menu in place of the name'; exploratory — the live drawer
+       slide-in; `initMobileDrawer` carries no CLI or
+       browser test today
 - [ ] **I12** Tap/click the backdrop or a nav link. PASS: mobile sidebar closes.
   Pin: exploratory — the live backdrop/nav-link close
 - [ ] **I13** Tap a navigation link in the mobile sidebar. PASS: navigates to the target page and mobile sidebar closes. (Note: the drawer closes implicitly via page navigation — the next page loads in default-hidden state. No explicit close-on-link-click handler is required; navigation is the close trigger.)
@@ -8098,6 +8232,15 @@ document order with the rest of this section.
        postObjectiveReactivation and confirms the
        lifecycle records it); exploratory — the live
        return to the active list
+- [ ] **K31 — Select several objectives.** On
+  Organization, Shift-click two active objectives. PASS: a
+  bar offers Move to top, Move to bottom, and Clear. Move
+  them to the bottom. PASS: both move and the order
+  survives a reload.
+  Pin: tests/browser/list-selection.test.ts 'two
+       Shift-clicks select a range where nothing is open';
+       exploratory — the live bar and move
+
 - [ ] **K6** Drag "Test Objective" to a new position.
   Drive with compositor mouse: `pointerdown` on
   `.drag-handle` (pointer capture), `pointermove`,
@@ -8137,6 +8280,8 @@ document order with the rest of this section.
        the live wipe/bootstrap/restore ceremony
 
 ### K9–K18 — The open project: inline scoring + Approve
+
+The sliders sit on the panel's Objectives tab.
 
 The Score and Log-measurement MODALS are retired.
 Baseline and actual scores are edited INLINE in
@@ -8412,12 +8557,12 @@ NPS", and "Improve employee morale" are not.
        descending with no-score last'; exploratory — the
        live sort-control click and re-order
 - [ ] **K26** Filter to `under_review` status + sort by
-  Projected Impact descending. Four rows render: the
+  Projected Impact descending. These rows render: the
   three seeded `under_review` projects — Workforce
   Capacity Forecasting (+79), Predictive Maintenance
   System (+1), and Employee Training Assistant (no
-  baselines, "—") — plus AA22a's converted project,
-  which AA23 left `under_review`. PASS if the three
+  baselines, "—") — plus AA22a's converted project
+  where it is still `under_review`. PASS if the three
   seeded titles rank high-to-low in that order with
   Employee Training Assistant last, and the converted
   row sits wherever its own projected impact places it.
@@ -8440,9 +8585,8 @@ NPS", and "Improve employee morale" are not.
 ### K27–K29 — Dashboard Impact + Aggregates
 
 - [ ] **K27** Open dashboard; PASS if four surfaces
-  render: three arc-gauge cards sharing one card shell
-  (Time and Cost are ratio arc-gauges; Impact is a
-  bipolar arc), stacked in a narrow left column, and an
+  render: three goal-gauge cards sharing one card
+  shell, stacked in a narrow left column, and an
   Objectives box beside them filling the remaining width
   at matching height (card title "Objectives").
   Pin: tests/adapters-dashboard.test.ts
@@ -8459,36 +8603,19 @@ NPS", and "Improve employee morale" are not.
        Objectives card fills the overview grid column';
        exploratory — the live grid placement beside the
        three gauge cards
-- [ ] **K28** Inspect the Impact gauge. PASS if:
-  - The arc has muted background visible at all values
-  - For a net-positive portfolio (the mock seed's Stark
-    Impact baseline is positive), value arcs sweep right
-    and use green tones
-  - For a net-negative portfolio, value arcs sweep left
-    and use red tones
-  - Baseline and Actual are two concentric arcs of equal
-    width on the muted track — Baseline the outer,
-    Actual the inner — told apart by radius and by the
-    legend's Baseline / Actual dots
+- [ ] **K28** Inspect the Impact gauge. PASS: one half
+  circle fills to the current value on a track tinted bad
+  below the baseline, on track around it, and good above
+  it; a tick marks the baseline; the words under it name
+  the baseline and say how far over or under it the value
+  is.
   Pin: tests/adapters-dashboard-mock-seed.test.ts 'mock
-       seed produces portfolio Impact baseline +50'
-       (establishes the live portfolio is net-positive,
-       so only the right-sweep/green half is observable
-       live); tests/presenter-misc.test.ts 'GaugePresenter
-       bipolar at positive draws the RIGHT half only'
-       (a scoped SVG path-`d` regex — decides the sweep
-       direction only); tests/presenter-misc.test.ts
-       'GaugePresenter bipolar at negative draws the LEFT
-       half only' (same scoping, the net-negative half a
-       healthy live seed cannot show); exploratory — the
-       always-visible muted track, the two arcs' radii
-       and legend, AND the green-for-positive /
-       red-for-negative tone binding itself ('GaugePresenter
-       bipolar declares the red-amber-green tri-gradient
-       stops' only asserts that all three stop-colors
-       appear somewhere in a blob rendering both halves —
-       swapping which side gets which color leaves it
-       green; mutation-tested)
+       seed produces portfolio Impact baseline +50';
+       tests/presenter-misc.test.ts 'GaugePresenter reads
+       over the baseline as good when higher is better';
+       'GaugePresenter fills the arc to the actual value on
+       a scale a quarter past the larger'; exploratory —
+       the painted zones and tick
 - [ ] **K29** By this point Smart Inventory Optimization
   is `archived` (K23) and its Save button is gone — use
   Market Sentiment Analyzer instead (approved by AA24a
@@ -8499,7 +8626,7 @@ NPS", and "Improve employee morale" are not.
   second of the tab being shown (the read it makes when
   shown, or the ring its stream hears while shown,
   through `subscribeProjectScoreChanges`); the three
-  arc-gauge cards refresh only on full page load.
+  gauge cards refresh only on full page load.
   The box paints each objective's MEAN over approved
   projects' latest actuals and adds one sparkline dot
   per save; read the dot count or the mean, never the
@@ -8569,6 +8696,10 @@ K30 only describes.
 
 ## R. Records
 
+The open record shows four tabs: Attributes (shown
+first), Instances, Bound flows, and Work orders. A case
+that reads a section opens its tab.
+
 - [ ] **R1** Sidebar shows a Records entry; click navigates
   to `records/`. PASS: under the active org (Stark, org 1)
   the list renders Customer Profile; Project Brief is
@@ -8577,10 +8708,10 @@ K30 only describes.
   list, its card outlined (`aria-current="true"`).
   Pin: exploratory — the sidebar entry, the live
        navigation, and the org-scoped list contents
-- [ ] **R2** Click "Add Record" (desktop) / "New Record"
+- [ ] **R2** Click "Add record" (desktop) / "Add"
   (mobile) → navigates to a create page
   (`records/create.html`) with Name and Description
-  fields (not a dialog). Type values, click "Create Record".
+  fields (not a dialog). Type values, click "Create record".
   PASS: new Record appears at the bottom of the list and the
   app opens it on the Records page.
   Pin: tests/adapters-records.test.ts 'postRecordChange
@@ -8599,9 +8730,10 @@ K30 only describes.
        list; tests/browser/records.test.ts 'creating a
        record opens it'
 - [ ] **R3** Open Customer Profile. PASS: read mode
-  shows name + description + attribute table sorted by
-  sort_order + Bound flows (Customer Onboarding, Lead-to-
-  Close) + Work orders using this Record list.
+  shows name and description above the tabs; Attributes
+  lists them by sort_order; Bound flows lists Customer
+  Onboarding and Lead-to-Close; Work orders lists those
+  using this record.
   Pin: tests/adapters-record-attributes.test.ts
        'getRecordAttributesByRecord returns rows in
        sortOrder ascending';
@@ -8624,7 +8756,7 @@ K30 only describes.
        `RecordDetailEditPresenter` carries no CLI test
        today
 - [ ] **R5** Type a name into the pending-attribute input,
-  then click "+ Add Attribute". PASS: a row is appended with
+  then click "+ Add attribute". PASS: a row is appended with
   default type `text`; an empty-name click is a no-op.
   Pin: exploratory — the live add-attribute interaction
        and the empty-name no-op
@@ -8811,8 +8943,8 @@ K30 only describes.
        and the button gone); exploratory — the records/
        card and chip rendering, and the chip's live
        toggle
-- [ ] **R16** Open Customer Profile. PASS: an
-  Instances section lists at least one
+- [ ] **R16** Open Customer Profile. PASS: the
+  Instances tab lists at least one
   instance (id + readable values) and a "New instance"
   control. The genesis Company Name is "Acme Corp";
   WB19a may have renamed it to "Walk Co B". Either
@@ -9055,6 +9187,20 @@ K30 only describes.
        arrow keys move focus only';
        tests/browser/records.test.ts 'a list repaint keeps
        focus on its card'
+- [ ] **R27 — Search.** Type part of a record's name in
+  "Search records…". PASS: the list narrows to the
+  matches and the open record stays open; the reorder
+  handles hide until the box is cleared.
+  Pin: tests/search-match.test.ts 'rankedBySearch keeps
+       hits, fewest edits first' (the ranking);
+       exploratory — the live box and the handles
+- [ ] **R28 — Select several.** Shift-click a range of
+  records. PASS: a bar offers Move to top, Move to bottom,
+  and Clear (no moves while a search or state pill
+  narrows the list). Move them to the bottom. PASS: they
+  move and the order survives a reload.
+  Pin: exploratory — the live bar and move
+
 
 ## J. Teardown
 
@@ -9197,7 +9343,7 @@ DEFERRED on SV6.
        and the painted chip names
 - [ ] **SV7** Continuing SV6's two contexts: in
   context A, create an idea with a unique title
-  (Ideas → Create Idea → required fields → Submit
+  (Ideas → Create idea → required fields → Submit
   Idea). In context B, navigate to `ideas/` (or
   reload if already there). PASS: Sarah's list
   includes A's new idea — two identities, one
@@ -9345,16 +9491,16 @@ Total: <N> cases — PASS X · FAIL Y · BLOCKED Z · DEFERRED D · DRIFT R
 | AA | 46 | | | | | |
 | B | 30 | | | | | |
 | C | 9 | | | | | |
-| D | 43 | | | | | |
-| E | 16 | | | | | |
+| D | 45 | | | | | |
+| E | 18 | | | | | |
 | F | 76 | | | | | |
-| F2 | 44 | | | | | |
+| F2 | 45 | | | | | |
 | FS | 9 | | | | | |
-| G | 41 | | | | | |
+| G | 42 | | | | | |
 | H | 2 | | | | | |
 | I | 26 | | | | | |
-| K | 29 (skip K8) | | | | | |
-| R | 30 | | | | | |
+| K | 30 (skip K8) | | | | | |
+| R | 32 | | | | | |
 | SV | 9 (A3=SV1) | | | | | |
 | K8 | 1 | | | | | |
 | J | 3 | | | | | |

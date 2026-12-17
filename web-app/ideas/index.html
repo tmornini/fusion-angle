@@ -2,27 +2,42 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">Ideas</h1>
-            <p class="text-sm text-muted">
+            <p class="page-subtitle">
                 Explore and prioritize
                 innovation opportunities
             </p>
         </div>
-        <button
-            class="btn btn-hero gap-2"
-            id="create-idea-btn"
-        >
-            <span id="create-btn-icon">
-            </span> <span
-                class="hidden-mobile"
-            >Create Idea</span><span
-                class="visible-mobile"
-            >New Idea</span>
-        </button>
+        <div class="page-header-actions">
+            <button
+                class="btn btn-primary gap-2"
+                id="create-idea-btn"
+            >
+                <span class="btn-icon-slot" id="create-btn-icon">
+                </span> <span
+                    class="hidden-mobile"
+                >Create idea</span><span
+                    class="visible-mobile"
+                >Create</span>
+            </button>
+        </div>
     </div>
 
-    <div class="mb-6">
+    <div class="page-toolbar">
+        <div class="search-wrapper">
+            <span
+                class="search-icon"
+                id="idea-search-icon"
+            ></span>
+            <input
+                id="idea-search"
+                type="search"
+                class="input search-input"
+                placeholder="Search ideas…"
+                aria-label="Search ideas"
+            />
+        </div>
         <div
-            class="flex items-center gap-2"
+            class="badge-row flex items-center gap-2"
             id="status-badges"
         >
         </div>
@@ -31,7 +46,7 @@
     <div class="list-detail">
         <div
             id="ideas-list"
-            class="list-detail-list flex flex-col gap-3 min-w-0"
+            class="list-detail-list flex flex-col gap-2 min-w-0"
         >
         </div>
         <section

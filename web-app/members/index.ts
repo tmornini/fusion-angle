@@ -22,7 +22,13 @@ import {
     iconPersonPlus, iconSearch,
     iconSend, iconMail,
 } from '../app/icons.ts';
-import { navigateTo } from '../app/navigation.ts';
+import { CardPicker } from '../app/card-picker.ts';
+import {
+    initMemberPanel,
+    memberIsEditing,
+    openMember,
+    openMemberId,
+} from './member-panel.ts';
 import { trimStrings } from '../app/format.ts';
 import {
     handleDialogClick, closeDialog,
@@ -83,6 +89,7 @@ const INVITE_LIMIT = 'The invitation limit for this address is'
 let membersState:
     ManagedMembersState | null = null;
 let memberListEl: HTMLElement | null = null;
+let picker: CardPicker | null = null;
 // Pressed button. It may lead the list during a read.
 let chosenMembership: ManagedMembersState['membership'] =
     'accepted';
@@ -110,10 +117,16 @@ function currentMemberId(): string {
     return pendingMemberId;
 }
 
-export async function init(): Promise<void> {
+export async function init(
+    params?: Record<string, string>,
+): Promise<void> {
     const memberList = $required(
         '#member-list', document,
     );
+    const panel = $required('#member-panel', document);
+    // The named member's read, so the page is ready once
+    // both sides have painted.
+    let opened: Promise<void> = Promise.resolve();
 
     populateIcons([
         ['#add-member-btn-icon', iconPersonPlus(ICON_SIZE.base, '')],
@@ -156,7 +169,7 @@ export async function init(): Promise<void> {
         container: memberList,
         skeleton: buildSkeleton('table', 5),
         fetch: async () => ({ members: await getMembers(ctx) }),
-        retry: init,
+        retry: () => init(params),
         onData: loaded => {
             membersState =
                 buildInitialManagedMembersState(
@@ -166,11 +179,23 @@ export async function init(): Promise<void> {
             rosterCurrent = true;
 
             memberListEl = memberList;
+            initMemberPanel(panel, signal);
+            const cards: CardPicker = new CardPicker({
+                list: memberList,
+                panel,
+                cardAttribute: 'data-member-id',
+                openId: openMemberId,
+                holdsInput: memberIsEditing,
+                pick: (id) => {
+                    cards.pickBeside(
+                        id, memberIsEditing,
+                        (picked) => void openMember(picked),
+                    );
+                },
+            }, signal);
+            picker = cards;
             rerenderMembers();
-            memberListEl.addEventListener(
-                'click', onMemberListClick,
-                { signal },
-            );
+            opened = openNamedOrFirst(cards, params?.id);
 
             subscribeToAny([
                 subscribeHumanMemberChanges,
@@ -183,6 +208,7 @@ export async function init(): Promise<void> {
             if (searchText() !== '') void showMembers();
         },
     });
+    await opened;
 }
 
 async function fetchMemberRoster(
@@ -310,16 +336,38 @@ function failMembersRead(
 ): void {
     if (!membersState || sequence !== membersSequence) return;
     pressMembershipState(membersState.membership);
-    showToast(
-        failure + ': ' + extractErrorMessage(err),
-        'error',
-    );
+    // A removal reloads the page under this read; a read
+    // the reload aborts is not a fault to toast.
+    reportFault(sessionContext(), failure, err);
 }
 
 function rerenderMembers(): void {
-    if (!membersState || !memberListEl) return;
-    new ManagedMembersPresenter(membersState)
-        .renderList(memberListEl);
+    if (!membersState || !memberListEl || !picker) return;
+    const list = memberListEl;
+    const presenter = new ManagedMembersPresenter(membersState);
+    picker.repaintCards(() => presenter.renderList(list));
+    picker.markOpen();
+}
+
+// The address names the member to open; with none named,
+// or one no longer listed, the first card opens.
+function openNamedOrFirst(
+    cards: CardPicker,
+    named: string | undefined,
+): Promise<void> {
+    const listed = named !== undefined
+        && memberListEl !== null
+        && $(
+            `[data-member-id="${CSS.escape(named)}"]`,
+            memberListEl,
+        ) !== null;
+    const id = listed ? named : cards.firstId();
+    if (id === null) return Promise.resolve();
+    const opened = openMember(id);
+    cards.markOpen();
+    // A link to one lands on it, wherever the layout put
+    // its panel.
+    return listed ? opened.then(() => cards.showPanel()) : opened;
 }
 
 function initMemberListFilters(): void {
@@ -432,26 +480,6 @@ function onKindChipClick(e: Event): void {
         );
     });
     rerenderMembers();
-}
-
-function onMemberListClick(e: MouseEvent): void {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    // Real links navigate themselves; the
-    // delegate must not double-fire.
-    if (target.closest('a[href]')) return;
-    const row = target.closest(
-        '[data-member-id]',
-    );
-    if (!row) return;
-    const memberId = row.getAttribute(
-        'data-member-id',
-    );
-    if (memberId) {
-        navigateTo(
-            'member-detail', { memberId },
-        );
-    }
 }
 
 function bindAddMemberDialog(): void {

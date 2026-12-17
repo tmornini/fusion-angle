@@ -114,31 +114,22 @@ Deno.test(
             beta,
             /<a class="score-row-link" href="/,
         );
-        assert(beta.includes('data-size="small"'));
-        assert(beta.includes(
-            'id="outer-left-drill-p-b"',
-        ));
         assertMatch(
             beta,
-            /d="M 90 20 A 65 65 0 0 1 155 85"/,
+            /class="gauge-goal gauge-goal-row"\s+data-status="error"/,
         );
-        assertMatch(
-            beta,
-            /d="M 90 40 A 45 45 0 0 1 135 85"/,
-        );
+        assert(beta.includes('id="goal-bad-drill-p-b"'));
+        assert(beta.includes('↓ 22% under baseline'));
         assert(beta.includes('data-direction="up"'));
         assert(beta.includes('data-direction="down"'));
         assert(beta.includes('data-empty="false"'));
         const alpha = sliceRow(html, 'p-a');
         assert(alpha.includes('data-empty="true"'));
         assertStrictEquals(
-            /d="M 90 20/.test(alpha),
+            alpha.includes('data-status='),
             false,
         );
-        assertMatch(
-            alpha,
-            /d="M 90 40 A 45 45 0 0 1 135 85"/,
-        );
+        assert(alpha.includes('Not scored yet'));
     },
 );
 
@@ -151,7 +142,7 @@ Deno.test(
         const aggregate = metrics.indexOf(
             '.objective-aggregates-card .score-row {\n'
             + '    grid-template-columns:'
-            + ' 12rem 110px 1fr;\n'
+            + ' 12rem 110px minmax(0, 1fr) 9.5rem;\n'
             + '}',
         );
         assert(aggregate >= 0);
@@ -164,7 +155,7 @@ Deno.test(
         );
         const columns = metrics.indexOf(
             'grid-template-columns:'
-            + ' 16.5rem 110px 1fr;',
+            + ' 16.5rem 110px minmax(0, 1fr) 9.5rem;',
         );
         assert(media > aggregate);
         assert(drilled > media);
@@ -229,5 +220,17 @@ Deno.test(
             + '    right: var(--space-4);\n'
             + '}',
         ));
+    },
+);
+
+Deno.test(
+    'a baseline with no actual keeps its tick and its score',
+    () => {
+        const html = card('Raise income', [
+            row('p-c', 'Gamma', 25, undefined, []),
+        ]);
+        assert(html.includes('gauge-goal-mark'));
+        assert(html.includes('Not scored yet'));
+        assert(html.includes('baseline score +25'));
     },
 );

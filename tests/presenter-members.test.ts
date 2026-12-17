@@ -105,8 +105,8 @@ Deno.test(
             ],
             'self',
         );
-        const youIdx = html.indexOf('YOU');
-        const humansIdx = html.indexOf('HUMANS');
+        const youIdx = html.indexOf('>You<');
+        const humansIdx = html.indexOf('>Humans<');
         const aisIdx = html.indexOf('AIs');
         assert(
             youIdx >= 0,
@@ -134,8 +134,8 @@ Deno.test(
             'self',
         );
         const youBlock = html.slice(
-            html.indexOf('YOU'),
-            html.indexOf('HUMANS'),
+            html.indexOf('>You<'),
+            html.indexOf('>Humans<'),
         );
         assert(
             youBlock.includes('Demo'),
@@ -159,7 +159,7 @@ Deno.test(
             'self',
         );
         const humansBlock = html.slice(
-            html.indexOf('HUMANS'),
+            html.indexOf('>Humans<'),
         );
         assert(
             humansBlock.includes('Alice'),
@@ -211,11 +211,11 @@ Deno.test(
             s => applyManagedMembersKind(s, 'ai'),
         );
         assert(
-            !html.includes('YOU'),
+            !html.includes('>You<'),
             'YOU must be hidden under kind=ai',
         );
         assert(
-            !html.includes('HUMANS'),
+            !html.includes('>Humans<'),
             'HUMANS must be hidden under kind=ai',
         );
         assert(
@@ -227,7 +227,7 @@ Deno.test(
             'Claude row must render',
         );
         assert(
-            !html.includes('SERVICES'),
+            !html.includes('>Services<'),
             'SERVICES must be hidden under kind=ai',
         );
     },
@@ -247,7 +247,7 @@ Deno.test(
                 applyManagedMembersKind(s, 'human'),
         );
         assert(
-            html.includes('YOU'),
+            html.includes('>You<'),
             'YOU stays visible under kind=human',
         );
         assert(
@@ -255,7 +255,7 @@ Deno.test(
             'AIs hidden under kind=human',
         );
         assert(
-            !html.includes('SERVICES'),
+            !html.includes('>Services<'),
             'SERVICES hidden under kind=human',
         );
     },
@@ -275,7 +275,7 @@ Deno.test(
             s => applyManagedMembersKind(s, 'service'),
         );
         assert(
-            html.includes('SERVICES'),
+            html.includes('>Services<'),
             'SERVICES must remain visible',
         );
         assert(
@@ -283,11 +283,11 @@ Deno.test(
             'CI bot row must render',
         );
         assert(
-            !html.includes('YOU'),
+            !html.includes('>You<'),
             'YOU must be hidden under kind=service',
         );
         assert(
-            !html.includes('HUMANS'),
+            !html.includes('>Humans<'),
             'HUMANS must be hidden under kind=service',
         );
         assert(
@@ -310,7 +310,7 @@ Deno.test(
             'self',
         );
         const aisIdx = html.indexOf('AIs');
-        const servicesIdx = html.indexOf('SERVICES');
+        const servicesIdx = html.indexOf('>Services<');
         assert(aisIdx >= 0, 'AIs section must render');
         assert(
             aisIdx < servicesIdx,
@@ -318,11 +318,9 @@ Deno.test(
         );
         assert(
             html.slice(servicesIdx).includes(
-                buildPageUrl(
-                    'member-detail', { memberId: 'svc1' },
-                ),
+                buildPageUrl('members', { id: 'svc1' }),
             ),
-            'the service row links its member detail',
+            'the service row links its member',
         );
     },
 );
@@ -390,9 +388,9 @@ Deno.test(
             'a matched service remains',
         );
         assert(
-            html.indexOf('HUMANS') < html.indexOf('AIs')
+            html.indexOf('>Humans<') < html.indexOf('AIs')
             && html.indexOf('AIs')
-                < html.indexOf('SERVICES'),
+                < html.indexOf('>Services<'),
             'the answer\'s order stays within sections',
         );
     },
@@ -412,9 +410,9 @@ Deno.test(
                 s, matched([ALICE]),
             ),
         );
-        assert(!html.includes('YOU'), 'no YOU section');
+        assert(!html.includes('>You<'), 'no YOU section');
         assert(!html.includes('Demo'), 'no caller row');
-        assert(html.includes('HUMANS'));
+        assert(html.includes('>Humans<'));
         assert(html.includes('Alice'));
     },
 );
@@ -536,11 +534,11 @@ Deno.test(
             'a former row invents no email',
         );
         assert(
-            !html.includes('YOU'),
+            !html.includes('>You<'),
             'former members are not the YOU section',
         );
         assert(
-            !html.includes('HUMANS'),
+            !html.includes('>Humans<'),
             'former members are not the HUMANS section',
         );
         assert(
@@ -574,8 +572,8 @@ Deno.test(
         assert(html.includes('Former member'));
         assert(html.includes(formatDate(OTHER_REMOVED_AT)));
         assert(!html.includes(formatDate(REMOVED_AT)));
-        assert(!html.includes('YOU'));
-        assert(!html.includes('HUMANS'));
+        assert(!html.includes('>You<'));
+        assert(!html.includes('>Humans<'));
         assert(!html.includes('AIs'));
         assert(!html.includes('Demo'));
         assert(!html.includes(LEAVER));
@@ -595,9 +593,9 @@ Deno.test(
             ],
             'accepted',
         );
-        assert(html.includes('YOU'));
+        assert(html.includes('>You<'));
         assert(html.includes('Demo'));
-        assert(html.includes('HUMANS'));
+        assert(html.includes('>Humans<'));
         assert(html.includes('Alice'));
         assert(html.includes('data-member-id'));
         assert(!html.includes('member-row-former'));
