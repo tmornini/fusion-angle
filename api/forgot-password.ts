@@ -19,7 +19,7 @@ import {
     forgotPasswordMessage,
     setPasswordLinkOf,
 } from './mail-messages.ts';
-import { normalizedEmail } from './validators.ts';
+import { normalizedEmail } from '../shared/mailbox.ts';
 import {
     errorJson,
     HTTP_ACCEPTED,

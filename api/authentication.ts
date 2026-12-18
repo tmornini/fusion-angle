@@ -35,11 +35,11 @@ import {
     type IdentityPiiEntity,
 } from '../shared/types.ts';
 import {
-    normalizedEmail,
     pickString,
     validateIdentityCredentialEntity,
     validateIdentityPiiEntity,
 } from './validators.ts';
+import { normalizedEmail } from '../shared/mailbox.ts';
 import { bodyOf } from './derive-documents.ts';
 import {
     planRotation,

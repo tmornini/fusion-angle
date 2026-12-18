@@ -72,7 +72,8 @@ import { isSecretsText } from
     '../shared/http-message/credentials.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
-import { isMailbox } from '../shared/mailbox.ts';
+import { isMailbox, normalizedEmail } from
+    '../shared/mailbox.ts';
 import {
     AI_MEMBER_NAME_REFUSED,
     displayNameOf,
@@ -502,13 +503,6 @@ export function validateIdentityDocumentBody(
     return {
         entity: validateIdentityEntity(body),
     };
-}
-
-// An address as the product stores and compares it:
-// trimmed and lowercased (account matching, not RFC 5321
-// transport).
-export function normalizedEmail(raw: string): string {
-    return raw.trim().toLowerCase();
 }
 
 // A write gate's refusal of an address. It repeats nothing

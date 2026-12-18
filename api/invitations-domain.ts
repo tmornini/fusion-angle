@@ -26,7 +26,6 @@ import {
     assertOnlyKeys,
     assertStorableAddress,
     type MembershipCreate,
-    normalizedEmail,
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
     validateIdentityPiiEntity,
@@ -36,6 +35,7 @@ import {
     validateMembershipRequest,
     validateTimestampField,
 } from './validators.ts';
+import { normalizedEmail } from '../shared/mailbox.ts';
 import {
     attemptFor,
     canonicalPath,
