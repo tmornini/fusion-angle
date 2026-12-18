@@ -29,11 +29,11 @@ const ALGO_ID = 'pbkdf2-sha256';
 export const NEW_PASSWORD_MIN_LENGTH = 15;
 
 // The set-password door's words for the rules a page
-// answers: the minimum above, and the name a person with
-// none gives once (api/authentication.ts, nameRuling).
+// answers: the minimum above, and a name given by a person
+// who has one (api/authentication.ts, nameRuling). The name
+// a person with none gives is shared/display-name.ts's.
 export const NEW_PASSWORD_TOO_SHORT = 'a new password is at least '
     + NEW_PASSWORD_MIN_LENGTH + ' characters';
-export const NAME_REQUIRED = 'a name is required';
 export const NAME_ALREADY_SET = 'the name is already set';
 
 export const SCRYPT_LOG_N = 17;

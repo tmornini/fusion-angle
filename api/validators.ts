@@ -74,6 +74,11 @@ import { isIdentifier } from
     '../shared/identifier.ts';
 import { isMailbox } from '../shared/mailbox.ts';
 import {
+    AI_MEMBER_NAME_REFUSED,
+    displayNameOf,
+    SERVICE_MEMBER_NAME_REFUSED,
+} from '../shared/display-name.ts';
+import {
     asArray,
     asObject,
     asString,
@@ -519,6 +524,26 @@ export function assertStorableAddress(email: string): void {
     }
 }
 
+// A write gate's judgment of a name, already trimmed, that a
+// new document takes: the rule (shared/display-name.ts).
+export function assertNewName(name: string, refusal: string): void {
+    if (displayNameOf(name) === undefined) {
+        throw new ValidationError(refusal);
+    }
+}
+
+// The same judgment of a name that replaces the one its
+// document holds. A held name may predate the rule, and a
+// write that keeps it lands, so it blocks no other field of
+// its document; any other name, '' among them, is judged.
+export function assertStorableName(
+    name: string,
+    held: string,
+    refusal: string,
+): void {
+    if (name !== held) assertNewName(name, refusal);
+}
+
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
     'name', 'email', 'phone', 'bio',
 ];
@@ -529,8 +554,9 @@ export function validateIdentityPiiEntity(
     assertOnlyKeys(
         body, IDENTITY_PII_BODY_KEYS, 'IdentityPiiEntity',
     );
+    // A name is stored trimmed, as the address is normalized.
     return {
-        name: pickString(body, 'name'),
+        name: pickString(body, 'name').trim(),
         email: normalizedEmail(pickString(body, 'email')),
         phone: pickString(body, 'phone'),
         bio: pickString(body, 'bio'),
@@ -801,9 +827,10 @@ export function validateAiAgentDocumentBody(
             + ' model id on AIAgentEntity',
         );
     }
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         entity: {
-            name: pickString(body, 'name'),
+            name: pickString(body, 'name').trim(),
             description: pickString(
                 body, 'description',
             ),
@@ -829,9 +856,10 @@ export function validateServiceDocumentBody(
         SERVICE_DOCUMENT_BODY_KEYS,
         'ServiceEntity',
     );
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         entity: {
-            name: pickString(body, 'name'),
+            name: pickString(body, 'name').trim(),
             description: pickString(
                 body, 'description',
             ),
@@ -1610,10 +1638,11 @@ export function validateOrganizationEntity(
         ORGANIZATION_BODY_KEYS,
         'OrganizationEntity',
     );
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         name: pickString(
             body, 'name',
-        ),
+        ).trim(),
         domain: pickString(
             body, 'domain',
         ),
@@ -1806,7 +1835,9 @@ export const SYSTEM_SEAT_REFUSAL =
 
 // The kind is read first and never defaulted: a body that
 // names none is refused. A person joins by invitation, so
-// 'human' is refused as any unknown kind is.
+// 'human' is refused as any unknown kind is. This is the
+// one door that makes an AI or service member, so its name
+// is judged here, and not where a stored one is read.
 export function validateMembershipCreateBody(
     body: Record<string, unknown>,
 ): MembershipCreate {
@@ -1834,14 +1865,11 @@ export function validateMembershipCreateBody(
         if (membership.type === 'admin') {
             throw new ValidationError(SERVICE_ADMIN_REFUSAL);
         }
-        return {
-            kind,
-            id,
-            membership,
-            ai: validateAiAgentDocumentBody(
-                aiRaw as Record<string, unknown>,
-            ).entity,
-        };
+        const ai = validateAiAgentDocumentBody(
+            aiRaw as Record<string, unknown>,
+        ).entity;
+        assertNewName(ai.name, AI_MEMBER_NAME_REFUSED);
+        return { kind, id, membership, ai };
     }
     assertOnlyKeys(
         body, MEMBERSHIP_CREATE_SERVICE_KEYS,
@@ -1862,14 +1890,11 @@ export function validateMembershipCreateBody(
     if (membership.type === 'admin') {
         throw new ValidationError(SERVICE_ADMIN_REFUSAL);
     }
-    return {
-        kind,
-        id,
-        membership,
-        service: validateServiceDocumentBody(
-            serviceRaw as Record<string, unknown>,
-        ).entity,
-    };
+    const service = validateServiceDocumentBody(
+        serviceRaw as Record<string, unknown>,
+    ).entity;
+    assertNewName(service.name, SERVICE_MEMBER_NAME_REFUSED);
+    return { kind, id, membership, service };
 }
 
 export interface MembershipRequestBody {

@@ -1,6 +1,8 @@
 import type { HumanMember } from '../../shared/types.ts';
 import type { HumanMemberDraft } from '../../client/index.ts';
+import { refusalWordOf, sentenceOf } from './error-helpers.ts';
 import {
+    HTTP_BAD_REQUEST,
     HTTP_FORBIDDEN,
     HTTP_GONE,
     HTTP_INTERNAL_ERROR,
@@ -50,22 +52,40 @@ export function changedFields(
     };
 }
 
-// Whether the server refused the write, which did not land
-// then. With no answer, or a server failure, perhaps after it
-// stored the write, the outcome is unknown.
-function isRefusal(err: unknown): err is RequestError {
-    return err instanceof RequestError
-        && err.status < HTTP_INTERNAL_ERROR;
-}
-
 // A 412 claims nothing of what is stored: the write it
 // refused may be a retry of one whose answer was lost.
 const SEE_STORED = 'Cancel to see what is stored, then edit again.';
 
-// Why a write was refused, and what helps: a second try only
-// where one may land.
-function whyRefused(err: RequestError, what: string): string {
+function isChanged(err: unknown): boolean {
+    return err instanceof RequestError
+        && err.status === HTTP_PRECONDITION_FAILED;
+}
+
+// The server's reason for a refusal, as a sentence, or
+// undefined where it gives none.
+function reasonOf(err: RequestError): string | undefined {
+    const word = refusalWordOf(err);
+    return word === undefined || word === ''
+        ? undefined
+        : sentenceOf(word);
+}
+
+// Why the server refused the write, which did not land then,
+// and what helps: a second try only where one may land. A
+// 400 is the server's to explain, a name the rule refuses
+// among them. Undefined where the outcome is unknown: no
+// answer, a server failure perhaps after it stored the
+// write, or a 400 that explains nothing.
+function whyRefused(err: unknown, what: string): string | undefined {
+    if (
+        !(err instanceof RequestError)
+        || err.status >= HTTP_INTERNAL_ERROR
+    ) {
+        return undefined;
+    }
     switch (err.status) {
+        case HTTP_BAD_REQUEST:
+            return reasonOf(err);
         case HTTP_FORBIDDEN:
             return `You may not change ${what}.`;
         case HTTP_NOT_FOUND:
@@ -79,13 +99,13 @@ function whyRefused(err: RequestError, what: string): string {
 // What a save came to whose profile failed: the contact
 // details were never sent.
 export function profileFailedWords(err: unknown): string {
-    if (!isRefusal(err)) {
-        return 'The changes might not have been saved. Try again.';
-    }
-    if (err.status === HTTP_PRECONDITION_FAILED) {
+    if (isChanged(err)) {
         return `This member changed since you opened it. ${SEE_STORED}`;
     }
-    return `Nothing was saved. ${whyRefused(err, 'this member')}`;
+    const why = whyRefused(err, 'this member');
+    return why === undefined
+        ? 'The changes might not have been saved. Try again.'
+        : `Nothing was saved. ${why}`;
 }
 
 // What a save came to whose contact details failed: the
@@ -97,14 +117,12 @@ export function contactFailedWords(
         ? ''
         : `Saved: ${fields.profile.join(', ')}. `;
     const contact = fields.contact.join(', ');
-    if (!isRefusal(err)) {
-        return `${saved}Might not have been saved: ${contact}.`
-            + ' Try again.';
-    }
-    if (err.status === HTTP_PRECONDITION_FAILED) {
+    if (isChanged(err)) {
         return `${saved}This person's contact details changed`
             + ` since you opened them. ${SEE_STORED}`;
     }
-    return `${saved}Not saved: ${contact}. ${
-        whyRefused(err, 'this person\'s contact details')}`;
+    const why = whyRefused(err, 'this person\'s contact details');
+    return why === undefined
+        ? `${saved}Might not have been saved: ${contact}. Try again.`
+        : `${saved}Not saved: ${contact}. ${why}`;
 }

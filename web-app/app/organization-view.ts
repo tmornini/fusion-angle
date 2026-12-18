@@ -14,6 +14,26 @@ import {
     getOrganizationSeats,
     type GeneralInfoDraft,
 } from '../../client/admin.ts';
+import { refusalWordOf, sentenceOf } from './error-helpers.ts';
+import {
+    HTTP_BAD_REQUEST,
+    RequestError,
+} from '../../shared/http-errors.ts';
+
+const SAVE_FAILED = 'Failed to save organization';
+
+// What a failed save of the organization's general
+// information tells the person: the reason the server gives
+// for a 400, said as a sentence, and the plain failure for
+// every other answer and for none.
+export function organizationSaveFailedWords(err: unknown): string {
+    if (err instanceof RequestError
+        && err.status === HTTP_BAD_REQUEST) {
+        const word = refusalWordOf(err);
+        if (word !== undefined && word !== '') return sentenceOf(word);
+    }
+    return SAVE_FAILED;
+}
 
 // Ledger-derived facts about the org, computed at read time:
 // seat usage counts DISTINCT identities in the memberships

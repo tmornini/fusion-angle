@@ -41,10 +41,17 @@ import type {
 } from '../../client/session-credentials.ts';
 import {
     NAME_ALREADY_SET,
-    NAME_REQUIRED,
     NEW_PASSWORD_MIN_LENGTH,
     NEW_PASSWORD_TOO_SHORT,
 } from '../../shared/password-hash.ts';
+import {
+    displayNameOf,
+    PERSON_NAME_REFUSED,
+} from '../../shared/display-name.ts';
+import {
+    refusalWordOf,
+    sentenceOf,
+} from '../app/error-helpers.ts';
 import {
     RequestError,
     HTTP_BAD_REQUEST,
@@ -61,6 +68,15 @@ const NAME_HINT_KEY = 'name';
 
 const PASSWORD_TOO_SHORT = 'Password must be at least '
     + NEW_PASSWORD_MIN_LENGTH + ' characters';
+
+// The words for a name the rule refuses: a blank one is
+// missing, as a blank password is; any other is told the
+// rule, in the sentence the member form says it in.
+function nameRefusalOf(typed: string): string {
+    return typed.trim() === ''
+        ? 'Name is required'
+        : sentenceOf(PERSON_NAME_REFUSED);
+}
 
 type SetPasswordLink = {
     readonly token: string;
@@ -206,18 +222,6 @@ function clear(field: Field): void {
     field.input.removeAttribute('aria-invalid');
 }
 
-// The words a refusal's body carries, or null when it
-// carries none.
-function refusalWordOf(err: RequestError): string | null {
-    if (!err.response.body().exists()) return null;
-    const content = err.response.body().toValue() as {
-        error?: unknown,
-    };
-    return typeof content.error === 'string'
-        ? content.error
-        : null;
-}
-
 // A fault is logged by kind alone: an error's words could
 // quote what was sent.
 function faultFieldsOf(err: unknown): Record<string, unknown> {
@@ -272,9 +276,9 @@ export function init(): void {
         }
         const word = refusalWordOf(err);
         if (err.status === HTTP_BAD_REQUEST
-            && word === NAME_REQUIRED) {
+            && word === PERSON_NAME_REFUSED) {
             showNameField(true);
-            refuse(name, 'Name is required');
+            refuse(name, nameRefusalOf(name.input.value));
             name.input.focus();
             return;
         }
@@ -324,10 +328,16 @@ export function init(): void {
             refuse(confirmation, 'Passwords do not match');
             refused = true;
         }
-        if (refused) return;
         // A name blank after trimming is no name: the door
-        // then decides whether one is needed.
-        const named = name.input.value.trim();
+        // then decides whether one is needed. Any other is
+        // judged as the door judges it.
+        const typed = name.input.value;
+        const named = displayNameOf(typed);
+        if (typed.trim() !== '' && named === undefined) {
+            refuse(name, nameRefusalOf(typed));
+            refused = true;
+        }
+        if (refused) return;
 
         const savedBtn = submitBtn.innerHTML;
         setHtml(
@@ -338,8 +348,7 @@ export function init(): void {
         let creds: SessionCredentials | null;
         try {
             creds = await postPasswordSetting(
-                signedOutContext(), token, chosen,
-                named === '' ? undefined : named,
+                signedOutContext(), token, chosen, named,
             );
         } catch (err) {
             if (err instanceof SignInUnfinishedError) {

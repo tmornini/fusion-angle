@@ -18,6 +18,7 @@ import {
 } from '../client/authentication.ts';
 import { createHttpFacade } from '../client/http-facade.ts';
 import type { RequestContext } from '../client/request-context.ts';
+import { PERSON_NAME_REFUSED } from '../shared/display-name.ts';
 import { RequestError } from '../shared/http-errors.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { MS_PER_SECOND, type Id } from '../shared/types.ts';
@@ -222,7 +223,9 @@ Deno.test('a person with no name who gives none is refused'
         RequestError,
     );
     assertStrictEquals(refused.status, 400);
-    assertStrictEquals(refused.message, 'a name is required ()');
+    assertStrictEquals(
+        refused.message, PERSON_NAME_REFUSED + ' ()',
+    );
     const session = await postPasswordSetting(
         fx.ctx, token, NEW, 'Ann Lee',
     );
@@ -249,7 +252,9 @@ Deno.test('an empty name is no name: a named person sets the'
         RequestError,
     );
     assertStrictEquals(refused.status, 400);
-    assertStrictEquals(refused.message, 'a name is required ()');
+    assertStrictEquals(
+        refused.message, PERSON_NAME_REFUSED + ' ()',
+    );
 });
 
 Deno.test('a name for a named person is refused 400, and the'

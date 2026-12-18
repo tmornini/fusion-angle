@@ -54,6 +54,7 @@ import {
 } from '../shared/password-hash.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateSecret } from '../shared/secret.ts';
+import { PERSON_NAME_REFUSED } from '../shared/display-name.ts';
 import {
     MS_PER_SECOND,
     nowEpochSeconds,
@@ -65,6 +66,10 @@ import {
     type MessagePairEntity,
 } from '../shared/types.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
+import {
+    NAMES_ACCEPTED,
+    NAMES_REFUSED,
+} from './fixtures/display-names.ts';
 import {
     MAIL_TEST_ORIGIN,
     mailHandler,
@@ -858,7 +863,7 @@ Deno.test('a blank name is required and lands', async () => {
         );
         assertStrictEquals(response.status, 400);
         assertEquals(
-            await response.json(), { error: 'a name is required' },
+            await response.json(), { error: PERSON_NAME_REFUSED },
         );
         assertEquals(lines, []);
     }
@@ -887,6 +892,40 @@ Deno.test('a blank name is required and lands', async () => {
     assertStrictEquals(
         decodeAccessToken(session.access).name, 'Ann Lee',
     );
+});
+
+Deno.test('the link refuses each refused name', async () => {
+    const fx = await world('');
+    const token = await linkToken(fx);
+    const before = await pairCount(fx.db);
+    for (const name of NAMES_REFUSED) {
+        const { response, lines } = await sent(
+            fx, fx.db, redemption(token, NEW, { name }),
+        );
+        assertStrictEquals(response.status, 400, JSON.stringify(name));
+        assertEquals(
+            await response.json(), { error: PERSON_NAME_REFUSED },
+        );
+        assertEquals(lines, []);
+    }
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
+});
+
+Deno.test('the link lands each accepted name trimmed', async () => {
+    for (const name of NAMES_ACCEPTED) {
+        const fx = await world('');
+        const token = await linkToken(fx);
+        const { response } = await sent(
+            fx, fx.db,
+            redemption(token, NEW, { name: ' ' + name + ' ' }),
+        );
+        assertStrictEquals(response.status, 200, JSON.stringify(name));
+        await response.body?.cancel();
+        assertStrictEquals(
+            (await piiHead(fx.db, fx.ann)).state['name'], name,
+        );
+    }
 });
 
 Deno.test('a named identity refuses name', async () => {

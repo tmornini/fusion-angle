@@ -50,6 +50,7 @@ import {
     type DocumentFamilyWiring,
 } from '../api/document-family.ts';
 import {
+    pickString,
     validateWorkOrderDocumentBody,
 } from '../api/validators.ts';
 import { postWorkOrderDocumentOp } from
@@ -79,6 +80,9 @@ import {
     type StateEntity,
 } from '../shared/types.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { deriveIdentityPiiRows } from
+    '../api/derive-identity-spine.ts';
+import { displayNameOf } from '../shared/display-name.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { getWorkOrderEvents } from
     './fixtures/work-order-events.ts';
@@ -458,6 +462,38 @@ async () => {
     const organization = await deriveOrganization(db
         , 'AjdvjuECVZEgZoFajaIEkg');
     validateOrganizationEntity(withoutId(organization));
+});
+
+// The seed writes below the gates, so the rule the gates hold
+// a name to is pinned here: every seeded name of a person, an
+// organization, an AI member, and a service member is one the
+// rule accepts as it stands.
+Deno.test('every seeded name is one the name rule accepts',
+async () => {
+    const db = await seededDb();
+    const organizations = await deriveOrganizations(db);
+    const names = [
+        ...organizations.map((organization) => organization.name),
+        ...(await deriveIdentityPiiRows(db)).map((pii) => pii.name),
+    ];
+    let counted = 0;
+    for (const organization of organizations) {
+        for (const family of ['/ai-agents/', '/services/']) {
+            const prefix = canonicalPath(organization.id, family);
+            const heads = deriveDocumentsAt(
+                await db.messagePairs.getCollectionPairs(prefix),
+                prefix,
+            );
+            for (const document of heads.values()) {
+                names.push(pickString(document.body, 'name'));
+                counted += 1;
+            }
+        }
+    }
+    assert(counted > 0, 'no seeded AI or service member');
+    for (const name of names) {
+        assertStrictEquals(displayNameOf(name), name, name);
+    }
 });
 
 // Phase Final Task 2: flows seed row half stripped — validate

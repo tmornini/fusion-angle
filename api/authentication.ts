@@ -52,11 +52,14 @@ import type { RotationPlan } from '../shared/identity-tokens.ts';
 import {
     hashPassword,
     NAME_ALREADY_SET,
-    NAME_REQUIRED,
     NEW_PASSWORD_MIN_LENGTH,
     NEW_PASSWORD_TOO_SHORT,
     verifyPassword,
 } from '../shared/password-hash.ts';
+import {
+    displayNameOf,
+    PERSON_NAME_REFUSED,
+} from '../shared/display-name.ts';
 import {
     quotedAuthParam,
     verifierLine,
@@ -2144,9 +2147,10 @@ type NameRuling =
     | { readonly ok: false; readonly error: string };
 
 // The name rule: a person with no name gives one, trimmed,
-// and a person with one gives none. Only a live verdict is
-// ruled on, so only the holder of a live ticket learns
-// which the person is. Both names are destructured, since
+// that shared/display-name.ts accepts, and a person with one
+// gives none. Only a live verdict is ruled on, so only the
+// holder of a live ticket learns which the person is. Both
+// names are destructured, since
 // tests/request-header-ban.test.ts reads a `.name ===` as a
 // header compared by name.
 function nameRuling(
@@ -2160,11 +2164,11 @@ function nameRuling(
             : { ok: true, name: undefined };
     }
     const { name: presented } = body;
-    const given = typeof presented === 'string'
-        ? presented.trim()
-        : '';
-    return given === ''
-        ? { ok: false, error: NAME_REQUIRED }
+    const given = displayNameOf(
+        typeof presented === 'string' ? presented : '',
+    );
+    return given === undefined
+        ? { ok: false, error: PERSON_NAME_REFUSED }
         : { ok: true, name: given };
 }
 

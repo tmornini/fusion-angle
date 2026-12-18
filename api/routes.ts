@@ -82,7 +82,15 @@ import {
     pickBoolean,
     pickNumber,
     assertStorableAddress,
+    assertStorableName,
+    validateOrganizationEntity,
 } from './validators.ts';
+import {
+    AI_MEMBER_NAME_REFUSED,
+    ORGANIZATION_NAME_REFUSED,
+    PERSON_NAME_REFUSED,
+    SERVICE_MEMBER_NAME_REFUSED,
+} from '../shared/display-name.ts';
 import {
     asWorkOrderFlowGraph,
     asStoredGraph,
@@ -292,6 +300,7 @@ import {
     documentCollectionRoute,
     documentEditHandler,
     documentEntityRoute,
+    entityIdParam,
     documentPutHandler,
     documentSelect,
     documentVersionSelectRoute,
@@ -536,9 +545,13 @@ export function aiAgentDocumentEntityOf(
     document: DerivedDocument,
     _organization: Id,
 ): object {
+    // A PUT stores this over the incoming body (a stream
+    // family, api/document-family.ts), so the trim here is
+    // what stores the name trimmed.
     return {
         id: document.name,
         ...document.body,
+        name: pickString(document.body, 'name').trim(),
     };
 }
 // The ai-agents wiring row — the FOURTEENTH registered
@@ -560,9 +573,13 @@ export function serviceDocumentEntityOf(
     document: DerivedDocument,
     _organization: Id,
 ): object {
+    // A PUT stores this over the incoming body (a stream
+    // family, api/document-family.ts), so the trim here is
+    // what stores the name trimmed.
     return {
         id: document.name,
         ...document.body,
+        name: pickString(document.body, 'name').trim(),
     };
 }
 // The services wiring row: an organization's service member
@@ -2603,14 +2620,17 @@ export async function postActualScoreDocumentOp(
 export const ADDRESS_FROZEN =
     'the address cannot be changed here';
 
-// The address a PII slot holds: '' when its head is absent
-// or a DELETE, else the head PUT's, normalized.
-function liveAddressOf(
+// The address and the name a PII slot holds: '' each when
+// its head is absent or a DELETE, else the head PUT's,
+// normalized.
+function livePiiOf(
     id: Id,
     head: VisiblePair | null,
-): string {
-    if (head === null || head.method === 'DELETE') return '';
-    return piiEntityOf(id, headDocumentOf(head)).email;
+): Pick<IdentityPiiEntity, 'email' | 'name'> {
+    if (head === null || head.method === 'DELETE') {
+        return { email: '', name: '' };
+    }
+    return piiEntityOf(id, headDocumentOf(head));
 }
 
 // The route's PUT. The address is frozen, since a changed
@@ -2625,7 +2645,11 @@ function liveAddressOf(
 // Whatever lands in between, a PUT can land only the
 // address that read saw, or '' where it saw none. An
 // address that is no mailbox is 400 before any read, so
-// that answer says nothing of what is stored.
+// that answer says nothing of what is stored. A name is
+// judged last, against the one the slot holds; the gate
+// admits only the slot's self or an organization admin,
+// who may read it. '' is no name: a slot that holds it may
+// keep it, and no slot that holds a name is emptied.
 export async function putIdentityPii(
     db: DbAdapter,
     id: Id,
@@ -2650,9 +2674,11 @@ export async function putIdentityPii(
         staleAnswerAhead(messagePair);
         return entity;
     }
-    if (entity.email !== liveAddressOf(id, head)) {
+    const live = livePiiOf(id, head);
+    if (entity.email !== live.email) {
         throw new ApiError(ADDRESS_FROZEN, HTTP_CONFLICT);
     }
+    assertStorableName(entity.name, live.name, PERSON_NAME_REFUSED);
     return postIdentityPiiDocumentOp(
         db, id, body, actor, messagePair,
     );
@@ -2758,6 +2784,39 @@ export async function putIdentityDocument(
         throw new ApiError(KIND_FROZEN, HTTP_CONFLICT);
     }
     return postIdentityDocumentOp(db, id, body, actor, messagePair);
+}
+
+// An AI or service member's PUT: the family's miss first,
+// then a changed name is judged against the one the head
+// holds (assertStorableName).
+function memberDocumentEdit(
+    wiring: DocumentFamilyWiring,
+    refusal: string,
+): PutHandler {
+    const edit = documentEditHandler(wiring);
+    return async (
+        db, params, body, actor, messagePair, organization,
+        ...rest
+    ) => {
+        const head = await db.messagePairs.getHeadPair(
+            canonicalPath(
+                requireOrganization(organization),
+                '/' + wiring.family + '/',
+            ),
+            entityIdParam(wiring, params),
+        );
+        if (head !== null) {
+            assertStorableName(
+                pickString(withoutId(body), 'name').trim(),
+                pickString(headDocumentOf(head).body, 'name').trim(),
+                refusal,
+            );
+        }
+        return edit(
+            db, params, body, actor, messagePair, organization,
+            ...rest,
+        );
+    };
 }
 
 // AI-agent document write — message-plane only. It writes
@@ -3820,7 +3879,9 @@ export async function postOrganizationDocumentOp(
 // request creates an organization. A claim organization
 // with no document is the head read's miss, 404, whichever
 // conditional the PUT carries (RFC 9110 §13.2.1); a foreign
-// path is the fence's 403 before this runs.
+// path is the fence's 403 before this runs. A rename is
+// judged after the miss, so a name says nothing of an
+// organization that is not there.
 async function putLiveOrganizationDocumentOp(
     db: DbAdapter,
     p: string[],
@@ -3828,7 +3889,12 @@ async function putLiveOrganizationDocumentOp(
     actor: Id,
     messagePair: MessagePair | undefined,
 ) {
-    await deriveOrganization(db, param(p, 0));
+    const live = await deriveOrganization(db, param(p, 0));
+    assertStorableName(
+        validateOrganizationEntity(withoutId(body)).name,
+        live.name,
+        ORGANIZATION_NAME_REFUSED,
+    );
     return postOrganizationDocumentOp(
         db, p, body, actor, messagePair,
     );
@@ -5574,14 +5640,18 @@ export const routes: Route[] = [
     documentCollectionRoute(AI_AGENTS_WIRING),
     route('organizations/:id/ai-agents/:id', {
         select: documentSelect(AI_AGENTS_WIRING),
-        put: documentEditHandler(AI_AGENTS_WIRING),
+        put: memberDocumentEdit(
+            AI_AGENTS_WIRING, AI_MEMBER_NAME_REFUSED,
+        ),
     }),
     documentVersionsSelectRoute(AI_AGENTS_WIRING),
     documentVersionSelectRoute(AI_AGENTS_WIRING),
     documentCollectionRoute(SERVICES_WIRING),
     route('organizations/:id/services/:id', {
         select: documentSelect(SERVICES_WIRING),
-        put: documentEditHandler(SERVICES_WIRING),
+        put: memberDocumentEdit(
+            SERVICES_WIRING, SERVICE_MEMBER_NAME_REFUSED,
+        ),
     }),
     documentVersionsSelectRoute(SERVICES_WIRING),
     documentVersionSelectRoute(SERVICES_WIRING),
