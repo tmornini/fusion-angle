@@ -48,6 +48,17 @@ export function sentenceOf(words: string): string {
     return words.charAt(0).toUpperCase() + words.slice(1) + '.';
 }
 
+// The server's reason for a refusal, as a sentence, or
+// undefined where it gives none, an empty `error` among them.
+export function refusalSentenceOf(
+    err: RequestError,
+): string | undefined {
+    const words = refusalWordOf(err);
+    return words === undefined || words === ''
+        ? undefined
+        : sentenceOf(words);
+}
+
 // A read refused because what it reads is not there: never
 // was, or was deleted. Reading it again finds the same.
 export function readIsGone(err: unknown): boolean {

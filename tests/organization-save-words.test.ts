@@ -1,7 +1,11 @@
 import { assertStrictEquals } from '@std/assert';
 import { organizationSaveFailedWords } from
     '../web-app/app/organization-view.ts';
-import { RequestError } from '../shared/http-errors.ts';
+import {
+    HTTP_TOO_MANY_REQUESTS,
+    RequestError,
+} from '../shared/http-errors.ts';
+import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
 import { ORGANIZATION_NAME_REFUSED } from '../shared/text-rules.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import type { HttpMessage } from
@@ -33,6 +37,13 @@ const WORDS: readonly (readonly [string, unknown, string])[] = [
         answered(400, responseMessage(null)), FAILED],
     ['a 400 with an empty reason',
         answered(400, responseMessage({ error: '' })), FAILED],
+    ['a spent day\'s budget', answered(
+        HTTP_TOO_MANY_REQUESTS,
+        responseMessage({ error: WRITE_BUDGET_SPENT }),
+    ), 'Too much was written today, try again tomorrow.'],
+    ['a 429 with no reason', answered(
+        HTTP_TOO_MANY_REQUESTS, responseMessage({}),
+    ), FAILED],
     ...[409, 412, 500].map((status) => [
         'a ' + status,
         answered(status, responseMessage({ error: 'refused' })),

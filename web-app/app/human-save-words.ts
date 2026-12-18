@@ -1,6 +1,6 @@
 import type { HumanMember } from '../../shared/types.ts';
 import type { HumanMemberDraft } from '../../client/index.ts';
-import { refusalWordOf, sentenceOf } from './error-helpers.ts';
+import { refusalSentenceOf } from './error-helpers.ts';
 import {
     HTTP_BAD_REQUEST,
     HTTP_FORBIDDEN,
@@ -8,6 +8,7 @@ import {
     HTTP_INTERNAL_ERROR,
     HTTP_NOT_FOUND,
     HTTP_PRECONDITION_FAILED,
+    HTTP_TOO_MANY_REQUESTS,
     RequestError,
 } from '../../shared/http-errors.ts';
 
@@ -61,21 +62,16 @@ function isChanged(err: unknown): boolean {
         && err.status === HTTP_PRECONDITION_FAILED;
 }
 
-// The server's reason for a refusal, as a sentence, or
-// undefined where it gives none.
-function reasonOf(err: RequestError): string | undefined {
-    const word = refusalWordOf(err);
-    return word === undefined || word === ''
-        ? undefined
-        : sentenceOf(word);
-}
+const TRY_AGAIN = 'Try again.';
 
 // Why the server refused the write, which did not land then,
 // and what helps: a second try only where one may land. A
 // 400 is the server's to explain, a name the rule refuses
-// among them. Undefined where the outcome is unknown: no
-// answer, a server failure perhaps after it stored the
-// write, or a 400 that explains nothing.
+// among them. A 429 is too where it gives a reason, which
+// says when a try may land: a spent day's budget, tomorrow.
+// Undefined where the outcome is unknown: no answer, a
+// server failure perhaps after it stored the write, or a 400
+// that explains nothing.
 function whyRefused(err: unknown, what: string): string | undefined {
     if (
         !(err instanceof RequestError)
@@ -85,14 +81,16 @@ function whyRefused(err: unknown, what: string): string | undefined {
     }
     switch (err.status) {
         case HTTP_BAD_REQUEST:
-            return reasonOf(err);
+            return refusalSentenceOf(err);
+        case HTTP_TOO_MANY_REQUESTS:
+            return refusalSentenceOf(err) ?? TRY_AGAIN;
         case HTTP_FORBIDDEN:
             return `You may not change ${what}.`;
         case HTTP_NOT_FOUND:
         case HTTP_GONE:
             return 'It is no longer there.';
         default:
-            return 'Try again.';
+            return TRY_AGAIN;
     }
 }
 

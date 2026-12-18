@@ -8,6 +8,8 @@ import {
     UniqueConstraintError,
 } from './db.ts';
 import type { LatencySimulation } from './latency.ts';
+import { requestAdapterOf } from './db-backed.ts';
+import { WriteBudgetSpentError } from './write-budget.ts';
 import {
     ValidationError,
     msSinceMonotonic,
@@ -64,6 +66,7 @@ import {
     HTTP_PRECONDITION_FAILED,
     HTTP_PRECONDITION_REQUIRED,
     HTTP_UNSUPPORTED_MEDIA_TYPE,
+    HTTP_TOO_MANY_REQUESTS,
     errorJson,
 } from '../shared/http-errors.ts';
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
@@ -97,7 +100,10 @@ import {
     type FramedContext,
     type IncomingContext,
 } from './request-context.ts';
-import { RESPONSE_HEADERS } from './response-header-names.ts';
+import {
+    RESPONSE_HEADERS,
+    RETRY_AFTER_HEADER,
+} from './response-header-names.ts';
 import {
     isIdentifier,
 } from '../shared/identifier.ts';
@@ -535,7 +541,9 @@ async function dispatched(
         ...arrived,
         operationId,
     };
-    const adapter = ctx.base;
+    // What this request writes counts against the write
+    // budgets of the UTC day its own stamp names.
+    const adapter = requestAdapterOf(ctx.base, ctx.requestAt);
     const { method, pathname } = ctx;
     const pathSegments = pathSegmentsOf(pathname);
     // Match first (pure, no I/O). Authentication runs before
@@ -1545,6 +1553,20 @@ async function dispatched(
             error instanceof MissingTableError
         ) {
             throw error;
+        }
+        // RFC 6585 §4: the day's budget is spent until midnight
+        // UTC, which Retry-After counts down to.
+        if (error instanceof WriteBudgetSpentError) {
+            return Response.json(
+                { error: error.message },
+                {
+                    status: HTTP_TOO_MANY_REQUESTS,
+                    headers: {
+                        [RETRY_AFTER_HEADER]:
+                            String(error.retryAfterSeconds),
+                    },
+                },
+            );
         }
         if (error instanceof ApiError) {
             return Response.json(

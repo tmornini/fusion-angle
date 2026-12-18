@@ -26,6 +26,7 @@ export const RESPONSE_HEADERS = {
     requestId: REQUEST_ID_HEADER,
 } as const;
 
-// Set here alone, so it stays out of RESPONSE_HEADERS: no
-// replayed sample holds a 429 or a 503.
+// Out of RESPONSE_HEADERS, because no replayed sample holds
+// a 429 or a 503. The notification hub sets it on its 429s
+// and 503s, and the write budget's refusal on its 429.
 export const RETRY_AFTER_HEADER = 'retry-after';

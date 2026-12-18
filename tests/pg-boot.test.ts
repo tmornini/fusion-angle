@@ -74,6 +74,11 @@ import {
 } from '../api/db.ts';
 import { seedPostgres } from '../server/seed.ts';
 import { testHashPassword } from './mock-seed.ts';
+import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
+import { captureConsole } from './fixtures/console-capture.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
+import { organizationToken } from './token-fixtures.ts';
 
 // The serve verb's main, as the compiled binary calls it.
 const MAIN_PROGRAM = 'import { main } from '
@@ -818,10 +823,14 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         }
 
         // A fenced schema a bootstrap seed filled, as the
-        // api login sees it, for one body; dropped after.
+        // api login sees it, and the owner's adapter over it,
+        // for one body; dropped after.
         async function withSeededSchema(
             suffix: string,
-            body: (apiSchemaUrl: string) => Promise<void>,
+            body: (
+                apiSchemaUrl: string,
+                owner: BackedDbAdapter,
+            ) => Promise<void>,
         ): Promise<void> {
             const schema = (
                 Deno.env.get('FA_SCHEMA_NAME')
@@ -831,21 +840,22 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             const owner = connectPostgres(
                 urlWithSearchPath(ownerUrl, schema),
             );
+            const ownerDb = new BackedDbAdapter(
+                new PostgresBackend(owner),
+                async () => {},
+            );
             try {
                 await createOwnerSchema(owner, schema);
                 await seedPostgres(
                     owner,
-                    new BackedDbAdapter(
-                        new PostgresBackend(owner),
-                        async () => {},
-                    ),
+                    ownerDb,
                     'bootstrap',
                     {
                         hashPassword: testHashPassword,
                         write: () => {},
                     },
                 );
-                await body(urlWithSearchPath(apiUrl, schema));
+                await body(urlWithSearchPath(apiUrl, schema), ownerDb);
             } finally {
                 try {
                     await dropOwnerSchema(owner, schema);
@@ -948,6 +958,120 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                 }
             });
         });
+
+        // A body just under the listener's edge, and the most
+        // requests this pin sends before it gives up on a
+        // refusal. A person's day of writes is 32 MiB, and each
+        // padded idea keeps its body twice, in its request and
+        // in its response, so the 18th is refused. Boot counts
+        // on the real clock, and a run that crosses midnight UTC
+        // starts the count again: twice that many still meets a
+        // refusal.
+        const EDGE_PADDING = 1_000_000;
+        const LISTENER_TRIES = 40;
+
+        // Boot hands its listener the served adapter, so what a
+        // request writes is counted: a member who PUTs padded
+        // ideas is refused once their day is spent. The memory
+        // suite's twin is 'a spent identity is refused through
+        // the listener' (tests/write-budget.test.ts).
+        Deno.test('boot counts what a request writes', async () => {
+            await withSeededSchema('_budget', async (postgresUrl, owner) => {
+                const organization = generateIdentifier();
+                const member = generateIdentifier();
+                await seedPersonIdentity(owner, member, {
+                    name: 'Member',
+                    email: member.toLowerCase() + '@budget.test',
+                    phone: '', bio: '',
+                });
+                await seedSeat(owner, organization, member, 'member');
+                const token = await organizationToken(
+                    member, organization,
+                );
+                const env: Record<string, string> = {
+                    FA_POSTGRES_API_URL: postgresUrl,
+                    FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
+                    FA_PORT: String(vacantPort()),
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
+                };
+                const read = (name: string) => env[name];
+                const running = await boot(
+                    readListenEnv(read),
+                    '/unused',
+                    await resolveBuild(read, [], TEST_COMMIT),
+                    recordingMail(),
+                );
+                try {
+                    const { result: refusal } = await captureConsole(
+                        'warn', async () => {
+                            for (
+                                let sent = 0;
+                                sent < LISTENER_TRIES;
+                                sent++
+                            ) {
+                                const response = await fetch(
+                                    'http://127.0.0.1:'
+                                        + String(running.port)
+                                        + '/api/organizations/'
+                                        + organization + '/ideas/'
+                                        + generateIdentifier(),
+                                    {
+                                        method: 'PUT',
+                                        headers: {
+                                            'authorization':
+                                                'Bearer ' + token,
+                                            'content-type':
+                                                'application/json',
+                                            'operation-id':
+                                                generateIdentifier(),
+                                        },
+                                        body: JSON.stringify(
+                                            paddedIdea(),
+                                        ),
+                                    },
+                                );
+                                if (response.status !== 201) {
+                                    return {
+                                        status: response.status,
+                                        retryAfter: response.headers
+                                            .get('retry-after'),
+                                        body: await response.json(),
+                                    };
+                                }
+                                await response.body?.cancel();
+                            }
+                            throw new Error(
+                                String(LISTENER_TRIES)
+                                    + ' padded ideas all landed',
+                            );
+                        },
+                    );
+                    assertStrictEquals(refusal.status, 429);
+                    assert(refusal.retryAfter !== null);
+                    assertEquals(
+                        refusal.body, { error: WRITE_BUDGET_SPENT },
+                    );
+                } finally {
+                    await running.close();
+                }
+            });
+        });
+
+        // An idea whose problem statement is EDGE_PADDING bytes.
+        function paddedIdea(): Record<string, unknown> {
+            return {
+                title: 'A padded idea',
+                position: 1,
+                problem_statement: 'x'.repeat(EDGE_PADDING),
+                target_users: 't',
+                proposed_solution: 's',
+                expected_outcome: 'o',
+                success_metrics: 'm',
+                state: 'active',
+            };
+        }
 
         // Streams end before HTTP closes (spec D8), so a
         // close with a stream open waits out no drain: it

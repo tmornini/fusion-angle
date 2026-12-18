@@ -255,6 +255,7 @@ const REGISTRATION_PATTERN = 'identities/:id/registration';
 const ROTATION_PATTERN = 'identities/:id/tokens/:jti/rotation';
 const PII_PATTERN = 'identities/:id/pii';
 const IDENTITY_PATTERN = 'identities/:id';
+const IDENTITIES_ROOT = 'identities/';
 // The organization document and its versions, which the gate
 // fences to the caller's memberships, not the token's
 // organization (api/api.ts isOrganizationDocumentPath).
@@ -969,37 +970,87 @@ function unsupportedMediaTypeOf(
 // counter, per address asked for, the invitation's, per
 // organization and address, and Resend's, per invitation,
 // each with the organization's day of invitation mail
-// (api/mail.ts).
+// (api/mail.ts). A write the day's write budgets can refuse
+// (api/write-budget.ts) adds the sentence that names whose
+// count refused it to the route's own.
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
+    const own = ownTooManyRequestsOf(facts);
+    const spent = writeBudgetSpentOf(facts);
+    if (spent === undefined) {
+        return own === undefined
+            ? undefined
+            : stated(HTTP_TOO_MANY_REQUESTS, own);
+    }
+    return stated(HTTP_TOO_MANY_REQUESTS, own === undefined
+        ? spent
+        : own + ' ' + spent);
+}
+
+const UNTIL_MIDNIGHT = ', and nothing landed. Retry-After counts'
+    + ' the seconds to midnight UTC.';
+
+// Whose count refuses a write. A sign-in is the requester's
+// sign-ins, and a service's organization's too. The roster is
+// the requester's own count alone, for no service writes it.
+// An identity's own rows are the requester's, and a service's
+// organization's too. Every other write is the organization's
+// and the requester's. Forgot password's rows the system
+// identity authors, which no budget charges, and a Resend is
+// charged and never refused, for its mail may go before its
+// statement; neither carries a sentence.
+function writeBudgetSpentOf(facts: Facts): string | undefined {
+    const writes = facts.verb === 'put' || facts.verb === 'post'
+        || facts.verb === 'patch' || facts.verb === 'delete';
+    if (
+        !writes
+        || facts.pattern === PASSWORD_TICKETS_ROUTE
+        || facts.pattern === RESEND_PATTERN
+    ) {
+        return undefined;
+    }
+    if (facts.signIn) {
+        return 'Too much was written today by your sign-ins, or,'
+            + ' for a service, by its organization' + UNTIL_MIDNIGHT;
+    }
+    if (facts.pattern.startsWith(INVITATIONS_COLLECTION)) {
+        return 'Too much was written today by you' + UNTIL_MIDNIGHT;
+    }
+    if (facts.pattern.startsWith(IDENTITIES_ROOT)) {
+        return 'Too much was written today by you, or, for a'
+            + ' service, by its organization' + UNTIL_MIDNIGHT;
+    }
+    return 'Too much was written today, by the organization or by'
+        + ' you' + UNTIL_MIDNIGHT;
+}
+
+function ownTooManyRequestsOf(facts: Facts): string | undefined {
     if (facts.streams) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Over a cap on open'
-            + ' streams; Retry-After says when to try again.');
+        return 'Over a cap on open streams; Retry-After says when'
+            + ' to try again.';
     }
     if (
         facts.verb === 'post'
         && facts.pattern === INVITATIONS_COLLECTION
     ) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many'
-            + ' invitations to this address from this organization'
-            + ' within the hour, or too many invitation mails from'
-            + ' this organization within the day. Nothing landed'
-            + ' and nothing was sent. Wait, then retry.');
+        return 'Too many invitations to this address from this'
+            + ' organization within the hour, or too many invitation'
+            + ' mails from this organization within the day. Nothing'
+            + ' landed and nothing was sent. Wait, then retry.';
     }
     if (facts.pattern === RESEND_PATTERN) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many Resends of'
-            + ' this invitation within the hour, or too many'
-            + ' invitation mails from this organization within the'
-            + ' day. Nothing was sent. Wait, then retry.');
+        return 'Too many Resends of this invitation within the'
+            + ' hour, or too many invitation mails from this'
+            + ' organization within the day. Nothing was sent.'
+            + ' Wait, then retry.';
     }
     if (!facts.signIn) return undefined;
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many requests'
-            + ' from this client address within the minute, or for'
-            + ' this email address within the hour. Wait, then'
-            + ' retry.');
+        return 'Too many requests from this client address within'
+            + ' the minute, or for this email address within the'
+            + ' hour. Wait, then retry.';
     }
-    return stated(HTTP_TOO_MANY_REQUESTS, 'Too many sign-in'
-        + ' attempts from this address. Wait, then retry.');
+    return 'Too many sign-in attempts from this address. Wait,'
+        + ' then retry.';
 }
 
 // D17: the password and set-password methods are real; the

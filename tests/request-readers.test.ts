@@ -18,6 +18,9 @@ const EXCLUDED: ReadonlySet<string> = new Set([
     'api/ledger-statement-sql.ts',
     'api/schema-postgres.ts',
     'api/validators.ts',
+    // Measures the bytes a row keeps, as the storage edge
+    // does, and reads no request.
+    'api/write-budget.ts',
     'shared/ledger-statement.ts',
     'shared/http-message/credentials.ts',
     'shared/types.ts',

@@ -4,7 +4,11 @@ import {
 } from '../web-app/app/human-save-words.ts';
 import { refusalWordOf } from '../web-app/app/error-helpers.ts';
 import { HumanMember } from '../shared/types.ts';
-import { RequestError } from '../shared/http-errors.ts';
+import {
+    HTTP_TOO_MANY_REQUESTS,
+    RequestError,
+} from '../shared/http-errors.ts';
+import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
 import {
     BIO_REFUSED,
     PERSON_NAME_REFUSED,
@@ -102,6 +106,23 @@ const NO_REASONS: readonly (readonly [string, RequestError])[] = [
     ['an empty error', refusedWith(responseMessage({ error: '' }))],
 ];
 
+// A write refused because the day's budget is spent: the
+// server's reason says when to try again, and the form says
+// it. One that gives no reason keeps the form's own words.
+const BUDGET_SPENT = new RequestError(
+    WRITE_BUDGET_SPENT + ' (/x)', HTTP_TOO_MANY_REQUESTS,
+    responseMessage(
+        { error: WRITE_BUDGET_SPENT }, { 'retry-after': '3600' },
+        HTTP_TOO_MANY_REQUESTS,
+    ),
+);
+const BUDGET_REASON = 'Too much was written today, try again'
+    + ' tomorrow.';
+const TOO_MANY_UNEXPLAINED = new RequestError(
+    ' (/x)', HTTP_TOO_MANY_REQUESTS,
+    responseMessage({}, {}, HTTP_TOO_MANY_REQUESTS),
+);
+
 const PHONE = { profile: [], contact: ['phone'] };
 const TITLE_AND_PHONE = { profile: ['title'], contact: ['phone'] };
 // A 412 or an outcome unknown claims nothing of what is
@@ -119,6 +140,10 @@ const PROFILE_WORDS: readonly (readonly [string, unknown, string])[] = [
     ['410', refused(410), 'Nothing was saved. It is no longer there.'],
     ['409', refused(409), 'Nothing was saved. Try again.'],
     ['400', NAME_REFUSAL, `Nothing was saved. ${NAME_REASON}`],
+    ['a spent day\'s budget', BUDGET_SPENT,
+        `Nothing was saved. ${BUDGET_REASON}`],
+    ['a 429 with no reason', TOO_MANY_UNEXPLAINED,
+        'Nothing was saved. Try again.'],
     ...NO_REASONS.map(([name, err]) => [
         '400 with ' + name, err,
         'The changes might not have been saved. Try again.',
@@ -146,6 +171,10 @@ const CONTACT_WORDS: readonly (readonly [string, unknown, string])[] = [
     ['410', refused(410), 'Not saved: phone. It is no longer there.'],
     ['409', refused(409), 'Not saved: phone. Try again.'],
     ['400', NAME_REFUSAL, `Not saved: phone. ${NAME_REASON}`],
+    ['a spent day\'s budget', BUDGET_SPENT,
+        `Not saved: phone. ${BUDGET_REASON}`],
+    ['a 429 with no reason', TOO_MANY_UNEXPLAINED,
+        'Not saved: phone. Try again.'],
     ...NO_REASONS.map(([name, err]) => [
         '400 with ' + name, err,
         'Might not have been saved: phone. Try again.',
