@@ -34,6 +34,12 @@
     padding: var(--space-4) var(--space-6);
 }
 
+/* From 900px the row fits beside the sidebar, and the header
+    keeps the stats header's height; below, it may wrap. */
+@media (max-width: 899px) {
+    .flow-designer-header-row { flex-wrap: wrap; }
+}
+
 html[data-page="flow-detail"],
 html[data-page="flow-detail"] body {
     height: 100vh;

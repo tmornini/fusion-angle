@@ -45,7 +45,7 @@ function buildColorSwatch(
     }"></div>
     <div class="text-sm font-medium">${
         name}</div>
-    <code class="text-xs text-muted">${
+    <code class="text-xs text-muted break-anywhere">${
         variable}</code>
     </div>`;
 }

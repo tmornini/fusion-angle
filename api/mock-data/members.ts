@@ -7,6 +7,7 @@ import {
     ORGANIZATION_TWO,
     STARK_ORGANIZATION,
 } from './seed-constants.ts';
+import { seedAddress } from './seed-address.ts';
 
 // The organization admin's title at each organization it
 // holds a seat at: one person, two seats, two profiles
@@ -53,7 +54,7 @@ export function buildMembers():
         {
             id: 'MQFcPtrZPIGjMCRAXtZUnA',
             name: 'Sarah Chen',
-            email: 'sarah.chen@company.com',
+            email: seedAddress('sarah.chen'),
             title: 'Project Lead',
             department: 'Operations',
             strengths: [
@@ -76,7 +77,7 @@ export function buildMembers():
         {
             id: 'VvzFEpfYONDAsCCwNlIFCQ',
             name: 'Mike Thompson',
-            email: 'mike.thompson@company.com',
+            email: seedAddress('mike.thompson'),
             title: 'ML Engineer',
             department: 'Engineering',
             strengths: [
@@ -99,7 +100,7 @@ export function buildMembers():
         {
             id: 'zyGBRshxOnKHUfcyFRqowg',
             name: 'Jessica Park',
-            email: 'jessica.park@company.com',
+            email: seedAddress('jessica.park'),
             title: 'Data Scientist',
             department: 'Analytics',
             strengths: [
@@ -122,7 +123,7 @@ export function buildMembers():
         {
             id: 'DAjUkaBUIZbXSQeoLDZEXQ',
             name: 'David Martinez',
-            email: 'david.martinez@company.com',
+            email: seedAddress('david.martinez'),
             title: 'Backend Developer',
             department: 'Engineering',
             strengths: [
@@ -145,7 +146,7 @@ export function buildMembers():
         {
             id: 'CJrglMsNBxOWWfbihHQSeg',
             name: 'Emily Rodriguez',
-            email: 'emily.rodriguez@company.com',
+            email: seedAddress('emily.rodriguez'),
             title: 'UX Designer',
             department: 'Design',
             strengths: [
@@ -168,7 +169,7 @@ export function buildMembers():
         {
             id: 'IzdIgJaTTfIZQUudGcmdtA',
             name: 'Alex Kim',
-            email: 'alex.kim@company.com',
+            email: seedAddress('alex.kim'),
             title: 'Product Manager',
             department: 'Product',
             strengths: [
@@ -191,7 +192,7 @@ export function buildMembers():
         {
             id: 'SsVAZghfSzMZRZmxNKIizw',
             name: 'Marcus Johnson',
-            email: 'marcus@acmecorp.com',
+            email: seedAddress('marcus.johnson'),
             title: 'manager',
             department: 'Product',
             strengths: [
@@ -213,7 +214,7 @@ export function buildMembers():
         {
             id: 'jrMOZzVdWXvLgMpcHoyBTw',
             name: 'David Kim',
-            email: 'david.kim@company.com',
+            email: seedAddress('david.kim'),
             title: 'member',
             department: 'Engineering',
             strengths: [
@@ -236,7 +237,7 @@ export function buildMembers():
         {
             id: 'RPzLGrWcstxLaHoBcViPLQ',
             name: 'Lisa Wang',
-            email: 'lisa@acmecorp.com',
+            email: seedAddress('lisa.wang'),
             title: 'viewer',
             department: 'Sales',
             strengths: [
@@ -258,7 +259,7 @@ export function buildMembers():
         {
             id: 'ovKCDVqguNMVIiAyjSYeIg',
             name: 'James Miller',
-            email: 'james@acmecorp.com',
+            email: seedAddress('james.miller'),
             title: 'member',
             department: 'Engineering',
             strengths: [
@@ -280,7 +281,7 @@ export function buildMembers():
         {
             id: 'XXZruirZyAOoRpNxaDnpSA',
             name: 'Tony Stark',
-            email: 'demo@example.com',
+            email: seedAddress('tony.stark'),
             title: 'Admin',
             department: 'Product',
             strengths: [
@@ -310,14 +311,12 @@ export function buildMembers():
 // buildMembers(): that loop seeds a membership per entry
 // and assignOrganization is index-sensitive; this
 // identity's whole point is the empty membership ledger.
-// Outside email domain — every @company.com identity is a
-// seeded member.
 export function buildUnaffiliatedIdentity():
     SeedHumanMember {
     return {
         id: '_CgIO8a_dKa_WNNUSWlA2A',
         name: 'Riley Okafor',
-        email: 'riley.okafor@example.net',
+        email: seedAddress('riley.okafor'),
         title: 'Consultant',
         department: 'Advisory',
         strengths: [

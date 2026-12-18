@@ -36,6 +36,8 @@ import {
     withHeldRequests,
 } from './fixtures.ts';
 import { registryUrl } from '../../web-app/app/browser-drive.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 
 const browser = useBrowser();
 
@@ -68,7 +70,7 @@ const NEW_EMAIL = 'ann.newcomer@example.com';
 const NEW_NAME = 'Ann Newcomer';
 const NEW_PASSWORD = 'correct horse battery staple';
 // A seeded person with a password and no seat at Stark.
-const DAVID_EMAIL = 'david.martinez@company.com';
+const DAVID_EMAIL = seedAddress('david.martinez');
 const RILEY = buildUnaffiliatedIdentity();
 
 const MAILED_LINK = new RegExp(

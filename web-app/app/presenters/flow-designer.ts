@@ -526,7 +526,7 @@ export class FlowDesignerPresenter {
 class="flow-designer">
 <div class="flow-designer-header">
 <div class="${
-    'flex items-center gap-4'
+    'flow-designer-header-row flex items-center gap-4'
 }">
 <button
     class="btn btn-ghost btn-icon"

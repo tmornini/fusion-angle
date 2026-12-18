@@ -14,7 +14,8 @@ import {
     type WorkOrderTab,
 } from '../app/presenters/index.ts';
 import { initTabs } from '../app/dialog.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace, repaintPanel } from
+    '../app/card-picker.ts';
 import {
     INSTANCE_CONFLICT_NOTICE,
 } from '../app/presenters/record-detail.ts';
@@ -342,20 +343,9 @@ export class WorkOrderBox {
     // so a gesture never latches a read it could not show.
     #paint(read: WorkOrderRead, page: SafeHtml): void {
         this.#read = read;
-        const focused = document.activeElement;
-        const heldTab = focused instanceof HTMLElement
-            && this.#el.contains(focused)
-            ? focused.dataset['tab']
-            : undefined;
-        // A tab that held focus hands it to the tab painted
-        // in its place; any other control, to the box.
-        repaintPanel(this.#el, () => {
+        repaintInPlace(this.#el, () => {
             setHtml(this.#el, page);
             initTabs('[data-tab]', '.tab-panel', 'active');
-            if (heldTab !== undefined) {
-                $(`[data-tab="${heldTab}"]`, this.#el)
-                    ?.focus({ preventScroll: true });
-            }
         });
     }
 

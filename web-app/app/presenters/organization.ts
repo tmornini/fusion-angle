@@ -263,7 +263,7 @@ function buildPage(
     <div class="organization-overview">
         ${buildPageHeader(headerActions)}
         ${buildOverviewCard(organization, stats, identity)}
-        <div id="objectives-box"></div>
+        <div id="objectives-box" tabindex="-1"></div>
         <div class="organization-usage">
             ${buildUsageCard(organization, stats)}
         </div>

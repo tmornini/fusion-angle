@@ -97,9 +97,11 @@ import {
     TIER_PROJECTS_LIMIT,
     TIER_IDEAS_LIMIT,
 } from './seed-constants.ts';
+import { seedAddress } from './seed-address.ts';
 import {
     daysFromNow,
     humanMemberPoolsByOrganization,
+    now,
     pickHumanMember,
     seedIdentifier,
 } from './seed-kit.ts';
@@ -409,7 +411,7 @@ export const mockStateFieldValues: StateFieldValueEntity[] = [
         id: 'NgDFoYnvUQUoXHdTgLHqVA',
         state_event_id: WO01_REVIEW_EVENT_ID,
         attribute_id: fEmail,
-        value: 'onboard@acme.com',
+        value: seedAddress('onboard'),
     },
     {
         id: 'lZYDJpDRuccNsrUiAPLxSA',
@@ -1238,7 +1240,7 @@ export function bootstrapCurrentMemberPiiBody():
     Record<string, unknown> {
     return {
         name: 'Tony Stark',
-        email: 'demo@example.com',
+        email: seedAddress('tony.stark'),
         phone: '+1 (555) 123-4567',
         bio: 'Passionate about building'
             + ' products that solve'
@@ -1962,7 +1964,9 @@ export function buildMockDataInvocations():
     const scoreProjectOrganizationById = new Map(
         scoreProjects.map(p => [p.id, p.organization_id]),
     );
-    const scoreRows = buildSeedScoreRows(scoreProjects, pools);
+    const scoreRows = buildSeedScoreRows(
+        scoreProjects, pools, now,
+    );
     for (const row of scoreRows.baselines) {
         const key = seedMessagePairKey(
             'projects/:id/objective-baseline-scores/:sid',

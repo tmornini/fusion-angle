@@ -383,8 +383,9 @@ Each entry carries its oracle.
   concatenation (`'approval-send-back' + '-feedback'`),
   so a grep for the whole id finds not even the render,
   and `grep -rn "\-feedback'"` finds no read: the confirm path
-  (`web-app/ideas/idea-panel.ts:307-324` → `transitionIdea`
-  → `postIdeaStateChange`) has no feedback parameter, so
+  (`web-app/ideas/idea-panel.ts:350-355` →
+  `handleSendBackConfirm` → `transitionIdea` →
+  `postIdeaStateChange`) has no feedback parameter, so
   whatever a reviewer types is thrown away. No
   TEST-PLAN case claims the feedback survives. Oracle: a
   Layer 1 test asserting the typed feedback reaches the
@@ -594,15 +595,14 @@ Each entry carries its oracle.
   the head's `state`, or a PUT whose `flow_graph` drops the
   head's `state`, is refused at the gate.
   Rank: 1L · I · C2
-- The next deploy wipes and reseeds. A seat stored
-  before this branch, by an organization admin's
-  direct seat or revoked → accepted, keeps its head.
-  Its body does not tell it apart, and nothing in the
-  product reads its history. The deploy that ships
-  this branch saves a new FA_JWT_HMAC_SIGNING_KEY in
-  the web service, then runs ./bin/deploy --render
-  TOKEN --commit SHA --postgres mock-data|bootstrap
-  (operator's approval, 2026-12-13).
+- The deploy that ships the seeded addresses wipes and
+  reseeds. Stored seeds keep the old addresses, so the
+  documented sign-ins would answer 401, and mail to a
+  seeded person would go to a domain the product does
+  not own. The operator saves a new
+  FA_JWT_HMAC_SIGNING_KEY in the web service, then runs
+  ./bin/deploy --render TOKEN --commit SHA --postgres
+  mock-data|bootstrap.
   Oracle: the operator confirms that the deploy of a
   master SHA at or past this branch's merge ran with
   --postgres; the master session then removes this
@@ -834,8 +834,8 @@ Each entry carries its oracle.
   Rank: 1L · VI · C2
 - A failed first load skips the `?instance=` scroll.
   `openRecord` scrolls once, after its `load`
-  (`web-app/records/record-panel.ts:154-157`); when that
-  load fails, the Try Again render (`retry` at `:285`) draws
+  (`web-app/records/record-panel.ts:169-172`); when that
+  load fails, the Try Again render (`retry` at `:303`) draws
   the rows and nothing scrolls to the linked one.
   Oracle: a Layer 2 test fails the first instances read,
   clicks Try Again, and finds the linked row in view
@@ -903,6 +903,30 @@ Each entry carries its oracle.
   reads every inbox card one line tall at 1280×800 and
   `scrollWidth <= innerWidth` at 320px
   Rank: 2 · V · C2
+- The dashboard scrolls sideways from 768 to 1148 px.
+  Its page is 1149 px wide there, sidebar included, and
+  one column is not enough: at 768 that is 805. Three
+  rules change together, and the widths are measured
+  again: the two-column gate at 768
+  (`web-app/app/styles/pages-dashboard.css`); the restack
+  of the score row, which stops at 767
+  (`.objective-aggregates-card .score-row`,
+  `web-app/app/styles/responsive.css`); and the drill
+  row's fixed tracks from 768 up, `16.5rem 110px
+  minmax(0, 1fr) 9.5rem` (`.objective-drill .score-row`,
+  `web-app/app/styles/components-metrics.css`). Oracle:
+  `tests/browser/window-width.test.ts` finds the
+  dashboard no wider than its window at 768 and 1024
+  Rank: 2 · V · C2
+- The flow designer's Record select is squeezed at 900 px.
+  From 900 px the header row stays on one line
+  (`web-app/app/styles/pages-flow-detail.css`), and there
+  the Record select shrinks to 128 px and cuts its
+  record's name off. Its header test stops at 800.
+  Oracle: `tests/browser/flow-canvas-box.test.ts` 'the
+  designer header keeps its controls whole in a narrow
+  window' at 900 finds the select as wide as its name
+  Rank: 2 · V · C1
 - A latched write aligned to RFC 9110 §13.1.1. When
   its `If-Match` fails, the RFC lets the origin answer
   2xx if it can verify that the requested state change
@@ -1027,48 +1051,37 @@ Each entry carries its oracle.
   outcome is never resent. A latched save answers 412,
   and an error carries its response
   (`RequestError.response`, `shared/http-errors.ts`),
-  yet a page that holds a message
-  and is refused keeps the stale head
-  (`web-app/ideas/idea-panel.ts`, `web-app/ideas/index.ts`,
+  yet an edit form that is refused keeps the stale head
+  (`web-app/ideas/idea-panel.ts`,
   `web-app/projects/project-panel.ts`,
-  `web-app/projects/index.ts`,
-  `web-app/records/record-panel.ts`,
-  `web-app/records/index.ts`, and
-  `web-app/organization/index.ts`),
-  so every
-  retry refuses until a bell refetch or a reload; the
-  members page reads the member again on Cancel after an
-  ignored refresh or a failed save, which brings back
-  the profile head and the PII head together, though
-  `stale` can be cleared under a newer ignored refresh:
-  a save's reload, ticketed before a later refresh, can
-  land after that refresh was ignored while the form
-  was open, and it then clears `stale`, so read mode
-  shows the page's own head while a newer one is
-  stored, until the next bell (spec Decision 6, which
-  has a reload that lands clear it, allows this; the fix
-  idea records the highest ignored ticket and reads
-  again when a reload lands below it), `cancelEdit`
-  clears `stale` before its re-read lands, so a failed
-  re-read leaves no flag, and the members page's `void
-  refresh(…)` calls (the bell subscription,
-  `reportSaveFault` in read mode, and `cancelEdit`)
-  surface a failed read through the unhandled-rejection
-  floor (`initErrorSurfacing`,
-  `web-app/app/error-helpers.ts`), not `reportFault`:
-  the toast appears, but without the gesture's name; the
-  drag reorders surface nothing on a refusal (ideas,
+  `web-app/records/record-panel.ts`, and
+  `web-app/organization/index.ts`), and while the form
+  stays open a ring is held too, so every retry in it
+  refuses, ring or not; closing it reads again where a
+  ring came, else a reload is needed; the members page
+  reads the member again when its form closes after a
+  failed save (`reportSaveFault`,
+  `web-app/members/member-panel.ts`), and a refused
+  confirm on a panel reads that panel again at once; a
+  read that a ring starts and that fails surfaces through
+  the unhandled-rejection floor (`initErrorSurfacing`,
+  `web-app/app/error-helpers.ts`), not `reportFault`
+  (ideas, projects, members, and identities): the toast
+  appears, but without the gesture's name, and the panel
+  keeps its last paint until the next ring; the
+  drag reorders keep the stale head too, and surface
+  nothing on a refusal (ideas,
   projects, records, organization); the
   flow save's per-attempt read and `postFlowUndo`'s
   read-on-412 are the model; and a held-item miss also
   says nothing: a drop's handler returns when the item
-  it held is gone (`web-app/ideas/index.ts:242`,
-  `web-app/records/index.ts:176`,
-  `web-app/projects/index.ts:203`,
-  `web-app/organization/index.ts:264`), as do the
+  it held is gone (`web-app/ideas/index.ts:344`,
+  `web-app/records/index.ts:229`,
+  `web-app/projects/index.ts:297`,
+  `web-app/organization/index.ts:333`), as do the
   objective
   reactivate and archive clicks
-  (`web-app/organization/index.ts:334`, `:503`) — no
+  (`web-app/organization/index.ts:401`, `:575`) — no
   error, since a ring's repaint landing mid-gesture has
   already resolved the list and a drop reverts visually,
   but nothing tells the person the gesture did nothing.
@@ -1294,7 +1307,7 @@ measurement, and internal work.
   modal fails to open with an error toast instead of
   rendering —
   `client/objectives.ts:268`, `:302` (the revision's
-  `nowUtc()`), `web-app/projects/project-panel.ts:873-936`,
+  `nowUtc()`), `web-app/projects/project-panel.ts:957-1020`,
   and the throw at
   `web-app/app/presenters/project-score-history.ts:206-211`
   Rank: 2 · I · C1
@@ -1347,19 +1360,6 @@ measurement, and internal work.
   and click empty canvas — each keeping the zoomed
   camera
   Rank: 2 · I · C1
-- The Flow Designer page overflows sideways at 800x700.
-  Its header outgrows the window, the page's
-  `scrollWidth` is 835, and its canvas runs 465 px wide
-  against the stats page's 430, so the stats page's
-  canvas parity with the designer is promised only
-  where the designer's header and page fit
-  (FLOW-CANVAS.md `## Stats variant`; the parity tests
-  run at 900x700 and up). A designer change of its own.
-  Oracle: a Layer 2 test in
-  `tests/browser/flow-canvas-box.test.ts` finds the
-  designer's `scrollWidth` 800 at 800x700 and its canvas
-  as wide as the stats canvas
-  Rank: 2 · I · C1
 - The top-bar bell keeps its invitation count after a
   refused accept until the next navigation: notifying
   would re-run the page's pending-only refresh and drop
@@ -1369,14 +1369,14 @@ measurement, and internal work.
   Rank: 2 · I · C1
 - The Add-Member dialog keeps its AI model across a
   reopen: `clearAddMemberFields` resets every field but
-  `#ai-model` (`web-app/members/index.ts:479-485`).
+  `#ai-model` (`web-app/members/index.ts:529-535`).
   Oracle: reopening
   the dialog after an AI create shows the Model picker
   at its placeholder
   Rank: 2 · I · C1
 - A whitespace-only name passes the members page check
-  (`web-app/members/index.ts:679` tests the untrimmed
-  value, then trims), and `validateServiceDocumentBody`
+  (`web-app/members/index.ts:750` and `:794` test the
+  untrimmed value, then trim), and `validateServiceDocumentBody`
   and `validateAiAgentDocumentBody` accept `''`
   (`asString`, `shared/json-assert.ts:54`). Oracle: both
   gates refuse an empty name, and the page checks the
@@ -1386,8 +1386,8 @@ measurement, and internal work.
   "New instance" on the Records page sends the creating
   PATCH (`putRecordInstance`) on the click
   (`handleNewInstance`,
-  `web-app/records/record-panel.ts:628-662`), and Cancel
-  only returns to reading (`:539-541`), so a cancelled
+  `web-app/records/record-panel.ts:675-709`), and Cancel
+  only returns to reading (`:586-591`), so a cancelled
   instance stays stored, written without the person
   asking to keep it. Mint the id on the click and send
   the creating PATCH on the first Save; TEST-PLAN R17
@@ -1416,7 +1416,7 @@ measurement, and internal work.
   Rank: 2 · I · C1
 - A ring during a flow-stats drag ends the drag. Every
   repaint of the stats aborts the last render's
-  listeners (`web-app/flows/stats.ts:301-302`), the
+  listeners (`web-app/flows/stats.ts:266-267`), the
   window's `pointermove` and `pointerup` among them
   (`web-app/app/flow-stats-pan-zoom.ts:158-217`), so a
   ring that lands while the person pans with Auto Fit
@@ -1458,7 +1458,7 @@ measurement, and internal work.
   (`web-app/invitations/index.ts:97-99`, `:109-113`), so
   a read that rejects there is an unhandled rejection:
   the surfacing floor toasts it
-  (`web-app/app/error-helpers.ts:122-139`) and the last
+  (`web-app/app/error-helpers.ts:131-148`) and the last
   paint stands, with nothing to retry. Two refreshes
   that overlap have no order, so the last to answer
   paints last, even where it was read first, and one in
@@ -1475,15 +1475,16 @@ measurement, and internal work.
   beside it, and one read follows the first
   Rank: 2 · I · C1
 - A subscriber guards no read in flight. A ring starts
-  a read in every subscriber whatever is already in
-  flight (`reloadRecord`,
-  `web-app/records/record-panel.ts:297`; `reloadIdea`,
-  `web-app/ideas/idea-panel.ts:178`; the members page's
-  `rereadMembers`), so two rings a fold apart can
-  overlap, and the last answer to land paints last, even
-  where it was read first. The subscription API is void
-  callbacks across every page, so the guard is one rule
-  for all of them. Oracle: a ring that arrives while a
+  a read of every page's list whatever is already in
+  flight (`refresh`, `web-app/ideas/index.ts`; the
+  members page's `rereadMembers`), so two rings a fold
+  apart can overlap, and the last answer to land paints
+  last, even where it was read first. The six panels
+  `RingReader` (`web-app/app/ring-reader.ts`) reads for
+  are guarded; the lists, and the pages with no panel,
+  are not. The subscription API is void callbacks across
+  every page, so the guard is one rule for all of them.
+  Oracle: a ring that arrives while a
   subscriber's read is in flight starts no second read
   beside it; one read follows the first
   Rank: 2 · I · C2
@@ -1491,10 +1492,10 @@ measurement, and internal work.
   ring that lands in between. The members page
   subscribes inside `loadInto`'s `onData`, after
   `getMembers` and the profile round trip
-  (`web-app/members/index.ts:175-179`), the records list
+  (`web-app/members/index.ts:207-211`), the records list
   after its load's `getRecords`
-  (`web-app/records/index.ts:154`), and the ideas list in
-  `onIdeasLoaded` (`web-app/ideas/index.ts:232`); a
+  (`web-app/records/index.ts:167`), and the ideas list in
+  `onIdeasLoaded` (`web-app/ideas/index.ts:251`); a
   write that commits after the read was answered and
   rings before the subscription reaches no subscriber,
   and the page stays stale until the next ring. The bus
@@ -1884,7 +1885,7 @@ measurement, and internal work.
   `api/authorization.ts:153`) behind a generic
   "Failed to save organization". The 403 branch's
   "admin-only" comment (`web-app/organization/
-  index.ts:350`) is stale. Read the role from the
+  index.ts:446`) is stale. Read the role from the
   session's claim roles and draw Edit only for an
   organization admin; Add objective stays, since
   members write objectives. TEST-PLAN V9 gains "no
@@ -1898,12 +1899,12 @@ measurement, and internal work.
   Rank: 2 · V · C1
 - A flow-stats stepper click drops focus to the body.
   Stepping the path re-renders the stats bar
-  (`web-app/flows/stats.ts:539`), and `renderUpdate`
+  (`web-app/flows/stats.ts:504`), and `renderUpdate`
   replaces the whole bar
   (`web-app/app/presenters/flow-stats.ts:307`), so Enter
   or a click on Next leaves the keyboard user on the
   body. A ring keeps focus on the stepper
-  (`focusedControlOf`, `web-app/flows/stats.ts:206`); the
+  (`repaintInPlace`, `web-app/app/card-picker.ts`); the
   person's own step does not. It predates the bell.
   Oracle: Enter on Next, and a click on it, leave focus
   on Next while it is enabled
@@ -1911,18 +1912,13 @@ measurement, and internal work.
 - A ring's in-place repaint drops what the person
   selected inside a panel. A painted panel reads again
   and paints over itself on every ring
-  (`reloadRecord`, `web-app/records/record-panel.ts:297`;
-  `reloadIdea`, `web-app/ideas/idea-panel.ts:178`), so
-  a text selection in it is lost, and focus on a control
-  the repaint replaces moves to the panel, even when the
-  read changed nothing the panel shows; any writer in
-  the organization now rings it. The flow stats bar
-  already keeps the focused control across a ring
-  (`focusedControlOf`, `web-app/flows/stats.ts:206`):
-  the records and ideas panels want the same principle.
+  (`repaintInPlace`, `web-app/app/card-picker.ts`), which
+  keeps its scroll and its focused control, but a text
+  selection in it is lost, even when the read changed
+  nothing the panel shows; any writer in the organization
+  rings it.
   Oracle: a ring whose read changes nothing in the open
-  panel leaves its nodes, the selection, and focus as
-  they were
+  panel leaves its nodes and the selection as they were
   Rank: 2 · V · C1
 - The stopped toast at the identity's stream cap says to
   reload, and a reload meets the same cap. An identity
@@ -2392,7 +2388,7 @@ measurement, and internal work.
   `page failed to init`. The empty ideas list arms
   `subscribeOnce` (`client/channels.ts:114-118`), whose
   next wake, a ring or a same-tab idea write, re-runs
-  `init` (`web-app/ideas/index.ts:65`). A same-tab idea
+  `load` (`web-app/ideas/index.ts`). A same-tab idea
   write waking the empty list is accepted: the bell
   reaches the browser spec, R11. Where no
   `#ideas-list` remains, `$required` throws and
@@ -2582,7 +2578,7 @@ measurement, and internal work.
   (`web-app/app/presenters/ai-member-detail.ts:22`,
   `presenters/member.ts:25`) read the provider-model
   catalog (`api/provider-models.ts`); and the record
-  panel (`web-app/records/record-panel.ts:67`) derives
+  panel (`web-app/records/record-panel.ts:70-72`) derives
   claim roles (`api/authorization.ts`) — the two `api/`
   modules the page graph reaches today. The catalog and
   the claim-role derivation are both sides' and belong
@@ -3027,7 +3023,7 @@ measurement, and internal work.
   opens `<html>` and finds `rel="icon"`; it is red on
   `web-app/index.html` today.
   Rank: 4 · III · C1
-- DESIGN-SYSTEM.md:308 names the cascade's builder
+- DESIGN-SYSTEM.md:398 names the cascade's builder
   `./build`; the script is `./bin/build`. Oracle:
   `grep -n '\./build' DESIGN-SYSTEM.md` is empty.
   Rank: 4 · III · C1
@@ -3092,12 +3088,12 @@ measurement, and internal work.
   changes. It needs a bearer per requester, minted by
   a simulated login whose own pairs land too, and the
   seed runs without the signing key
-  (`tests/pg-seed.test.ts:432`). It is within reach:
+  (`tests/pg-seed.test.ts:443`). It is within reach:
   in the API documentation overhaul's review, a
   sign-in answered through `handleRequest` on memory,
   and the seed's own write bodies
   (`buildMockDataInvocations`,
-  `api/mock-data/seed-message-pairs.ts:1230`), re-sent
+  `api/mock-data/seed-message-pairs.ts:1299`), re-sent
   there with `If-Match`, answered 200 on 11 of 12 PUT
   routes; the invitation item answered 400, so that
   body is one the gate refuses today. Its cost is not
@@ -3335,18 +3331,18 @@ measurement, and internal work.
 - The walk's stop path still has gaps a FAIL can
   slip through. J2's DEFERRED branch says the master
   tears the stack down "out of band"
-  (`TEST-PLAN.md:8521`) and names no method, so the
+  (`TEST-PLAN.md:9226`) and names no method, so the
   master may reach for the `kill` the walk bans; name
   `docker compose down` for the walk's project. K8's
-  already-exited branch scores J1 FAIL (`:7583`) and
+  already-exited branch scores J1 FAIL (`:8274`) and
   leaves K8's own score unstated; mark it DEFERRED.
-  J1 blames "a detached launch (A3)" (`:8511`), but a
+  J1 blames "a detached launch (A3)" (`:9216`), but a
   detached K8 restore fails the same way; name both.
-  J1's EPERM sentence is circular (`:8512`, "FAIL if
+  J1's EPERM sentence is circular (`:9217`, "FAIL if
   the harness stop itself fails"); say a sandbox
   EPERM that fails the harness stop is FAIL. J1's
   output "ends with `Terminated: 15`, then" the
-  `Removed` lines (`:8509`); say it shows the one and
+  `Removed` lines (`:9213`); say it shows the one and
   ends with the other. Oracle: a walk scores J1 and
   J2 from the text alone, with no `kill` in the
   master's transcript.
@@ -3566,13 +3562,13 @@ measurement, and internal work.
     the registry alone (`tests/page-registry.test.ts`), and
     `tests/server-zip-metafile.test.ts` regex-checks the
     build scripts and walks one `deno info` graph
-  - The mock-data reveal's 12 printed lines carry
-    `demo@example.com` and `sarah.chen@company.com` by
+  - The mock-data reveal's 12 printed lines carry the
+    addresses of Tony Stark and Sarah Chen
+    (`seedAddress`, `api/mock-data/seed-address.ts`) by
     name, not merely a count of 12 (A3) — Layer 1,
     `tests/pg-seed.test.ts` `'mock-data seed prints every
-    human sign-in'`; every `demo@example.com` assertion
-    there sits on a `'bootstrap'` call or the synthetic
-    formatter test
+    human sign-in'`; the one `demo@example.com` left
+    there is the synthetic formatter test's
   - The live root redirect — exactly one transition, and
     a navigated URL that is never `auth/` or `snapshots/`
     (A4) — Layer 2, a CDP test under `tests/browser/`;
@@ -4152,7 +4148,7 @@ measurement, and internal work.
     (`web-app/app/presenters/record-detail.ts:120`) —
     Layer 1, zero tests; it builds the
     id-plus-readable-values projection
-    `records/record-panel.ts:191` reads for R16's Instances
+    `records/record-panel.ts:222` reads for R16's Instances
     list
   - The exact conflict-notice text (R17, R19) — Layer 1,
     importing `INSTANCE_CONFLICT_NOTICE` in
@@ -4360,15 +4356,10 @@ measurement, and internal work.
   (name lie —
   `tests/adapters-record-instances.test.ts`,
   `tests/api-instances-create.test.ts`); member
-  detail's redundant reads (`refresh` on every member
-  bell, `web-app/members/member-panel.ts:304-308`,
-  `:457-484`, beside the save's own re-read at
-  `:822`; the reload landing rule, with its ticket
-  guard, `readLanded`, `stale = false`, state, and
-  rerender, now appears three times, in
-  `saveHumanMember`, `saveAIMember`, and
-  `saveServiceMember`, where one `landReload` would hold
-  it); `#noteMutation` / `history()` beside
+  detail's redundant reads (`reloadMember` on every
+  member bell, `web-app/members/member-panel.ts`, beside
+  the save's own re-read in `showSaved`);
+  `#noteMutation` / `history()` beside
   `advanceHistory`
   (`web-app/app/presenters/flow-designer.ts:200-206`);
   the shell's hand-kept copy of the reveal header
@@ -4701,7 +4692,7 @@ measurement, and internal work.
   shared across holders — `flowSaves` sends one head to
   every subscriber (`client/flow-mutations.ts:545`,
   `:73`), a page holds messages in its state
-  (`web-app/organization/index.ts:204`), and values keep
+  (`web-app/organization/index.ts:207`), and values keep
   theirs in `message` fields
   (`client/flow-queries.ts:26`,
   `client/work-orders-queries.ts:121`) — and no caller
@@ -4716,7 +4707,7 @@ measurement, and internal work.
   `client/objectives.ts:244`,
   `client/project-scoring.ts:206`,
   `web-app/dashboard/index.ts:50`, and
-  `web-app/organization/index.ts:183`); `flowSaves`
+  `web-app/organization/index.ts:186`); `flowSaves`
   subscribers each decode a whole flow to read its `id`
   (`client/flow-mutations.ts:74`); the flows binding
   render decodes each record twice
@@ -4724,14 +4715,14 @@ measurement, and internal work.
   `bindableRecords` at
   `web-app/app/presenters/flow-designer-view.ts:457`);
   presenters decode per render
-  (`web-app/app/presenters/organization-objectives.ts:108`,
+  (`web-app/app/presenters/organization-objectives.ts:110`,
   `project-objectives.ts:102`,
   `dashboard-objective-aggregates.ts:86`,
   `idea-conversion.ts:105` and `:640`, and
   `web-app/ideas/convert.ts:244`); and the organization
   page decodes each objective again per pass
-  (`web-app/organization/index.ts:185`, `:191`,
-  `:210-211`, `:218-220`). Oracle: a profile of flows,
+  (`web-app/organization/index.ts:186`, `:188`, `:194`,
+  `:214`, `:221-223`). Oracle: a profile of flows,
   projects, and records names
   the cost before any change, and each reduction lands
   with its readyMs before and after

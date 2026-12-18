@@ -1,7 +1,11 @@
-import { assert, assertStrictEquals } from '@std/assert';
 import {
-    useBrowser, withAdminPage, withHeldRequests,
-    writeBehindPages,
+    assert, assertEquals, assertStrictEquals,
+} from '@std/assert';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
+import {
+    rewriteBehind, stays, stored, useBrowser, valuesSeen,
+    watchValues, withAdminPage, withHeldRequests, writeBehindPages,
     type Origin, type Page,
 } from './fixtures.ts';
 import { registryUrl } from
@@ -24,6 +28,8 @@ const TITLE_INPUT = `document.getElementById(`
     + `'project-edit-title')`;
 const SAVE_SCORES = `document.querySelector(`
     + `'#project-panel [data-action="save-objectives"]')`;
+// Time enough for a repaint that should not come.
+const HELD_MS = 400;
 // layout.css's .mobile-header: 3.5rem at a 16px root.
 const PHONE_HEADER_PX = 56;
 
@@ -266,15 +272,17 @@ Deno.test(
             );
             await press(other, '#project-save-btn');
             await untilToast(other, 'Project saved');
-            // The first tab has read the project again, behind
-            // its open form.
             await page.until(
                 `${nameOnCard(CUSTOMER_SEGMENTATION)}`
-                + ` === 'Renamed Elsewhere'`
-                + ` && document.querySelector(`
-                + `'${objectives} [data-painted]') === null`,
-                'the card renamed and the objectives repainted',
+                + ` === 'Renamed Elsewhere'`,
+                'the card renamed',
             );
+            // The first tab reads the project when its form
+            // closes: the objectives stay as painted.
+            const painted = `document.querySelector(`
+                + `'${objectives} [data-painted]') !== null`;
+            await stays(page, painted, HELD_MS);
+            assert(await page.evaluate<boolean>(painted));
             assertStrictEquals(
                 await page.evaluate<string>(`${TITLE_INPUT}.value`),
                 'Half typed',
@@ -970,8 +978,8 @@ function pressFocused(page: Page, id: string): Promise<unknown> {
 }
 
 Deno.test(
-    'a repaint that takes the focused control leaves focus on'
-    + ' the panel',
+    'Edit and Cancel leave focus on the panel, and a bell on its'
+    + ' control',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await openProjects(page, origin);
@@ -1001,8 +1009,11 @@ Deno.test(
                 + ` && b.dataset.painted === undefined; })()`,
                 'the panel repainted',
             );
-            assert(
-                await page.evaluate<boolean>(FOCUS_ON_PANEL),
+            assertStrictEquals(
+                await page.evaluate<string>(
+                    'document.activeElement.id',
+                ),
+                'project-edit-btn',
                 'after the bell',
             );
         });
@@ -1082,6 +1093,155 @@ async () => {
                 + `'fetch:project-panel-content', 'measure').length`,
             ),
             1,
+        );
+    });
+});
+
+const SEGMENTATION_PATH = `organizations/${STARK_ORGANIZATION}`
+    + `/projects/${CUSTOMER_SEGMENTATION}`;
+const LIVE_SLIDER = '#project-panel .actual-slider'
+    + ':not([disabled])';
+const SLIDER_VALUE =
+    `document.querySelector('${LIVE_SLIDER}')?.value`;
+
+// Moves a slider as a key press does.
+function slide(page: Page, value: string): Promise<unknown> {
+    return page.evaluate(
+        `(() => { const s = document.querySelector(`
+        + `'${LIVE_SLIDER}'); s.value = ${JSON.stringify(value)};`
+        + ` for (const type of ['input', 'change']) {`
+        + ` s.dispatchEvent(new Event(type, { bubbles: true }));`
+        + ` } })()`,
+    );
+}
+
+// Another person's rename, once the list has shown it.
+async function renameBehind(
+    page: Page, origin: Origin, title: string,
+): Promise<void> {
+    await rewriteBehind(origin, SEGMENTATION_PATH, { title });
+    await page.until(
+        `${nameOnCard(CUSTOMER_SEGMENTATION)}`
+        + ` === ${JSON.stringify(title)}`,
+        'the card renamed',
+    );
+}
+
+Deno.test(
+    'a moved slider outlives another person\'s write',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openProjects(
+                page, origin, 'id=' + CUSTOMER_SEGMENTATION,
+            );
+            await page.waitFor(LIVE_SLIDER);
+            const painted = await page.evaluate<string>(
+                SLIDER_VALUE,
+            );
+            await slide(page, '-44');
+            await renameBehind(page, origin, 'Renamed Behind');
+            await stays(page, SLIDER_VALUE, HELD_MS);
+            assertStrictEquals(
+                await page.evaluate<string>(SLIDER_VALUE), '-44',
+            );
+            // Put back, it lets the paint through.
+            await slide(page, painted);
+            await page.until(
+                `${PANEL_NAME} === 'Renamed Behind'`,
+                'the panel renamed',
+            );
+        });
+    },
+);
+
+Deno.test(
+    'saving scores shows what another person wrote meanwhile',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openProjects(
+                page, origin, 'id=' + CUSTOMER_SEGMENTATION,
+            );
+            await page.waitFor(LIVE_SLIDER);
+            await slide(page, '-44');
+            await renameBehind(page, origin, 'Renamed Behind');
+            await stays(page, SLIDER_VALUE, HELD_MS);
+            await watchValues(page, '#project-panel', SLIDER_VALUE);
+            await press(
+                page, '#project-panel '
+                + '[data-action="save-objectives"]',
+            );
+            await page.until(
+                `${PANEL_NAME} === 'Renamed Behind'`
+                + ` && ${SLIDER_VALUE} === '-44'`
+                + ` && ${SAVE_SCORES}.disabled`,
+                'the panel renamed and the score saved',
+            );
+            await stays(page, SLIDER_VALUE, HELD_MS);
+            // The paint read before the save never showed.
+            assertEquals(await valuesSeen(page), ['-44']);
+        });
+    },
+);
+
+// The confirm names the newest head, whoever wrote it while
+// the dialog was open.
+Deno.test(
+    'archiving after another person\'s write lands',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openProjects(
+                page, origin, 'id=' + CUSTOMER_SEGMENTATION,
+            );
+            await page.waitFor(LIVE_SLIDER);
+            await slide(page, '-44');
+            await press(
+                page, '#project-panel [data-action="archive"]',
+            );
+            await page.waitFor('#archive-dialog[open]');
+            await renameBehind(page, origin, 'Renamed Behind');
+            await sleep(HELD_MS);
+            await press(page, '[data-action="confirm-archive"]');
+            await page.until(
+                `document.querySelector('#archive-dialog[open]')`
+                + ` === null`,
+                'the dialog closed',
+            );
+            const now = await stored(origin, SEGMENTATION_PATH);
+            assertStrictEquals(now.state, 'archived');
+            assertStrictEquals(now.title, 'Renamed Behind');
+        });
+    },
+);
+
+Deno.test('a refused archive is told once', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openProjects(
+            page, origin, 'id=' + CUSTOMER_SEGMENTATION,
+        );
+        await press(page, '#project-panel [data-action="archive"]');
+        await page.waitFor('#archive-dialog[open]');
+        await origin.withBellMuted(() => rewriteBehind(
+            origin, SEGMENTATION_PATH, { title: 'Renamed Behind' },
+        ));
+        await press(page, '[data-action="confirm-archive"]');
+        const toasts =
+            `document.querySelectorAll('.toast-error').length`;
+        await page.until(`${toasts} > 0`, 'the refusal');
+        await stays(page, toasts, HELD_MS);
+        assertStrictEquals(await page.evaluate<number>(toasts), 1);
+        // The refusal read the project again: the next try
+        // names the newest head.
+        await page.until(
+            `${PANEL_NAME} === 'Renamed Behind'`,
+            'the panel renamed',
+        );
+        await press(page, '#project-panel [data-action="archive"]');
+        await page.waitFor('#archive-dialog[open]');
+        await press(page, '[data-action="confirm-archive"]');
+        await pollUntil(
+            'the project archived', EMPTY_STATE_TIMEOUT_MS,
+            async () => (await stored(origin, SEGMENTATION_PATH))
+                .state === 'archived' || null,
         );
     });
 });

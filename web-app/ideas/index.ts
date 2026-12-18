@@ -26,7 +26,9 @@ import {
     openIdea,
     openIdeaId,
     ideaIsEditing,
+    leaveIdea,
     reloadIdea,
+    ringIdeaPanel,
 } from './idea-panel.ts';
 import {
     getIdeas,
@@ -71,6 +73,23 @@ let picker: CardPicker | null = null;
 export async function init(
     params?: Record<string, string>,
 ): Promise<void> {
+    populateIcons([
+        ['#create-btn-icon', iconPlus(ICON_SIZE.base, '')],
+    ]);
+    $('#create-idea-btn', document)
+        ?.addEventListener(
+            'click',
+            () => navigateTo('idea-create'),
+            { signal },
+        );
+    await load(params);
+}
+
+// The page's reads, which Try Again and the first idea of an
+// empty list run again; what init binds stays bound once.
+async function load(
+    params?: Record<string, string>,
+): Promise<void> {
     const teamListEl = $required(
         '#ideas-list', document,
     );
@@ -84,7 +103,7 @@ export async function init(
         container: teamListEl,
         skeleton: buildSkeleton('card-list', 4),
         fetch: () => getIdeas(ctx),
-        retry: () => init(params),
+        retry: () => load(params),
         emptyState: {
             icon: iconLightbulb(ICON_SIZE['2xl'], ''),
             title: 'No Ideas Yet',
@@ -104,7 +123,7 @@ export async function init(
                 // The first idea change, this tab's
                 // write or a ring, reads the list again.
                 subscribeOnce(
-                    subscribeIdeaChanges, init,
+                    subscribeIdeaChanges, () => load(),
                     err => handlePageLoadError(
                         'ideas', err,
                     ),
@@ -118,16 +137,6 @@ export async function init(
         },
     });
 
-    populateIcons([
-        ['#create-btn-icon', iconPlus(ICON_SIZE.base, '')],
-    ]);
-
-    $('#create-idea-btn', document)
-        ?.addEventListener(
-            'click',
-            () => navigateTo('idea-create'),
-            { signal },
-        );
     await opened;
 }
 
@@ -206,7 +215,7 @@ function onIdeasLoaded(
     );
     panelEl = panel;
     panel.classList.remove('hidden');
-    initIdeaPanel(panel, signal);
+    initIdeaPanel(panel, rereadPanel, signal);
     const cards: CardPicker = new CardPicker({
         list: teamListEl,
         panel,
@@ -356,9 +365,8 @@ function isListed(ideas: readonly Idea[], id: string): boolean {
     return ideas.some(idea => idea.idForLink() === id);
 }
 
-// A write here or in another tab: list again, then read the
-// open idea again. An idea that has left the list, archived,
-// gives way to the first card, unless its form is open.
+// A write here or in another tab: list again, then ring the
+// panel, which reads now or when its form closes.
 async function refresh(): Promise<void> {
     if (!ideaState || !listEl || !picker) return;
     const updated = await getIdeas(
@@ -369,12 +377,23 @@ async function refresh(): Promise<void> {
     );
     rerenderIdeas();
     fillSubmissions(updated);
+    ringIdeaPanel();
+}
+
+// The open idea again. One that has left the list, archived,
+// gives way to the first card.
+async function rereadPanel(): Promise<void> {
+    if (!ideaState) return;
     const open = openIdeaId();
-    if (open !== null && isListed(updated, open)) {
+    if (open !== null && isListed(ideaState.ideas, open)) {
         await reloadIdea();
         return;
     }
-    if (ideaIsEditing()) return;
+    leaveIdea(openFirstIdea);
+}
+
+function openFirstIdea(): void {
+    if (!picker) return;
     const first = picker.firstId();
     if (first === null) {
         const panel = panelEl;
@@ -382,9 +401,8 @@ async function refresh(): Promise<void> {
         return;
     }
     putAddress(itemAddress(getHref(), first));
-    const opened = openIdea(first);
+    void openIdea(first);
     picker.markOpen();
-    await opened;
 }
 
 function rerenderIdeas(): void {

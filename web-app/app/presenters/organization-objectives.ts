@@ -76,12 +76,14 @@ export class OrganizationObjectivesPresenter {
             `;
         }
         return html`
-            <ul class="objective-list"
-                data-list="active">
-                ${this.#active.map(
-                    o => this.#row(o, false),
-                )}
-            </ul>
+            <div data-active-objectives>
+                <ul class="objective-list"
+                    data-list="active">
+                    ${this.#active.map(
+                        o => this.#row(o, false),
+                    )}
+                </ul>
+            </div>
         `;
     }
 

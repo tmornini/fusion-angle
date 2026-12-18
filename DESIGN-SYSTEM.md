@@ -41,9 +41,10 @@ wherever the designer's header keeps its natural height:
   16 px root. The designer's header is padding 2 × 1rem, three
   1.5rem switches, two 0.5rem gaps, and a 1 px rule, in
   `border-box`: 32 + 72 + 16 + 1. That is the designer's
-  natural height and its `min-height`, not a cap: below about
-  860 px a long flow name wraps and grows the designer's
-  header, so there the two canvases are not promised equal.
+  natural height and its `min-height`, not a cap: below
+  900 px its controls wrap onto a second row where they do
+  not fit and grow the header, so there the two canvases
+  are promised equally wide and not equally high.
   The stats header takes the token as its fixed `height` from
   md up, and as its `min-height` on phones.
 - `--width-flow-tools: 3rem` — the designer's tool column: a
@@ -244,9 +245,12 @@ Whether the panel is under the list is asked of the
 layout (`isUnder`), never of a breakpoint named again in
 script, and a pick then scrolls to the panel. A repaint
 never drops focus to `<body>`: a card that held focus
-hands it to its item's card (`repaintCards`), and a panel
-that loses the control holding focus takes it itself
-(`repaintPanel`), so each panel carries `tabindex="-1"`.
+hands it to its item's card (`repaintCards`), a panel read
+again in place hands it to the control drawn in the old
+one's place and stays scrolled where it was
+(`repaintInPlace`), and a panel that draws no such control
+takes it itself (`repaintPanel`), so each panel carries
+`tabindex="-1"`.
 The address names the open item through `itemAddress`
 (`web-app/app/item-address.ts`).
 
@@ -256,14 +260,14 @@ its list does is under it'; tests/item-address.test.ts
 tests/browser/ideas.test.ts 'the arrow keys walk the cards
 and open them', 'under the list the arrow keys move focus
 only', 'under the list a card click scrolls to the panel',
-'a repaint that takes the focused control leaves focus on
-the panel', and 'a list repaint keeps focus on its card';
+'Edit and Cancel leave focus on the panel, and a bell on
+its control', and 'a list repaint keeps focus on its card';
 tests/browser/flows.test.ts 'the arrow keys walk the cards
 and open them'; tests/browser/records.test.ts 'the arrow
 keys on a reorder handle move its card and open nothing';
 tests/browser/workbox-box.test.ts 'the arrow keys walk the
-rows and open them' and 'a bell's repaint leaves focus in
-the box'.
+rows and open them' and 'a bell's repaint leaves focus on
+its control'.
 
 When groups exist, use native `<optgroup label>` —
 introducing case: AI-member model picker
@@ -355,7 +359,19 @@ Stroke 2px; color inherits. `ICON_SIZE` extends
 Named: `sm` 640px, `md` 768px, `lg` 1024px, `xl`
 1280px. `layout.css` shows and hides chrome;
 `responsive.css` carries grid-column, visibility, and
-reduced-motion.
+reduced-motion. A page's own sheet loads after it and
+wins, so `pages-dashboard.css` lays the dashboard out at
+every width. 900px is the flow designer header's alone.
+
+No page scrolls sideways at 390 or 320 px. A row of chips
+or buttons wraps (`flex-wrap`), a read-only value breaks
+(`break-anywhere`), and a part that must be wide scrolls
+in its own box, which `.main-content`'s `min-width: 0`
+lets it do.
+
+Pin: tests/browser/window-width.test.ts 'no page outgrows
+a 390 px phone', 'no page outgrows a 320 px phone', and 'a
+wide part scrolls inside its page'.
 
 ## Motion and elevation
 

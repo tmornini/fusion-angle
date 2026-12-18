@@ -5,6 +5,8 @@
 // (FA_STATIC_ROOT).
 
 import { handleRequest } from '../../api/api.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 import { MemoryStorageBackend } from
     '../../api/backend-memory.ts';
 import {
@@ -48,7 +50,9 @@ import { HTTP_CREATED } from '../../shared/http-errors.ts';
 import { generateIdentifier } from
     '../../shared/identifier.ts';
 import { apiRequest } from '../http-fixtures.ts';
+import { GET, PUT } from '../in-page-facade.ts';
 import { testHashPassword } from '../mock-seed.ts';
+import { operationIdHeader } from '../operation-id-header.ts';
 import { MAIL_TEST_ORIGIN } from '../fixtures/mail-handler.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { organizationToken } from
@@ -71,8 +75,8 @@ import {
     waitPageReady,
 } from '../../web-app/app/browser-drive.ts';
 
-export const ADMIN_EMAIL = 'demo@example.com';
-export const SECOND_EMAIL = 'sarah.chen@company.com';
+export const ADMIN_EMAIL = seedAddress('tony.stark');
+export const SECOND_EMAIL = seedAddress('sarah.chen');
 export const VIEWPORT = { width: 1280, height: 800 };
 const CONDITION_TIMEOUT_MS = 10_000;
 const DRAG_STEPS = 8;
@@ -507,6 +511,35 @@ export async function writeBehindPages(
                 + response.status,
         );
     }
+}
+
+type Stored = Readonly<Record<string, unknown>>;
+
+// What a document holds now, as the demo admin reads it.
+export async function stored(
+    origin: Origin, path: string,
+): Promise<Stored> {
+    return (await GET<Stored>(
+        origin.db, path, await adminToken(), operationIdHeader(),
+    )).body().toValue();
+}
+
+// Another person's save: the document as it is read now,
+// with `change`, latched on that read.
+export async function rewriteBehind(
+    origin: Origin, path: string, change: Stored,
+): Promise<void> {
+    const token = await adminToken();
+    const read = await GET<Stored>(
+        origin.db, path, token, operationIdHeader(),
+    );
+    const { id: _id, ...body } = read.body().toValue();
+    await PUT(
+        origin.db, path, { ...body, ...change }, token,
+        operationIdHeader([
+            ['If-Match', read.query('header.etag').toText()],
+        ]),
+    );
 }
 
 export type Point = { readonly x: number; readonly y: number };
@@ -1101,6 +1134,58 @@ export async function stays(
             );
         }
     }
+}
+
+// Each value the expression shows from now on, kept in the
+// page: a MutationObserver under `root` reads it again at
+// every change, so a paint repaired before the next sample
+// is seen. One watch to a page; valuesSeen reads it.
+export async function watchValues(
+    page: Page, root: string, expression: string,
+): Promise<void> {
+    await page.evaluate(`(() => {
+        const shown = () => (${expression});
+        const seen = [shown()];
+        window.faValuesSeen = seen;
+        new MutationObserver(() => {
+            const now = shown();
+            if (now !== seen.at(-1)) seen.push(now);
+        }).observe(document.querySelector(${JSON.stringify(root)}), {
+            childList: true, subtree: true, characterData: true,
+        });
+    })()`);
+}
+
+export function valuesSeen(page: Page): Promise<unknown[]> {
+    return page.evaluate<unknown[]>('window.faValuesSeen');
+}
+
+// Counts each navigation the page begins from now on, in
+// the tab's session storage, which outlives the document:
+// one click bound twice begins two.
+export async function countNavigations(page: Page): Promise<void> {
+    await page.evaluate(`(() => {
+        sessionStorage.faNavigations = '0';
+        navigation.addEventListener('navigate', () => {
+            sessionStorage.faNavigations = String(
+                Number(sessionStorage.faNavigations) + 1);
+        });
+    })()`);
+}
+
+export function navigationsCounted(page: Page): Promise<string> {
+    return page.evaluate<string>('sessionStorage.faNavigations');
+}
+
+// Leaves the page on a blank document. What the page
+// before it had in flight ends with it, so a hold begun
+// next pauses no request of a document that is gone, which
+// Chrome would refuse to continue.
+export async function blank(page: Page): Promise<void> {
+    await page.navigate('about:blank');
+    await page.until<boolean>(
+        `location.href === 'about:blank'`, 'a blank page',
+    );
 }
 
 // A request the page sends, as a hold's predicate sees it.

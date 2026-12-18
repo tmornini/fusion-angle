@@ -2,7 +2,7 @@ import {
     $, $required, getRequiredAttribute,
 } from '../app/dom.ts';
 import { navigateTo } from '../app/navigation.ts';
-import { repaintPanel } from '../app/card-picker.ts';
+import { repaintInPlace } from '../app/card-picker.ts';
 import {
     buildSkeleton,
     loadInto,
@@ -198,41 +198,6 @@ async function load(host: HTMLElement): Promise<void> {
     });
 }
 
-// The name of the control the person is on, so a repaint
-// can hand focus to the one it draws in its place: the path
-// stepper by its direction, a zoom button by its action, any
-// other by its id. Null where focus is outside the stats or
-// on nothing so named.
-function focusedControlOf(host: HTMLElement): string | null {
-    const held = document.activeElement;
-    if (!(held instanceof HTMLElement) || !host.contains(held)) {
-        return null;
-    }
-    const stepper = held.getAttribute('data-stepper');
-    if (stepper !== null) {
-        return `[data-stepper="${CSS.escape(stepper)}"]`;
-    }
-    const action = held.getAttribute('data-action');
-    if (action !== null) {
-        return `[data-action="${CSS.escape(action)}"]`;
-    }
-    return held.id === '' ? null : '#' + CSS.escape(held.id);
-}
-
-// A repaint of the stats leaves the person where they were:
-// focus on a control goes to the one the repaint draws in
-// its place. Where it draws none, or one disabled, the stats
-// take focus, as any panel's repaint gives it (repaintPanel).
-function repaintStats(host: HTMLElement, repaint: () => void): void {
-    const control = focusedControlOf(host);
-    repaintPanel(host, repaint);
-    if (control === null) return;
-    const successor = host.querySelector<HTMLElement>(control);
-    if (successor !== null && !successor.matches(':disabled')) {
-        successor.focus({ preventScroll: true });
-    }
-}
-
 // The painted stats, read again and painted over in place.
 // A flow gone since reads as a first load of it would; any
 // other failed read keeps what is painted and says so.
@@ -245,7 +210,7 @@ async function reload(host: HTMLElement): Promise<void> {
         if (readIsGone(err)) {
             renderListeners?.abort();
             renderListeners = null;
-            repaintStats(host, () => {
+            repaintInPlace(host, () => {
                 paintLoadFailure(
                     host, err, () => void load(host),
                 );
@@ -263,7 +228,7 @@ async function reload(host: HTMLElement): Promise<void> {
     }
     const selected =
         now.model.pathEntries[now.ui.selectedPathIndex];
-    repaintStats(host, () => {
+    repaintInPlace(host, () => {
         paintStats(host, stats, {
             selectedPath: selected === undefined
                 ? null

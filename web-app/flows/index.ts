@@ -18,8 +18,10 @@ import {
 } from '../app/icons.ts';
 import { navigateTo } from '../app/navigation.ts';
 import { subscribeResize } from '../app/adapters/index.ts';
-import { CardPicker, repaintPanel } from
-    '../app/card-picker.ts';
+import {
+    CardPicker, repaintInPlace, repaintPanel,
+} from '../app/card-picker.ts';
+import { RingReader } from '../app/ring-reader.ts';
 import { createPageAbort } from '../app/page-lifecycle.ts';
 import { reportFault } from '../app/error-helpers.ts';
 import {
@@ -73,6 +75,7 @@ let listEl: HTMLElement | null = null;
 let panelEl: HTMLElement | null = null;
 let picker: CardPicker | null = null;
 let stopPreviewResize: (() => void) | null = null;
+let rings: RingReader | null = null;
 // The open drawing's zoom: it opens showing the whole flow
 // (its fit), never larger than the designer draws it, and
 // the zoom bar steps it by the designer's step between its
@@ -171,6 +174,14 @@ async function onFlowsLoaded(
     panel.addEventListener(
         'pointerdown', onPreviewPress, { signal },
     );
+    rings = new RingReader({
+        // The panel holds no form.
+        holdsRead: () => false,
+        holdsPaint: () =>
+            panel.querySelector('[data-panning]') !== null,
+        reread: rereadPanel,
+        closes: document,
+    }, signal);
     subscribeFlowChanges(() => void refresh());
 
     const named = params?.id;
@@ -225,7 +236,7 @@ async function openFlow(id: string): Promise<void> {
     const listed = flows.find(f => f.summary.id === id);
     if (!listed) return;
     const ctx = sessionContext();
-    await repaintPanel(panel, () => loadInto({
+    await rings?.reading(() => repaintPanel(panel, () => loadInto({
         container: panel,
         skeleton: buildSkeleton('detail', 1),
         fetch: () => readFlow(ctx, id),
@@ -234,7 +245,7 @@ async function openFlow(id: string): Promise<void> {
             if (openId !== id) return;
             paintFlow(panel, id, listed, read);
         },
-    }));
+    })));
 }
 
 // What the panel paints of one flow.
@@ -299,7 +310,15 @@ async function reloadFlow(id: string): Promise<void> {
     }
     const listed = flows.find(f => f.summary.id === id);
     if (openId !== id || listed === undefined) return;
-    repaintPanel(panel, () => paintFlow(panel, id, listed, read));
+    rings?.paint(() => {
+        // Another flow opened while this paint waited.
+        if (openId !== id) return;
+        const camera = previewCamera(panel);
+        repaintInPlace(
+            panel, () => paintFlow(panel, id, listed, read),
+        );
+        if (camera !== null) keepCamera(panel, camera);
+    });
 }
 
 // A bound record is one of the organization's: a record a
@@ -460,6 +479,67 @@ function zoomPreview(preview: HTMLElement, zoom: number): void {
     }
 }
 
+// Where the person has the drawing: its zoom, and the point
+// of it, in its own units, at the middle of the box.
+type PreviewCamera = {
+    readonly zoom: number;
+    readonly x: number;
+    readonly y: number;
+};
+
+// Where the box's middle is, and how far it sits into the
+// drawing, on the screen.
+function previewMiddle(
+    preview: HTMLElement, svg: SVGSVGElement,
+): { readonly x: number; readonly y: number } {
+    const box = preview.getBoundingClientRect();
+    const drawing = svg.getBoundingClientRect();
+    return {
+        x: box.left + preview.clientWidth / 2 - drawing.left,
+        y: box.top + preview.clientHeight / 2 - drawing.top,
+    };
+}
+
+function previewParts(panel: HTMLElement) {
+    const preview = panel.querySelector<HTMLElement>(
+        '#flow-preview',
+    );
+    const svg = preview?.querySelector('svg');
+    return preview && svg instanceof SVGSVGElement
+        ? { preview, svg }
+        : null;
+}
+
+// Null at the fit, which shows the whole drawing: nobody
+// moved it, and a repaint fits it again.
+function previewCamera(panel: HTMLElement): PreviewCamera | null {
+    const parts = previewParts(panel);
+    if (parts === null || previewZoom === previewFit) return null;
+    const { preview, svg } = parts;
+    const view = svg.viewBox.baseVal;
+    const middle = previewMiddle(preview, svg);
+    return {
+        zoom: previewZoom,
+        x: view.x + middle.x / previewZoom,
+        y: view.y + middle.y / previewZoom,
+    };
+}
+
+function keepCamera(
+    panel: HTMLElement, camera: PreviewCamera,
+): void {
+    const parts = previewParts(panel);
+    if (parts === null) return;
+    const { preview, svg } = parts;
+    zoomPreview(preview, Math.max(previewFit, camera.zoom));
+    const view = svg.viewBox.baseVal;
+    const middle = previewMiddle(preview, svg);
+    preview.scrollLeft +=
+        (camera.x - view.x) * previewZoom - middle.x;
+    preview.scrollTop +=
+        (camera.y - view.y) * previewZoom - middle.y;
+}
+
 // A zoom bar button: a step out or in, the whole flow, or
 // the designer's size.
 function onZoomClick(e: MouseEvent): void {
@@ -509,6 +589,7 @@ function onPreviewPress(e: PointerEvent): void {
         preview.addEventListener(type, () => {
             delete preview.dataset.panning;
             press.abort();
+            rings?.release();
         }, { signal: press.signal });
     }
 }
@@ -524,13 +605,18 @@ function onStatsClick(e: MouseEvent): void {
     });
 }
 
-// A write changed what the page shows: list again. The
-// painted flow, still listed, repaints in place; one not yet
-// painted opens; with the open one gone, the first listed
-// opens, or with none the panel empties.
+// A write changed what the page shows: list again, then
+// ring the panel.
 async function refresh(): Promise<void> {
     flows = await getFlowsWithProjectNames(sessionContext());
     renderList();
+    rings?.ring();
+}
+
+// The painted flow, still listed, repaints in place; one not
+// yet painted opens; with the open one gone, the first
+// listed opens, or with none the panel empties.
+async function rereadPanel(): Promise<void> {
     if (openId !== null && isListed(openId) && openGraph !== null) {
         await reloadFlow(openId);
         return;

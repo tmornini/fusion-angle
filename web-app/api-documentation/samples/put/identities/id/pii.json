@@ -32,13 +32,13 @@
           ],
           [
             "content-length",
-            "179"
+            "193"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"name\":\"Sarah Chen\",\"email\":\"sarah.chen@company.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}"
+          "text": "{\"name\":\"Sarah Chen\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}"
         }
       },
       "response": {
@@ -50,7 +50,7 @@
           ],
           [
             "content-length",
-            "209"
+            "223"
           ],
           [
             "content-type",
@@ -88,10 +88,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\",\"email\":\"sarah.chen@company.com\",\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"name\":\"Sarah Chen\",\"phone\":\"+1 (555) 201-3847\"}"
+          "text": "{\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"name\":\"Sarah Chen\",\"phone\":\"+1 (555) 201-3847\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/pii\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Sarah Chen\",\"email\":\"sarah.chen@company.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/pii\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"name\":\"Sarah Chen\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}'"
     }
   ]
 }

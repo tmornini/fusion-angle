@@ -1,11 +1,11 @@
-import { assert, assertEquals, assertNotEquals } from '@std/assert';
+import { assertEquals, assertNotEquals } from '@std/assert';
 import {
     type Origin, type Page, type PausedRequest, stays, useBrowser,
-    withAdminPage, withHeldRequests,
+    valuesSeen, watchValues, withAdminPage, withHeldRequests,
+    writeBehindPages,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
-import { sleep } from '../../web-app/app/cdp-client.ts';
 import {
     ORGANIZATION_TWO,
     STARK_ORGANIZATION,
@@ -82,18 +82,31 @@ Deno.test(
                     title.select();
                 })()`);
                 await page.type(EDITED_TITLE);
-                await page.click('#member-save-btn');
-                await page.until(
-                    `[...document.querySelectorAll(`
-                    + `'.toast')].some(t => t.textContent`
-                    + `.includes('Member saved'))`,
-                    'Member saved toast',
+                // A save that changes no contact detail sends
+                // the profile alone.
+                let piiPuts = 0;
+                await withHeldRequests(
+                    page, '*/identities/*',
+                    (request) => {
+                        if (isPiiPut(request)) piiPuts += 1;
+                        return false;
+                    },
+                    async () => {
+                        await page.click('#member-save-btn');
+                        await page.until(
+                            `[...document.querySelectorAll(`
+                            + `'.toast')].some(t => t.textContent`
+                            + `.includes('Member saved'))`,
+                            'Member saved toast',
+                        );
+                        await page.until(
+                            `document.querySelector(`
+                            + `'#member-title') === null`,
+                            'read mode',
+                        );
+                    },
                 );
-                await page.until(
-                    `document.querySelector(`
-                    + `'#member-title') === null`,
-                    'read mode',
-                );
+                assertEquals(piiPuts, 0);
                 assertEquals(
                     await page.evaluate<string | undefined>(
                         PAGE_TITLE,
@@ -205,13 +218,7 @@ function isPiiPut(request: PausedRequest): boolean {
         && request.url.endsWith('/pii');
 }
 
-// The organization admin's detail page in edit mode, its
-// title and phone edited: the title rides the profile hop,
-// the phone the contact hop. Both are set in one task, so a
-// bell's repaint drops neither.
-async function editTitleAndPhone(
-    page: Page, origin: Origin,
-): Promise<void> {
+async function openAdmin(page: Page, origin: Origin): Promise<void> {
     await page.navigate(registryUrl(
         origin.baseUrl,
         'members',
@@ -219,6 +226,13 @@ async function editTitleAndPhone(
     ));
     await page.ready('members');
     await page.waitFor('#member-edit-btn');
+}
+
+// Opens the form and edits the title and the phone: the
+// title rides the profile hop, the phone the contact hop.
+// Both are set in one task, so a bell's repaint drops
+// neither.
+async function editTitleAndPhone(page: Page): Promise<void> {
     await page.evaluate(`document.querySelector(`
         + `'#member-edit-btn').click()`);
     await page.waitFor('#member-title');
@@ -248,7 +262,8 @@ Deno.test(
                 const token = await organizationToken(
                     ADMIN_MEMBER_ID, STARK_ORGANIZATION,
                 );
-                await editTitleAndPhone(page, origin);
+                await openAdmin(page, origin);
+                await editTitleAndPhone(page);
                 await withHeldRequests(
                     page, '*/identities/*', isPiiPut,
                     async (hold) => {
@@ -259,8 +274,9 @@ Deno.test(
                             `[...document.querySelectorAll(`
                             + `'.toast-error')].some(t => t`
                             + `.textContent.includes(`
-                            + `'Failed to save member'))`,
-                            'Failed to save member toast',
+                            + `'Saved: title. Might not have been'`
+                            + ` + ' saved: phone. Try again.'))`,
+                            'which half was lost',
                         );
                         assertEquals(
                             await page.evaluate<boolean>(
@@ -311,84 +327,37 @@ const PAGE_PHONE = `[...document.querySelectorAll(`
 const STAY_MS = 1500;
 
 // The refresh's admin-seat read, which it sends after its
-// member read has answered.
+// member read has answered. The list beside the panel reads
+// its roster at the same address.
 function isSeatsRead(request: PausedRequest): boolean {
     return request.method === 'GET'
         && request.url.includes('/memberships/?state=accepted');
 }
 
-// The refreshes the profile's write starts before the
-// contact hop lands: one by the local send, and one when the
-// stream rings the writer's tab for that same write (bell
-// reaches the browser, Decision 11). The page hears every
-// member channel with one handler, so the ring, which
-// wakes them all at once, is one refresh.
-const REFRESHES_BEFORE_CONTACT_HOP = 2;
-// The members list beside the panel hears those same two
-// with one handler of its own, and reads its roster at the
-// seats read's own address once for each.
-const LIST_READS_BEFORE_CONTACT_HOP = 2;
+// One ring, read by the panel and by the list.
+const SEATS_READS_OF_A_RING = 2;
 
-// The profile's bell starts refreshes whose member reads
-// answer before the contact hop lands. Held at their next
-// read, they resolve after the save's reload: none may bring
-// back the phone the page's own write replaced.
+// A bell's refresh whose member read answered before the
+// edit began, held at its next read until the save has
+// landed: it may not bring back the phone the save replaced.
 Deno.test(
-    'a refresh sent before the contact hop never undoes the save',
+    'a refresh sent before the edit never undoes the save',
     async () => {
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                await editTitleAndPhone(page, origin);
-                // Which request each held one is, in order.
-                const kinds: string[] = [];
+                await openAdmin(page, origin);
                 await withHeldRequests(
-                    page, '*/api/*',
-                    (request) => {
-                        const kind = isPiiPut(request)
-                            ? 'pii'
-                            : isSeatsRead(request)
-                            ? 'seats'
-                            : undefined;
-                        if (kind !== undefined) kinds.push(kind);
-                        return kind !== undefined;
-                    },
+                    page, '*/api/*', isSeatsRead,
                     async (hold) => {
+                        await writeBehindPages(origin);
+                        await hold.heldAtLeast(
+                            SEATS_READS_OF_A_RING,
+                        );
+                        hold.stopHolding();
+                        await editTitleAndPhone(page);
                         await page.evaluate(`document.querySelector(`
                             + `'#member-save-btn').click()`);
-                        // A seats read is sent only once its
-                        // refresh's member read has answered,
-                        // which the held contact hop precedes.
-                        await hold.heldAtLeast(
-                            1 + REFRESHES_BEFORE_CONTACT_HOP
-                            + LIST_READS_BEFORE_CONTACT_HOP,
-                        );
-                        // A surplus refresh would be held in
-                        // this window too, and counted.
-                        await sleep(STAY_MS);
-                        hold.stopHolding();
-                        // The list's reads go out at once, so
-                        // they may come before the contact hop.
-                        assertEquals([...kinds].sort(), [
-                            'pii',
-                            ...Array(
-                                REFRESHES_BEFORE_CONTACT_HOP
-                                + LIST_READS_BEFORE_CONTACT_HOP,
-                            ).fill('seats'),
-                        ]);
-                        // Each held request, in the order it
-                        // was held: the contact hop goes on
-                        // now, and the seats reads once the
-                        // save has landed.
-                        const seats: string[] = [];
-                        let pii: string | undefined;
-                        for (const kind of kinds) {
-                            const id = await hold.next();
-                            if (kind === 'pii') pii = id;
-                            else seats.push(id);
-                        }
-                        assert(pii !== undefined, 'the contact hop');
-                        await hold.release(pii);
                         await page.until(
                             `[...document.querySelectorAll(`
                             + `'.toast')].some(t => t.textContent`
@@ -399,18 +368,16 @@ Deno.test(
                             + JSON.stringify(EDITED_PHONE),
                             'saved, in read mode, with the new phone',
                         );
-                        for (const id of seats) {
-                            await hold.release(id);
-                        }
+                        await watchValues(
+                            page, '#member-panel', PAGE_PHONE,
+                        );
+                        await hold.releaseHeld();
                         await stays(page, PAGE_PHONE, STAY_MS);
                     },
                 );
-                assertEquals(
-                    await page.evaluate<string | undefined>(
-                        PAGE_PHONE,
-                    ),
-                    EDITED_PHONE,
-                );
+                // The old phone was never painted, not even
+                // for a moment before a later read repaired it.
+                assertEquals(await valuesSeen(page), [EDITED_PHONE]);
             },
         );
     },

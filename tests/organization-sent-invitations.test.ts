@@ -132,9 +132,6 @@ Deno.test(
                 if (selector === '#organization-content') {
                     return shell;
                 }
-                if (selector === '#objectives-box') {
-                    return shell;
-                }
                 if (selector === '#sent-invitations-box') {
                     return sentBox;
                 }

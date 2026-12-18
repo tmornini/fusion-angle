@@ -17,7 +17,7 @@ export function buildReadonlyField(
                 'label mb-2 flex'
                 + ' items-center gap-2'
             }">${icon ?? html``} ${label}</p>
-            <p class="text-sm">
+            <p class="text-sm break-anywhere">
                 ${displayText(value)}
             </p>
         </div>`;

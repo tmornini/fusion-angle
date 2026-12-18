@@ -4,10 +4,11 @@
 // SAME computation feeds both the seed's row writes and pass 1's
 // pre-tx pair formation (seed-message-pairs.ts). Pure: no
 // Math.random, no store read. The Friday window reads the
-// shared seed clock `now` (start of the current UTC day), not
-// a second clock, so the Honolulu pass and a same-day re-seed
-// agree. deterministicScore is a hash over its seed string,
-// and every project fact (organization_id, state) arrives
+// clock its caller passes, the shared seed clock `now` (start
+// of the current UTC day), not a second clock, so the
+// Honolulu pass and a same-day re-seed agree.
+// deterministicScore is a hash over its seed string, and
+// every project fact (organization_id, state) arrives
 // already resolved (buildScoreSeedProjects,
 // seed-message-pairs.ts) rather than read back from a
 // transaction.
@@ -38,7 +39,6 @@ import { MS_PER_DAY } from '../../shared/types.ts';
 import {
     isoFromMs,
     deterministicScore,
-    now,
     pickHumanMember,
 } from './seed-kit.ts';
 import { seedHashKey } from
@@ -74,16 +74,22 @@ export interface SeedScoreRows {
 }
 
 // Sixteen weekly actuals on committed projects. The
-// newest Friday is the seed clock's own Friday when
-// that UTC day is Friday, otherwise the Friday before
-// it, then fifteen older ones. Clock time is an
-// America/New_York business hour, spread across the
-// sixteen weeks. One entry in ten slips forward onto
-// Saturday, Sunday, or Monday. Each series wanders,
-// then climbs, and both stretches start on a week of
-// their own. One objective per project stays neutral
-// or falls, rotating so every objective's mean climbs.
+// newest Friday is the latest whose Monday ends before
+// the seed clock's UTC day, then fifteen older ones,
+// so every reading sits before the seed clock and a
+// save made after seeding is the newest. Clock time
+// is an America/New_York business hour, spread across
+// the sixteen weeks. One entry in ten slips forward
+// onto Saturday, Sunday, or Monday. Each series
+// wanders, then climbs, and both stretches start on a
+// week of their own. One objective per project stays
+// neutral or falls, rotating so every objective's mean
+// climbs.
 const WEEKLY_ACTUALS = 16;
+// Saturday, Sunday, Monday: the furthest a reading
+// slips past its Friday.
+const MAX_DAY_SLIP = 3;
+const DAYS_PER_WEEK = 7;
 const BUSINESS_ZONE = 'America/New_York';
 const OPEN_MINUTE = 9 * 60;
 const DAY_MINUTES = 8 * 60;
@@ -97,7 +103,10 @@ function clampScore(score: number): number {
 function fridayAnchors(
     today: Date,
 ): readonly number[] {
-    const back = (today.getUTCDay() + 2) % 7;
+    const sinceFriday = (today.getUTCDay() + 2) % DAYS_PER_WEEK;
+    const back = sinceFriday > MAX_DAY_SLIP
+        ? sinceFriday
+        : sinceFriday + DAYS_PER_WEEK;
     const newest = Date.UTC(
         today.getUTCFullYear(),
         today.getUTCMonth(),
@@ -110,7 +119,7 @@ function fridayAnchors(
         ago--
     ) {
         anchors.push(
-            newest - ago * 7 * MS_PER_DAY,
+            newest - ago * DAYS_PER_WEEK * MS_PER_DAY,
         );
     }
     return anchors;
@@ -355,10 +364,11 @@ function actualScore(
 export function buildSeedScoreRows(
     projects: readonly ScoreSeedProject[],
     pools: ReadonlyMap<Id, readonly Id[]>,
+    today: Date,
 ): SeedScoreRows {
     const baselines: SeedScoreRow[] = [];
     const actuals: SeedScoreRow[] = [];
-    const anchors = fridayAnchors(now);
+    const anchors = fridayAnchors(today);
     let approvedOrdinal = 0;
     let archivedOrdinal = 0;
 
@@ -461,7 +471,7 @@ export function buildSeedScoreRows(
                             ? deterministicScore(
                                 entryKey + ':day',
                                 1,
-                                3,
+                                MAX_DAY_SLIP,
                             )
                             : 0;
                     const minuteKey = daySlip === 0

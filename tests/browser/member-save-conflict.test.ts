@@ -1,7 +1,8 @@
 import { assert, assertEquals } from '@std/assert';
 import {
     adminToken, type Origin, type Page, type PausedRequest,
-    useBrowser, withAdminPage, withHeldRequests,
+    rewriteBehind, stays, stored, useBrowser, withAdminPage,
+    withHeldRequests,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
@@ -19,11 +20,12 @@ import { operationIdHeader } from '../operation-id-header.ts';
 // the page came from: a save over another organization
 // admin's newer write is refused, never lost.
 const browser = useBrowser();
+// Time enough for a read that should not come.
+const HELD_MS = 400;
 // Claude Opus 4.8, seeded at Stark.
 const AI_ID = 'wUkEhqRIJPaecPaeCOKZUg';
 // The signed-in organization admin.
 const PERSON_ID = 'XXZruirZyAOoRpNxaDnpSA';
-const REFUSAL = 'If-Match does not match';
 
 type Stored = Readonly<Record<string, unknown>>;
 
@@ -39,6 +41,8 @@ type Kind = {
     readonly shown: string;
     readonly savedToast: string;
     readonly failedToast: string;
+    // What a save over a newer write says.
+    readonly refusal: string;
 };
 
 // The text read mode shows beside the label that reads
@@ -99,6 +103,8 @@ const KINDS = {
         shown: shownBeside('Description'),
         savedToast: 'AI member saved',
         failedToast: 'Failed to save AI member',
+        refusal: 'Failed to save AI member: this changed since'
+            + ' you opened it',
     },
     service: {
         open: async (page, origin) => openDetail(
@@ -110,6 +116,8 @@ const KINDS = {
         shown: shownBeside('Description'),
         savedToast: 'Service member saved',
         failedToast: 'Failed to save service member',
+        refusal: 'Failed to save service member: this changed'
+            + ' since you opened it',
     },
     person: {
         open: (page, origin) => openDetail(page, origin, PERSON_ID),
@@ -118,33 +126,11 @@ const KINDS = {
         input: '#member-title',
         shown: shownBeside('Title'),
         savedToast: 'Member saved',
-        failedToast: 'Failed to save member',
+        failedToast: 'This member changed since you opened it',
+        refusal: 'This member changed since you opened it.'
+            + ' Cancel to see what is stored, then edit again.',
     },
 } as const satisfies Record<string, Kind>;
-
-async function stored(origin: Origin, path: string): Promise<Stored> {
-    return (await GET<Stored>(
-        origin.db, path, await adminToken(), operationIdHeader(),
-    )).body().toValue();
-}
-
-// Another organization admin's save: the document as it is
-// read now, with `change`, latched on that read.
-async function rewriteBehind(
-    origin: Origin, path: string, change: Stored,
-): Promise<void> {
-    const token = await adminToken();
-    const read = await GET<Stored>(
-        origin.db, path, token, operationIdHeader(),
-    );
-    const { id: _id, ...body } = read.body().toValue();
-    await PUT(
-        origin.db, path, { ...body, ...change }, token,
-        operationIdHeader([
-            ['If-Match', read.query('header.etag').toText()],
-        ]),
-    );
-}
 
 // Ends the member's seat, latched on its read.
 async function removeMembership(
@@ -283,9 +269,7 @@ async function refusesSupersededSave(kind: Kind): Promise<void> {
         const path = await saveOverTheirs(page, origin, kind);
         const errors = await errorsOnceSettled(page, kind);
         assert(
-            errors.some((text) => text.includes(
-                `${kind.failedToast}: ${REFUSAL}`,
-            )),
+            errors.some((text) => text.includes(kind.refusal)),
             `no refusal among ${JSON.stringify(errors)}`,
         );
         assertEquals(await fieldValue(page, kind), 'Mine');
@@ -366,8 +350,7 @@ Deno.test(
                     await toastAppears(page, '.toast', kind.savedToast);
                     await hold.release(await hold.next());
                     await toastAppears(
-                        page, '.toast-error',
-                        `${kind.failedToast}: ${REFUSAL}`,
+                        page, '.toast-error', kind.refusal,
                     );
                 },
             );
@@ -469,9 +452,7 @@ async function closesAfterRefusal(
     close: (page: Page) => Promise<void>,
 ): Promise<string> {
     const path = await saveOverTheirs(page, origin, kind);
-    await toastAppears(
-        page, '.toast-error', `${kind.failedToast}: ${REFUSAL}`,
-    );
+    await toastAppears(page, '.toast-error', kind.refusal);
     await close(page);
     await readModeShows(page, kind, 'Theirs');
     return path;
@@ -543,18 +524,6 @@ function personReadsAfter(mark: number): string {
         + `${JSON.stringify(PERSON_READ)}) && r.sent > ${mark})`;
 }
 
-// A refresh's last request is its seats read, sent once its
-// person read has answered: true once a refresh sent after
-// `mark` has had that answered.
-function refreshAnsweredAfter(mark: number): string {
-    return `(() => {
-        const read = ${personReadsAfter(mark)}[0];
-        return read !== undefined && ${REQUESTS}.some(r =>
-            r.path.endsWith('/memberships/')
-            && r.sent > read.ended && r.ended > 0);
-    })()`;
-}
-
 Deno.test(
     'Cancel shows what another person saved meanwhile',
     async () => {
@@ -571,19 +540,20 @@ Deno.test(
             const mark = await page.evaluate<number>(
                 'performance.now()',
             );
+            await page.evaluate(
+                `document.querySelector('[data-member-id]')`
+                + `.dataset.painted = 'before'`,
+            );
             await rewriteBehind(origin, path, { [kind.field]: 'Theirs' });
             await page.until(
-                refreshAnsweredAfter(mark),
-                'the bell\'s refresh answered',
+                `document.querySelector(`
+                + `'[data-member-id][data-painted]') === null`,
+                'the list repainted',
             );
-            // A second would be a refresh no write here began,
-            // which could read the title before theirs.
-            assertEquals(
-                await page.evaluate<number>(
-                    `${personReadsAfter(mark)}.length`,
-                ),
-                1,
-            );
+            // The open form holds the panel's read.
+            const reads = `${personReadsAfter(mark)}.length`;
+            await stays(page, reads, HELD_MS);
+            assertEquals(await page.evaluate<number>(reads), 0);
             await clickCancel(page);
             await readModeShows(page, kind, 'Theirs');
         });
@@ -618,10 +588,7 @@ Deno.test(
                     await hold.release(put);
                 },
             );
-            await toastAppears(
-                page, '.toast-error',
-                `${kind.failedToast}: ${REFUSAL}`,
-            );
+            await toastAppears(page, '.toast-error', kind.refusal);
             await readModeShows(page, kind, 'Theirs');
         });
     },
@@ -632,9 +599,8 @@ const TITLE_SAVED = 'Chief Operating Officer';
 const PHONE_THEIRS = '+1 (555) 000-1111';
 const PHONE_MINE = '+1 (555) 987-6543';
 
-// The profile PUT's own notify also starts a refresh that
-// supersedes the read, so this case pins the behavior but
-// does not isolate the PII-hop failure path.
+// The title lands and the phone does not: the form stays open
+// on what was typed, and says which is which.
 Deno.test(
     'Cancel after a refused contact hop shows the stored phone,'
     + ' and the next save lands',
@@ -657,7 +623,15 @@ Deno.test(
             await clickSave(page);
             await toastAppears(
                 page, '.toast-error',
-                `${kind.failedToast}: ${REFUSAL}`,
+                'Saved: title. This person\'s contact details'
+                + ' changed since you opened them. Cancel to see'
+                + ' what is stored, then edit again.',
+            );
+            assertEquals(
+                await page.evaluate<string>(
+                    `document.querySelector('${PHONE_INPUT}').value`,
+                ),
+                PHONE_MINE,
             );
             await clickCancel(page);
             await readModeShows(page, kind, TITLE_SAVED);

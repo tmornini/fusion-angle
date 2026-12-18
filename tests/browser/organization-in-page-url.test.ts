@@ -12,6 +12,8 @@ import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 
 const browser = useBrowser();
 // Seed index 0, so a Stark idea.
@@ -23,7 +25,7 @@ const WAYNE_IDEA_TITLE = 'Real-time Analytics Dashboard';
 const WAYNE_IDEA_QUERY = 'id=' + WAYNE_IDEA
     + '&organization=' + ORGANIZATION_TWO;
 // A Wayne-only member of the seed.
-const WAYNE_MEMBER_EMAIL = 'mike.thompson@company.com';
+const WAYNE_MEMBER_EMAIL = seedAddress('mike.thompson');
 const ACTIVE_ORGANIZATION =
     `localStorage.getItem(`
     + `'fusion-angle:active-organization-id')`;

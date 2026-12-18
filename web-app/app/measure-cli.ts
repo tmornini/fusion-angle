@@ -3,10 +3,12 @@
 
 import { DEFAULT_PROFILE_PAGES } from
     './measure-profile-core.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 
 export const DEFAULT_RUNS = 25;
 export const DEFAULT_BUDGET_SIGMAS = 1.5;
-export const MEASURE_DEMO_EMAIL = 'demo@example.com';
+export const MEASURE_DEMO_EMAIL = seedAddress('tony.stark');
 export const MEASURE_SERVER_ENTRY = './fusion-angle';
 export const MEASURE_SEED_COMMAND = './bin/postgres-seed';
 

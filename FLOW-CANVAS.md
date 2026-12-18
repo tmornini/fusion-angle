@@ -428,10 +428,11 @@ one bar in the header, after the back button, the title, and
 the window badge. The header is `--height-flow-header` high
 (DESIGN-SYSTEM.md `## Tokens`), and the gutter is
 `--width-flow-tools` wide, so the canvas measures what the
-designer's measures. That parity is promised where the
-designer's header and page fit: the parity tests run at
-900x700 and up, and at 800x700 the designer itself overflows
-its page sideways. The bar changes with width:
+designer's measures. Below 900 px the designer's header
+wraps and grows, so there the canvases are as wide as each
+other and not as high: the parity tests compare both from
+900x700 up, and the width alone at 800x700. The bar changes
+with width:
 
 - at `xl` (1280 px) and above, one row, with the legend
   caption `share of flow time` seen;

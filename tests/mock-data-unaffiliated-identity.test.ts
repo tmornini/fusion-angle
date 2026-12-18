@@ -45,6 +45,8 @@ import {
     organizationToken,
     reachableToken,
 } from './token-fixtures.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // The zero-membership identity: TEST-PLAN B25–B29's
 // fixture. These pin the WORLD the seed creates — the
@@ -71,7 +73,7 @@ Deno.test('the seed yields a login-capable identity whose'
         (row) => row.id === unaffiliated.id,
     );
     assert(pii, 'unaffiliated identity has a PII row');
-    assertStrictEquals(pii.email, 'riley.okafor@example.net');
+    assertStrictEquals(pii.email, seedAddress('riley.okafor'));
 });
 
 Deno.test('the unaffiliated identity holds no profile: its'

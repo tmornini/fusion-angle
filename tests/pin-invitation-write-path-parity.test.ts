@@ -15,6 +15,8 @@ import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // Phase 14 Task 2 commit 3: the write-path pre-tx-vs-in-tx
 // parity pin. grantInvitation calls pendingInvitationFor (via
@@ -94,7 +96,7 @@ Deno.test('membershipOf: pre-tx vs in-tx agree before and'
     const grant = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
-            email: 'sarah.chen@company.com',
+            email: seedAddress('sarah.chen'),
             at: '2026-06-04T00:00:00.000000Z',
             expiresAt: '2099-12-31T00:00:00.000000Z',
         },

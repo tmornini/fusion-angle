@@ -1,5 +1,5 @@
 import {
-    assert, assertFalse, assertStrictEquals,
+    assert, assertEquals, assertFalse, assertStrictEquals,
 } from '@std/assert';
 import { handleRequest } from '../../api/api.ts';
 import { STARK_ORGANIZATION } from
@@ -9,9 +9,14 @@ import { generateIdentifier } from
 import { apiRequest } from '../http-fixtures.ts';
 import {
     adminToken,
+    blank,
+    rewriteBehind,
     stays,
+    stored,
     useBrowser,
+    valuesSeen,
     VIEWPORT,
+    watchValues,
     withAdminPage,
     withHeldRequests,
     writeBehindPages,
@@ -323,6 +328,83 @@ Deno.test(
             await page.ready('ideas');
             await untilPanelNames(page, 'Return here');
             assertStrictEquals(await addressId(page), id);
+        });
+    },
+);
+
+// The convert page for an idea, its read of `ending` failing
+// once; then Try Again, which stays on the page for that idea.
+// The idea's write rings the dashboard the sign-in left
+// shown, which reads its objectives and scores again, so the
+// page is blanked first: only the convert page reads under
+// the hold.
+async function convertRetried(
+    origin: Origin,
+    page: Page,
+    title: string,
+    ending: (id: string) => string,
+): Promise<string> {
+    const id = await putIdeaInReview(origin, title);
+    await blank(page);
+    const retry = `document.querySelector(`
+        + `'#convert-content [data-retry-btn]') !== null`;
+    await withHeldRequests(
+        page,
+        '*/api/*',
+        (request) => request.method === 'GET'
+            && request.url.endsWith(ending(id)),
+        async (hold) => {
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'idea-convert', 'ideaId=' + id,
+            ));
+            // next() throws when no request arrives within its
+            // bound, so the loop ends.
+            while (!(await page.evaluate<boolean>(retry))) {
+                await hold.fail(await hold.next());
+            }
+            hold.stopHolding();
+            await page.click('#convert-content [data-retry-btn]');
+            await page.waitFor('#convert-content .convert-grid');
+        },
+    );
+    return id;
+}
+
+async function assertStillConverting(
+    page: Page, id: string,
+): Promise<void> {
+    assertStrictEquals(
+        await page.evaluate<string>(
+            `location.pathname + '|'`
+            + ` + new URLSearchParams(location.search).get('ideaId')`,
+        ),
+        '/ideas/convert.html|' + id,
+    );
+}
+
+Deno.test(
+    'Try Again on a failed idea read stays on the convert page',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await convertRetried(
+                origin, page, 'Convert again',
+                (id) => '/ideas/' + id,
+            );
+            await assertStillConverting(page, id);
+        });
+    },
+);
+
+Deno.test(
+    'Try Again on a failed objectives read stays on the'
+    + ' convert page',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await convertRetried(
+                origin, page, 'Convert objectives',
+                () => '/objectives/',
+            );
+            await assertStillConverting(page, id);
         });
     },
 );
@@ -783,8 +865,8 @@ function pressFocused(page: Page, id: string): Promise<unknown> {
 }
 
 Deno.test(
-    'a repaint that takes the focused control leaves focus on'
-    + ' the panel',
+    'Edit and Cancel leave focus on the panel, and a bell on its'
+    + ' control',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             await openIdeas(page, origin);
@@ -814,8 +896,11 @@ Deno.test(
                 + ` && b.dataset.painted === undefined; })()`,
                 'the panel repainted',
             );
-            assert(
-                await page.evaluate<boolean>(FOCUS_ON_PANEL),
+            assertStrictEquals(
+                await page.evaluate<string>(
+                    'document.activeElement.id',
+                ),
+                'idea-edit-btn',
                 'after the bell',
             );
         });
@@ -918,3 +1003,186 @@ async () => {
         );
     });
 });
+
+const REASON = '#approval-send-back-feedback';
+const TYPED_REASON =
+    `document.querySelector('${REASON}')?.value ?? null`;
+const REASON_OPEN = `document.querySelector(`
+    + `'#approval-send-back-dialog[open]') !== null`;
+// Time enough for a repaint that should not come.
+const HELD_MS = 400;
+
+function ideaPath(id: string): string {
+    return `organizations/${STARK_ORGANIZATION}/ideas/${id}`;
+}
+
+// Opens an idea in review and types a reason to send it
+// back. Answers its id.
+async function typeReason(
+    page: Page, origin: Origin,
+): Promise<string> {
+    const id = await putIdeaInReview(origin, 'Under review');
+    await openIdeas(page, origin, 'id=' + id);
+    await page.click('#approval-send-back-btn');
+    await page.waitFor('#approval-send-back-dialog[open]');
+    await page.evaluate(
+        `document.querySelector('${REASON}').value`
+        + ` = 'Name the metric'`,
+    );
+    return id;
+}
+
+Deno.test(
+    'a typed send-back reason outlives another person\'s write',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await typeReason(page, origin);
+            await rewriteBehind(
+                origin, ideaPath(id), { title: 'Renamed behind' },
+            );
+            await page.until(
+                `document.querySelector('[data-idea-card="${id}"]')`
+                + `.textContent.includes('Renamed behind')`,
+                'the list repainted',
+            );
+            await stays(page, TYPED_REASON, HELD_MS);
+            assertStrictEquals(
+                await page.evaluate<string | null>(TYPED_REASON),
+                'Name the metric',
+            );
+            // Closing the dialog lets the paint through.
+            await page.click(
+                '[data-dialog-cancel="approval-send-back"]',
+            );
+            await untilPanelNames(page, 'Renamed behind');
+        });
+    },
+);
+
+Deno.test(
+    'an idea changed behind its open dialog is sent back at once',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await typeReason(page, origin);
+            await rewriteBehind(
+                origin, ideaPath(id), { title: 'Renamed behind' },
+            );
+            await page.until(
+                `document.querySelector('[data-idea-card="${id}"]')`
+                + `.textContent.includes('Renamed behind')`,
+                'the list repainted',
+            );
+            await stays(page, REASON_OPEN, HELD_MS);
+            assert(await page.evaluate<boolean>(REASON_OPEN));
+            await page.evaluate(
+                `document.querySelector(`
+                + `'#approval-send-back-confirm').click()`,
+            );
+            await page.until(
+                `!(${REASON_OPEN})`, 'the dialog closed',
+            );
+            const now = await stored(origin, ideaPath(id));
+            assertStrictEquals(now.state, 'sent_back');
+            assertStrictEquals(now.title, 'Renamed behind');
+        });
+    },
+);
+
+Deno.test(
+    'a refused send-back keeps its reason, and the next one lands',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await typeReason(page, origin);
+            await origin.withBellMuted(() => rewriteBehind(
+                origin, ideaPath(id), { title: 'Renamed behind' },
+            ));
+            const confirm = `document.querySelector(`
+                + `'#approval-send-back-confirm').click()`;
+            await page.evaluate(confirm);
+            await page.until(
+                `document.querySelector('.toast-error') !== null`,
+                'the refusal',
+            );
+            await stays(page, TYPED_REASON, HELD_MS);
+            assertStrictEquals(
+                await page.evaluate<string | null>(TYPED_REASON),
+                'Name the metric',
+            );
+            assert(await page.evaluate<boolean>(REASON_OPEN));
+            await page.evaluate(confirm);
+            await page.until(
+                `!(${REASON_OPEN})`, 'the dialog closed',
+            );
+            const now = await stored(origin, ideaPath(id));
+            assertStrictEquals(now.state, 'sent_back');
+            assertStrictEquals(now.title, 'Renamed behind');
+        });
+    },
+);
+
+Deno.test(
+    'Cancel shows what another person saved meanwhile',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await putIdeaInReview(origin, 'Under review');
+            await openIdeas(page, origin, 'id=' + id);
+            await page.click('#idea-edit-btn');
+            await page.waitFor('#idea-save-btn');
+            await rewriteBehind(
+                origin, ideaPath(id), { title: 'Renamed behind' },
+            );
+            await page.until(
+                `document.querySelector('[data-idea-card="${id}"]')`
+                + `.textContent.includes('Renamed behind')`,
+                'the list repainted',
+            );
+            await page.click('#idea-cancel-btn');
+            await untilPanelNames(page, 'Renamed behind');
+        });
+    },
+);
+
+// A bell's read of the open idea, its document answered
+// before the edit began, held at its submissions until the
+// save has landed: it may not bring back the title the save
+// replaced.
+Deno.test(
+    'a read sent before the edit never undoes the save',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openIdeas(page, origin);
+            const id = await page.evaluate<string>(
+                `document.querySelector('[data-idea-card]')`
+                + `.getAttribute('data-idea-card')`,
+            );
+            await withHeldRequests(
+                page, '*/api/*',
+                (request) => request.method === 'GET'
+                    && request.url.endsWith(
+                        `/ideas/${id}/submissions/`,
+                    ),
+                async (hold) => {
+                    await writeBehindPages(origin);
+                    await hold.heldAtLeast(1);
+                    hold.stopHolding();
+                    await page.click('#idea-edit-btn');
+                    await page.waitFor('#idea-save-btn');
+                    await page.evaluate(`(() => {
+                        const title = document.querySelector(
+                            '#idea-edit-title');
+                        title.value = 'Saved title';
+                        title.dispatchEvent(
+                            new Event('input', { bubbles: true }));
+                    })()`);
+                    await page.click('#idea-save-btn');
+                    await page.waitFor('#idea-edit-btn');
+                    await untilPanelNames(page, 'Saved title');
+                    await watchValues(page, '#idea-panel', PANEL_TITLE);
+                    await hold.releaseHeld();
+                    await stays(page, PANEL_TITLE, SAVE_SETTLED_MS);
+                },
+            );
+            assertEquals(await valuesSeen(page), ['Saved title']);
+        });
+    },
+);

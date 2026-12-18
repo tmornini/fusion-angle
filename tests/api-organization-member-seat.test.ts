@@ -30,6 +30,8 @@ import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // Accept lands an accepted membership and no seat.
 // Mint bakes {type}:{organization_id} from that
@@ -82,7 +84,7 @@ Deno.test('accept writes the seat at the invitation'
     const grant = await mailHandler(alwaysSent).handle(db, req(
         'POST', '/organizations/' + ORGANIZATION_TWO
             + '/invitations/', admin, {
-            email: 'sarah.chen@company.com',
+            email: seedAddress('sarah.chen'),
             at: '2026-06-05T00:00:00.000000Z',
             expiresAt: '2099-12-31T00:00:00.000000Z',
         },

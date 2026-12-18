@@ -25,6 +25,8 @@ import {
     readMeasureServeEnv,
     type MeasureCliFlags,
 } from '../web-app/app/measure-cli.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 function baseFlags(
     over: Partial<MeasureCliFlags> = {},
@@ -349,8 +351,8 @@ Deno.test('passwordFromSeedReveal reads tab lines', () => {
     const text = [
         'Save your demo sign-ins — shown once;',
         '',
-        'sarah.chen@company.com\talice-secret',
-        'demo@example.com\tdemo-secret',
+        seedAddress('sarah.chen') + '\talice-secret',
+        MEASURE_DEMO_EMAIL + '\tdemo-secret',
     ].join('\n');
     assertStrictEquals(
         passwordFromSeedReveal(
@@ -364,7 +366,7 @@ Deno.test('passwordFromSeedReveal reads tab lines', () => {
 Deno.test('passwordFromSeedReveal misses empty secret', () => {
     assertStrictEquals(
         passwordFromSeedReveal(
-            'demo@example.com\t',
+            MEASURE_DEMO_EMAIL + '\t',
             MEASURE_DEMO_EMAIL,
         ),
         null,

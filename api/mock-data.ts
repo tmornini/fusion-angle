@@ -64,6 +64,7 @@ import {
 } from './message-pair.ts';
 import {
     humanMemberPoolsByOrganization,
+    now,
     pickHumanMember,
     seedIdentifier,
 } from './mock-data/seed-kit.ts';
@@ -1259,7 +1260,7 @@ async function postMockDataLoadIn(
     const actualScorePattern =
         'projects/:id/objective-actual-scores/:sid';
     const scoreRows = buildSeedScoreRows(
-        buildScoreSeedProjects(), objectiveMemberPools,
+        buildScoreSeedProjects(), objectiveMemberPools, now,
     );
     await Promise.all([
         ...scoreRows.baselines.map(row =>

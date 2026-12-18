@@ -3,6 +3,8 @@ import type { MemoryDbAdapter } from '../api/db-memory.ts';
 import { deriveIdentityPiiRows } from
     '../api/derive-identity-spine.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { seedAddress } from
+    '../api/mock-data/seed-address.ts';
 
 // Phase 15 gate 6 parity pins: the re-homes that close
 // Author gate 6 for the exit census.
@@ -26,7 +28,7 @@ Deno.test('deriveIdentityPiiRows resolves grantInvitation email'
 + ' message plane is sole oracle)',
 async () => {
     const db = await seededDb();
-    const email = 'sarah.chen@company.com';
+    const email = seedAddress('sarah.chen');
     const fromPairs = (await deriveIdentityPiiRows(db))
         .find(p => p.email === email);
     assert(fromPairs !== undefined);

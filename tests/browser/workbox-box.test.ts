@@ -1034,7 +1034,7 @@ Deno.test(
     },
 );
 
-Deno.test('a bell\'s repaint leaves focus in the box', async () => {
+Deno.test('a bell\'s repaint leaves focus on its control', async () => {
     await withAdminPage(browser.get(), async (page, origin) => {
         await openWorkbox(page, origin);
         await openRow(page, DATA_CAPTURE);
@@ -1052,7 +1052,7 @@ Deno.test('a bell\'s repaint leaves focus in the box', async () => {
         );
         assertStrictEquals(
             await page.evaluate<string>(FOCUSED_ID),
-            'work-order-box',
+            'work-order-claim-btn',
         );
     });
 });

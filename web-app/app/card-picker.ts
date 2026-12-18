@@ -38,6 +38,69 @@ export function repaintPanel<T>(
     return painted;
 }
 
+// The part of a panel that scrolls under its heading
+// (components-list-detail.css).
+const PANEL_BODY = '.list-detail-body';
+// An attribute that names the item a row or a card holds.
+const NAMES_ITEM = /^data-(?:[a-z-]+-)?id$/;
+
+// What names a control across a repaint: its id, or the data
+// attributes and the label it carries, within the row or
+// card that names its item. Null where it carries none.
+export function controlName(
+    control: Element, panel: Element,
+): string | null {
+    if (control.id !== '') return '#' + control.id;
+    const names = [...control.attributes]
+        .filter((a) => a.name.startsWith('data-')
+            || a.name === 'aria-label')
+        .map((a) => `${a.name}=${a.value}`);
+    if (names.length === 0) return null;
+    let at = control.parentElement;
+    while (at !== null && at !== panel) {
+        const item = [...at.attributes]
+            .find((a) => NAMES_ITEM.test(a.name));
+        if (item !== undefined) {
+            return [item.value, ...names].join('\n');
+        }
+        at = at.parentElement;
+    }
+    return names.join('\n');
+}
+
+// The one control of a kind a name fits in a panel, or null:
+// a name that fits two tells neither apart.
+function controlNamed(
+    panel: HTMLElement, kind: string, name: string,
+): HTMLElement | null {
+    const fits = $$(kind, panel)
+        .filter((each) => controlName(each, panel) === name);
+    return fits.length === 1 ? fits[0]! : null;
+}
+
+// A painted panel, read again and painted over in place: its
+// body stays scrolled where it was, and focus on a control
+// goes to the one the repaint draws in its place. Where it
+// draws none, or one disabled, the panel takes focus, as
+// repaintPanel gives it.
+export function repaintInPlace(
+    panel: HTMLElement, repaint: () => void,
+): void {
+    const scrolled = $(PANEL_BODY, panel)?.scrollTop ?? 0;
+    const active = document.activeElement;
+    const held = active !== null && active !== panel
+        && panel.contains(active)
+        ? active
+        : null;
+    const name = held === null ? null : controlName(held, panel);
+    repaintPanel(panel, repaint);
+    const body = $(PANEL_BODY, panel);
+    if (body !== null) body.scrollTop = scrolled;
+    if (held === null || name === null || held.isConnected) return;
+    controlNamed(panel, held.localName, name)
+        ?.focus({ preventScroll: true });
+}
+
 // What binds a picker to a page: its two sides, and what
 // only the page knows of the item its panel holds.
 export type CardPicking = {

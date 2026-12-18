@@ -13,18 +13,20 @@ import {
 } from '../api/mock-data/seed-kit.ts';
 import { buildMembers } from
     '../api/mock-data/members.ts';
+import { MS_PER_DAY } from '../shared/types.ts';
 
 // Sixteen Friday readings per objective. The newest is
-// the seed clock's UTC Friday when that day is Friday,
-// otherwise the Friday before it, then fifteen older
-// Fridays. Clock time is an America/New_York business
-// hour. One reading in ten slips to Sat, Sun, or Mon.
+// the latest Friday whose Monday ends before the seed
+// clock's UTC day, then fifteen older Fridays. Clock
+// time is an America/New_York business hour. One
+// reading in ten slips to Sat, Sun, or Mon.
 // Each series wanders before it climbs, and both the
 // wander and the climb start on their own week. Three
 // objectives finish up and one finishes neutral or
 // down, while each approved mean still climbs.
 
 const WEEKLY = 16;
+const DAYS_PER_WEEK = 7;
 const ZONE = 'America/New_York';
 const OPEN_MINUTE = 9 * 60;
 const CLOSE_MINUTE = 17 * 60;
@@ -42,10 +44,8 @@ const WEEKDAY: Readonly<Record<string, number>> = {
 };
 
 const projects = buildScoreSeedProjects();
-const rows = buildSeedScoreRows(
-    projects,
-    humanMemberPoolsByOrganization(buildMembers()),
-);
+const pools = humanMemberPoolsByOrganization(buildMembers());
+const rows = buildSeedScoreRows(projects, pools, now);
 
 function isScored(state: string): boolean {
     return state === 'approved'
@@ -53,10 +53,11 @@ function isScored(state: string): boolean {
 }
 
 function actualsFor(
+    actuals: readonly SeedScoreRow[],
     projectId: string,
     objectiveId: string,
 ): SeedScoreRow[] {
-    return rows.actuals
+    return actuals
         .filter(row =>
             row.fields.project_id === projectId
             && row.fields.objective_id === objectiveId,
@@ -144,7 +145,7 @@ function ymd(ms: number): string {
 // The Friday on or before this New York calendar
 // date. Sat, Sun, and Mon walk back; Friday stays.
 function fridayOf(date: string, weekday: number): string {
-    const back = (weekday + 2) % 7;
+    const back = (weekday + 2) % DAYS_PER_WEEK;
     const parts = date.split('-').map(Number);
     const year = parts[0]!;
     const month = parts[1]!;
@@ -154,21 +155,45 @@ function fridayOf(date: string, weekday: number): string {
     ));
 }
 
-function expectedFridays(): string[] {
-    const back = (now.getUTCDay() + 2) % 7;
+// Tuesday is the first seed day after a Friday's
+// Monday: Tuesday through Thursday walk back to the
+// Friday before, Friday through Monday a week further.
+function expectedFridays(today: Date): string[] {
+    const sinceFriday =
+        (today.getUTCDay() + 2) % DAYS_PER_WEEK;
+    const back = sinceFriday >= 4
+        ? sinceFriday
+        : sinceFriday + DAYS_PER_WEEK;
     const newest = Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate() - back,
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate() - back,
     );
     const dates: string[] = [];
     for (let ago = WEEKLY - 1; ago >= 0; ago--) {
         dates.push(ymd(
-            newest - ago * 7 * 86_400_000,
+            newest - ago * DAYS_PER_WEEK * MS_PER_DAY,
         ));
     }
     return dates;
 }
+
+// A week of seed clocks, Monday through Sunday, each the
+// start of its UTC day as the seed clock is.
+const SEED_WEEK_MONDAY = Date.UTC(2026, 11, 14);
+
+function seedWeek(): Date[] {
+    const days: Date[] = [];
+    for (let day = 0; day < DAYS_PER_WEEK; day++) {
+        days.push(new Date(
+            SEED_WEEK_MONDAY + day * MS_PER_DAY,
+        ));
+    }
+    return days;
+}
+
+// Saturday, Sunday, and Monday, as wall() numbers them.
+const SLIP_WEEKDAYS = '0,1,6';
 
 Deno.test('scored projects carry sixteen weekly actuals'
 + ' per objective', () => {
@@ -181,7 +206,7 @@ Deno.test('scored projects carry sixteen weekly actuals'
         for (const objective of OBJECTIVE_SEEDS) {
             assertStrictEquals(
                 actualsFor(
-                    project.id, objective.id,
+                    rows.actuals, project.id, objective.id,
                 ).length,
                 WEEKLY,
                 project.id + ' ' + objective.name,
@@ -200,49 +225,56 @@ Deno.test('scored projects carry sixteen weekly actuals'
 });
 
 Deno.test('weekly actuals use the Friday window in'
-+ ' business hours, one in ten slipped', () => {
-    const fridays = expectedFridays();
++ ' business hours, one in ten slipped, whichever day'
++ ' it is seeded', () => {
+    const slipDays = new Set<number>();
     let slipped = 0;
     let total = 0;
-    for (const project of projects) {
-        if (!isScored(project.state)) continue;
-        for (const objective of OBJECTIVE_SEEDS) {
-            const actuals = actualsFor(
-                project.id, objective.id,
-            );
-            const anchors: string[] = [];
-            for (const row of actuals) {
-                assert(
-                    ZULU_6.test(row.fields.at),
-                    row.fields.at,
+    for (const today of seedWeek()) {
+        const fridays = expectedFridays(today);
+        const seeded = buildSeedScoreRows(
+            projects, pools, today,
+        ).actuals;
+        for (const project of projects) {
+            if (!isScored(project.state)) continue;
+            for (const objective of OBJECTIVE_SEEDS) {
+                const actuals = actualsFor(
+                    seeded, project.id, objective.id,
                 );
-                const clock = wall(row.fields.at);
-                assert(
-                    clock.minutes >= OPEN_MINUTE
-                        && clock.minutes < CLOSE_MINUTE,
-                    row.fields.at + ' ' + clock.minutes,
-                );
-                anchors.push(fridayOf(
-                    clock.date, clock.weekday,
-                ));
-                if (clock.weekday !== 5) {
+                const anchors: string[] = [];
+                for (const row of actuals) {
                     assert(
-                        clock.weekday === 6
-                            || clock.weekday === 0
-                            || clock.weekday === 1,
+                        ZULU_6.test(row.fields.at),
                         row.fields.at,
                     );
-                    slipped += 1;
+                    const clock = wall(row.fields.at);
+                    assert(
+                        clock.minutes >= OPEN_MINUTE
+                            && clock.minutes < CLOSE_MINUTE,
+                        row.fields.at + ' ' + clock.minutes,
+                    );
+                    anchors.push(fridayOf(
+                        clock.date, clock.weekday,
+                    ));
+                    if (clock.weekday !== 5) {
+                        slipDays.add(clock.weekday);
+                        slipped += 1;
+                    }
+                    total += 1;
                 }
-                total += 1;
+                assertStrictEquals(
+                    anchors.join(','),
+                    fridays.join(','),
+                    today.toISOString() + ' ' + project.id
+                        + ' ' + objective.name,
+                );
             }
-            assertStrictEquals(
-                anchors.join(','),
-                fridays.join(','),
-                project.id + ' ' + objective.name,
-            );
         }
     }
+    assertStrictEquals(
+        [...slipDays].sort((a, b) => a - b).join(','),
+        SLIP_WEEKDAYS,
+    );
     const ratio = slipped / total;
     assert(
         ratio >= 0.08 && ratio <= 0.12,
@@ -257,7 +289,7 @@ Deno.test('Friday readings share one instant per week'
         for (const project of projects) {
             if (!isScored(project.state)) continue;
             for (const row of actualsFor(
-                project.id, objective.id,
+                rows.actuals, project.id, objective.id,
             )) {
                 const clock = wall(row.fields.at);
                 if (clock.weekday !== 5) continue;
@@ -351,7 +383,7 @@ Deno.test('three objectives rise and one does not,'
         ) {
             const objective = OBJECTIVE_SEEDS[i]!;
             const scores = actualsFor(
-                project.id, objective.id,
+                rows.actuals, project.id, objective.id,
             ).map(row => row.fields.score);
             const baseline = baselineOf(
                 project.id, objective.id,
@@ -434,6 +466,24 @@ Deno.test('three objectives rise and one does not,'
             starts.length >= 2 && spread >= 3,
             objective.name + ' starts '
                 + starts.join(','),
+        );
+    }
+});
+
+// A reading after the seed clock outranks a save made
+// before it: the newest reading is the one a panel paints.
+Deno.test('no weekly actual lies after the seed clock,'
++ ' whichever day it is seeded', () => {
+    for (const today of seedWeek()) {
+        const late = buildSeedScoreRows(
+            projects, pools, today,
+        ).actuals.filter(row =>
+            Date.parse(row.fields.at) > today.getTime(),
+        );
+        assertStrictEquals(
+            late.length, 0,
+            today.toISOString() + ' '
+                + late.map(row => row.fields.at).join(','),
         );
     }
 });

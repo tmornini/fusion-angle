@@ -44,6 +44,7 @@ import {
 } from '../api/mock-data/seed-message-pairs.ts';
 import {
     humanMemberPoolsByOrganization,
+    now,
     seedIdentifier,
 } from '../api/mock-data/seed-kit.ts';
 import { buildMembers } from '../api/mock-data/members.ts';
@@ -1000,6 +1001,7 @@ async () => {
 const scoreRows = buildSeedScoreRows(
     buildScoreSeedProjects(),
     humanMemberPoolsByOrganization(buildMembers()),
+    now,
 );
 
 Deno.test('a seeded baseline-score pair sits at its org-nested'

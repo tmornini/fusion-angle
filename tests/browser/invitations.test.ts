@@ -15,14 +15,16 @@ import {
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 
 const browser = useBrowser();
 // A seeded Wayne-only human: Stark can invite him.
-const DAVID_EMAIL = 'david.martinez@company.com';
+const DAVID_EMAIL = seedAddress('david.martinez');
 const DAVID = 'DAjUkaBUIZbXSQeoLDZEXQ';
 // The seeded zero-membership identity, whose one pending
 // invitation Tony Stark sent from Stark.
-const RILEY_EMAIL = 'riley.okafor@example.net';
+const RILEY_EMAIL = seedAddress('riley.okafor');
 const INVITATIONS =
     `/organizations/${STARK_ORGANIZATION}/invitations/`;
 const ACCEPT = '[data-invitation-action="accept"]';
