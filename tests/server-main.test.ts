@@ -236,7 +236,7 @@ async function verbAlone(
 function listenEnv(outbox: string): Record<string, string> {
     return {
         FA_POSTGRES_API_URL: LEAKY_URL,
-        FA_JWT_HMAC_SIGNING_KEY: 'k',
+        FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
         FA_PORT: '8099',
         FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
         FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',

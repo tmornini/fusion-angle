@@ -34,6 +34,8 @@ import {
     STREAMS_PER_IDENTITY_MALFORMED,
     STREAMS_PER_PROCESS_MALFORMED,
     requiredEnvBy,
+    SIGNING_KEY_MIN_BYTES,
+    SIGNING_KEY_TOO_SHORT,
     assertBootable,
     bootErrorMessage,
 } from './postgres-gate.ts';
@@ -134,6 +136,12 @@ export function readListenEnv(
     const jwtHmacSigningKey = requiredEnvBy(
         'FA_JWT_HMAC_SIGNING_KEY', read,
     );
+    // RFC 7518 section 3.2: an HS256 key is at least as long
+    // as its hash output, 32 bytes, counted in UTF-8.
+    if (enc.encode(jwtHmacSigningKey).length
+        < SIGNING_KEY_MIN_BYTES) {
+        throw new Error(SIGNING_KEY_TOO_SHORT);
+    }
     const portRaw = requiredEnvBy('FA_PORT', read);
     const port = Number(portRaw);
     if (!Number.isInteger(port)

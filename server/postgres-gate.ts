@@ -43,6 +43,10 @@ export const LEDGER_ROOT_ABSENT =
 export const NO_ARGUMENTS =
     'fusion-angle serve takes no arguments; seed with '
     + './bin/postgres-seed';
+// RFC 7518 section 3.2 sets the floor for an HS256 key.
+export const SIGNING_KEY_MIN_BYTES = 32;
+export const SIGNING_KEY_TOO_SHORT =
+    'FA_JWT_HMAC_SIGNING_KEY must be at least 32 bytes';
 export const LEGACY_MESSAGE_TABLES =
     'legacy message tables present; wipe with '
     + './bin/postgres-wipe';
@@ -211,6 +215,7 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     UTF8_REQUIRED,
     LEDGER_ROOT_ABSENT,
     NO_ARGUMENTS,
+    SIGNING_KEY_TOO_SHORT,
     LEGACY_MESSAGE_TABLES,
     MISSING_GIT_SHA,
     MALFORMED_GIT_SHA,

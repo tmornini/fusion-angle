@@ -30,6 +30,7 @@ import {
     LEGACY_MESSAGE_TABLES,
     NO_ARGUMENTS,
     SERVING_LOGIN_HOLDS,
+    SIGNING_KEY_TOO_SHORT,
     STREAMS_PER_IDENTITY_ABOVE_PROCESS,
     STREAMS_PER_IDENTITY_MALFORMED,
     STREAMS_PER_PROCESS_MALFORMED,
@@ -90,7 +91,7 @@ const NOTIFICATION_ENV = {
 // Everything readListenEnv reads, at a value it reads.
 const LISTEN_ENV: Readonly<Record<string, string>> = {
     FA_POSTGRES_API_URL: 'postgres://u@h/d',
-    FA_JWT_HMAC_SIGNING_KEY: 'k',
+    FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
     FA_PORT: '8080',
     ...NOTIFICATION_ENV,
 };
@@ -261,7 +262,7 @@ Deno.test('assertLedgerRoot reads the root row', async () => {
 Deno.test('readListenEnv requires the three secrets', () => {
     assertThrows(
         () => readListenEnv((name) => ({
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
         }[name])),
@@ -278,7 +279,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
     assertThrows(
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             ...NOTIFICATION_ENV,
         }[name])),
         Error, 'missing required env FA_PORT',
@@ -286,7 +287,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
     assertThrows(
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: 'nope',
             ...NOTIFICATION_ENV,
         }[name])),
@@ -294,7 +295,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
     );
     const env = readListenEnv((name) => ({
         FA_POSTGRES_API_URL: 'postgres://x',
-        FA_JWT_HMAC_SIGNING_KEY: 'k',
+        FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
         FA_PORT: '8080',
         FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
         ...NOTIFICATION_ENV,
@@ -303,13 +304,29 @@ Deno.test('readListenEnv requires the three secrets', () => {
     assertStrictEquals(env.trustedProxyHops, '10.0.0.1');
 });
 
+// RFC 7518 section 3.2: an HS256 key is at least 32 bytes,
+// counted in UTF-8, so eleven three-byte characters pass.
+Deno.test('readListenEnv refuses a signing key under 32 bytes',
+() => {
+    const key = (value: string) => listenRefusal({
+        FA_JWT_HMAC_SIGNING_KEY: value,
+    });
+    assertStrictEquals(key('k'.repeat(31)), SIGNING_KEY_TOO_SHORT);
+    assertStrictEquals(key('k'.repeat(32)), undefined);
+    assertStrictEquals(key('\u20ac'.repeat(11)), undefined);
+    assertStrictEquals(
+        bootErrorMessage(new Error(SIGNING_KEY_TOO_SHORT)),
+        SIGNING_KEY_TOO_SHORT,
+    );
+});
+
 Deno.test('readListenEnv reads by name, never the bag', () => {
     const seen: string[] = [];
     const read = (name: string): string | undefined => {
         seen.push(name);
         return {
             FA_POSTGRES_API_URL: 'postgres://u@h/d',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
         }[name];
@@ -607,7 +624,7 @@ Deno.test('boot refuses argv before connecting', async () => {
         () => resolveBuild(
             (name) => ({
                 FA_POSTGRES_API_URL: 'postgres://user:pw@h/db',
-                FA_JWT_HMAC_SIGNING_KEY: 'k',
+                FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                 FA_PORT: '8080',
                 ...NOTIFICATION_ENV,
             }[name]),
@@ -632,7 +649,7 @@ async () => {
         () => resolveBuild(
             (name) => ({
                 FA_POSTGRES_API_URL: 'postgres://user:pw@127.0.0.1:1/db',
-                FA_JWT_HMAC_SIGNING_KEY: 'k',
+                FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                 FA_PORT: '8080',
                 FA_GIT_SHA: TEST_GIT_SHA,
                 ...NOTIFICATION_ENV,
@@ -1038,6 +1055,73 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         'heartbeatSeconds', 'mailTransport',
                     ]);
                 }));
+        });
+
+        // A provider's listening line comes from
+        // listeningMailFieldsOf: it names the provider and
+        // each purpose's stream, and holds neither the API key
+        // nor the signing key. Nothing is sent: boot sends no
+        // mail.
+        Deno.test('the listening line names a provider and'
+            + ' its streams',
+        async () => {
+            const apiKey = 'mail-key-that-reaches-no-log';
+            const signingKey = 'signing-key-that-reaches-no-log'
+                .padEnd(64, 'k');
+            await withSeededSchema('_provider', async (postgresUrl) => {
+                const child = await mainChild({
+                    FA_POSTGRES_API_URL: postgresUrl,
+                    FA_JWT_HMAC_SIGNING_KEY: signingKey,
+                    FA_PORT: String(vacantPort()),
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
+                    FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
+                    FA_MAIL_TRANSPORT: 'provider:postmark',
+                    FA_MAIL_API_KEY: apiKey,
+                    FA_MAIL_STREAM_SIGN_UP: 'stream-one',
+                    FA_MAIL_STREAM_INVITATION: 'stream-two',
+                    FA_MAIL_STREAM_PASSWORD_RESET: 'stream-three',
+                    FA_MAIL_FROM: 'boot@localhost',
+                    FA_PUBLIC_ORIGIN: 'http://localhost:8080',
+                }, []);
+                const stderr = new Response(child.stderr).text();
+                const reader = child.stdout
+                    .pipeThrough(new TextDecoderStream())
+                    .getReader();
+                let stdout = '';
+                while (!stdout.includes('\n')) {
+                    const chunk = await reader.read();
+                    if (chunk.done) break;
+                    stdout += chunk.value;
+                }
+                if (stdout.includes('\n')) child.kill('SIGTERM');
+                await reader.cancel();
+                const status = await child.status;
+                const failure = await stderr;
+                assertStrictEquals(status.code, 0, failure);
+                const text = stdout.slice(0, stdout.indexOf('\n'));
+                const line = JSON.parse(text) as
+                    Record<string, unknown>;
+                assertStrictEquals(line['message'], 'listening');
+                assertStrictEquals(
+                    line['mailTransport'], 'provider',
+                );
+                assertEquals(line['mailStreams'], {
+                    'sign-up': 'stream-one',
+                    'invitation': 'stream-two',
+                    'password-reset': 'stream-three',
+                });
+                assertEquals(Object.keys(line), [
+                    'at', 'level', 'message', 'port', 'gitSha',
+                    'streamsPerIdentity', 'streamsPerProcess',
+                    'heartbeatSeconds', 'mailTransport',
+                    'mailStreams',
+                ]);
+                assertNotMatch(text, new RegExp(apiKey));
+                assertNotMatch(text, new RegExp(signingKey));
+                assertNotMatch(failure, new RegExp(apiKey));
+                assertNotMatch(failure, new RegExp(signingKey));
+            });
         });
 
         // Boot's gates as the api login, on one schema the
