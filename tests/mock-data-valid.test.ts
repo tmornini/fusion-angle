@@ -86,7 +86,7 @@ import {
     bioOf,
     displayNameOf,
     phoneOf,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { getWorkOrderEvents } from
     './fixtures/work-order-events.ts';

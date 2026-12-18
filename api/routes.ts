@@ -95,7 +95,7 @@ import {
     PHONE_REFUSED,
     phoneOf,
     SERVICE_MEMBER_NAME_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import {
     asWorkOrderFlowGraph,
     asStoredGraph,

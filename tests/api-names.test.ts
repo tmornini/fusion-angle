@@ -10,7 +10,7 @@ import {
     ORGANIZATION_NAME_REFUSED,
     PERSON_NAME_REFUSED,
     SERVICE_MEMBER_NAME_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import {
     attemptFor,
     formWriteMessagePair,
@@ -34,7 +34,7 @@ import {
     NAMES_REFUSED,
 } from './fixtures/display-names.ts';
 
-// One rule for a name, shared/display-name.ts, at each door
+// One rule for a name, shared/text-rules.ts, at each door
 // a name is written by: an organization's rename, a person's
 // PII, and an AI or service member's making and rename, over
 // the lists every door's test reads (the set-password link's

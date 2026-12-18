@@ -47,7 +47,7 @@ import {
 import {
     displayNameOf,
     PERSON_NAME_REFUSED,
-} from '../../shared/display-name.ts';
+} from '../../shared/text-rules.ts';
 import {
     refusalWordOf,
     sentenceOf,

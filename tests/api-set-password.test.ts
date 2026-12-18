@@ -54,7 +54,7 @@ import {
 } from '../shared/password-hash.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { generateSecret } from '../shared/secret.ts';
-import { PERSON_NAME_REFUSED } from '../shared/display-name.ts';
+import { PERSON_NAME_REFUSED } from '../shared/text-rules.ts';
 import {
     MS_PER_SECOND,
     nowEpochSeconds,

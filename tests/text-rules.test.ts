@@ -3,7 +3,7 @@ import {
     bioOf,
     displayNameOf,
     phoneOf,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import {
     NAMES_ACCEPTED,
     NAMES_REFUSED,

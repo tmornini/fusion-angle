@@ -59,7 +59,7 @@ import {
 import {
     displayNameOf,
     PERSON_NAME_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import {
     quotedAuthParam,
     verifierLine,
@@ -2147,7 +2147,7 @@ type NameRuling =
     | { readonly ok: false; readonly error: string };
 
 // The name rule: a person with no name gives one, trimmed,
-// that shared/display-name.ts accepts, and a person with one
+// that shared/text-rules.ts accepts, and a person with one
 // gives none. Only a live verdict is ruled on, so only the
 // holder of a live ticket learns which the person is. Both
 // names are destructured, since

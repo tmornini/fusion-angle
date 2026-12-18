@@ -9,7 +9,7 @@ import {
     BIO_REFUSED,
     PHONE_MAX_LENGTH,
     PHONE_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import { DEV_TOKEN } from './token-fixtures.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
@@ -17,7 +17,7 @@ import { seedIdentityPii } from './identity-fixtures.ts';
 
 // A person's phone and bio, which enter beside the name by
 // PUT identities/:id/pii, each held to its own rule
-// (shared/display-name.ts): a length in code points and no
+// (shared/text-rules.ts): a length in code points and no
 // formatting characters, a phone on one line and a bio with
 // line feeds. Each is stored trimmed; a value already held
 // is not judged again.

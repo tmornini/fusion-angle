@@ -77,7 +77,7 @@ import {
     AI_MEMBER_NAME_REFUSED,
     displayNameOf,
     SERVICE_MEMBER_NAME_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import {
     asArray,
     asObject,
@@ -524,7 +524,7 @@ export function assertStorableAddress(email: string): void {
     }
 }
 
-// A rule of shared/display-name.ts: the text a door stores,
+// A rule of shared/text-rules.ts: the text a door stores,
 // or undefined when the rule refuses it.
 type TextRule = (text: string) => string | undefined;
 

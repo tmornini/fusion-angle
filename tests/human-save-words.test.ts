@@ -9,7 +9,7 @@ import {
     BIO_REFUSED,
     PERSON_NAME_REFUSED,
     PHONE_REFUSED,
-} from '../shared/display-name.ts';
+} from '../shared/text-rules.ts';
 import { makeHumanMember } from './member-fixtures.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import type { HttpMessage } from

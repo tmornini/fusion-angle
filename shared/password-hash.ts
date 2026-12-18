@@ -31,7 +31,7 @@ export const NEW_PASSWORD_MIN_LENGTH = 15;
 // The set-password door's words for the rules a page
 // answers: the minimum above, and a name given by a person
 // who has one (api/authentication.ts, nameRuling). The name
-// a person with none gives is shared/display-name.ts's.
+// a person with none gives is shared/text-rules.ts's.
 export const NEW_PASSWORD_TOO_SHORT = 'a new password is at least '
     + NEW_PASSWORD_MIN_LENGTH + ' characters';
 export const NAME_ALREADY_SET = 'the name is already set';

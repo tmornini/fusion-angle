@@ -2,7 +2,7 @@ import { assertStrictEquals } from '@std/assert';
 import { organizationSaveFailedWords } from
     '../web-app/app/organization-view.ts';
 import { RequestError } from '../shared/http-errors.ts';
-import { ORGANIZATION_NAME_REFUSED } from '../shared/display-name.ts';
+import { ORGANIZATION_NAME_REFUSED } from '../shared/text-rules.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';

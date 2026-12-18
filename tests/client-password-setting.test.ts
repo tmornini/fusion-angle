@@ -18,7 +18,7 @@ import {
 } from '../client/authentication.ts';
 import { createHttpFacade } from '../client/http-facade.ts';
 import type { RequestContext } from '../client/request-context.ts';
-import { PERSON_NAME_REFUSED } from '../shared/display-name.ts';
+import { PERSON_NAME_REFUSED } from '../shared/text-rules.ts';
 import { RequestError } from '../shared/http-errors.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { MS_PER_SECOND, type Id } from '../shared/types.ts';
