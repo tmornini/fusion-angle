@@ -61,7 +61,7 @@ export const MAX_EMAIL_LENGTH = MAX_MAILBOX_LENGTH;
 
 // The door's one refusal of a body, whatever is wrong with
 // it: it repeats nothing the body held.
-export const PASSWORD_TICKET_REQUEST_REFUSED =
+export const ADDRESS_REQUEST_REFUSED =
     'the body must be { "email": a mailbox address of at most '
     + MAX_EMAIL_LENGTH + ' characters }';
 
@@ -112,7 +112,7 @@ export function receivePasswordTicketRequest(
     const address = requestedAddressOf(body);
     if (address === undefined) {
         return errorJson(
-            PASSWORD_TICKET_REQUEST_REFUSED, HTTP_BAD_REQUEST,
+            ADDRESS_REQUEST_REFUSED, HTTP_BAD_REQUEST,
         );
     }
     if (!mail.caps.forgot.admits(address)) {

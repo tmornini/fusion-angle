@@ -8,7 +8,7 @@ import {
 import { memoryDbAdapter, type MemoryDbAdapter } from
     '../api/db-memory.ts';
 import { verifyAccessToken } from '../api/access-token.ts';
-import { PASSWORD_TICKET_REQUEST_REFUSED } from
+import { ADDRESS_REQUEST_REFUSED } from
     '../api/forgot-password.ts';
 import {
     postPasswordLogin,
@@ -156,7 +156,7 @@ Deno.test('a ticket request the door refuses throws'
     );
     assertStrictEquals(malformed.status, 400);
     assertStrictEquals(
-        malformed.message, PASSWORD_TICKET_REQUEST_REFUSED + ' ()',
+        malformed.message, ADDRESS_REQUEST_REFUSED + ' ()',
     );
     for (let asked = 0; asked < FORGOT_MAIL_LIMIT; asked += 1) {
         await postPasswordTicketRequest(fx.ctx, NOBODY);
