@@ -402,6 +402,37 @@ export const SEED_RECORD_TYPE_ID =
     customerProfileRecordId;
 export const WO01_ID = 'xqcXYHXBJJXcLkRYkRngKA';
 
+// The work orders the seed leaves waiting at a step that
+// takes values, each with an empty Customer-Profile
+// instance of its own, so a person can claim one, fill
+// it, and send it on. The gate-violation work order is
+// not among them: R13 reads it unbound.
+export const mockWorkOrderInstances: readonly {
+    readonly work_order_id: Id;
+    readonly instance_id: Id;
+}[] = [
+    {
+        work_order_id: 'gButmqAicxcpsNuiTYQNKA',
+        instance_id: seedIdentifier('inst30W030CustProfEmpty'),
+    },
+    {
+        work_order_id: 'AbRcGuaSMFbUfPAexnegfw',
+        instance_id: seedIdentifier('inst31W031CustProfEmpty'),
+    },
+    {
+        work_order_id: 'nTIlwHvYCLLpcgDPpZfJsw',
+        instance_id: seedIdentifier('inst32W032CustProfEmpty'),
+    },
+    {
+        work_order_id: 'HxoTWjMKYqZWVZZGzxYjXA',
+        instance_id: seedIdentifier('inst33W033CustProfEmpty'),
+    },
+    {
+        work_order_id: 'qMXousWjIHczNUwqWDGsXg',
+        instance_id: seedIdentifier('inst34W034CustProfEmpty'),
+    },
+];
+
 export const mockStateFieldValues: StateFieldValueEntity[] = [
     {
         id: 'CCiZyMeJtKzkjmIqUpDgmA',
@@ -2291,20 +2322,61 @@ export interface InstanceTransitionSeedInput {
     readonly operationId: string;
 }
 
-export interface InstanceChainSeedInput {
+// A work order and the instance the seed makes for it: the
+// instance's PATCH create, and the id pass 1 minted for the
+// binding PUT, which forms in the rehearsal, once the work
+// order head it latches has landed.
+export interface InstanceBindingSeedInput {
+    readonly workOrderId: Id;
+    readonly instanceId: Id;
     readonly create: MessagePair;
     readonly bindingOperationId: string;
+}
+
+export interface InstanceChainSeedInput {
+    readonly binding: InstanceBindingSeedInput;
     readonly review: InstanceTransitionSeedInput;
     readonly complete: InstanceTransitionSeedInput;
 }
 
-const INSTANCE_PATH_SEGMENTS = [
-    'organizations', STARK_ORGANIZATION,
-    'record-types', SEED_RECORD_TYPE_ID,
-    'instances', SEED_INSTANCE_ID,
-];
 const TRANSITION_ROUTE =
     'organizations/:id/work-orders/:id/transition';
+
+async function formInstanceBindingSeedInput(
+    workOrderId: Id,
+    instanceId: Id,
+    requestAt: string,
+): Promise<InstanceBindingSeedInput> {
+    const segments = [
+        'organizations', STARK_ORGANIZATION,
+        'record-types', SEED_RECORD_TYPE_ID,
+        'instances', instanceId,
+    ];
+    const createOperationId = generateIdentifier();
+    const create = await formWriteMessagePair({
+        method: 'PATCH',
+        pathname: '/' + segments.join('/'),
+        routePattern: INSTANCE_DETAIL_PATTERN,
+        routeSegments: INSTANCE_DETAIL_PATTERN.split('/'),
+        pathSegments: segments,
+        headerFields: [{ name: 'if-none-match', value: '*' }],
+        body: { set: [] },
+        requesterIdentityId: SYSTEM_MEMBER_ID,
+        requestAt,
+        organization: STARK_ORGANIZATION,
+        event: EVENT_FOR_NOBODY,
+        responseBody: undefined,
+        genesis: 'client',
+        operationId: createOperationId,
+        requestId: createOperationId,
+    });
+    return {
+        workOrderId,
+        instanceId,
+        create,
+        bindingOperationId: generateIdentifier(),
+    };
+}
 
 // The WO01 chain as the app writes it: a PATCH create,
 // the binding PUT, then two value-bearing transitions. The
@@ -2321,27 +2393,10 @@ export async function formInstanceChainSeedInput(
         }
         return event;
     };
-    const createOperationId = generateIdentifier();
-    const create = await formWriteMessagePair({
-        method: 'PATCH',
-        pathname: '/' + INSTANCE_PATH_SEGMENTS.join('/'),
-        routePattern: INSTANCE_DETAIL_PATTERN,
-        routeSegments: INSTANCE_DETAIL_PATTERN.split('/'),
-        pathSegments: INSTANCE_PATH_SEGMENTS,
-        headerFields: [{ name: 'if-none-match', value: '*' }],
-        body: { set: [] },
-        requesterIdentityId: SYSTEM_MEMBER_ID,
-        requestAt,
-        organization: STARK_ORGANIZATION,
-        event: EVENT_FOR_NOBODY,
-        responseBody: undefined,
-        genesis: 'client',
-        operationId: createOperationId,
-        requestId: createOperationId,
-    });
     return {
-        create,
-        bindingOperationId: generateIdentifier(),
+        binding: await formInstanceBindingSeedInput(
+            WO01_ID, SEED_INSTANCE_ID, requestAt,
+        ),
         review: {
             event: eventOf(WO01_REVIEW_EVENT_ID),
             operationId: generateIdentifier(),
@@ -2364,16 +2419,29 @@ function ifMatchLine(
     };
 }
 
+// One at a time, in list order: ids repeat under pins.
+export async function formWorkOrderInstanceSeedInputs(
+    requestAt: string,
+): Promise<readonly InstanceBindingSeedInput[]> {
+    const inputs: InstanceBindingSeedInput[] = [];
+    for (const row of mockWorkOrderInstances) {
+        inputs.push(await formInstanceBindingSeedInput(
+            row.work_order_id, row.instance_id, requestAt,
+        ));
+    }
+    return inputs;
+}
+
 // The binding's PUT, formed after the work order's head
 // lands: it names that head.
 export async function formInstanceBindingSeedPair(
-    operationId: string,
+    binding: InstanceBindingSeedInput,
     workOrderHeadId: string,
     requestAt: string,
 ): Promise<MessagePair> {
     const segments = [
         'organizations', STARK_ORGANIZATION,
-        'work-orders', WO01_ID, 'binding',
+        'work-orders', binding.workOrderId, 'binding',
     ];
     return formWriteMessagePair({
         method: 'PUT',
@@ -2387,7 +2455,7 @@ export async function formInstanceBindingSeedPair(
         pathSegments: segments,
         headerFields: [ifMatchLine([workOrderHeadId])],
         body: {
-            instance_id: SEED_INSTANCE_ID,
+            instance_id: binding.instanceId,
             record_type_id: SEED_RECORD_TYPE_ID,
         },
         requesterIdentityId: SYSTEM_MEMBER_ID,
@@ -2395,8 +2463,8 @@ export async function formInstanceBindingSeedPair(
         organization: STARK_ORGANIZATION,
         event: EVENT_FOR_NOBODY,
         responseBody: undefined,
-        operationId,
-        requestId: operationId,
+        operationId: binding.bindingOperationId,
+        requestId: binding.bindingOperationId,
     });
 }
 

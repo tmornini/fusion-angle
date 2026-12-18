@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "6daTtA6onAdACTnBSFA-4g",
+      "value": "LS5S8CZIbQdSPVJj7or1uw",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -39,7 +39,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"6daTtA6onAdACTnBSFA-4g\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.626000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day's work orders.\"}}"
+          "text": "{\"id\":\"LS5S8CZIbQdSPVJj7or1uw\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.636000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day's work orders.\"}}"
         }
       },
       "response": {
@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"Y-SWfq54QOEEP-wkwj6Rwg\""
+            "\"ky9Vj8ACTH6KxJs8b3dexQ\""
           ],
           [
             "last-modified",
@@ -71,7 +71,7 @@
           ],
           [
             "location",
-            "/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:6daTtA6onAdACTnBSFA-4g"
+            "/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:LS5S8CZIbQdSPVJj7or1uw"
           ],
           [
             "operation-id",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "y3-aQjo2AKH5niNfZ7hpsw"
+            "mUDnBoPrdjAAXdlNvKlUqQ"
           ],
           [
             "requester-identity-id",
@@ -87,22 +87,22 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.629000Z"
+            "2020-01-01T00:00:02.639000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.626000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:6daTtA6onAdACTnBSFA-4g\",\"identity_id\":\"6daTtA6onAdACTnBSFA-4g\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.636000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:LS5S8CZIbQdSPVJj7or1uw\",\"identity_id\":\"LS5S8CZIbQdSPVJj7or1uw\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"6daTtA6onAdACTnBSFA-4g\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.626000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day'\\''s work orders.\"}}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"LS5S8CZIbQdSPVJj7or1uw\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.636000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day'\\''s work orders.\"}}'"
     },
     {
       "caller": "admin",
       "request": {
         "method": "PUT",
-        "target": "/api/identities/6daTtA6onAdACTnBSFA-4g/registration",
+        "target": "/api/identities/LS5S8CZIbQdSPVJj7or1uw/registration",
         "headers": [
           [
             "authorization",
@@ -152,7 +152,7 @@
           ],
           [
             "etag",
-            "\"3mv8CL3KejXLyYbpFINJJw\""
+            "\"vU1gwJajJvO8d9rNanOb5g\""
           ],
           [
             "last-modified",
@@ -164,7 +164,7 @@
           ],
           [
             "request-id",
-            "i42NsLVPoSbe66rldoH_og"
+            "GI7TPpCbBa3LAYXQNWs3Zw"
           ],
           [
             "requester-identity-id",
@@ -172,16 +172,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.632000Z"
+            "2020-01-01T00:00:02.642000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"6daTtA6onAdACTnBSFA-4g\",\"jwks\":\"{\\\"keys\\\":[{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"$JWK_X\\\",\\\"y\\\":\\\"$JWK_Y\\\"}]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
+          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"LS5S8CZIbQdSPVJj7or1uw\",\"jwks\":\"{\\\"keys\\\":[{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"$JWK_X\\\",\\\"y\\\":\\\"$JWK_Y\\\"}]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/6daTtA6onAdACTnBSFA-4g/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_types\":\"client_credentials\",\"redirect_uris\":\"\",\"jwks\":\"{\\\"keys\\\":[{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"'\"$JWK_X\"'\\\",\\\"y\\\":\\\"'\"$JWK_Y\"'\\\"}]}\",\"aud\":\"/api/authentication/token\",\"status\":\"active\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/LS5S8CZIbQdSPVJj7or1uw/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_types\":\"client_credentials\",\"redirect_uris\":\"\",\"jwks\":\"{\\\"keys\\\":[{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"'\"$JWK_X\"'\\\",\\\"y\\\":\\\"'\"$JWK_Y\"'\\\"}]}\",\"aud\":\"/api/authentication/token\",\"status\":\"active\"}'"
     },
     {
       "caller": "none",
@@ -209,7 +209,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"grant_type\":\"client_credentials\",\"client_id\":\"6daTtA6onAdACTnBSFA-4g\"}"
+          "text": "{\"grant_type\":\"client_credentials\",\"client_id\":\"LS5S8CZIbQdSPVJj7or1uw\"}"
         }
       },
       "response": {
@@ -237,7 +237,7 @@
           ],
           [
             "etag",
-            "\"ywrz914S7kMMwxe1V9O64w\""
+            "\"xV8UZlOvfVCYDmBX4Z3XgA\""
           ],
           [
             "last-modified",
@@ -249,15 +249,15 @@
           ],
           [
             "request-id",
-            "NVCOI9EamNgwsYijB5dzAA"
+            "_UDyt2t-XgLibPx_ku9qvg"
           ],
           [
             "requester-identity-id",
-            "6daTtA6onAdACTnBSFA-4g"
+            "LS5S8CZIbQdSPVJj7or1uw"
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.637000Z"
+            "2020-01-01T00:00:02.647000Z"
           ],
           [
             "set-cookie",
@@ -270,7 +270,7 @@
           "text": "{\"expires_in\":900,\"token_type\":\"Bearer\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/authentication/token\" \\\n  -H \"authorization: Bearer $CLIENT_ASSERTION\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_type\":\"client_credentials\",\"client_id\":\"6daTtA6onAdACTnBSFA-4g\"}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/authentication/token\" \\\n  -H \"authorization: Bearer $CLIENT_ASSERTION\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_type\":\"client_credentials\",\"client_id\":\"LS5S8CZIbQdSPVJj7or1uw\"}'"
     }
   ]
 }

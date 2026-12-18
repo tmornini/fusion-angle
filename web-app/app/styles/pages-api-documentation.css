@@ -238,7 +238,7 @@
     inside its pane. tests/api-documentation-pane-height
     derives it again from the samples. */
 .api-doc-panes {
-    --api-doc-pane-height: 788px;
+    --api-doc-pane-height: 789px;
 }
 
 /* From 1440 px up each exchange's request and response

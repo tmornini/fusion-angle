@@ -1151,7 +1151,7 @@ HTTP nest. Validators, crypto, hash, and
 
 ## Seed pair formation
 
-Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2565`, root
+Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2585`, root
 included; bootstrap nine, root included. Pinned by
 `tests/mock-data-pairs.test.ts`. A pair's request holds
 what was received, or nothing. A seeded row was never

@@ -4,6 +4,7 @@ import { STARK_ORGANIZATION } from
 import {
     SEED_INSTANCE_ID,
     SEED_RECORD_TYPE_ID,
+    mockWorkOrderInstances,
 } from '../../api/mock-data/seed-message-pairs.ts';
 import {
     getRecord,
@@ -368,9 +369,11 @@ Deno.test('saving in the panel renames the card', async () => {
     });
 });
 
-const NEW_ROW = `.record-instance-row:not([data-instance-id="${
-    SEED_INSTANCE_ID
-}"])`;
+// A row the seed did not make: the one a test saves.
+const NEW_ROW = '.record-instance-row' + [
+    SEED_INSTANCE_ID,
+    ...mockWorkOrderInstances.map((row) => row.instance_id),
+].map((id) => `:not([data-instance-id="${id}"])`).join('');
 
 Deno.test('an instance is saved and deleted in the panel',
 async () => {

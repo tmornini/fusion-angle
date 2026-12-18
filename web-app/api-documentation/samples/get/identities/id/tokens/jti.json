@@ -8,7 +8,7 @@
     },
     {
       "name": ":jti",
-      "value": "0WiXAXfsKn2FmCc03jjcIQ",
+      "value": "gkUiBKta1t4qPeWlSv1PSg",
       "source": "get/identities/id/tokens"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "GET",
-        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/0WiXAXfsKn2FmCc03jjcIQ",
+        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/gkUiBKta1t4qPeWlSv1PSg",
         "headers": [
           [
             "authorization",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"c-WqEFHNkMxMfmpyPfPfiQ\""
+            "\"ouIOpG9PCXO9wXQGHP0mVg\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "AEs6f41VEP39RZADKu3Tbg"
+            "a8optXln-QAyf9yuT9p_Bg"
           ],
           [
             "request-id",
-            "n2rFD1ShTfCHb4fIvDqEiw"
+            "c_4hSAQVG4p5ysf_nc6V1w"
           ],
           [
             "requester-identity-id",
@@ -73,16 +73,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.668000Z"
+            "2020-01-01T00:00:01.678000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:01.667000Z\",\"chain_id\":\"HdwyfmW2nJNtjVKvUhAVIQ\",\"id\":\"0WiXAXfsKn2FmCc03jjcIQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"0WiXAXfsKn2FmCc03jjcIQ\"}"
+          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:01.677000Z\",\"chain_id\":\"mRA6Ca20Cy6iJFlLxDtnlg\",\"id\":\"gkUiBKta1t4qPeWlSv1PSg\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"jti\":\"gkUiBKta1t4qPeWlSv1PSg\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/0WiXAXfsKn2FmCc03jjcIQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/tokens/gkUiBKta1t4qPeWlSv1PSg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

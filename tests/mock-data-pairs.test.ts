@@ -155,7 +155,11 @@ function messagePairJsonOf(message: string): {
 // 10 WO-instance chain pairs (the PATCH create's PATCH and
 // PUT, the binding's PUT and the work order's version, and
 // Review and Complete, each a POST with the work order's
-// version and the instance revision) + 11 identity-default-
+// version and the instance revision) + 20 waiting-work-order
+// pairs (the five work orders left waiting at a step that
+// takes values, each its instance's PATCH create, a PATCH
+// and a PUT, and its binding, a PUT and the work order's
+// version) + 11 identity-default-
 // organization pairs (Phase 11 Task 8: one event-append pair
 // per seeded human member at its identity-keyed
 // /identities/:id/default-organization/ document; Phase Final
@@ -174,7 +178,7 @@ function messagePairJsonOf(message: string): {
 // (one per accepted human seat: ten members, and the
 // organization admin at both organizations). Measure after
 // seed — do not invent. Bootstrap absolute is 9.
-const EXPECTED_MESSAGE_PAIR_COUNT = 2565;
+const EXPECTED_MESSAGE_PAIR_COUNT = 2585;
 
 Deno.test('a mock-data seed populates pairs',
 async () => {

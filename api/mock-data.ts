@@ -142,6 +142,7 @@ import {
     SEED_RECORD_TYPE_ID,
     WO01_ID,
     formInstanceChainSeedInput,
+    formWorkOrderInstanceSeedInputs,
     formInstanceBindingSeedPair,
     formInstanceTransitionSeedPair,
     flowRecordOrganizationFor,
@@ -152,6 +153,7 @@ import {
     formInvitationSeedInput,
 } from './mock-data/seed-message-pairs.ts';
 import type {
+    InstanceBindingSeedInput,
     InstanceChainSeedInput,
     InstanceTransitionSeedInput,
     InvitationSeedInput,
@@ -356,12 +358,15 @@ export interface RehearsedSeed {
 
 // Pass 2's input for the mock-data seed: the pass-1 message
 // pairs, keyed as requireMessagePair reads them, the
-// invitation grant's and the instance chain's own live-op
-// inputs (Decision 8), and the seed's shared requestAt.
+// invitation grant's, the instance chain's, and the waiting
+// work orders' own live-op inputs (Decision 8), and the
+// seed's shared requestAt.
 export interface MockDataSeedInput {
     readonly messagePairs: ReadonlyMap<string, MessagePair>;
     readonly invitation: InvitationSeedInput;
     readonly instanceChain: InstanceChainSeedInput;
+    readonly workOrderInstances:
+        readonly InstanceBindingSeedInput[];
     readonly requestAt: string;
 }
 
@@ -394,6 +399,8 @@ export async function rehearseMockData(
         invitation: formInvitationSeedInput(requestAt),
         instanceChain:
             await formInstanceChainSeedInput(requestAt),
+        workOrderInstances:
+            await formWorkOrderInstanceSeedInputs(requestAt),
         requestAt,
     };
     const statements = await rehearse(
@@ -433,19 +440,19 @@ function starkRolesOf(identityId: Id): readonly string[] {
         : ['member'];
 }
 
-// The seeded instance WO01 binds, through the live PATCH
-// create.
+// The instance a seeded work order binds, through the live
+// PATCH create.
 async function postSeedInstanceIn(
     adapter: DbAdapter,
-    chain: InstanceChainSeedInput,
+    binding: InstanceBindingSeedInput,
 ): Promise<void> {
     await postInstancePatchOp(
         adapter,
         [STARK_ORGANIZATION, SEED_RECORD_TYPE_ID,
-            SEED_INSTANCE_ID],
+            binding.instanceId],
         { set: [] },
         SYSTEM_MEMBER_ID,
-        chain.create,
+        binding.create,
         STARK_ORGANIZATION,
         [],
     );
@@ -464,26 +471,28 @@ async function requireWorkOrderHeadIn(
     return head.pair;
 }
 
-// WO01's binding through the live op, naming the head it
+// A seeded binding through the live op, naming the head it
 // read; the op reads the flow's record joins.
 async function postSeedBindingIn(
     adapter: DbAdapter,
-    chain: InstanceChainSeedInput,
+    binding: InstanceBindingSeedInput,
     requestAt: string,
 ): Promise<void> {
-    const head = await requireWorkOrderHeadIn(adapter, WO01_ID);
+    const head = await requireWorkOrderHeadIn(
+        adapter, binding.workOrderId,
+    );
     await postWorkOrderBindingOp(
         adapter,
-        WO01_ID,
+        binding.workOrderId,
         {
-            instance_id: SEED_INSTANCE_ID,
+            instance_id: binding.instanceId,
             record_type_id: SEED_RECORD_TYPE_ID,
         },
         SYSTEM_MEMBER_ID,
         STARK_ORGANIZATION,
         starkRolesOf(SYSTEM_MEMBER_ID),
         await formInstanceBindingSeedPair(
-            chain.bindingOperationId, head.id, requestAt,
+            binding, head.id, requestAt,
         ),
     );
 }
@@ -550,7 +559,7 @@ async function postWorkOrderChainsIn(
             if (transition !== undefined) {
                 if (event === firstValueBearing) {
                     await postSeedBindingIn(
-                        adapter, chain, requestAt,
+                        adapter, chain.binding, requestAt,
                     );
                 }
                 await postValueBearingTransitionIn(
@@ -1098,7 +1107,8 @@ async function postMockDataLoadIn(
     // Before the flow-record joins below: the create requires an
     // instance once its flow names a record type, so a seeded
     // work order is born unbound only while no join exists. WO01
-    // is bound afterwards, through the live op.
+    // and the work orders left waiting at a step that takes
+    // values are bound afterwards, through the live op.
     for (const wo of [
         ...mockWorkOrders,
         ...leadToCloseData.workOrders,
@@ -1139,7 +1149,7 @@ async function postMockDataLoadIn(
             ),
         ),
     );
-    await postSeedInstanceIn(adapter, input.instanceChain);
+    await postSeedInstanceIn(adapter, input.instanceChain.binding);
     await postWorkOrderChainsIn(
         adapter,
         messagePairs,
@@ -1147,6 +1157,12 @@ async function postMockDataLoadIn(
         input.requestAt,
         workOrderTraces,
     );
+    // After its trace, so the binding latches the head the
+    // work order rests at. One at a time, in list order.
+    for (const binding of input.workOrderInstances) {
+        await postSeedInstanceIn(adapter, binding);
+        await postSeedBindingIn(adapter, binding, input.requestAt);
+    }
 
     // A score or revision author is always a member of the
     // scored entity's org. Seed authors from that org ONLY:
