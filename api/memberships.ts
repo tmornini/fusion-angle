@@ -203,6 +203,25 @@ function typeFor(
     return request.type;
 }
 
+// The date a move lands with. A retype keeps the one its
+// seat began with, and no move is dated before the head it
+// follows. A person with no default organization lands in
+// their earliest seat (primaryMembershipOrganization), so an
+// organization admin must not be able to make theirs the
+// earliest. A date behind the head's is carried forward, not
+// refused: two honest clocks differ, and a seat accepted
+// with a date far ahead must still be removable.
+function movedAt(
+    typed: Typed,
+    from: MembershipEntity | null,
+    request: MembershipRequest,
+): string {
+    if (from === null) return request.at;
+    return typed === 'retypes' || request.at < from.at
+        ? from.at
+        : request.at;
+}
+
 // §1's table. `from` is the head's body, or null when
 // the name was never written.
 export function membershipTransition(
@@ -241,7 +260,7 @@ export function membershipTransition(
             identity_id: name.identityId,
             type,
             state: request.state,
-            at: request.at,
+            at: movedAt(row.typed, from, request),
         },
     };
 }

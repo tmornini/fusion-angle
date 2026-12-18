@@ -635,6 +635,7 @@ async () => {
     const { db, admin } = await basis();
     const invitee = await person(db, 'retype@example.com');
     const at = '2026-04-01T00:00:02.000000Z';
+    const acceptedAt = '2026-04-01T00:00:01.000000Z';
     const name = membershipNameOf(ORG, invitee.id);
     const granted = await invite(
         db, admin, 'retype@example.com',
@@ -644,7 +645,7 @@ async () => {
     const accepted = await putState(
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
-            at: '2026-04-01T00:00:01.000000Z',
+            at: acceptedAt,
         },
     );
     await accepted.body?.cancel();
@@ -656,12 +657,77 @@ async () => {
     assertStrictEquals(retyped.status, 200);
     assertEquals(
         await membershipOf(retyped),
-        expected(invitee.id, 'accepted', at, 'admin'),
+        expected(invitee.id, 'accepted', acceptedAt, 'admin'),
     );
     assertEquals(
         await seatHead(db, invitee.id),
         { method: 'PUT', type: 'admin' },
     );
+});
+
+// Accepts an invitation, dated `acceptedAt`; returns the name.
+async function seatedAt(
+    db: MemoryDbAdapter,
+    admin: string,
+    email: string,
+    acceptedAt: string,
+): Promise<string> {
+    const invitee = await person(db, email);
+    const name = membershipNameOf(ORG, invitee.id);
+    const granted = await invite(
+        db, admin, email, '2026-04-01T00:00:00.000000Z',
+    );
+    await granted.body?.cancel();
+    const accepted = await putState(
+        db, 'identities', invitee.id, name, invitee.token,
+        { state: 'accepted', at: acceptedAt },
+    );
+    assertStrictEquals(accepted.status, 200);
+    await accepted.body?.cancel();
+    return name;
+}
+
+Deno.test('an organization admin cannot backdate a seat',
+async () => {
+    const { db, admin } = await basis();
+    const accepting = '2026-04-01T00:00:01.000000Z';
+    const backdated = '2001-01-01T00:00:00.000000Z';
+    const name = await seatedAt(
+        db, admin, 'backdate@example.com', accepting,
+    );
+    const removed = await putState(
+        db, 'organizations', ORG, name, admin,
+        { state: 'removed', at: backdated },
+    );
+    assertStrictEquals(removed.status, 200);
+    assertStrictEquals(
+        (await membershipOf(removed)).at, accepting,
+    );
+    const seated = await putState(
+        db, 'organizations', ORG, name, admin,
+        { state: 'accepted', type: 'member', at: backdated },
+    );
+    assertStrictEquals(seated.status, 200);
+    assertStrictEquals(
+        (await membershipOf(seated)).at, accepting,
+    );
+});
+
+Deno.test('a seat dated far ahead can be removed',
+async () => {
+    const { db, admin } = await basis();
+    const ahead = '2099-01-01T00:00:00.000000Z';
+    const name = await seatedAt(
+        db, admin, 'ahead@example.com', ahead,
+    );
+    const removed = await putState(
+        db, 'organizations', ORG, name, admin, {
+            state: 'removed',
+            at: '2026-04-01T00:00:02.000000Z',
+        },
+    );
+    assertStrictEquals(removed.status, 200);
+    assertStrictEquals((await membershipOf(removed)).at, ahead);
 });
 
 Deno.test('the same type, or a missing type, is 409',
