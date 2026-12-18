@@ -93,10 +93,12 @@ import {
     STARK_ORGANIZATION,
     ORGANIZATION_TWO,
     assignOrganization,
+} from './seed-constants.ts';
+import {
     TIER_SEATS_LIMIT,
     TIER_PROJECTS_LIMIT,
     TIER_IDEAS_LIMIT,
-} from './seed-constants.ts';
+} from '../../shared/organization-limits.ts';
 import { seedAddress } from './seed-address.ts';
 import {
     daysFromNow,
@@ -528,9 +530,9 @@ export const mockFlowRecords: FlowRecordEntity[] = [
 // `organization` slot stays undefined, mirroring the
 // members-family invocations below rather than memberships'
 // org-nested one. seats/projects_limit/ideas_limit ride the SAME
-// TIER_* constants (seed-constants.ts) the row write uses, so a
-// seeded pair can never drift from what mock-data.ts actually
-// stores.
+// TIER_* constants (shared/organization-limits.ts) the row
+// write uses, so a seeded pair can never drift from what
+// mock-data.ts actually stores.
 export function organizationSeedBody(
     name: string, domain: string, nextBilling: string,
 ): Omit<OrganizationEntity, 'id'> {
