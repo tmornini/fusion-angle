@@ -31,8 +31,8 @@ import {
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { apiRequest } from '../http-fixtures.ts';
 import {
-    ADMIN_EMAIL, SECOND_EMAIL, adminToken, signIn, startOrigin,
-    stays, useBrowser, withHeldRequests, withTimeout,
+    ADMIN_EMAIL, SECOND_EMAIL, adminToken, blank, signIn,
+    startOrigin, stays, useBrowser, withHeldRequests, withTimeout,
     type Origin, type Page, type PausedRequest, type RequestHold,
 } from './fixtures.ts';
 
@@ -592,17 +592,6 @@ async function whileHidden(
     );
     await page.until<boolean>(
         `${VISIBILITY} === 'visible'`, 'the page shown again',
-    );
-}
-
-// Leaves the page on a blank document. What the page
-// before it had in flight ends with it, so a hold begun
-// next pauses no request of a document that is gone, which
-// Chrome would refuse to continue.
-async function blank(page: Page): Promise<void> {
-    await page.navigate('about:blank');
-    await page.until<boolean>(
-        `location.href === 'about:blank'`, 'a blank page',
     );
 }
 

@@ -1177,6 +1177,17 @@ export function navigationsCounted(page: Page): Promise<string> {
     return page.evaluate<string>('sessionStorage.faNavigations');
 }
 
+// Leaves the page on a blank document. What the page
+// before it had in flight ends with it, so a hold begun
+// next pauses no request of a document that is gone, which
+// Chrome would refuse to continue.
+export async function blank(page: Page): Promise<void> {
+    await page.navigate('about:blank');
+    await page.until<boolean>(
+        `location.href === 'about:blank'`, 'a blank page',
+    );
+}
+
 // A request the page sends, as a hold's predicate sees it.
 export type PausedRequest = {
     readonly method: string;
