@@ -23,7 +23,6 @@ import {
     type Origin,
     type Page,
     type PausedRequest,
-    type Rect,
     recordConsole,
     recordRequests,
     type RequestHold,
@@ -282,29 +281,6 @@ async function askOnPage(
     await answered(page);
 }
 
-// A link that wraps has a box whose middle may be no part of
-// it: the press lands on its first line, as a person's would.
-async function clickFirstLine(
-    page: Page,
-    selector: string,
-): Promise<void> {
-    const line = await page.evaluate<Rect | null>(`(() => {
-        const box = document.querySelector(${
-            JSON.stringify(selector)})?.getClientRects()[0];
-        return box === undefined ? null : {
-            x: box.x, y: box.y,
-            width: box.width, height: box.height,
-        };
-    })()`);
-    if (line === null) throw new Error(`no element ${selector}`);
-    const at = {
-        x: line.x + line.width / 2,
-        y: line.y + line.height / 2,
-    };
-    await page.press(at);
-    await page.release(at);
-}
-
 // The refusal a sign-up link earns: its words, no form, and
 // both ways on, the first focused.
 async function refusedAsSignUp(page: Page): Promise<void> {
@@ -470,7 +446,7 @@ Deno.test('a used, a damaged, and a bare link each refuse and'
             await again.waitFor('#new-password');
             await finish(again, ADA);
             await refusedAsSignUp(again);
-            await clickFirstLine(again, '#ask-again');
+            await again.click('#ask-again');
             await again.until(
                 `location.pathname === '/auth/index.html'`
                 + ` && location.search === '?mode=sign-up'`,

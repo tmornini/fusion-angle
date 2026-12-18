@@ -660,8 +660,30 @@ export class Page {
         };
     }
 
+    // The press lands on the middle of the element's first
+    // box, as a person's would: a link that wraps onto two
+    // lines has a whole box whose middle may be no part of it.
+    // An element on one line has one box, its whole; one that
+    // draws none is aimed at as its whole box.
     async click(selector: string): Promise<void> {
-        const p = await this.center(selector);
+        const first = await this.evaluate<Rect | null>(
+            `(() => {
+                const el = document.querySelector(${
+                    JSON.stringify(selector)});
+                if (!el) return null;
+                const b = el.getClientRects()[0]
+                    ?? el.getBoundingClientRect();
+                return { x: b.x, y: b.y,
+                    width: b.width, height: b.height };
+            })()`,
+        );
+        if (first === null) {
+            throw new Error(`no element ${selector}[0]`);
+        }
+        const p = {
+            x: first.x + first.width / 2,
+            y: first.y + first.height / 2,
+        };
         await this.press(p);
         await this.release(p);
     }
