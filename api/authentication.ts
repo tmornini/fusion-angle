@@ -837,9 +837,9 @@ async function tokenStanding(
     readonly headed: boolean;
 }> {
     const { sub, iat, jti } = claims;
-    // FIRST read FLIPPED (Phase 13 Task 4): derived via
-    // deriveTokenRevocationsFor — row-identical to the
-    // getAllWhere on identity_id it replaces.
+    // The first read: derived via deriveTokenRevocationsFor,
+    // each stamp's `at` no later than the time its pair
+    // landed plus the sign-out clock allowance.
     const revs = await deriveTokenRevocationsFor(adapter, sub);
     // The second read is the jti's head: a chain-wide revoke
     // writes a 'revoked' version of every jti, so the
