@@ -9,6 +9,7 @@ import { generateIdentifier } from
 import { apiRequest } from '../http-fixtures.ts';
 import {
     adminToken,
+    blank,
     rewriteBehind,
     stays,
     stored,
@@ -333,6 +334,10 @@ Deno.test(
 
 // The convert page for an idea, its read of `ending` failing
 // once; then Try Again, which stays on the page for that idea.
+// The idea's write rings the dashboard the sign-in left
+// shown, which reads its objectives and scores again, so the
+// page is blanked first: only the convert page reads under
+// the hold.
 async function convertRetried(
     origin: Origin,
     page: Page,
@@ -340,6 +345,7 @@ async function convertRetried(
     ending: (id: string) => string,
 ): Promise<string> {
     const id = await putIdeaInReview(origin, title);
+    await blank(page);
     const retry = `document.querySelector(`
         + `'#convert-content [data-retry-btn]') !== null`;
     await withHeldRequests(
