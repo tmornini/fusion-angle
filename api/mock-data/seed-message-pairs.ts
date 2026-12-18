@@ -529,10 +529,10 @@ export const mockFlowRecords: FlowRecordEntity[] = [
 // nested, family-registry.ts), so the invocation's own
 // `organization` slot stays undefined, mirroring the
 // members-family invocations below rather than memberships'
-// org-nested one. seats/projects_limit/ideas_limit ride the SAME
-// TIER_* constants (shared/organization-limits.ts) the row
-// write uses, so a seeded pair can never drift from what
-// mock-data.ts actually stores.
+// org-nested one. seats/projects_limit/ideas_limit come from
+// shared/organization-limits.ts; mock-data.ts posts this same
+// body through seededOrganizationBody, so the pair and the
+// stored document are one value.
 export function organizationSeedBody(
     name: string, domain: string, nextBilling: string,
 ): Omit<OrganizationEntity, 'id'> {

@@ -79,6 +79,19 @@ function buildEditField(
         </div>`;
 }
 
+function buildDomainSuffix(domain: string): SafeHtml {
+    if (domain === '') {
+        return html``;
+    }
+    return html`
+            <span class="${
+                'text-muted font-normal'
+            }">·</span>
+            <span class="${
+                'text-muted font-normal'
+            }">${domain}</span>`;
+}
+
 function buildReadIdentity(
     organization: Organization,
 ): SafeHtml {
@@ -86,14 +99,9 @@ function buildReadIdentity(
         <h2 class="${
             'text-xl font-display'
             + ' font-semibold'
-        }">${organization.nameText()}
-            <span class="${
-                'text-muted font-normal'
-            }">·</span>
-            <span class="${
-                'text-muted font-normal'
-            }">${organization.domainText()}</span>
-        </h2>`;
+        }">${organization.nameText()}${
+            buildDomainSuffix(organization.domainText())
+        }</h2>`;
 }
 
 function buildEditIdentity(

@@ -1348,6 +1348,12 @@ export interface StateFieldValueEntity {
 // derived from their ledgers at read time (memberships count;
 // max states.at) — a stored aggregate would be a second truth
 // kept in sync by nothing.
+//
+// next_billing is a timestamp, or '' when nothing is
+// scheduled. That is a named compromise: it follows the
+// house's '' for absent text (phone, bio), and every reader
+// expects every key. The work that adds billing should
+// model an unscheduled date as an absent field.
 export interface OrganizationEntity {
     id: Id;
     name: string;

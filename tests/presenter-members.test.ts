@@ -124,6 +124,29 @@ Deno.test(
 );
 
 Deno.test(
+    'a member with no title shows no badge',
+    () => {
+        const member = makeHuman('self', 'Demo');
+        for (const profile of [
+            { present: false } as const,
+            {
+                present: true, title: '', department: '',
+                strengths: [], team_dimensions: {},
+            } as const,
+        ]) {
+            const bare = new HumanMember(
+                { id: member.idForLink(), type: 'human' },
+                profile,
+                member.pii(), member.membership,
+            );
+            const html = htmlOf([bare], 'self');
+            assert(html.includes('Demo'));
+            assert(!html.includes('badge badge'));
+        }
+    },
+);
+
+Deno.test(
     'YOU section contains only the current member',
     () => {
         const html = htmlOf(

@@ -1591,6 +1591,17 @@ const ORGANIZATION_BODY_KEYS:
     'seats', 'projects_limit', 'ideas_limit',
 ];
 
+// '' says no billing is scheduled (OrganizationEntity).
+function validateNextBillingField(
+    body: Record<string, unknown>,
+): string {
+    return pickString(body, 'next_billing') === ''
+        ? ''
+        : validateTimestampField(
+            body, 'next_billing', 'OrganizationEntity',
+        );
+}
+
 export function validateOrganizationEntity(
     body: Record<string, unknown>,
 ): Omit<OrganizationEntity, 'id'> {
@@ -1606,9 +1617,7 @@ export function validateOrganizationEntity(
         domain: pickString(
             body, 'domain',
         ),
-        next_billing: validateTimestampField(
-            body, 'next_billing', 'OrganizationEntity',
-        ),
+        next_billing: validateNextBillingField(body),
         seats: pickNumber(
             body, 'seats',
         ),

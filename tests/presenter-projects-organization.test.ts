@@ -105,12 +105,17 @@ function makeProject(overrides: {
     }), overrides.state ?? 'approved');
 }
 
-function makeOrganization() {
+function makeOrganization(overrides: {
+    domain?: string;
+    nextBilling?: string;
+}) {
     return new Organization(responseMessage({
         id: 'org-1',
         name: 'Acme Innovations',
-        domain: 'acme.example',
-        next_billing: '2026-07-01T00:00:00.000000Z',
+        domain: overrides.domain ?? 'acme.example',
+        next_billing:
+            overrides.nextBilling
+            ?? '2026-07-01T00:00:00.000000Z',
         seats: 50,
         projects_limit: 100,
         ideas_limit: 200,
@@ -416,7 +421,7 @@ Deno.test(
     + ' org name, domain, and an Edit action',
     () => {
         const out = new OrganizationPresenter(
-            makeOrganization(), makeStats(),
+            makeOrganization({}), makeStats(),
         ).buildPage().toString();
         assertMatch(out, /Acme Innovations/);
         assertMatch(out, /acme\.example/);
@@ -427,13 +432,60 @@ Deno.test(
     },
 );
 
+// The text of the h2 that names the organization, its
+// markup and runs of whitespace collapsed.
+function readIdentityText(page: string): string {
+    const heading = /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(page);
+    assert(heading !== null, 'no identity heading');
+    return heading[1]!
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+Deno.test('no domain shows the name alone', () => {
+    const page = (domain: string) =>
+        new OrganizationPresenter(
+            makeOrganization({ domain }), makeStats(),
+        ).buildPage().toString();
+    assertStrictEquals(
+        readIdentityText(page('acme.example')),
+        'Acme Innovations · acme.example',
+    );
+    assertStrictEquals(
+        readIdentityText(page('')), 'Acme Innovations',
+    );
+});
+
+// The text of the Next Billing stat cell's value.
+function nextBillingText(page: string): string {
+    const cell = new RegExp(
+        'Next Billing\\s*</span>\\s*</div>\\s*'
+        + '<p[^>]*>\\s*([\\s\\S]*?)\\s*</p>',
+    ).exec(page);
+    assert(cell !== null, 'no Next Billing cell');
+    return cell[1]!;
+}
+
+Deno.test('no billing date shows the dash', () => {
+    const page = (nextBilling: string) =>
+        new OrganizationPresenter(
+            makeOrganization({ nextBilling }), makeStats(),
+        ).buildPage().toString();
+    assertStrictEquals(
+        nextBillingText(page('2026-07-01T00:00:00.000000Z')),
+        'Jul 1, 2026',
+    );
+    assertStrictEquals(nextBillingText(page('')), DISPLAY_ABSENT);
+});
+
 Deno.test(
     'OrganizationPresenter.buildPage renders'
     + ' overview stats and usage bars with'
     + ' current/limit values',
     () => {
         const out = new OrganizationPresenter(
-            makeOrganization(), makeStats(),
+            makeOrganization({}), makeStats(),
         ).buildPage().toString();
         assertMatch(out, /Active People/);
         assertMatch(out, /Projects/);
@@ -449,7 +501,7 @@ Deno.test(
     + ' editable name/domain inputs and'
     + ' Save/Cancel actions',
     () => {
-        const organization = makeOrganization();
+        const organization = makeOrganization({});
         const out = new OrganizationEditPresenter(
             organization,
             makeStats(),

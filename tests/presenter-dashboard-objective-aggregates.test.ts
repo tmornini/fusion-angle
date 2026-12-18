@@ -5,6 +5,7 @@ import { buildSparkline } from
     '../web-app/app/presenters/sparkline.ts';
 import type { TrendPoint } from '../web-app/app/scoring-aggregate.ts';
 import type { ObjectiveEntity } from '../shared/types.ts';
+import { buildPageUrl } from '../web-app/app/navigation.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 
 const ORGANIZATION_ID = 'AjdvjuECVZEgZoFajaIEkg';
@@ -442,6 +443,40 @@ Deno.test(
         );
         assertStrictEquals(
             src.includes('#sparkline'),
+            false,
+        );
+    },
+);
+
+Deno.test(
+    'no objectives says so and links to the organization',
+    () => {
+        const none = new DashboardObjectiveAggregatesPresenter(
+            [], new Map(), [], new Map(),
+        ).buildCard().toString();
+        assert(none.includes('No objectives yet.'));
+        assert(none.includes(
+            `href="${buildPageUrl('organization')}"`,
+        ));
+        assertMatch(
+            none,
+            /<a\b[^>]*>\s*Add one on the Organization page\.\s*<\/a>/,
+        );
+        assert(none.includes(
+            'class="text-primary font-medium"',
+        ));
+        assertStrictEquals(
+            /<ul\b/.test(none), false, 'no list when empty',
+        );
+        const some = new DashboardObjectiveAggregatesPresenter(
+            activeObjs, defs, aggregates, trendlines,
+        ).buildCard().toString();
+        assert(/<ul\b/.test(some));
+        assertStrictEquals(
+            some.includes('No objectives yet.'), false,
+        );
+        assertStrictEquals(
+            some.includes('Add one on the Organization page.'),
             false,
         );
     },

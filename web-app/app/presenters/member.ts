@@ -90,9 +90,9 @@ export class HumanMemberRowPresenter {
                     }">${name}</a>
                 </h3>
                 <div class="list-detail-row-badges">
-                    ${this.#buildTitleBadge(
-                        profile.present ? profile.title : '',
-                    )}
+                    ${profile.present && profile.title !== ''
+                        ? this.#buildTitleBadge(profile.title)
+                        : html``}
                 </div>
                 <p class="list-detail-row-meta truncate">${
                     profile.present && profile.department !== ''

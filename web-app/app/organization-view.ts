@@ -2,7 +2,10 @@ import type {
     MembershipEntity,
     OrganizationEntity,
 } from '../../shared/types.ts';
-import { formatCalendarDate } from './format.ts';
+import {
+    DISPLAY_ABSENT,
+    formatCalendarDate,
+} from './format.ts';
 import type { RequestContext } from '../../client/request-context.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
@@ -81,9 +84,11 @@ export class Organization {
     }
 
     nextBillingDate(): string {
-        return formatCalendarDate(
-            this.#entity.next_billing,
-        );
+        return this.#entity.next_billing === ''
+            ? DISPLAY_ABSENT
+            : formatCalendarDate(
+                this.#entity.next_billing,
+            );
     }
 }
 

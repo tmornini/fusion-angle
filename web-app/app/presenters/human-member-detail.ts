@@ -135,6 +135,10 @@ function buildReadonlyTitleSection(
     const name = pii.deleted
         ? MEMBER_WITHOUT_PII_NAME
         : pii.name;
+    const line = [
+        profile.present ? profile.title : '',
+        profile.present ? profile.department : '',
+    ].filter(part => part !== '').join(' • ');
     return html`
         <div class="${
             'flex flex-wrap items-center'
@@ -148,11 +152,11 @@ function buildReadonlyTitleSection(
                 ${name}
             </h2>
         </div>
-        <p class="text-sm text-muted">
-            ${profile.present ? profile.title : ''}
-            •
-            ${profile.present ? profile.department : ''}
-        </p>`;
+        ${line === ''
+            ? html``
+            : html`<p class="text-sm text-muted">
+                ${line}
+            </p>`}`;
 }
 
 function buildEditableTitleSection(
