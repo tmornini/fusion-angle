@@ -27,6 +27,7 @@ import {
     getFragment,
     getHref,
     putAddress,
+    subscribeFragmentChanges,
 } from '../app/adapters/location.ts';
 import {
     AUTH_MODE_PARAM,
@@ -175,6 +176,16 @@ export function kindOf(fragment: string): LinkKind {
     return fieldsOf(fragment).has(SIGN_UP_KEY)
         ? 'sign-up'
         : 'set-password';
+}
+
+// Whether a fragment carries a token of either kind, whole
+// or not: one that does names a link the page opens.
+export function carriesToken(fragment: string): boolean {
+    const fields = fieldsOf(fragment);
+    return [TOKEN_KEY, SIGN_UP_KEY].some((key) => {
+        const token = fields.get(key);
+        return token !== null && token !== '';
+    });
 }
 
 // The name field a refusal marks: a 400 whose words are a
@@ -461,11 +472,28 @@ function signUpFormOf(person: Field, organization: Field): NamedForm {
     };
 }
 
+// The page opens the link the address names, and opens
+// again whenever a fragment change brings a token: a mailed
+// link pasted into this tab changes the fragment alone, and
+// no document loads. A change that brings none, as Back or
+// Forward to an entry this page rewrote does, leaves the
+// page as it is. The subscription is bound once; each open
+// binds to the form it paints alone, so the form a later
+// open paints over takes its listener with it.
 export function init(): void {
-    const fragment = getFragment();
+    const root = $required('#page-root', document);
+    subscribeFragmentChanges((fragment) => {
+        if (carriesToken(fragment)) openLink(root, fragment);
+    });
+    openLink(root, getFragment());
+}
+
+// Opens the link `fragment` names over whatever the page
+// shows: the token leaves the address bar first, then the
+// link's form or its refusal is painted.
+function openLink(root: HTMLElement, fragment: string): void {
     putAddress(withoutToken(getHref(), kindOf(fragment)));
     const link = linkOf(fragment);
-    const root = $required('#page-root', document);
     if (link === null) {
         const words = LINK_WORDS[kindOf(fragment)];
         setHtml(root, cardOf(words.heading, words.refusal));
@@ -579,6 +607,9 @@ export function init(): void {
         try {
             creds = await redemption();
         } catch (err) {
+            // A form a later link has painted over says nothing
+            // of its refusal or fault; its success still lands.
+            if (!form.isConnected) return;
             if (err instanceof SignInUnfinishedError) {
                 token = null;
                 log.warn(words.unfinishedLog, 'auth',

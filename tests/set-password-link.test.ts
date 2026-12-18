@@ -13,6 +13,7 @@ import {
 } from '../shared/http-errors.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import {
+    carriesToken,
     kindOf,
     LINK_WORDS,
     linkOf,
@@ -103,6 +104,29 @@ Deno.test('a sign-up key without its token is a spent sign-up',
     for (const fragment of ['#sign-up', '#sign-up=']) {
         assertEquals(kindOf(fragment), 'sign-up');
         assertEquals(linkOf(fragment), null);
+    }
+});
+
+Deno.test('a fragment carrying either token starts the page over',
+() => {
+    for (const fragment of [
+        '#token=' + TICKET,
+        '#token=' + TICKET + '&name',
+        '#token=abc',
+        '#sign-up=' + SIGN_UP_TOKEN,
+        '#sign-up=not.a-token',
+        '#token=' + TICKET + '&sign-up=' + SIGN_UP_TOKEN,
+    ]) {
+        assertEquals(carriesToken(fragment), true, fragment);
+    }
+});
+
+Deno.test('a fragment carrying no token leaves the page be', () => {
+    for (const fragment of [
+        '', '#', '#elsewhere', '#name', '#token', '#token=',
+        '#sign-up', '#sign-up=', '#token=&sign-up=',
+    ]) {
+        assertEquals(carriesToken(fragment), false, fragment);
     }
 });
 

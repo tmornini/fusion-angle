@@ -15,7 +15,9 @@ import {
     blank,
     type Origin,
     type Page,
+    type PausedRequest,
     type Rect,
+    type RequestHold,
     SECOND_EMAIL,
     startOrigin,
     stays,
@@ -38,6 +40,7 @@ import {
 import {
     HTTP_ACCEPTED,
     HTTP_BAD_REQUEST,
+    HTTP_INTERNAL_ERROR,
     HTTP_SERVICE_UNAVAILABLE,
 } from '../../shared/http-errors.ts';
 
@@ -935,6 +938,10 @@ const ADDRESSES_PUT = `(() => {
             to: String(url),
             drawn: document.querySelector('#page-root')
                 ?.childElementCount ?? 0,
+            refused: !!document.querySelector(
+                '#set-password-refusal'),
+            address: document.querySelector('#email')?.value
+                ?? null,
         });
         replace(state, unused, url);
     };
@@ -944,6 +951,10 @@ type AddressPut = {
     readonly from: string;
     readonly to: string;
     readonly drawn: number;
+    // What the page showed as it put the address: its refusal,
+    // and the address a form named.
+    readonly refused: boolean;
+    readonly address: string | null;
 };
 
 Deno.test('the token is nowhere the page can be read', async () => {
@@ -995,6 +1006,311 @@ Deno.test('the token is nowhere the page can be read', async () => {
             wire.off();
             logged.off();
         }
+    });
+});
+
+const OTHER_EMAIL = 'grace.hopper@example.com';
+const THIRD_EMAIL = 'alan.turing@example.com';
+
+const GRACE: Account = {
+    name: 'Grace Hopper',
+    organization: 'Compilers',
+    password: NEW_PASSWORD,
+};
+
+const ADDRESS_SHOWN = `(document.querySelector('#email')?.value`
+    + ` ?? null)`;
+
+// The token a redemption carried on its credential line.
+function redeemedToken(request: SentRequest): string | null {
+    const line = Object.entries(request.headers).find(
+        ([name]) => name.toLowerCase() === 'authorization',
+    )?.[1];
+    const basic = 'Basic ';
+    if (line === undefined || !line.startsWith(basic)) return null;
+    return atob(line.slice(basic.length)).split(':')[0] ?? null;
+}
+
+// The addresses the tab's history holds, oldest first.
+async function historyOf(page: Page): Promise<string[]> {
+    const history = await page.session.send(
+        'Page.getNavigationHistory',
+    ) as { readonly entries: ReadonlyArray<{ url: string }> };
+    return history.entries.map((entry) => entry.url);
+}
+
+// The addresses the page put since it loaded.
+function addressesPut(page: Page): Promise<AddressPut[]> {
+    return page.evaluate<AddressPut[]>('window.faAddressesPut');
+}
+
+Deno.test('a sign-up link pasted into its refused tab opens again',
+async () => {
+    await withSignedOutPage('pasted again', async (page, origin) => {
+        const link = await mailedSignUpLink(origin, NEW_EMAIL);
+        const token = tokenOf(link);
+        await page.session.send(
+            'Page.addScriptToEvaluateOnNewDocument',
+            { source: ADDRESSES_PUT },
+        );
+        await page.navigate(onOrigin(origin, link));
+        await page.waitFor('#new-password');
+        await page.session.send('Page.reload');
+        await refusedAsSignUp(page);
+        const wire = recordRequests(page);
+        try {
+            // The same link, into the same tab: only the
+            // fragment changes, so no document loads.
+            await page.navigate(onOrigin(origin, link));
+            await page.waitFor('#new-password');
+            assertStrictEquals(
+                await page.evaluate<string>(TEXT_OF('h2')),
+                'Finish signing up',
+            );
+            assertStrictEquals(
+                await page.evaluate<string>(ADDRESS_SHOWN), NEW_EMAIL,
+            );
+            // The reload's put, then the start-over's, made
+            // while the refusal still showed.
+            const put = await addressesPut(page);
+            assertStrictEquals(put.length, 2);
+            const again = put[1]!;
+            assert(again.from.includes(token), 'opened with the token');
+            assert(!again.to.includes(token), again.to);
+            assertStrictEquals(again.refused, true);
+            assertStrictEquals(
+                await page.evaluate<string>('location.hash'), '#sign-up',
+            );
+            assertStrictEquals(await tokenAtRest(page, token), false);
+            assertStrictEquals(await historyHolds(page, token), false);
+            // The paste made an entry of its own, which the
+            // page rewrote in place.
+            const opened = origin.baseUrl + link.pathname + link.search
+                + '#sign-up';
+            assertEquals(
+                (await historyOf(page)).slice(-2), [opened, opened],
+            );
+
+            await finish(page, ADA);
+            await landedAs(page, ADA);
+            assertStrictEquals(await tokenAtRest(page, token), false);
+            assertStrictEquals(await historyHolds(page, token), false);
+            assertEquals(
+                sentTo(wire.sent, AUTHORIZE_PATH).map(redeemedToken),
+                [token],
+            );
+        } finally {
+            wire.off();
+        }
+    });
+});
+
+// The first link's form, whole and not yet sent.
+const FILLED: ReadonlyArray<readonly [string, string]> = [
+    ['#name', ADA.name],
+    ['#organization-name', ADA.organization],
+    ['#new-password', ADA.password],
+    ['#confirm-password', ADA.password],
+];
+
+Deno.test('a second link pasted over an open form redeems the'
+    + ' second alone', async () => {
+    await withSignedOutPage('second link', async (page, origin) => {
+        const first = await mailedSignUpLink(origin, NEW_EMAIL);
+        const second = await mailedSignUpLink(origin, OTHER_EMAIL);
+        const third = await mailedSignUpLink(origin, THIRD_EMAIL);
+        await page.session.send(
+            'Page.addScriptToEvaluateOnNewDocument',
+            { source: ADDRESSES_PUT },
+        );
+        await page.navigate(onOrigin(origin, first));
+        await page.waitFor('#new-password');
+        for (const [selector, value] of FILLED) {
+            await fill(page, selector, value);
+        }
+        const wire = recordRequests(page);
+        try {
+            await page.navigate(onOrigin(origin, second));
+            await page.until(
+                `${ADDRESS_SHOWN} === ${JSON.stringify(OTHER_EMAIL)}`,
+                'the second link',
+            );
+            // What was typed belonged to the first link.
+            assertEquals(
+                await page.evaluate<string[]>(`${JSON.stringify(
+                    FILLED.map(([selector]) => selector),
+                )}.map((selector) =>
+                    document.querySelector(selector).value)`),
+                FILLED.map(() => ''),
+            );
+            const put = await addressesPut(page);
+            assertStrictEquals(put.length, 2);
+            const again = put[1]!;
+            assert(again.from.includes(tokenOf(second)));
+            assert(!again.to.includes(tokenOf(second)), again.to);
+            assertStrictEquals(again.address, NEW_EMAIL);
+            for (const link of [first, second]) {
+                assertStrictEquals(
+                    await tokenAtRest(page, tokenOf(link)), false,
+                );
+                assertStrictEquals(
+                    await historyHolds(page, tokenOf(link)), false,
+                );
+            }
+
+            // A third link, then the second again: each paste
+            // opens once.
+            await page.navigate(onOrigin(origin, third));
+            await page.until(
+                `${ADDRESS_SHOWN} === ${JSON.stringify(THIRD_EMAIL)}`,
+                'the third link',
+            );
+            await page.navigate(onOrigin(origin, second));
+            await page.until(
+                `${ADDRESS_SHOWN} === ${JSON.stringify(OTHER_EMAIL)}`,
+                'the second link again',
+            );
+            await stays(page, 'window.faAddressesPut.length', QUIET_MS);
+            assertStrictEquals((await addressesPut(page)).length, 4);
+
+            await finish(page, GRACE);
+            await landedAs(page, GRACE);
+            assertEquals(
+                sentTo(wire.sent, AUTHORIZE_PATH).map(redeemedToken),
+                [tokenOf(second)],
+            );
+        } finally {
+            wire.off();
+        }
+    });
+});
+
+const TOAST_COUNT = `document.querySelectorAll('.toast').length`;
+
+// Opens `first` and sends its form, holding the redemption;
+// pastes `second` over it; then answers the held redemption
+// as `answer` says, the second link's form showing.
+async function answeredUnderSecond(
+    page: Page,
+    hold: RequestHold,
+    origin: Origin,
+    [first, second]: readonly [URL, URL],
+    answer: (requestId: string) => Promise<unknown>,
+): Promise<void> {
+    await page.navigate(onOrigin(origin, first));
+    await page.until(
+        `${ADDRESS_SHOWN} === ${JSON.stringify(NEW_EMAIL)}`,
+        'the first link',
+    );
+    await finish(page, ADA);
+    const held = await hold.next();
+    await page.navigate(onOrigin(origin, second));
+    await page.until(
+        `${ADDRESS_SHOWN} === ${JSON.stringify(OTHER_EMAIL)}`,
+        'the second link',
+    );
+    await answer(held);
+}
+
+const HOLDS_REDEMPTION = (request: PausedRequest): boolean =>
+    request.method === 'POST';
+
+Deno.test('a failed answer for a link pasted over says nothing',
+async () => {
+    await withSignedOutPage('failed under', async (page, origin) => {
+        const links = [
+            await mailedSignUpLink(origin, NEW_EMAIL),
+            await mailedSignUpLink(origin, OTHER_EMAIL),
+        ] as const;
+        await withHeldRequests(
+            page, '*' + AUTHORIZE_PATH, HOLDS_REDEMPTION,
+            async (hold) => {
+                for (const answer of [
+                    (held: string) => hold.fail(held),
+                    (held: string) =>
+                        hold.answer(held, HTTP_INTERNAL_ERROR),
+                ]) {
+                    await answeredUnderSecond(
+                        page, hold, origin, links, answer,
+                    );
+                    await stays(page, TOAST_COUNT, QUIET_MS);
+                    assertStrictEquals(
+                        await page.evaluate<number>(TOAST_COUNT), 0,
+                    );
+                    assertStrictEquals(
+                        await page.evaluate<string>(ADDRESS_SHOWN),
+                        OTHER_EMAIL,
+                    );
+                }
+            },
+        );
+    });
+});
+
+// The first link is spent and its account made: signing in
+// is what its answer buys, whatever the page shows since.
+Deno.test('a made account for a link pasted over still signs in',
+async () => {
+    await withSignedOutPage('made under', async (page, origin) => {
+        const links = [
+            await mailedSignUpLink(origin, NEW_EMAIL),
+            await mailedSignUpLink(origin, OTHER_EMAIL),
+        ] as const;
+        await withHeldRequests(
+            page, '*' + AUTHORIZE_PATH, HOLDS_REDEMPTION,
+            async (hold) => {
+                await answeredUnderSecond(
+                    page, hold, origin, links,
+                    (held) => hold.release(held),
+                );
+                await landedAs(page, ADA);
+            },
+        );
+    });
+});
+
+// What the page shows: its heading, its refusal, and the
+// address and name a form holds.
+const SHOWN = `[${TEXT_OF('h2')}, ${TEXT_OF('#set-password-refusal')},`
+    + ` document.querySelector('#email')?.value ?? '',`
+    + ` document.querySelector('#name')?.value ?? ''].join('|')`;
+
+// Fragments that carry no token, each unlike the one before.
+const TOKENLESS = ['#elsewhere', '#sign-up=', '#', '#sign-up'];
+
+// Each tokenless fragment in turn, the page showing the same
+// throughout.
+async function tokenlessKeepsShown(
+    page: Page,
+    at: string,
+): Promise<void> {
+    const shown = await page.evaluate<string>(SHOWN);
+    for (const fragment of TOKENLESS) {
+        await page.navigate(at + fragment);
+        await page.until(
+            `location.href === ${JSON.stringify(at + fragment)}`,
+            fragment,
+        );
+        await stays(page, SHOWN, QUIET_MS);
+        assertStrictEquals(await page.evaluate<string>(SHOWN), shown);
+    }
+}
+
+Deno.test('a fragment with no token changes nothing shown',
+async () => {
+    await withSignedOutPage('no token', async (page, origin) => {
+        const link = await mailedSignUpLink(origin, NEW_EMAIL);
+        const at = origin.baseUrl + link.pathname + link.search;
+        await page.navigate(onOrigin(origin, link));
+        await page.waitFor('#new-password');
+        await fill(page, '#name', NEW_NAME);
+        await tokenlessKeepsShown(page, at);
+        assertStrictEquals(await page.evaluate<boolean>(HAS_FORM), true);
+
+        await page.session.send('Page.reload');
+        await refusedAsSignUp(page);
+        await tokenlessKeepsShown(page, at);
+        assertStrictEquals(await page.evaluate<boolean>(HAS_FORM), false);
     });
 });
 

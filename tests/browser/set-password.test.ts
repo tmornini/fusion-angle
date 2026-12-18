@@ -407,6 +407,67 @@ async () => {
     });
 });
 
+Deno.test('a link pasted into its refused tab opens again',
+async () => {
+    await withSignedOutPage('pasted again', async (page, origin) => {
+        const link = await mailedLink(origin, SECOND_EMAIL);
+        const token = tokenOf(link);
+        const address = pageAddressOf(
+            origin, link.pathname, link.hash,
+        );
+        await page.navigate(address);
+        await page.waitFor('#new-password');
+        await page.session.send('Page.reload');
+        assertStrictEquals(
+            await page.until<string>(
+                `${TEXT_OF('#set-password-refusal')} || null`,
+                'the refusal',
+            ),
+            REFUSAL,
+        );
+        const wire = recordRequests(page);
+        try {
+            // The same link, into the same tab: only the
+            // fragment changes, so no document loads.
+            await page.navigate(address);
+            await page.waitFor('#new-password');
+            assertStrictEquals(
+                await page.evaluate<string>(TEXT_OF('h2')),
+                'Set your password',
+            );
+            assertStrictEquals(
+                await page.evaluate<string>('location.hash'), '',
+            );
+            assertStrictEquals(await tokenAtRest(page, token), false);
+            assertStrictEquals(await historyHolds(page, token), false);
+            // The paste made an entry of its own, which the
+            // page rewrote in place.
+            const opened = origin.baseUrl + link.pathname;
+            const history = await page.session.send(
+                'Page.getNavigationHistory',
+            ) as { readonly entries: ReadonlyArray<{ url: string }> };
+            assertEquals(
+                history.entries.slice(-2).map((entry) => entry.url),
+                [opened, opened],
+            );
+
+            await setPassword(page, NEW_PASSWORD, NEW_PASSWORD);
+            await page.until(
+                `location.pathname.includes('/dashboard/')`,
+                'the dashboard',
+            );
+            await page.ready('dashboard');
+            assertStrictEquals(await tokenAtRest(page, token), false);
+            assertStrictEquals(await historyHolds(page, token), false);
+            assertStrictEquals(
+                sentTo(wire.sent, AUTHORIZE_PATH).length, 1,
+            );
+        } finally {
+            wire.off();
+        }
+    });
+});
+
 Deno.test('a spent link shows the refusal and the way to ask again',
 async () => {
     await withSignedOutPage('spent link', async (page, origin) => {
