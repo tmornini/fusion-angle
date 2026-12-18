@@ -368,15 +368,21 @@ svg.flow-stats-canvas
     padding: var(--space-4);
     /* Read-only: the node beneath stays the hover target. */
     pointer-events: none;
-    /* Page module sets --card-x / --card-y (unitless px). */
+    /* The page module sets --card-x / --card-y, its      */
+    /* state's center, and --card-h, the card's own       */
+    /* height (unitless px). The card starts at the       */
+    /* center's column and centers on its row, whole      */
+    /* inside the canvas area: across by its max-width,   */
+    /* so it keeps room for the width it wraps to, and    */
+    /* down by the height it measures.                    */
     left: clamp(
         0px,
         calc(var(--card-x, 0) * 1px),
         calc(100% - 22rem));
     top: clamp(
         0px,
-        calc(var(--card-y, 0) * 1px - 50%),
-        calc(100% - 8rem));
+        calc((var(--card-y, 0) - var(--card-h, 0) / 2) * 1px),
+        calc(100% - var(--card-h, 0) * 1px));
 }
 .flow-stats-card.hidden {
     display: none;

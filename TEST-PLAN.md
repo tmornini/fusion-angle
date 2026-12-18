@@ -6149,7 +6149,9 @@ FSM, unlike `flows/detail`).
   applicable). For a branch node, `next` shows the per-edge
   split. The card has NO inputs and NO Save button.
   Mouse-out → card hides. Review's card subtitle names
-  the two reviewers.
+  the two reviewers. At 1280×800 each card lies whole
+  inside the canvas and the window, its last line read
+  even for a state low in the view.
   Pin: tests/presenter-flow-stats.test.ts 'rich card
        renders all stat blocks for a regular node';
        tests/presenter-flow-stats.test.ts 'top producer
@@ -6158,7 +6160,11 @@ FSM, unlike `flows/detail`).
        node keeps its card open' (decides the card shows
        and stays open while the pointer rests on the
        node, and that the node, not the card, takes the
-       hit); exploratory — the mouse-out hide, and the
+       hit); tests/browser/flow-stats.test.ts 'every
+       state's hover card lies whole in the window'
+       (decides each state's card on the flagship lies
+       inside the canvas and the window at 1280×800);
+       exploratory — the mouse-out hide, and the
        card's lack of inputs and a Save button
 - [ ] **FS5** Click a node → the card pins (stays open on
   mouse-out). Click empty canvas → unpins. Click another
