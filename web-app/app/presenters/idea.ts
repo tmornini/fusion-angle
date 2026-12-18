@@ -915,7 +915,7 @@ export class IdeaEditPresenter {
 
 export type IdeaListFilter =
     | { kind: 'all' }
-    | { kind: 'filtered'; status: IdeaState };
+    | { kind: 'filtered'; statuses: readonly IdeaState[] };
 
 // The idea documents and their submissions ride apart: a
 // submission lands after its idea, and a list refresh keeps
@@ -992,14 +992,6 @@ export class IdeaListPresenter {
         this.#search = state.search;
     }
 
-    activeFilter():
-        IdeaState | null {
-        return this.#filter.kind
-            === 'filtered'
-            ? this.#filter.status
-            : null;
-    }
-
     renderBadges(
         container: HTMLElement,
     ): void {
@@ -1019,7 +1011,7 @@ export class IdeaListPresenter {
             this.#ideas,
             i => i.stateGroup(),
             ['active', 'in_review', 'sent_back', 'approved'],
-            this.activeFilter(),
+            this.#filter,
             (item, isActive) =>
                 item.buildStateBadge(isActive),
         );

@@ -248,7 +248,7 @@ export class ProjectPresenter {
 
 export type ProjectListFilter =
     | { kind: 'all' }
-    | { kind: 'filtered'; status: ProjectState };
+    | { kind: 'filtered'; statuses: readonly ProjectState[] };
 
 export type ProjectListSort =
     | { kind: 'position' }
@@ -331,14 +331,6 @@ export class ProjectListPresenter {
         this.#scoreMap = scoreMap;
     }
 
-    activeFilter():
-        ProjectState | null {
-        return this.#filter.kind
-            === 'filtered'
-            ? this.#filter.status
-            : null;
-    }
-
     activeSort(): ProjectListSort {
         return this.#sort;
     }
@@ -370,7 +362,7 @@ export class ProjectListPresenter {
             this.#projects,
             p => p.stateGroup(),
             ['archived', 'under_review', 'sent_back', 'approved'],
-            this.activeFilter(),
+            this.#filter,
             (item, isActive) =>
                 item.buildStateBadge(isActive),
         );

@@ -2904,9 +2904,9 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        mix
 - [ ] **D26** Click a status badge. PASS: list filters to show only ideas with that status, badge is highlighted (`aria-pressed="true"`), others are dimmed (`data-dimmed="true"`); badges carry label + icon only (no per-badge count).
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides the filter
-       state a badge click sets);
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides the
+       filter state a badge click sets);
        tests/presenter-idea.test.ts
        'IdeaListPresenter.renderList in a filtered
        view keeps only matching ideas and omits the
@@ -2923,10 +2923,10 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        exploratory — the live click and repaint
 - [ ] **D27** Click the same badge again. PASS: filter clears, all ideas shown, all badges at full opacity.
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides a second
-       click on the same status clears back to the
-       all filter); tests/presenter-idea.test.ts
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides a
+       second click on the only pressed status clears
+       back to the all filter); tests/presenter-idea.test.ts
        'IdeaListPresenter.renderList renders one card
        per idea in position order with a grip in the
        all view' (decides every idea shows once
@@ -2937,13 +2937,16 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        `data-dimmed="false"` — D27's full-opacity
        clause); exploratory — the live full-opacity
        styling
-- [ ] **D28** Click a different badge. PASS: filter switches to the new status.
+- [ ] **D28** With one badge pressed, click a different badge. PASS: both badges are pressed (`aria-pressed="true"`) and the list shows the ideas of either status. Click the first badge again. PASS: only the second stays pressed, and only its ideas show. Each badge is a switch of its own.
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides a click on
-       a different status replaces, rather than
-       toggles off, the filter); exploratory — the
-       live badge-highlight switch
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides a
+       click on a different status presses it beside
+       the first, and a click on a pressed one
+       releases it alone); tests/list-choreography.test.ts
+       'filteredSortedList keeps every pressed status'
+       (decides the list shows either status);
+       exploratory — the live badge-highlight switch
 
 ### Idea Panel — Approval Actions
 
@@ -9034,8 +9037,13 @@ that reads a section opens its tab.
   reads Archived, and the Archive button is gone. On
   `records/` the card reads Archived, an Archived
   chip appears beside Active, and toggling the
-  Active chip hides the card. There are no numeric
-  counts on the chips.
+  Active chip hides the card. Each chip is a switch
+  of its own: pressing Archived beside Active lists
+  both cards with both chips pressed, pressing
+  Active again leaves Archived alone pressed and the
+  card alone listed, and releasing Archived lists
+  every record with no chip pressed. There are no
+  numeric counts on the chips.
   Pin: tests/presenter-record-detail.test.ts 'an
        archived record hides Archive and reads
        Archived'; tests/adapters-records.test.ts
@@ -9043,9 +9051,11 @@ that reads a section opens its tab.
        without changing non-lifecycle entity fields
        on GET'; tests/browser/records.test.ts 'a record
        is archived from the panel' (the toast, the badge,
-       and the button gone); exploratory — the records/
-       card and chip rendering, and the chip's live
-       toggle
+       and the button gone); tests/browser/records.test.ts
+       'the Active and Archived chips each switch on
+       their own (R15)' (the chips' presses and the
+       cards each leaves listed); exploratory — the
+       records/ card and chip rendering
 - [ ] **R16** Open Customer Profile. PASS: the
   Instances tab lists at least one
   instance (id + readable values) and a "New instance"

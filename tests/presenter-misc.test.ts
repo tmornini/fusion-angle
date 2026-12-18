@@ -870,7 +870,7 @@ Deno.test(
             { kind: 'all' as const }, 'active',
         );
         assertEquals(
-            next, { kind: 'filtered', status: 'active' },
+            next, { kind: 'filtered', statuses: ['active'] },
         );
     },
 );
@@ -881,7 +881,7 @@ Deno.test(
     () => {
         const filtered = {
             kind: 'filtered' as const,
-            status: 'active',
+            statuses: ['active'],
         };
         assertEquals(
             toggleStatusFilter(filtered, 'active'),
@@ -891,16 +891,34 @@ Deno.test(
 );
 
 Deno.test(
-    'toggleStatusFilter switches directly between'
-    + ' two non-matching statuses',
+    'toggleStatusFilter presses a second status'
+    + ' beside the first',
     () => {
         const filtered = {
             kind: 'filtered' as const,
-            status: 'active',
+            statuses: ['active'],
         };
         assertEquals(
             toggleStatusFilter(filtered, 'archived'),
-            { kind: 'filtered', status: 'archived' },
+            {
+                kind: 'filtered',
+                statuses: ['active', 'archived'],
+            },
+        );
+    },
+);
+
+Deno.test(
+    'toggleStatusFilter releases one status and keeps'
+    + ' the other pressed',
+    () => {
+        const filtered = {
+            kind: 'filtered' as const,
+            statuses: ['active', 'archived'],
+        };
+        assertEquals(
+            toggleStatusFilter(filtered, 'active'),
+            { kind: 'filtered', statuses: ['archived'] },
         );
     },
 );

@@ -39,7 +39,7 @@ const STATE_ICONS: Record<
 
 export type RecordListFilter =
     | { kind: 'all' }
-    | { kind: 'filtered'; status: RecordState };
+    | { kind: 'filtered'; statuses: readonly RecordState[] };
 
 export type RecordListState = {
     records: RecordWithCounts[];
@@ -231,12 +231,6 @@ export class RecordListPresenter {
         this.#search = state.search;
     }
 
-    activeFilter(): RecordState | null {
-        return this.#filter.kind === 'filtered'
-            ? this.#filter.status
-            : null;
-    }
-
     renderBadges(
         container: HTMLElement,
     ): void {
@@ -252,12 +246,12 @@ export class RecordListPresenter {
     }
 
     // The card the list draws first: none when the pressed
-    // badge leaves no card.
+    // badges leave no card.
     firstId(): string | null {
         const filter = this.#filter;
         const [first] = this.#searched()
             .filter((r) => filter.kind === 'all'
-                || r.matchesState(filter.status))
+                || filter.statuses.some(s => r.matchesState(s)))
             .toSorted(
                 (a, b) =>
                     a.positionSortKey()
@@ -278,7 +272,7 @@ export class RecordListPresenter {
             this.#records,
             r => r.stateGroup(),
             ['active', 'archived'],
-            this.activeFilter(),
+            this.#filter,
             (item, isActive) =>
                 item.buildStateBadge(isActive),
         );

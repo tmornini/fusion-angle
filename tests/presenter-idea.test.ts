@@ -620,14 +620,14 @@ Deno.test(
         assertStrictEquals(updated.ideas, nextIdeas);
         assertEquals(
             updated.filter,
-            { kind: 'filtered', status: 'approved' },
+            { kind: 'filtered', statuses: ['approved'] },
         );
     },
 );
 
 Deno.test(
-    'applyIdeaFilterToggle sets, replaces, and'
-    + ' clears the status filter',
+    'applyIdeaFilterToggle presses, adds, and'
+    + ' releases each status on its own',
     () => {
         const base = buildInitialIdeaListState([]);
         const on = applyIdeaFilterToggle(
@@ -635,17 +635,27 @@ Deno.test(
         );
         assertEquals(
             on.filter,
-            { kind: 'filtered', status: 'in_review' },
+            { kind: 'filtered', statuses: ['in_review'] },
         );
-        const switched = applyIdeaFilterToggle(
+        const both = applyIdeaFilterToggle(
             on, 'approved',
         );
         assertEquals(
-            switched.filter,
-            { kind: 'filtered', status: 'approved' },
+            both.filter,
+            {
+                kind: 'filtered',
+                statuses: ['in_review', 'approved'],
+            },
+        );
+        const one = applyIdeaFilterToggle(
+            both, 'in_review',
+        );
+        assertEquals(
+            one.filter,
+            { kind: 'filtered', statuses: ['approved'] },
         );
         const off = applyIdeaFilterToggle(
-            switched, 'approved',
+            one, 'approved',
         );
         assertEquals(off.filter, { kind: 'all' });
     },
@@ -673,26 +683,6 @@ Deno.test(
 );
 
 // IdeaListPresenter
-
-Deno.test(
-    'IdeaListPresenter.activeFilter reports the'
-    + ' filtered status or null',
-    () => {
-        const all = new IdeaListPresenter(
-            buildInitialIdeaListState([]),
-        );
-        assertStrictEquals(all.activeFilter(), null);
-        const filtered = new IdeaListPresenter(
-            applyIdeaFilterToggle(
-                buildInitialIdeaListState([]),
-                'sent_back',
-            ),
-        );
-        assertStrictEquals(
-            filtered.activeFilter(), 'sent_back',
-        );
-    },
-);
 
 Deno.test(
     'IdeaListPresenter.renderList renders one card'
