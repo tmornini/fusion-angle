@@ -93,11 +93,12 @@ export function refusedDoor(
     );
 }
 
-// The password was set, then the sign-in that follows it did
-// not finish: the token door refused or failed the code the
-// set answered. The link is spent, so the person signs in
-// to continue: with this password, or with a later one where
-// a second link was redeemed at once. The cause is the token
+// The password was set, or the sign-up landed, then the
+// sign-in that follows it did not finish: the token door
+// refused or failed the code authorize answered. The link is
+// spent, so the person signs in to continue: with this
+// password, or with a later one where a second link was
+// redeemed at once. The cause is the token
 // door's own error.
 export class SignInUnfinishedError extends Error {
     constructor(cause: unknown) {
@@ -255,7 +256,7 @@ export async function postPasswordSetting(
     password: string,
     name: string | undefined,
 ): Promise<SessionCredentials | null> {
-    const authorized = await postAuthorizationCode(
+    return await postRedemption(
         ctx,
         {
             method: 'set-password',
@@ -263,7 +264,64 @@ export async function postPasswordSetting(
                 ? {}
                 : { name }),
         },
-        basicAuthorization(token, password),
+        token,
+        password,
+    );
+}
+
+// Sign-up, asked: the door mails a link to `email`, 202
+// whatever the address, so the answer says nothing about
+// whether an account uses it. A refusal (400, 429, 503)
+// throws through refusedDoor.
+export async function postSignUpRequest(
+    ctx: RequestContext,
+    email: string,
+): Promise<HttpMessage> {
+    const answered = await ctx.POSTUnauthenticated(
+        'authentication/sign-ups/', { email },
+    );
+    const refusal = refusedDoor(answered);
+    if (refusal !== null) throw refusal;
+    return answered;
+}
+
+// Sign-up, finished: authorize with method 'sign-up', the
+// link's token and the chosen password on the authorization
+// line alone, and the two names in the body. Null on a 401:
+// the link is no longer valid. Refusals and the unfinished
+// sign-in answer as for postPasswordSetting.
+export async function postSignUp(
+    ctx: RequestContext,
+    token: string,
+    password: string,
+    name: string,
+    organizationName: string,
+): Promise<SessionCredentials | null> {
+    return await postRedemption(
+        ctx,
+        {
+            method: 'sign-up',
+            name,
+            organization_name: organizationName,
+        },
+        token,
+        password,
+    );
+}
+
+// What both redemptions share once their fields are built:
+// authorize with the token and password on the credential
+// line, then the code grant. Null on a 401 at authorize. Once
+// authorize answers, the link is spent, so a refusal or a
+// fault at the token door throws SignInUnfinishedError.
+async function postRedemption(
+    ctx: RequestContext,
+    methodFields: Record<string, unknown>,
+    token: string,
+    password: string,
+): Promise<SessionCredentials | null> {
+    const authorized = await postAuthorizationCode(
+        ctx, methodFields, basicAuthorization(token, password),
     );
     if (authorized === null) return null;
     let session: SessionCredentials | null;

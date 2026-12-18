@@ -8,19 +8,27 @@ import {
 import { dirname, fromFileUrl, join, relative } from '@std/path';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import {
+    fullAsk,
     FORGOT_MAIL_LIMIT,
     INVITATION_MAIL_LIMIT,
     MAIL_CAP_WINDOW_MS,
     MAIL_COUNTER_MAX_KEYS,
     MAIL_SENDER_THREW,
+    mailCounterOf,
     mailOf,
+    ORGANIZATION_MAIL_LIMIT,
     RESEND_MAIL_LIMIT,
+    SIGN_UP_MAIL_LIMIT,
+    SIGN_UP_TOTAL_MAIL_LIMIT,
+    YOUNG_ORGANIZATION_MAIL_LIMIT,
+    YOUNG_TOTAL_MAIL_LIMIT,
     type Mail,
     type MailCounter,
     type MailMessage,
     type MailOutcome,
     type MailSender,
 } from '../api/mail.ts';
+import { MS_PER_DAY } from '../shared/types.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import {
@@ -75,7 +83,12 @@ const LINK = MAIL_TEST_ORIGIN + '/auth/set-password.html#token='
     + TOKEN;
 
 function messageTo(to: string): MailMessage {
-    return { to, subject: 'Set your password', text: LINK };
+    return {
+        to,
+        purpose: 'password-reset',
+        subject: 'Set your password',
+        text: LINK,
+    };
 }
 
 // What a defective sender might say as it throws.
@@ -134,20 +147,119 @@ Deno.test('a counter admits its limit, then refuses', () => {
     );
 });
 
-Deno.test('the three counters are independent', () => {
-    const { forgot, invitation, resend } = mailAt({ at: 0 }).caps;
+Deno.test('the counters are independent', () => {
+    const {
+        forgot,
+        invitation,
+        resend,
+        organization,
+        youngOrganization,
+        youngTotal,
+        signUp,
+        signUpTotal,
+    } = mailAt({ at: 0 }).caps;
+    const counters: [MailCounter, number][] = [
+        [forgot, FORGOT_MAIL_LIMIT],
+        [invitation, INVITATION_MAIL_LIMIT],
+        [resend, RESEND_MAIL_LIMIT],
+        [organization, ORGANIZATION_MAIL_LIMIT],
+        [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
+        [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+        [signUp, SIGN_UP_MAIL_LIMIT],
+        [signUpTotal, SIGN_UP_TOTAL_MAIL_LIMIT],
+    ];
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit + 1),
+            admittedThenRefused(limit),
+        );
+    }
+});
+
+Deno.test('the daily limits', () => {
     assertEquals(
-        answersOf(forgot, 'k', FORGOT_MAIL_LIMIT + 1),
-        admittedThenRefused(FORGOT_MAIL_LIMIT),
+        [
+            ORGANIZATION_MAIL_LIMIT,
+            YOUNG_ORGANIZATION_MAIL_LIMIT,
+            YOUNG_TOTAL_MAIL_LIMIT,
+            SIGN_UP_MAIL_LIMIT,
+            SIGN_UP_TOTAL_MAIL_LIMIT,
+        ],
+        [50, 20, 100, 3, 100],
     );
+});
+
+Deno.test('a daily counter outlasts the hour', () => {
+    const clock: Clock = { at: 0 };
+    const {
+        organization,
+        youngOrganization,
+        youngTotal,
+        signUp,
+        signUpTotal,
+    } = mailAt(clock).caps;
+    const counters: [MailCounter, number][] = [
+        [organization, ORGANIZATION_MAIL_LIMIT],
+        [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
+        [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+        [signUp, SIGN_UP_MAIL_LIMIT],
+        [signUpTotal, SIGN_UP_TOTAL_MAIL_LIMIT],
+    ];
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit),
+            Array<boolean>(limit).fill(true),
+        );
+    }
+    clock.at = MAIL_CAP_WINDOW_MS + 1;
+    for (const [counter] of counters) assertFalse(counter.admits('k'));
+    clock.at = MS_PER_DAY;
+    for (const [counter] of counters) assertFalse(counter.admits('k'));
+    clock.at = MS_PER_DAY + 1;
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit + 1),
+            admittedThenRefused(limit),
+        );
+    }
+});
+
+Deno.test('hasRoom counts nothing', () => {
+    const { forgot } = mailAt({ at: 0 }).caps;
+    for (let index = 0; index < 1000; index += 1) {
+        assert(forgot.hasRoom('k'));
+    }
+    for (let spent = 0; spent < FORGOT_MAIL_LIMIT; spent += 1) {
+        assert(forgot.hasRoom('k'));
+        assert(forgot.admits('k'));
+    }
+    assertFalse(forgot.hasRoom('k'));
+    assertFalse(forgot.admits('k'));
+});
+
+Deno.test('a refused ask spends no counter', () => {
+    const clock = () => 0;
+    const first = mailCounterOf(2, MS_PER_DAY, clock);
+    const second = mailCounterOf(1, MS_PER_DAY, clock);
+    assert(second.admits('b'));
+    const asks = [
+        { counter: first, key: 'a' },
+        { counter: second, key: 'b' },
+    ];
+    assertStrictEquals(fullAsk(asks), asks[1]);
+    assertEquals(answersOf(first, 'a', 3), [true, true, false]);
+
+    const open = mailCounterOf(2, MS_PER_DAY, clock);
+    const other = mailCounterOf(2, MS_PER_DAY, clock);
     assertEquals(
-        answersOf(invitation, 'k', INVITATION_MAIL_LIMIT + 1),
-        admittedThenRefused(INVITATION_MAIL_LIMIT),
+        fullAsk([
+            { counter: open, key: 'a' },
+            { counter: other, key: 'b' },
+        ]),
+        undefined,
     );
-    assertEquals(
-        answersOf(resend, 'k', RESEND_MAIL_LIMIT + 1),
-        admittedThenRefused(RESEND_MAIL_LIMIT),
-    );
+    assertEquals(answersOf(open, 'a', 2), [true, false]);
+    assertEquals(answersOf(other, 'b', 2), [true, false]);
 });
 
 Deno.test('two mails share no counter', () => {
@@ -195,6 +307,99 @@ Deno.test('a full counter whose stamps all expired evicts no'
     // An expired key starts over.
     assertEquals(
         answersOf(forgot, 'k0', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+});
+
+// A count given back is the newest the key holds: the next
+// ask has its place, and the oldest still expires first.
+Deno.test('a count given back admits one more', () => {
+    const counter = mailCounterOf(2, MS_PER_DAY, () => 0);
+    assertEquals(answersOf(counter, 'a', 3), admittedThenRefused(2));
+    counter.giveBack('a');
+    assertEquals(answersOf(counter, 'a', 2), admittedThenRefused(1));
+});
+
+// A key that holds no count, never counted, expired, or
+// evicted, gives back nothing, and no later ask gains a place
+// by it; nor does giving back more than was counted.
+Deno.test('giving back what a key does not hold is nothing',
+() => {
+    const clock: Clock = { at: 0 };
+    const { forgot } = mailAt(clock).caps;
+    forgot.giveBack('never');
+    assertEquals(
+        answersOf(forgot, 'never', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assert(forgot.admits('once'));
+    forgot.giveBack('once');
+    forgot.giveBack('once');
+    assertEquals(
+        answersOf(forgot, 'once', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+    assert(forgot.admits('expired'));
+    clock.at = MAIL_CAP_WINDOW_MS + 1;
+    forgot.giveBack('expired');
+    assertEquals(
+        answersOf(forgot, 'expired', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+
+    const full = mailAt({ at: 0 }).caps.forgot;
+    fill(full);
+    assert(full.admits('new'));
+    full.giveBack('k0');
+    // The survivor first: a new key in a full counter evicts
+    // the stalest.
+    assertEquals(
+        answersOf(full, 'k1', FORGOT_MAIL_LIMIT),
+        admittedThenRefused(FORGOT_MAIL_LIMIT - 1),
+    );
+    assertEquals(
+        answersOf(full, 'k0', FORGOT_MAIL_LIMIT + 1),
+        admittedThenRefused(FORGOT_MAIL_LIMIT),
+    );
+});
+
+// Stamps at 0, 10, and 20; the one at 20 is given back. Past
+// the window from 0 the stamp at 10 still counts, and past it
+// from 10 none does.
+Deno.test('giving back keeps a key\'s older stamps', () => {
+    const clock: Clock = { at: 0 };
+    const counter = mailCounterOf(3, MAIL_CAP_WINDOW_MS, () => clock.at);
+    for (const at of [0, 10, 20]) {
+        clock.at = at;
+        assert(counter.admits('a'));
+    }
+    counter.giveBack('a');
+    clock.at = MAIL_CAP_WINDOW_MS + 5;
+    assertEquals(answersOf(counter, 'a', 3), admittedThenRefused(2));
+    clock.at = 2 * MAIL_CAP_WINDOW_MS + 11;
+    assertEquals(answersOf(counter, 'a', 4), admittedThenRefused(3));
+});
+
+// Keys given back hold no place past MAIL_COUNTER_MAX_KEYS:
+// a counter filled again evicts its stalest as before.
+Deno.test('a counter given back keeps its bound', () => {
+    const { forgot } = mailAt({ at: 0 }).caps;
+    fill(forgot);
+    for (let index = 0; index < MAIL_COUNTER_MAX_KEYS; index += 1) {
+        forgot.giveBack('k' + String(index));
+    }
+    for (let index = 0; index < MAIL_COUNTER_MAX_KEYS; index += 1) {
+        assert(forgot.admits('j' + String(index)));
+    }
+    assert(forgot.admits('new'));
+    // The survivor first: a new key in a full counter evicts
+    // the stalest.
+    assertEquals(
+        answersOf(forgot, 'j1', FORGOT_MAIL_LIMIT),
+        admittedThenRefused(FORGOT_MAIL_LIMIT - 1),
+    );
+    assertEquals(
+        answersOf(forgot, 'j0', FORGOT_MAIL_LIMIT + 1),
         admittedThenRefused(FORGOT_MAIL_LIMIT),
     );
 });

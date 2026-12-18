@@ -32,6 +32,33 @@ export function extractErrorMessage(
     return fallback ?? String(err);
 }
 
+// The words a refusal's answer carries as its `error`, or
+// undefined where it carries none: no body, a body that is not
+// JSON, or no `error` in it. The ask is the transport's
+// (client/http-facade.ts), lenient, so it never throws.
+export function refusalWordOf(err: RequestError): string | undefined {
+    const error = err.response.query('body.error');
+    return error.exists() ? error.toText() : undefined;
+}
+
+// Words the server says, said to a person as a sentence.
+// They end with no stop of their own: one that did would
+// read with two, and no server reason does today.
+export function sentenceOf(words: string): string {
+    return words.charAt(0).toUpperCase() + words.slice(1) + '.';
+}
+
+// The server's reason for a refusal, as a sentence, or
+// undefined where it gives none, an empty `error` among them.
+export function refusalSentenceOf(
+    err: RequestError,
+): string | undefined {
+    const words = refusalWordOf(err);
+    return words === undefined || words === ''
+        ? undefined
+        : sentenceOf(words);
+}
+
 // A read refused because what it reads is not there: never
 // was, or was deleted. Reading it again finds the same.
 export function readIsGone(err: unknown): boolean {

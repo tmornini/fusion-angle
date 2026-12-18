@@ -26,3 +26,10 @@ const MAILBOX =
 export function isMailbox(value: string): boolean {
     return value.length <= MAX_MAILBOX_LENGTH && MAILBOX.test(value);
 }
+
+// An address as the product stores and compares it:
+// trimmed and lowercased (account matching, not RFC 5321
+// transport).
+export function normalizedEmail(raw: string): string {
+    return raw.trim().toLowerCase();
+}

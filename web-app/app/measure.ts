@@ -78,6 +78,9 @@ const NOTIFICATION_LIMITS = {
     perProcess: '1024',
     heartbeatSeconds: '20',
 } as const;
+// Where the server reads a client's address, which it never
+// defaults: the measure connects to it directly.
+const CLIENT_ADDRESS = 'socket';
 const BUDGETS_PATH = 'measurements/budgets.json';
 const HISTORY_PATH = 'measurements/history.jsonl';
 
@@ -689,7 +692,8 @@ async function main(): Promise<void> {
                     // is made whenever --base-url is not.
                     cwd: buildDir!,
                     // The served env, then the three limits
-                    // the server requires and never defaults.
+                    // and the client address the server
+                    // requires and never defaults.
                     env: {
                         ...measureServerEnv(
                             localServe,
@@ -702,6 +706,7 @@ async function main(): Promise<void> {
                             NOTIFICATION_LIMITS.perProcess,
                         FA_NOTIFICATION_HEARTBEAT_SECONDS:
                             NOTIFICATION_LIMITS.heartbeatSeconds,
+                        FA_CLIENT_ADDRESS: CLIENT_ADDRESS,
                     },
                     stdin: 'null',
                     stdout: 'null',

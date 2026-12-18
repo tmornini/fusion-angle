@@ -653,6 +653,14 @@ Deno.test(
     );
 });
 
+Deno.test('next_billing may be empty', () => {
+    const result = validateOrganizationEntity({
+        ...validOrganization,
+        next_billing: '',
+    });
+    assertStrictEquals(result.next_billing, '');
+});
+
 // --- IdeaSubmissionEntity ---
 
 const validIdeaSubmission = {

@@ -72,7 +72,13 @@ import { isSecretsText } from
     '../shared/http-message/credentials.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
-import { isMailbox } from '../shared/mailbox.ts';
+import { isMailbox, normalizedEmail } from
+    '../shared/mailbox.ts';
+import {
+    AI_MEMBER_NAME_REFUSED,
+    displayNameOf,
+    SERVICE_MEMBER_NAME_REFUSED,
+} from '../shared/text-rules.ts';
 import {
     asArray,
     asObject,
@@ -499,13 +505,6 @@ export function validateIdentityDocumentBody(
     };
 }
 
-// An address as the product stores and compares it:
-// trimmed and lowercased (account matching, not RFC 5321
-// transport).
-export function normalizedEmail(raw: string): string {
-    return raw.trim().toLowerCase();
-}
-
 // A write gate's refusal of an address. It repeats nothing
 // of the address.
 export const ADDRESS_MALFORMED = 'email is not a mailbox address';
@@ -519,6 +518,35 @@ export function assertStorableAddress(email: string): void {
     }
 }
 
+// A rule of shared/text-rules.ts: the text a door stores,
+// or undefined when the rule refuses it.
+type TextRule = (text: string) => string | undefined;
+
+// A write gate's judgment of text, already trimmed, that a
+// new document takes: a name, a phone, or a bio, by its rule.
+export function assertNewText(
+    text: string,
+    rule: TextRule,
+    refusal: string,
+): void {
+    if (rule(text) === undefined) {
+        throw new ValidationError(refusal);
+    }
+}
+
+// The same judgment of text that replaces what its document
+// holds. Held text may predate the rule, and a write that
+// keeps it lands, so it blocks no other field of its
+// document; any other text, '' among them, is judged.
+export function assertStorableText(
+    text: string,
+    held: string,
+    rule: TextRule,
+    refusal: string,
+): void {
+    if (text !== held) assertNewText(text, rule, refusal);
+}
+
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
     'name', 'email', 'phone', 'bio',
 ];
@@ -529,11 +557,13 @@ export function validateIdentityPiiEntity(
     assertOnlyKeys(
         body, IDENTITY_PII_BODY_KEYS, 'IdentityPiiEntity',
     );
+    // The name, phone, and bio are stored trimmed, as the
+    // address is normalized.
     return {
-        name: pickString(body, 'name'),
+        name: pickString(body, 'name').trim(),
         email: normalizedEmail(pickString(body, 'email')),
-        phone: pickString(body, 'phone'),
-        bio: pickString(body, 'bio'),
+        phone: pickString(body, 'phone').trim(),
+        bio: pickString(body, 'bio').trim(),
     };
 }
 
@@ -801,9 +831,10 @@ export function validateAiAgentDocumentBody(
             + ' model id on AIAgentEntity',
         );
     }
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         entity: {
-            name: pickString(body, 'name'),
+            name: pickString(body, 'name').trim(),
             description: pickString(
                 body, 'description',
             ),
@@ -829,9 +860,10 @@ export function validateServiceDocumentBody(
         SERVICE_DOCUMENT_BODY_KEYS,
         'ServiceEntity',
     );
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         entity: {
-            name: pickString(body, 'name'),
+            name: pickString(body, 'name').trim(),
             description: pickString(
                 body, 'description',
             ),
@@ -1591,6 +1623,17 @@ const ORGANIZATION_BODY_KEYS:
     'seats', 'projects_limit', 'ideas_limit',
 ];
 
+// '' says no billing is scheduled (OrganizationEntity).
+function validateNextBillingField(
+    body: Record<string, unknown>,
+): string {
+    return pickString(body, 'next_billing') === ''
+        ? ''
+        : validateTimestampField(
+            body, 'next_billing', 'OrganizationEntity',
+        );
+}
+
 export function validateOrganizationEntity(
     body: Record<string, unknown>,
 ): Omit<OrganizationEntity, 'id'> {
@@ -1599,16 +1642,15 @@ export function validateOrganizationEntity(
         ORGANIZATION_BODY_KEYS,
         'OrganizationEntity',
     );
+    // A name is stored trimmed (validateIdentityPiiEntity).
     return {
         name: pickString(
             body, 'name',
-        ),
+        ).trim(),
         domain: pickString(
             body, 'domain',
         ),
-        next_billing: validateTimestampField(
-            body, 'next_billing', 'OrganizationEntity',
-        ),
+        next_billing: validateNextBillingField(body),
         seats: pickNumber(
             body, 'seats',
         ),
@@ -1797,7 +1839,9 @@ export const SYSTEM_SEAT_REFUSAL =
 
 // The kind is read first and never defaulted: a body that
 // names none is refused. A person joins by invitation, so
-// 'human' is refused as any unknown kind is.
+// 'human' is refused as any unknown kind is. This is the
+// one door that makes an AI or service member, so its name
+// is judged here, and not where a stored one is read.
 export function validateMembershipCreateBody(
     body: Record<string, unknown>,
 ): MembershipCreate {
@@ -1825,14 +1869,13 @@ export function validateMembershipCreateBody(
         if (membership.type === 'admin') {
             throw new ValidationError(SERVICE_ADMIN_REFUSAL);
         }
-        return {
-            kind,
-            id,
-            membership,
-            ai: validateAiAgentDocumentBody(
-                aiRaw as Record<string, unknown>,
-            ).entity,
-        };
+        const ai = validateAiAgentDocumentBody(
+            aiRaw as Record<string, unknown>,
+        ).entity;
+        assertNewText(
+            ai.name, displayNameOf, AI_MEMBER_NAME_REFUSED,
+        );
+        return { kind, id, membership, ai };
     }
     assertOnlyKeys(
         body, MEMBERSHIP_CREATE_SERVICE_KEYS,
@@ -1853,14 +1896,13 @@ export function validateMembershipCreateBody(
     if (membership.type === 'admin') {
         throw new ValidationError(SERVICE_ADMIN_REFUSAL);
     }
-    return {
-        kind,
-        id,
-        membership,
-        service: validateServiceDocumentBody(
-            serviceRaw as Record<string, unknown>,
-        ).entity,
-    };
+    const service = validateServiceDocumentBody(
+        serviceRaw as Record<string, unknown>,
+    ).entity;
+    assertNewText(
+        service.name, displayNameOf, SERVICE_MEMBER_NAME_REFUSED,
+    );
+    return { kind, id, membership, service };
 }
 
 export interface MembershipRequestBody {
@@ -3286,47 +3328,6 @@ export function validateFlowUndoBody(
         body, 'at', 'FlowUndoBody',
     );
     return { eventId, at };
-}
-
-// Identity creation. A person carries only {id, kind} — its
-// PII enters later via the separate PUT identities/:id/pii
-// (Phase 10 Task 2's intake decomposition). A service is
-// created only by the memberships statement, never here.
-// The route pins the identity kind.
-export interface IdentityCreateBody {
-    readonly id: string;
-    readonly kind: 'person';
-}
-
-const IDENTITY_CREATE_KEYS: readonly string[] = [
-    'id', 'kind',
-];
-
-// The HTTP-body gate for POST /identities: a bare person
-// identity (its PII lands later via PUT identities/:id/pii).
-// The identities store pins the kind through
-// validateIdentityEntity. Identity creation writes NO state
-// event — identities carry no lifecycle event at creation —
-// so the handler needs no actor.
-export function validateIdentityCreateBody(
-    body: Record<string, unknown>,
-): IdentityCreateBody {
-    const kind = validateEnumField(
-        body, 'kind', ['person'],
-        'identity kind', 'IdentityCreateBody',
-    );
-    const id = pickIdentifier(body, 'id');
-    if (id === '') {
-        throw new ValidationError(
-            'IdentityCreateBody.id must be non-empty',
-        );
-    }
-    assertOnlyKeys(
-        body,
-        IDENTITY_CREATE_KEYS,
-        'IdentityCreateBody',
-    );
-    return { id, kind };
 }
 
 // The instance a create names for its work order: the

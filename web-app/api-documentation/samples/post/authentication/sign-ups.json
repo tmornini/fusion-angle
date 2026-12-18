@@ -1,0 +1,55 @@
+{
+  "hash": "post/authentication/sign-ups",
+  "pathIds": [],
+  "exchanges": [
+    {
+      "caller": "none",
+      "request": {
+        "method": "POST",
+        "target": "/api/authentication/sign-ups/",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "operation-id",
+            "$OPERATION_ID"
+          ],
+          [
+            "content-length",
+            "46"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{\"email\":\"seed-data+stranger@fusionangle.com\"}"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": [
+          [
+            "cache-control",
+            "no-store"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "request-id",
+            "etrsi0vX0QS3oi35SuUX4g"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{}"
+        }
+      },
+      "curl": "curl -i -X POST \"$ORIGIN/api/authentication/sign-ups/\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"email\":\"seed-data+stranger@fusionangle.com\"}'"
+    }
+  ]
+}

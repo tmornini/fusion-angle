@@ -12,13 +12,19 @@ import { memoryDbAdapter } from '../api/db-memory.ts';
 import { mailOf, type Mail } from '../api/mail.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
+    HTTP_ACCEPTED,
+    HTTP_BAD_REQUEST,
+    HTTP_INTERNAL_ERROR,
     HTTP_NOT_FOUND,
+    HTTP_NOT_IMPLEMENTED,
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
     HTTP_SERVICE_UNAVAILABLE,
+    HTTP_TOO_MANY_REQUESTS,
     HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
 import {
+    AUTHENTICATION_BODY_MAX_BYTES,
     CONTENT_SECURITY_POLICY,
     HASHED_CACHE_CONTROL,
     MAIL_DRAIN_MS,
@@ -28,6 +34,7 @@ import {
     type HttpListener,
     type RequestHandler,
 } from '../server/http-server.ts';
+import { AUTH_THROTTLE_LIMIT } from '../server/throttle.ts';
 import type {
     ComponentState,
     RunningCommit,
@@ -38,11 +45,16 @@ import {
 } from '../api/request-header-names.ts';
 import { fetchDiscardingBody } from
     './fixtures/fetch-discarding-body.ts';
+import { rawExchange, type RawAnswer } from
+    './fixtures/raw-request.ts';
 import { withPerformanceNow } from
     './fixtures/performance-now.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
+import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import {
     TEST_COMMIT,
     TEST_GIT_SHA,
@@ -59,6 +71,9 @@ const JSON_ASK = {
 
 const STATUS_SHA =
     '0123456789abcdef0123456789abcdef01234567';
+
+// What a caller of a socket listener on 127.0.0.1 counts as.
+const LOOPBACK = '127.0.0.1';
 
 // /status's wait for an API expected to answer. Generous, so
 // a loaded run never reads its answer as a timeout: the
@@ -81,88 +96,17 @@ async function gzipBytes(
     );
 }
 
-function concatChunks(
-    chunks: readonly Uint8Array[],
-): Uint8Array {
-    let size = 0;
-    for (const chunk of chunks) size += chunk.byteLength;
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    return bytes;
-}
-
 // Deno fetch decompresses gzip and injects Accept-Encoding
 // gzip,br, so a pin of sidecar bytes has to speak HTTP/1.1.
-async function rawRequest(
+function rawRequest(
     url: string,
     method: string,
     headers: Record<string, string>,
-): Promise<{
-    status: number;
-    header(name: string): string | null;
-    body: Uint8Array;
-}> {
-    const parsed = new URL(url);
-    const conn = await Deno.connect({
-        hostname: parsed.hostname,
-        port: Number(parsed.port),
-    });
-    try {
-        const lines = [
-            method + ' ' + parsed.pathname + ' HTTP/1.1',
-            'Host: ' + parsed.host,
-            'Connection: close',
-        ];
-        for (const [name, value] of Object.entries(headers)) {
-            lines.push(name + ': ' + value);
-        }
-        await conn.write(
-            new TextEncoder().encode(
-                lines.join('\r\n') + '\r\n\r\n',
-            ),
-        );
-        const chunks: Uint8Array[] = [];
-        const buf = new Uint8Array(8192);
-        for (;;) {
-            const n = await conn.read(buf);
-            if (n === null) break;
-            chunks.push(buf.slice(0, n));
-        }
-        const bytes = concatChunks(chunks);
-        const splitAt = new TextDecoder().decode(bytes)
-            .indexOf('\r\n\r\n');
-        if (splitAt === -1) {
-            throw new Error('no HTTP header terminator');
-        }
-        const head = new TextDecoder().decode(
-            bytes.slice(0, splitAt),
-        );
-        const body = bytes.slice(splitAt + 4);
-        const headerLines = head.split('\r\n');
-        const status = Number(
-            (headerLines[0] ?? '').split(' ')[1],
-        );
-        const parsedHeaders = new Headers();
-        for (const line of headerLines.slice(1)) {
-            const colon = line.indexOf(':');
-            if (colon === -1) continue;
-            parsedHeaders.append(
-                line.slice(0, colon).trim(),
-                line.slice(colon + 1).trim(),
-            );
-        }
-        return {
-            status,
-            header: (name) => parsedHeaders.get(name),
-            body,
-        };
-    } finally {
-        conn.close();
-    }
+): Promise<RawAnswer> {
+    const { origin, pathname } = new URL(url);
+    return rawExchange(
+        origin, method, pathname, headers, new Uint8Array(),
+    );
 }
 
 // A mail of a listener's own, over a memory sender.
@@ -213,6 +157,7 @@ async function withServer(
                 logs.push(line);
             },
             ...(handle !== undefined ? { handle } : {}),
+            clientAddress: 'socket' as const,
             commit,
             mail: recordingMail(),
             apiStatusWaitMs: apiStatusWaitMs ?? ANSWER_WAIT_MS,
@@ -262,6 +207,175 @@ async () => {
         assertStrictEquals(
             last['operationId'], undefined,
         );
+    }, TEST_COMMIT);
+});
+
+Deno.test('an authentication body over 4 KiB is 413 and is not'
+    + ' parsed', async () => {
+    let handled = 0;
+    const handle: RequestHandler = async () => {
+        handled += 1;
+        return new Response('parsed', { status: 200 });
+    };
+    const streamed = (size: number): ReadableStream<Uint8Array> =>
+        new ReadableStream({
+            start(controller) {
+                controller.enqueue(
+                    new TextEncoder().encode('x'.repeat(size)),
+                );
+                controller.close();
+            },
+        });
+    const send = (path: string, base: string, size: number) =>
+        fetchDiscardingBody(base + path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: 'x'.repeat(size),
+        });
+    const sendStreamed = (
+        path: string,
+        base: string,
+        size: number,
+    ) => fetchDiscardingBody(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: streamed(size),
+        duplex: 'half',
+    } as RequestInit);
+    // A server for each, so the sign-in throttle's five a
+    // minute never answers in place of the body's cap.
+    for (const path of [
+        '/api/authentication/token',
+        '/api/authentication/authorize',
+        '/api/authentication/password-tickets/',
+        '/api/authentication/sign-ups/',
+    ]) {
+        await withServer({}, handle, async (base) => {
+            for (const way of [send, sendStreamed]) {
+                handled = 0;
+                const at = await way(
+                    path, base, AUTHENTICATION_BODY_MAX_BYTES,
+                );
+                assertStrictEquals(at.status, HTTP_OK, path);
+                assertStrictEquals(handled, 1, path);
+                handled = 0;
+                const over = await way(
+                    path, base, AUTHENTICATION_BODY_MAX_BYTES + 1,
+                );
+                assertStrictEquals(
+                    over.status, HTTP_PAYLOAD_TOO_LARGE, path,
+                );
+                assertStrictEquals(handled, 0, path);
+            }
+        }, TEST_COMMIT);
+    }
+    await withServer({}, handle, async (base) => {
+        handled = 0;
+        const ideas = await send(
+            '/api/ideas', base, AUTHENTICATION_BODY_MAX_BYTES + 1,
+        );
+        assertStrictEquals(ideas.status, HTTP_OK);
+        assertStrictEquals(handled, 1);
+    }, TEST_COMMIT);
+});
+
+// A megabyte, which is under REQUEST_BODY_MAX_BYTES.
+const PADDING_BYTES = 1_000_000;
+
+// A forgot-password POST with a megabyte of padding to `path`,
+// for the address of an account, a seated person, which
+// forgot password mails: the status it answers, and the pairs
+// it stored, counted once the listener has closed, which waits
+// for the mail work whose write is the one that would land.
+async function paddedForgot(
+    path: string,
+): Promise<{ status: number; stored: number }> {
+    const adapter = memoryDbAdapter();
+    await adapter.postSchemaCreation();
+    const address = 'ann@example.com';
+    const ann = generateIdentifier();
+    await seedPersonIdentity(adapter, ann, {
+        name: 'Ann', email: address, phone: '555-0100', bio: '',
+    });
+    await seedSeat(adapter, generateIdentifier(), ann, 'member');
+    const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
+    const listener = await listenHttp({
+        adapter,
+        staticRoot: root,
+        port: 0,
+        host: '127.0.0.1',
+        log: () => {},
+        clientAddress: 'socket',
+        commit: TEST_COMMIT,
+        mail: recordingMail(),
+    });
+    try {
+        const before = (await ownerPairsOf(adapter)).length;
+        const res = await fetchDiscardingBody(
+            'http://127.0.0.1:' + String(listener.port) + path,
+            {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    'operation-id': generateIdentifier(),
+                },
+                body: JSON.stringify({ email: address })
+                    + ' '.repeat(PADDING_BYTES),
+            },
+        );
+        await listener.close();
+        return {
+            status: res.status,
+            stored: (await ownerPairsOf(adapter)).length - before,
+        };
+    } finally {
+        await listener.close();
+        await Deno.remove(root, { recursive: true });
+    }
+}
+
+Deno.test('a padded forgotten password stores nothing',
+async () => {
+    const { status, stored } = await paddedForgot(
+        '/api/authentication/password-tickets/',
+    );
+    assertStrictEquals(status, HTTP_PAYLOAD_TOO_LARGE);
+    assertStrictEquals(stored, 0);
+});
+
+Deno.test('a padded forgotten password stores nothing at a path'
+    + ' that begins with a second slash', async () => {
+    for (const path of [
+        '/api//x/authentication/password-tickets/',
+        '/api//127.0.0.1/authentication/password-tickets/',
+        '/api/\\x/authentication/password-tickets/',
+    ]) {
+        const { status, stored } = await paddedForgot(path);
+        assert(status !== HTTP_ACCEPTED, path);
+        assertStrictEquals(stored, 0, path);
+    }
+});
+
+Deno.test('the handler\'s URL keeps the listener\'s host and the'
+    + ' query, whatever the path begins with', async () => {
+    const seen: string[] = [];
+    const handle: RequestHandler = async (_adapter, request) => {
+        seen.push(request.url);
+        return new Response('ok', { status: 200 });
+    };
+    await withServer({}, handle, async (base) => {
+        for (const path of [
+            '/api/ideas?a=1&b=2',
+            '/api//x/ideas?a=1',
+            '/api//127.0.0.1/ideas?a=1',
+        ]) {
+            await fetchDiscardingBody(base + path);
+        }
+        assertEquals(seen, [
+            base + '/ideas?a=1&b=2',
+            base + '//x/ideas?a=1',
+            base + '//127.0.0.1/ideas?a=1',
+        ]);
     }, TEST_COMMIT);
 });
 
@@ -795,6 +909,7 @@ async () => {
                 'git-sha': sha,
                 up: true,
                 components: { api: 'up' },
+                'counted-as': LOOPBACK,
             },
         );
         assertStrictEquals(
@@ -860,6 +975,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: true,
             components: { api: 'up' },
+            'counted-as': LOOPBACK,
         });
     }, { sha: STATUS_SHA });
     assertEquals(seen, [['GET', '/status', 'application/json']]);
@@ -904,6 +1020,7 @@ async () => {
             up: true,
             components: { api: 'up' },
             'git-history': history,
+            'counted-as': LOOPBACK,
         });
         assertEquals(
             history.map(unaged),
@@ -922,7 +1039,12 @@ Deno.test('GET /status names the commit by its subject',
 async () => {
     const subject = `<b>"it's" \\ \${x} é`;
     await withServer({}, undefined, async (base) => {
-        for (const path of ['/status', '/api/status']) {
+        for (
+            const [path, keys] of [
+                ['/status', ['counted-as']],
+                ['/api/status', []],
+            ] as const
+        ) {
             const res = await fetch(base + path, JSON_ASK);
             assertStrictEquals(res.status, HTTP_OK);
             const document = await res.json();
@@ -931,7 +1053,7 @@ async () => {
             );
             assertEquals(
                 Object.keys(document),
-                ['git-sha', 'git-subject', 'up', 'components'],
+                ['git-sha', 'git-subject', 'up', 'components', ...keys],
             );
         }
         const page = await fetch(base + '/status');
@@ -960,6 +1082,7 @@ async () => {
             'git-sha': sha,
             up: false,
             components: { api: 'down' },
+            'counted-as': LOOPBACK,
         });
         assertEquals(
             logs.map((line) => [
@@ -999,6 +1122,7 @@ async () => {
                 'git-sha': STATUS_SHA,
                 up: false,
                 components: { api: 'timeout' },
+                'counted-as': LOOPBACK,
             });
             const page = await fetch(base + '/status');
             const html = await page.text();
@@ -1028,6 +1152,76 @@ async () => {
             await res.text();
         }
     }, { sha });
+});
+
+// FA_CLIENT_ADDRESS's release check: /status names the
+// network the edge's header counts the caller under, from the
+// one reading the throttle takes, and counts nothing, so it
+// may be asked any number of times.
+const STATUS_ASKS = 50;
+const SIGN_INS = 5;
+
+Deno.test('/status names the caller\'s own network', async () => {
+    const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
+    const listener = await listenHttp({
+        adapter: memoryDbAdapter(),
+        staticRoot: root,
+        port: 0,
+        host: '127.0.0.1',
+        handle: async () => Response.json({ up: true }),
+        log: () => {},
+        apiStatusWaitMs: ANSWER_WAIT_MS,
+        clientAddress: 'header',
+        commit: TEST_COMMIT,
+        mail: recordingMail(),
+    });
+    const base = 'http://127.0.0.1:' + String(listener.port);
+    const countedAs = async (
+        headers: Record<string, string>,
+    ): Promise<unknown> => {
+        const res = await fetch(base + '/status', {
+            headers: { ...headers, accept: 'application/json' },
+        });
+        assertStrictEquals(res.status, HTTP_OK);
+        return (await res.json())['counted-as'];
+    };
+    const signIn = async (): Promise<number> => {
+        const res = await fetchDiscardingBody(
+            base + '/api/authentication/authorize',
+            {
+                method: 'POST',
+                headers: { 'cf-connecting-ip': '203.0.113.7' },
+            },
+        );
+        return res.status;
+    };
+    try {
+        assertStrictEquals(
+            await countedAs({ 'cf-connecting-ip': '2001:db8:1:2::9' }),
+            '2001:db8:1:2::/64',
+        );
+        assertStrictEquals(
+            await countedAs({ 'x-forwarded-for': '203.0.113.9' }),
+            'unnamed',
+        );
+        for (let ask = 0; ask < STATUS_ASKS; ask += 1) {
+            assertStrictEquals(
+                await countedAs({ 'cf-connecting-ip': '203.0.113.7' }),
+                '203.0.113.7',
+            );
+        }
+        const statuses: number[] = [];
+        for (let n = 0; n <= SIGN_INS; n += 1) {
+            statuses.push(await signIn());
+        }
+        assertEquals(statuses, [
+            ...Array.from({ length: SIGN_INS }, () => HTTP_OK),
+            HTTP_TOO_MANY_REQUESTS,
+        ]);
+    } finally {
+        await listener.close();
+        await Deno.remove(root, { recursive: true });
+    }
 });
 
 Deno.test('POST /status is not the status document',
@@ -1149,6 +1343,7 @@ Deno.test(
                 'git-sha': STATUS_SHA,
                 up: true,
                 components: { api: 'up' },
+                'counted-as': LOOPBACK,
             });
         }, { sha: STATUS_SHA });
     },
@@ -1165,6 +1360,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: true,
             components: { api: 'up' },
+            'counted-as': LOOPBACK,
         });
     }, { sha: STATUS_SHA });
 });
@@ -1222,6 +1418,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: false,
             components: { api: 'down' },
+            'counted-as': LOOPBACK,
         });
         const page = await fetch(base + '/status');
         const html = await page.text();
@@ -1331,6 +1528,7 @@ async function drainingListener(
         port: 0,
         host: '127.0.0.1',
         log,
+        clientAddress: 'socket',
         commit: TEST_COMMIT,
         mail: {
             ...mail,
@@ -1433,4 +1631,240 @@ Deno.test('close gives up after MAIL_DRAIN_MS', async () => {
         await closing;
         await Deno.remove(root, { recursive: true });
     }
+});
+
+// Methods Fetch's Request writes in upper case however they
+// arrive, each spelled otherwise: the API would read another
+// method than the one sent.
+const RESPELLED_METHODS = [
+    'post', 'Post', 'pOsT', 'get', 'Head', 'delete', 'options',
+    'put',
+];
+// Methods Fetch's Request refuses in any case. CONNECT in
+// upper case has a test of its own: Deno's parser takes it
+// only with a target in authority form.
+const FORBIDDEN_METHODS = [
+    'TRACE', 'trace', 'TRACK', 'connect', 'Connect',
+];
+// Spelled as the API reads them, PATCH and FOO among them,
+// which Fetch neither respells nor refuses.
+const PASSED_METHODS = [
+    'GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH',
+    'FOO', 'patch',
+];
+// An /api/ path, a static file, and the listener's /status.
+const METHOD_PATHS = ['/api/ideas', '/a.txt', '/status'];
+const METHOD_FILES = { 'a.txt': 'hi' };
+
+// A request of `method` to `path`, its body `body`.
+function methodAsk(
+    base: string,
+    method: string,
+    path: string,
+    body: string,
+): Promise<RawAnswer> {
+    const bytes = new TextEncoder().encode(body);
+    return rawExchange(
+        base,
+        method,
+        path,
+        { 'Content-Length': String(bytes.byteLength) },
+        bytes,
+    );
+}
+
+// A handler that answers 200 and counts what reached it.
+function countingHandler(): {
+    readonly handle: RequestHandler;
+    handled(): number;
+} {
+    let handled = 0;
+    return {
+        handle: async () => {
+            handled += 1;
+            return new Response('{}', { status: HTTP_OK });
+        },
+        handled: () => handled,
+    };
+}
+
+// RFC 9110 §9.1: a method is case-sensitive, and one a
+// server does not implement is 501. The listener hands the
+// API a Fetch Request, which would respell or refuse these,
+// so it refuses them first, wherever they are sent.
+Deno.test('a method the API cannot read as sent is 501',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle, async (base) => {
+        for (const method of RESPELLED_METHODS) {
+            for (const path of METHOD_PATHS) {
+                for (const body of ['', '{}']) {
+                    const res = await methodAsk(
+                        base, method, path, body,
+                    );
+                    assertStrictEquals(
+                        res.status, HTTP_NOT_IMPLEMENTED,
+                        method + ' ' + path + ' ' + body,
+                    );
+                }
+            }
+        }
+        for (const method of FORBIDDEN_METHODS) {
+            for (const path of METHOD_PATHS) {
+                const res = await methodAsk(base, method, path, '');
+                assertStrictEquals(
+                    res.status, HTTP_NOT_IMPLEMENTED,
+                    method + ' ' + path,
+                );
+            }
+        }
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
+});
+
+// The 501 is the listener's own, in its house form, and its
+// record names the method as it arrived.
+Deno.test('the 501 says the method is not implemented',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle,
+    async (base, logs) => {
+        const res = await methodAsk(
+            base, 'pOsT', '/api/ideas', '{}',
+        );
+        assertStrictEquals(res.status, HTTP_NOT_IMPLEMENTED);
+        assertStrictEquals(
+            res.header('content-type'),
+            'application/json; charset=utf-8',
+        );
+        assertStrictEquals(res.header('cache-control'), NO_STORE);
+        assertEquals(
+            JSON.parse(new TextDecoder().decode(res.body)),
+            { error: 'method not implemented' },
+        );
+        assertStrictEquals(logs.length, 1);
+        const last = logs.at(-1);
+        assertEquals(
+            [last?.['method'], last?.['path'], last?.['status']],
+            ['pOsT', '/api/ideas', HTTP_NOT_IMPLEMENTED],
+        );
+        // Refused before its body is read: read first, a body
+        // past the cap would be 413.
+        const padded = await methodAsk(
+            base, 'post', '/api/authentication/authorize',
+            'x'.repeat(AUTHENTICATION_BODY_MAX_BYTES + 1),
+        );
+        assertStrictEquals(padded.status, HTTP_NOT_IMPLEMENTED);
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
+});
+
+// A method spelled as the API reads it is answered by its
+// route: a file to GET and HEAD, the API reached by any
+// method, PATCH and FOO too; and no method at all is answered
+// 500.
+Deno.test('a method spelled as the API reads it is answered by its'
+    + ' route',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle, async (base) => {
+        const got = await methodAsk(base, 'GET', '/a.txt', '');
+        assertEquals(
+            [got.status, new TextDecoder().decode(got.body)],
+            [HTTP_OK, 'hi'],
+        );
+        const head = await methodAsk(base, 'HEAD', '/a.txt', '');
+        assertEquals(
+            [head.status, head.body.byteLength], [HTTP_OK, 0],
+        );
+        for (const method of PASSED_METHODS) {
+            const res = await methodAsk(
+                base, method, '/api/ideas', '',
+            );
+            assertStrictEquals(res.status, HTTP_OK, method);
+        }
+        assertStrictEquals(door.handled(), PASSED_METHODS.length);
+        for (
+            const method of [
+                ...PASSED_METHODS, ...RESPELLED_METHODS,
+                ...FORBIDDEN_METHODS,
+            ]
+        ) {
+            for (const path of METHOD_PATHS) {
+                for (const body of ['', '{}']) {
+                    const res = await methodAsk(
+                        base, method, path, body,
+                    );
+                    assert(
+                        res.status !== HTTP_INTERNAL_ERROR,
+                        method + ' ' + path + ' ' + body,
+                    );
+                }
+            }
+        }
+    }, TEST_COMMIT);
+    await withServer({}, undefined, async (base) => {
+        for (const method of ['PATCH', 'FOO']) {
+            const res = await methodAsk(
+                base, method, '/api/ideas', '',
+            );
+            assertEquals(
+                [
+                    res.status,
+                    JSON.parse(new TextDecoder().decode(res.body)),
+                ],
+                [
+                    HTTP_BAD_REQUEST,
+                    { error: 'Operation-ID is required' },
+                ],
+                method,
+            );
+        }
+    }, TEST_COMMIT);
+});
+
+// A refused method never reaches the sign-in throttle: a
+// client's five a minute are all there after it.
+Deno.test('a refused method spends nothing of the sign-in minute',
+async () => {
+    const door = countingHandler();
+    await withServer({}, door.handle, async (base) => {
+        const path = '/api/authentication/authorize';
+        for (let i = 0; i <= AUTH_THROTTLE_LIMIT; i++) {
+            const res = await methodAsk(base, 'post', path, '');
+            assertStrictEquals(res.status, HTTP_NOT_IMPLEMENTED);
+        }
+        for (let i = 0; i < AUTH_THROTTLE_LIMIT; i++) {
+            const res = await methodAsk(base, 'POST', path, '');
+            assertStrictEquals(res.status, HTTP_OK);
+        }
+        assertStrictEquals(door.handled(), AUTH_THROTTLE_LIMIT);
+    }, TEST_COMMIT);
+});
+
+// CONNECT names an authority. With a path as its target
+// Deno's parser refuses it 400 before the listener sees it;
+// with an authority it reaches the listener, which refuses it
+// 501, as it refuses every method Fetch forbids.
+Deno.test('CONNECT is refused by the parser or the listener',
+async () => {
+    const door = countingHandler();
+    await withServer({}, door.handle, async (base, logs) => {
+        const pathForm = await methodAsk(
+            base, 'CONNECT', '/api/ideas', '',
+        );
+        assertStrictEquals(pathForm.status, HTTP_BAD_REQUEST);
+        assertStrictEquals(logs.length, 0);
+        const authorityForm = await methodAsk(
+            base, 'CONNECT', '127.0.0.1:443', '',
+        );
+        assertStrictEquals(
+            authorityForm.status, HTTP_NOT_IMPLEMENTED,
+        );
+        assertEquals(
+            logs.map((record) => [record['method'], record['status']]),
+            [['CONNECT', HTTP_NOT_IMPLEMENTED]],
+        );
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
 });

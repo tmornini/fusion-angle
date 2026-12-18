@@ -1414,27 +1414,145 @@ async () => {
         )).length, before);
 });
 
-Deno.test('a flat exchange carries orgs but no active org',
-async () => {
+// A person seated first at the higher organization id, so an
+// order by id would land them in the later seat. GONE was
+// their first seat of all, and is removed where a test says.
+const EXCHANGER = 'XXZruirZyAOoRpNxaDnpSA';
+const EARLIER_SEAT = '0AAAAAAAAAAAAAAAAAAAAA';
+const LATER_SEAT = 'BAAAAAAAAAAAAAAAAAAAAA';
+const GONE_SEAT = 'CAAAAAAAAAAAAAAAAAAAAA';
+
+async function seatedTwice(): Promise<MemoryDbAdapter> {
+    assert(compareIdentifiers(LATER_SEAT, EARLIER_SEAT) < 0);
     const db = await freshDb();
-    await seedFixtureCredential(db, 'XXZruirZyAOoRpNxaDnpSA');
-    await seedMembershipMessagePair(db, 'm-current', {
-        organization_id: 'AjdvjuECVZEgZoFajaIEkg',
-        identity_id: 'XXZruirZyAOoRpNxaDnpSA',
-        type: 'admin',
-        at: '2026-06-04T00:00:00.000000Z',
-    });
-    const res = await handleRequest(db, tokenRequest({
+    await seedFixtureCredential(db, EXCHANGER);
+    for (const [organization, at] of [
+        [EARLIER_SEAT, '2026-06-04T00:00:00.000000Z'],
+        [LATER_SEAT, '2026-06-05T00:00:00.000000Z'],
+    ] as const) {
+        await seedMembershipMessagePair(db, organization, {
+            organization_id: organization,
+            identity_id: EXCHANGER,
+            type: 'member',
+            at,
+        });
+    }
+    return db;
+}
+
+// The exchanger chooses a default through the live route.
+async function chooseDefault(
+    db: MemoryDbAdapter,
+    organization: string,
+): Promise<void> {
+    const put = await handleRequest(db, framedRequest(
+        `${BASE}/identities/${EXCHANGER}/default-organization`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + await reachableToken(
+                    EXCHANGER, [EARLIER_SEAT, LATER_SEAT, GONE_SEAT],
+                ),
+                'operation-id': generateIdentifier(),
+            },
+            body: JSON.stringify({ organization_id: organization }),
+        }));
+    assertStrictEquals(put.status, 201);
+}
+
+async function exchangeNamingNone(
+    db: MemoryDbAdapter,
+): Promise<Response> {
+    const token = await devToken(EXCHANGER);
+    return handleRequest(db, tokenRequest({
         grant_type: 'token-exchange',
-        subject_token: await devToken('XXZruirZyAOoRpNxaDnpSA'),
-        actor_token: await devToken('XXZruirZyAOoRpNxaDnpSA'),
+        subject_token: token,
+        actor_token: token,
     }));
+}
+
+async function scopedClaims(
+    res: Response,
+): Promise<ReturnType<typeof decodeAccessToken>> {
     assertStrictEquals(res.status, 200);
     const body = await presentedFields(res) as { access_token: string };
-    const claims = decodeAccessToken(body.access_token);
-    assertStrictEquals(claims.organization, undefined);
-    assertEquals(claims.organizations, ['AjdvjuECVZEgZoFajaIEkg']);
-});
+    return decodeAccessToken(body.access_token);
+}
+
+Deno.test(
+    'an exchange naming no organization is scoped to the'
+        + ' earliest seat',
+    async () => {
+        const db = await seatedTwice();
+        const claims = await scopedClaims(
+            await exchangeNamingNone(db),
+        );
+        assertStrictEquals(claims.organization, EARLIER_SEAT);
+        assertEquals(
+            claims.organizations, [EARLIER_SEAT, LATER_SEAT],
+        );
+    },
+);
+
+Deno.test(
+    'an exchange naming no organization is scoped to the'
+        + ' chosen default',
+    async () => {
+        const db = await seatedTwice();
+        await chooseDefault(db, LATER_SEAT);
+        const claims = await scopedClaims(
+            await exchangeNamingNone(db),
+        );
+        assertStrictEquals(claims.organization, LATER_SEAT);
+    },
+);
+
+Deno.test(
+    'an exchange naming no organization passes over a chosen'
+        + ' default that is no longer a seat',
+    async () => {
+        const db = await seatedTwice();
+        await seedMembershipMessagePair(db, GONE_SEAT, {
+            organization_id: GONE_SEAT,
+            identity_id: EXCHANGER,
+            type: 'member',
+            at: '2026-06-01T00:00:00.000000Z',
+        });
+        await chooseDefault(db, GONE_SEAT);
+        await landMembership(
+            db, GONE_SEAT, EXCHANGER, 'removed', 'member',
+            '2026-06-06T00:00:00.000000Z',
+        );
+        const claims = await scopedClaims(
+            await exchangeNamingNone(db),
+        );
+        assertStrictEquals(claims.organization, EARLIER_SEAT);
+        assertEquals(
+            claims.organizations, [EARLIER_SEAT, LATER_SEAT],
+        );
+    },
+);
+
+Deno.test(
+    'an exchange naming no organization is 403 for a person'
+        + ' with no seat, and mints nothing',
+    async () => {
+        const db = await freshDb();
+        await seedFixtureCredential(db, EXCHANGER);
+        const before =
+            (await deriveIdentityTokensFor(db, EXCHANGER)).length;
+        const res = await exchangeNamingNone(db);
+        assertStrictEquals(res.status, 403);
+        const body = await presentedFields(res) as { error: string };
+        assertStrictEquals(
+            body.error, 'subject is a member of no organization',
+        );
+        assertStrictEquals(
+            (await deriveIdentityTokensFor(db, EXCHANGER)).length,
+            before,
+        );
+    },
+);
 
 const activeClient = {
     grant_types: 'client_credentials',

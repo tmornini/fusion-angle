@@ -2,6 +2,9 @@ import {
     isAbortFault,
     latchPageLeaving,
 } from '../error-helpers.ts';
+import {
+    subscribeEventListener,
+} from '../../../client/event-listener.ts';
 
 export function getQueryString(): string {
     return window.location.search;
@@ -51,6 +54,21 @@ export function getHref(): string {
 // The address's fragment, `#` and all, or '' when it has none.
 export function getFragment(): string {
     return window.location.hash;
+}
+
+// Hands `listener` the fragment each fragment change leaves
+// in the address bar, as getFragment reads one, and answers
+// the unsubscribe. A fragment navigation changes it, and so
+// does Back or Forward between entries whose fragments
+// differ; a rewrite by putAddress is neither, so it hands
+// over nothing.
+export function subscribeFragmentChanges(
+    listener: (fragment: string) => void,
+): () => void {
+    return subscribeEventListener<HashChangeEvent>(
+        window, 'hashchange',
+        (event) => listener(new URL(event.newURL).hash),
+    );
 }
 
 // Rewrites the address bar without a reload or a history

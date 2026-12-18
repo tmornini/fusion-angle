@@ -15,9 +15,11 @@ import { notificationStreamEndOf } from
     '../api/notification-hub.ts';
 import { withBuildMeta } from './build-meta.ts';
 import {
+    HTTP_ACCEPTED,
     HTTP_INTERNAL_ERROR,
     HTTP_METHOD_NOT_ALLOWED,
     HTTP_NOT_FOUND,
+    HTTP_NOT_IMPLEMENTED,
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
     HTTP_SERVICE_UNAVAILABLE,
@@ -48,13 +50,29 @@ import {
     type StatusComponents,
 } from './status-page.ts';
 import {
+    type ClientAddressSource,
+    type ClientNetwork,
+    clientNetworkOf,
+    UNNAMED_CLIENT,
+} from './client-address.ts';
+import {
     createAuthThrottle,
+    isAuthenticationPath,
     isAuthThrottlePath,
     isAuthTokenPath,
+    isSignUpPath,
+    signUpLimitsOf,
     type AuthThrottle,
+    type SignUpLimits,
 } from './throttle.ts';
 
 export const REQUEST_BODY_MAX_BYTES = 1_048_576;
+
+// Every authentication route's. A token or a password rides
+// a header line, never the body, so a real one is far
+// smaller; and what these routes store may be charged to no
+// one's write budget.
+export const AUTHENTICATION_BODY_MAX_BYTES = 4096;
 export const DRAIN_TIMEOUT_MS = 10_000;
 // How long close() then waits for supervised work, a mail
 // sent after its response. The two together stay inside
@@ -97,6 +115,32 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 
 const LOG_ENCODER = new TextEncoder();
 
+// The /status member that names the network a caller is
+// counted under; a 429's record names the unnamed one by it.
+const COUNTED_AS = 'counted-as';
+
+// The listener hands the API a Fetch Request, which writes
+// these six in upper case however they arrive (Fetch,
+// "normalize a method") and refuses these three in any case
+// (Fetch, "forbidden method").
+const FETCH_UPPER_CASED_METHODS: ReadonlySet<string> = new Set([
+    'DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT',
+]);
+const FETCH_FORBIDDEN_METHODS: ReadonlySet<string> = new Set([
+    'CONNECT', 'TRACE', 'TRACK',
+]);
+
+// Whether the API would read `method` as it arrived. A
+// method is case-sensitive (RFC 9110 §9.1), so `post` is not
+// POST, and a Fetch Request would make it so; and a Request
+// cannot carry a forbidden method at all. The parser has
+// already refused a method that is not a token.
+function readAsSent(method: string): boolean {
+    const upper = method.toUpperCase();
+    if (FETCH_FORBIDDEN_METHODS.has(upper)) return false;
+    return !FETCH_UPPER_CASED_METHODS.has(upper) || upper === method;
+}
+
 export type RequestHandler = (
     adapter: DbAdapter,
     request: Request,
@@ -117,7 +161,9 @@ export interface HttpListenOptions {
     readonly log?: RequestLog;
     readonly drainMs?: number;
     readonly apiStatusWaitMs?: number;
-    readonly trustedProxyHops?: string;
+    // Where a caller's address is read, for every count kept
+    // by client and the /status member that names it.
+    readonly clientAddress: ClientAddressSource;
     readonly commit: RunningCommit;
     // What the API's mail doors send through; close()
     // waits on its supervisor.
@@ -157,6 +203,18 @@ function stripApiMount(
         return undefined;
     }
     return pathname.slice('/api'.length);
+}
+
+// The API's URL for a request's: the same host and query, the
+// path under the mount. The path is set on a copy, never
+// resolved as a reference, so a path that begins with // is a
+// path and never a host. Undefined when not under the mount.
+function apiUrlOf(url: URL): URL | undefined {
+    const resource = stripApiMount(url.pathname);
+    if (resource === undefined) return undefined;
+    const apiUrl = new URL(url);
+    apiUrl.pathname = resource;
+    return apiUrl;
 }
 
 function headerLine(
@@ -290,12 +348,20 @@ function concatBytes(
     return bytes;
 }
 
+function bodyMaxBytesOf(apiUrl: URL | undefined): number {
+    return apiUrl !== undefined
+        && isAuthenticationPath(apiUrl.pathname)
+        ? AUTHENTICATION_BODY_MAX_BYTES
+        : REQUEST_BODY_MAX_BYTES;
+}
+
 async function readCappedBody(
     request: Request,
+    maxBytes: number,
 ): Promise<BodyRead> {
     const declared = contentLengthOf(request);
     if (declared !== undefined
-        && declared > REQUEST_BODY_MAX_BYTES) {
+        && declared > maxBytes) {
         if (request.body !== null) {
             await request.body.cancel();
         }
@@ -311,7 +377,7 @@ async function readCappedBody(
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > REQUEST_BODY_MAX_BYTES) {
+        if (size > maxBytes) {
             await reader.cancel();
             return { kind: 'too-large' };
         }
@@ -328,9 +394,8 @@ async function readCappedBody(
 function apiRequest(
     request: Request,
     body: Uint8Array<ArrayBuffer> | undefined,
-    pathOverride: string,
+    url: URL,
 ): Request {
-    const url = new URL(pathOverride, request.url);
     const method = request.method;
     const init: RequestInit = {
         method,
@@ -358,6 +423,32 @@ export function withApiResponseDefaults(
     return response;
 }
 
+// The one 429 the listener answers, for the sign-in
+// throttle and for sign-up's day alike, so a caller cannot
+// tell which limit it met.
+function tooManyRequests(): Response {
+    return jsonResponse(
+        HTTP_TOO_MANY_REQUESTS,
+        { error: 'too many requests' },
+    );
+}
+
+// Which limit a 429 the listener answers met, for its record.
+type ListenerLimit = 'minute' | 'day';
+
+// What a listener 429's record adds to the request's: the
+// limit, and, where the caller's address could not be read,
+// the name every such caller is counted under, as /status
+// shows it. Never an address.
+function refusalFieldsOf(
+    limit: ListenerLimit,
+    client: ClientNetwork,
+): Readonly<Record<string, string>> {
+    return client.network === UNNAMED_CLIENT
+        ? { limit, [COUNTED_AS]: UNNAMED_CLIENT }
+        : { limit };
+}
+
 function jsonResponse(
     status: number,
     body: Readonly<Record<string, string>>,
@@ -374,9 +465,14 @@ function jsonResponse(
     });
 }
 
+// The system's status, and the network the caller is
+// counted under, from the reading the throttle takes: the
+// release check of FA_CLIENT_ADDRESS. /api/status, the API's
+// own, names no caller.
 function statusDocument(
     commit: RunningCommit,
     components: StatusComponents,
+    client: ClientNetwork,
 ): {
     readonly status: number;
     readonly response: Response;
@@ -387,7 +483,11 @@ function statusDocument(
     const status = systemStatus.up
         ? HTTP_OK
         : HTTP_SERVICE_UNAVAILABLE;
-    const response = new Response(JSON.stringify(systemStatus), {
+    const callerStatus = {
+        ...systemStatus,
+        [COUNTED_AS]: client.network,
+    };
+    const response = new Response(JSON.stringify(callerStatus), {
         status,
         headers: {
             'Content-Type':
@@ -678,6 +778,7 @@ function logRequest(
     response: Response | undefined,
     status: number,
     started: number,
+    refusal: Readonly<Record<string, string>> | undefined,
 ): void {
     const method = request.method;
     const fields: Record<string, unknown> = {
@@ -688,6 +789,7 @@ function logRequest(
         status,
         latencyMs: msSinceMonotonic(started),
         gitSha: options.commit.sha,
+        ...refusal,
     };
     const operationId = operationIdOf(request);
     if (operationId !== undefined) {
@@ -765,13 +867,38 @@ async function dispatch(
     handle: RequestHandler,
     log: RequestLog,
     throttle: AuthThrottle,
+    signUpLimits: SignUpLimits,
     askApiState: () => Promise<ComponentState>,
 ): Promise<Response> {
     const started = performance.now();
     let status = HTTP_INTERNAL_ERROR;
     let response: Response | undefined;
+    // Set where the listener answers 429 itself.
+    let refusal: Readonly<Record<string, string>> | undefined;
     try {
-        const body = await readCappedBody(request);
+        // Ahead of everything: a method this server does not
+        // implement as sent (RFC 9110 §15.6.2).
+        if (!readAsSent(request.method)) {
+            status = HTTP_NOT_IMPLEMENTED;
+            response = jsonResponse(
+                HTTP_NOT_IMPLEMENTED,
+                { error: 'method not implemented' },
+            );
+            return response;
+        }
+        const url = new URL(request.url);
+        const apiUrl = apiUrlOf(url);
+        const client = clientNetworkOf(
+            options.clientAddress,
+            remoteHostname(info.remoteAddr),
+            headerLine(requestHeaderOf(
+                request.headers, REQUEST_HEADERS.cfConnectingIp,
+            )),
+        );
+        const body = await readCappedBody(
+            request,
+            bodyMaxBytesOf(apiUrl),
+        );
         if (body.kind === 'too-large') {
             status = HTTP_PAYLOAD_TOO_LARGE;
             response = jsonResponse(
@@ -780,7 +907,6 @@ async function dispatch(
             );
             return response;
         }
-        const url = new URL(request.url);
         const pathname = url.pathname;
 
         // Ahead of the API and the auth throttle:
@@ -793,7 +919,9 @@ async function dispatch(
             );
             const components = { api: await askApiState() };
             const answered = wantJson
-                ? statusDocument(options.commit, components)
+                ? statusDocument(
+                    options.commit, components, client,
+                )
                 : await statusHtml(
                     options.commit,
                     components,
@@ -822,12 +950,8 @@ async function dispatch(
             return response;
         }
 
-        const resourcePath = stripApiMount(pathname);
-        if (resourcePath !== undefined) {
-            const requestPathname = new URL(
-                resourcePath + url.search,
-                request.url,
-            ).pathname;
+        if (apiUrl !== undefined) {
+            const requestPathname = apiUrl.pathname;
             let grantType: string | undefined;
             if (isAuthTokenPath(requestPathname)
                 && body.kind === 'bytes') {
@@ -836,39 +960,40 @@ async function dispatch(
             if (isAuthThrottlePath(requestPathname)
                 && grantType !== 'refresh'
                 && grantType !== 'token-exchange'
-                && throttle.limited(
-                    remoteHostname(info.remoteAddr),
-                    headerLine(
-                        requestHeaderOf(
-                            request.headers,
-                            REQUEST_HEADERS.forwarded,
-                        ),
-                    ),
-                    headerLine(
-                        requestHeaderOf(
-                            request.headers,
-                            REQUEST_HEADERS.xForwardedFor,
-                        ),
-                    ),
-                )) {
+                && throttle.limited(client.network)) {
                 status = HTTP_TOO_MANY_REQUESTS;
-                response = jsonResponse(
-                    HTTP_TOO_MANY_REQUESTS,
-                    { error: 'too many requests' },
-                );
+                refusal = refusalFieldsOf('minute', client);
+                response = tooManyRequests();
                 return response;
             }
             const bytes = body.kind === 'bytes'
                 ? body.bytes
                 : undefined;
-            response = withApiResponseDefaults(await handle(
-                options.adapter,
-                apiRequest(
-                    request,
-                    bytes,
-                    resourcePath + url.search,
-                ),
-            ));
+            // A method reaches here spelled as the API reads it:
+            // the gate above refused every other spelling.
+            const asksSignUp = request.method === 'POST'
+                && isSignUpPath(requestPathname);
+            if (asksSignUp && !signUpLimits.reserve(client)) {
+                status = HTTP_TOO_MANY_REQUESTS;
+                refusal = refusalFieldsOf('day', client);
+                response = tooManyRequests();
+                return response;
+            }
+            let answer: Response | undefined;
+            try {
+                answer = await handle(
+                    options.adapter,
+                    apiRequest(request, bytes, apiUrl),
+                );
+            } finally {
+                if (
+                    asksSignUp
+                    && answer?.status !== HTTP_ACCEPTED
+                ) {
+                    signUpLimits.giveBack(client);
+                }
+            }
+            response = withApiResponseDefaults(answer);
             status = response.status;
             return response;
         }
@@ -914,6 +1039,7 @@ async function dispatch(
     } finally {
         logRequest(
             options, log, request, response, status, started,
+            refusal,
         );
         if (response !== undefined) {
             logStreamEnd(options, log, request, response);
@@ -986,9 +1112,8 @@ export function listenHttp(
     const drainMs = options.drainMs ?? DRAIN_TIMEOUT_MS;
     const apiStatusWaitMs = options.apiStatusWaitMs
         ?? API_STATUS_WAIT_MS;
-    const throttle = createAuthThrottle(
-        options.trustedProxyHops,
-    );
+    const throttle = createAuthThrottle(Date.now);
+    const signUpLimits = signUpLimitsOf(Date.now);
     const controller = new AbortController();
     // Deno.serve takes no request before onListen, so the
     // URL /status asks is fixed there, from the port
@@ -1021,7 +1146,7 @@ export function listenHttp(
                 onError: internalError,
             }, (request, info) => dispatch(
                 request, info, options, handle, log,
-                throttle, askApiState,
+                throttle, signUpLimits, askApiState,
             ));
         } catch (error) {
             reject(error);

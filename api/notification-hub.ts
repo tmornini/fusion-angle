@@ -11,6 +11,8 @@ import {
     type BellHearer,
     BellUnavailable,
 } from './db.ts';
+import { RETRY_AFTER_HEADER } from
+    './response-header-names.ts';
 import { ACCESS_TTL_SECONDS } from './token-lifetimes.ts';
 import {
     HTTP_SERVICE_UNAVAILABLE,
@@ -58,10 +60,6 @@ export interface NotificationStreamEnd {
 
 // The ends the server starts; the client's is its cancel.
 type ServerEndReason = Exclude<StreamEndReason, 'client'>;
-
-// Set here alone, so it stays out of RESPONSE_HEADERS: no
-// replayed sample holds a 429 or a 503.
-const RETRY_AFTER_HEADER = 'retry-after';
 
 // `no-transform` asks the edge to pass the stream as it is
 // written (RFC 9111 §5.2.2.6).

@@ -4,7 +4,11 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import { handleRequest, requestHandlerFor } from '../api/api.ts';
+import {
+    handleRequest,
+    requestHandlerFor,
+    type ApiRequestHandler,
+} from '../api/api.ts';
 import { basicAuthorization } from '../api/authentication.ts';
 import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
@@ -14,17 +18,24 @@ import {
     deriveIdentityPiiRows,
     identityPrefixFor,
 } from '../api/derive-identity-spine.ts';
+import { EVERY_YOUNG_ORGANIZATION } from
+    '../api/invitations-domain.ts';
 import {
     FORGOT_MAIL_LIMIT,
     INVITATION_MAIL_LIMIT,
+    MAIL_CAP_WINDOW_MS,
     MAIL_SENDER_THREW,
     mailOf,
     NO_MAIL,
+    ORGANIZATION_MAIL_LIMIT,
+    YOUNG_ORGANIZATION_MAIL_LIMIT,
+    YOUNG_TOTAL_MAIL_LIMIT,
     type Mail,
+    type MailCounter,
     type MailMessage,
     type MailOutcome,
 } from '../api/mail.ts';
-import { alwaysSent } from '../api/mail-memory.ts';
+import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import { PII_DOCUMENT_NAME, runStateWrite } from
     '../api/message-pair.ts';
@@ -42,6 +53,7 @@ import {
     type NotificationEvent,
 } from '../shared/notifications.ts';
 import {
+    MS_PER_DAY,
     MS_PER_SECOND,
     nowUtc,
     resetClock,
@@ -76,7 +88,10 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { sharedMockDb, testHashPassword } from './mock-seed.ts';
-import { seedSeat } from './root-admin-fixture.ts';
+import {
+    putOrganizationDocument,
+    seedSeat,
+} from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 
 // An invitation to an address. An organization admin names
@@ -114,6 +129,11 @@ const EXPIRES_AT = '2099-12-31T00:00:00.000000Z';
 // The longest an invitation's ticket lives.
 const TICKET_CAP_SECONDS = 14 * SECONDS_PER_DAY;
 const TOO_MANY = 'too many invitations to that address';
+const ORGANIZATION_TOO_MANY =
+    'too many invitation mails from this organization today';
+const YOUNG_UNAVAILABLE = 'new organizations cannot send'
+    + ' invitations right now, try again later';
+const YOUNG_CAP_LOGGED = 'young organizations mail cap reached';
 
 const NEW = 'new@example.com';
 const ANN = 'ann@example.com';
@@ -408,6 +428,65 @@ function admitsLeft(
         left += 1;
     }
     return left;
+}
+
+// Spends `times` of what `counter` admits under `key`.
+function spent(counter: MailCounter, key: string, times: number): void {
+    for (let asked = 0; asked < times; asked += 1) {
+        assert(counter.admits(key), 'admitted ' + asked);
+    }
+}
+
+// How many `counter` admits under `key` before it refuses,
+// up to `limit` and one more. Asking spends them, so a test
+// asks last.
+function roomOf(
+    counter: MailCounter,
+    key: string,
+    limit: number,
+): number {
+    let left = 0;
+    while (left <= limit && counter.admits(key)) left += 1;
+    return left;
+}
+
+// The caps' own moment, which a test moves; the request's
+// stamp stays the server's.
+type Clock = { at: number };
+
+// The API over a memory sender whose caps read `clock`.
+function clockedDoor(clock: Clock): {
+    readonly handle: ApiRequestHandler;
+    readonly mail: Mail;
+    readonly sender: MemoryMailSender;
+} {
+    const sender = new MemoryMailSender(alwaysSent);
+    const mail = mailOf(sender, MAIL_TEST_ORIGIN, () => clock.at);
+    return {
+        handle: requestHandlerFor(TEST_COMMIT, mail),
+        mail,
+        sender,
+    };
+}
+
+// An organization a sign-up made a moment ago: its
+// document's first row was asked for by its organization
+// admin, a person, and not by the system identity.
+async function youngPlaceIn(db: DbAdapter): Promise<Place> {
+    const organization = generateIdentifier();
+    await putOrganizationDocument(
+        db, organization, 'Signed up ' + organization, ADMIN, nowUtc(),
+    );
+    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
+    return {
+        organization,
+        token: await organizationToken(ADMIN, organization),
+    };
+}
+
+// The i-th of many addresses, each new.
+function inviteeOf(i: number): string {
+    return 'invitee-' + i + '@example.com';
 }
 
 // Every argument of every captured line, as one text each.
@@ -1230,6 +1309,201 @@ Deno.test('the invitation counter answers 429 per organization'
     );
     assertStrictEquals(other.status, 201);
     await other.body?.cancel();
+});
+
+Deno.test('an organization past its daily mail is 429 for a new'
+    + ' address', async () => {
+    const fx = await world();
+    const elsewhere = await placeIn(fx.db);
+    const clock: Clock = { at: 0 };
+    const door = clockedDoor(clock);
+    const ann = await personHolding(fx.db, 'Ann', ANN);
+    await withCredential(fx.db, ann, 'set');
+    spent(
+        door.mail.caps.organization, fx.organization,
+        ORGANIZATION_MAIL_LIMIT,
+    );
+    const before = await pairCount(fx.db);
+    const refused = await door.handle(
+        fx.db, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(refused.status, 429);
+    assertEquals(
+        await refused.json(), { error: ORGANIZATION_TOO_MANY },
+    );
+    await door.mail.supervisor.settled();
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(door.sender.messages.length, 0);
+    // The refusal spent none of the address's own count.
+    assertStrictEquals(
+        admitsLeft(door.mail, fx.organization, NEW),
+        INVITATION_MAIL_LIMIT,
+    );
+    // A day's limit outlives the hour.
+    clock.at += MAIL_CAP_WINDOW_MS + 1;
+    const later = await door.handle(
+        fx.db, invitationRequest(fx, NEW, stampOf(1)),
+    );
+    assertStrictEquals(later.status, 429);
+    await later.body?.cancel();
+    // Another organization still invites the same address.
+    const other = await door.handle(
+        fx.db, invitationRequest(elsewhere, NEW, AT),
+    );
+    assertStrictEquals(other.status, 201);
+    await other.body?.cancel();
+    await door.mail.supervisor.settled();
+    assertStrictEquals(door.sender.messages.length, 1);
+    // And forgot password still mails.
+    await logged(async () => {
+        const forgot = await door.handle(fx.db, apiRequest({
+            method: 'POST', path: FORGOT, body: { email: ANN },
+        }));
+        assertStrictEquals(forgot.status, 202);
+        await forgot.body?.cancel();
+        await door.mail.supervisor.settled();
+    });
+    assertStrictEquals(door.sender.messages.length, 2);
+    assertStrictEquals(door.sender.messages[1]!.to, ANN);
+    // A day on, the organization invites again.
+    clock.at += MS_PER_DAY;
+    const tomorrow = await door.handle(
+        fx.db, invitationRequest(fx, NEW, stampOf(2)),
+    );
+    assertStrictEquals(tomorrow.status, 201);
+    await tomorrow.body?.cancel();
+    await door.mail.supervisor.settled();
+});
+
+Deno.test('a pending invitation served again is not counted',
+async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    spent(
+        door.mail.caps.organization, fx.organization,
+        ORGANIZATION_MAIL_LIMIT - 1,
+    );
+    const first = await door.handle(
+        fx.db, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(first.status, 201);
+    const landed = await first.json() as MembershipEntity;
+    const again = await door.handle(
+        fx.db, invitationRequest(fx, NEW, stampOf(1)),
+    );
+    assertStrictEquals(again.status, 200);
+    assertEquals(await again.json(), landed);
+    await door.mail.supervisor.settled();
+    assertStrictEquals(door.sender.messages.length, 1);
+    assertStrictEquals(
+        door.mail.caps.organization.hasRoom(fx.organization), false,
+    );
+    assertStrictEquals(
+        admitsLeft(door.mail, fx.organization, NEW),
+        INVITATION_MAIL_LIMIT - 1,
+    );
+});
+
+Deno.test('a young organization stops at twenty', async () => {
+    const fx = await world();
+    const young = await youngPlaceIn(fx.db);
+    const clock: Clock = { at: 0 };
+    const door = clockedDoor(clock);
+    for (const place of [young, fx]) {
+        for (let i = 0; i < YOUNG_ORGANIZATION_MAIL_LIMIT; i += 1) {
+            const answer = await door.handle(fx.db, invitationRequest(
+                place, inviteeOf(i), AT,
+            ));
+            assertStrictEquals(answer.status, 201, inviteeOf(i));
+            await answer.body?.cancel();
+        }
+    }
+    await door.mail.supervisor.settled();
+    const sent = door.sender.messages.length;
+    assertStrictEquals(sent, 2 * YOUNG_ORGANIZATION_MAIL_LIMIT);
+    const before = await pairCount(fx.db);
+    const twentyFirst = inviteeOf(YOUNG_ORGANIZATION_MAIL_LIMIT);
+    const refused = await door.handle(
+        fx.db, invitationRequest(young, twentyFirst, AT),
+    );
+    assertStrictEquals(refused.status, 429);
+    assertEquals(
+        await refused.json(), { error: ORGANIZATION_TOO_MANY },
+    );
+    // A day's limit outlives the hour.
+    clock.at += MAIL_CAP_WINDOW_MS + 1;
+    const later = await door.handle(
+        fx.db, invitationRequest(young, twentyFirst, AT),
+    );
+    assertStrictEquals(later.status, 429);
+    await later.body?.cancel();
+    await door.mail.supervisor.settled();
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(door.sender.messages.length, sent);
+    // An established organization sends its twenty-first.
+    const established = await door.handle(
+        fx.db, invitationRequest(fx, twentyFirst, AT),
+    );
+    assertStrictEquals(established.status, 201);
+    await established.body?.cancel();
+    await door.mail.supervisor.settled();
+    assertStrictEquals(door.sender.messages.length, sent + 1);
+});
+
+Deno.test('young organizations share one total', async () => {
+    const fx = await world();
+    const first = await youngPlaceIn(fx.db);
+    const second = await youngPlaceIn(fx.db);
+    const door = mailHandler(alwaysSent);
+    // The first young organization's invitation is one of the
+    // total; the rest is spent below the door.
+    const theirs = await door.handle(
+        fx.db, invitationRequest(first, NEW, AT),
+    );
+    assertStrictEquals(theirs.status, 201);
+    await theirs.body?.cancel();
+    spent(
+        door.mail.caps.youngTotal, EVERY_YOUNG_ORGANIZATION,
+        YOUNG_TOTAL_MAIL_LIMIT - 1,
+    );
+    await door.mail.supervisor.settled();
+    const sent = door.sender.messages.length;
+    const before = await pairCount(fx.db);
+    const { result: refused, calls } = await captureConsole(
+        'warn', () => door.handle(
+            fx.db, invitationRequest(second, NEW, AT),
+        ),
+    );
+    assertStrictEquals(refused.status, 503);
+    assertEquals(await refused.json(), { error: YOUNG_UNAVAILABLE });
+    assertStrictEquals(calls.length, 1);
+    assertStrictEquals(calls[0]![0], YOUNG_CAP_LOGGED);
+    const texts = textsOf(calls);
+    assert(texts.some((text) => text.includes(requestIdOf(refused))));
+    assert(!texts.some((text) => text.includes(NEW)));
+    await door.mail.supervisor.settled();
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(door.sender.messages.length, sent);
+    // An established organization still invites.
+    const established = await door.handle(
+        fx.db, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(established.status, 201);
+    await established.body?.cancel();
+    await door.mail.supervisor.settled();
+    // The refusal spent none of the second organization's
+    // counters: its address's, and its own.
+    assertStrictEquals(
+        admitsLeft(door.mail, second.organization, NEW),
+        INVITATION_MAIL_LIMIT,
+    );
+    assertStrictEquals(
+        roomOf(
+            door.mail.caps.youngOrganization, second.organization,
+            YOUNG_ORGANIZATION_MAIL_LIMIT,
+        ),
+        YOUNG_ORGANIZATION_MAIL_LIMIT,
+    );
 });
 
 Deno.test('an already-accepted identity is 409, as today',

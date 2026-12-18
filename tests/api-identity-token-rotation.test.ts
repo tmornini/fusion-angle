@@ -399,3 +399,57 @@ Deno.test(
         assertStrictEquals(res.status, 403);
     },
 );
+
+// A chain of `length` tokens, its root first: the root,
+// rotated `length - 1` times.
+async function chainOf(
+    db: MemoryDbAdapter,
+    length: number,
+): Promise<readonly string[]> {
+    const jtis = [ROOT_JTI];
+    while (jtis.length < length) {
+        jtis.push((await rotate(db, jtis.at(-1)!)).jti);
+    }
+    return jtis;
+}
+
+async function rowCount(db: MemoryDbAdapter): Promise<number> {
+    return (await db.messagePairs.getAll()).length;
+}
+
+// The status of one rotation of `jti`.
+async function rotationStatus(
+    db: MemoryDbAdapter,
+    jti: string,
+): Promise<number> {
+    const res = await handleRequest(db, apiRequest({
+        method: 'POST',
+        path: '/identities/XXZruirZyAOoRpNxaDnpSA/tokens/' + jti
+            + '/rotation',
+        token: DEV_TOKEN,
+        body: {},
+    }));
+    await res.body?.cancel();
+    return res.status;
+}
+
+Deno.test('a replay of a revoked chain writes nothing', async () => {
+    const db = await seededDb();
+    await chainOf(db, 6);
+    const added: number[] = [];
+    for (let call = 0; call < 3; call++) {
+        const before = await rowCount(db);
+        assertStrictEquals(await rotationStatus(db, ROOT_JTI), 409);
+        added.push(await rowCount(db) - before);
+    }
+    assertEquals(added, [6, 0, 0]);
+    // Replays at once revoke a chain once.
+    const longer = await seededDb();
+    await chainOf(longer, 11);
+    const before = await rowCount(longer);
+    const statuses = await Promise.all(Array.from(
+        { length: 20 }, () => rotationStatus(longer, ROOT_JTI),
+    ));
+    assertEquals(new Set(statuses), new Set([409]));
+    assertStrictEquals(await rowCount(longer) - before, 11);
+});

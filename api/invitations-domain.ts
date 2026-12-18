@@ -5,6 +5,7 @@ import {
     ApiError,
     HTTP_FORBIDDEN,
     HTTP_CONFLICT,
+    HTTP_SERVICE_UNAVAILABLE,
     HTTP_TOO_MANY_REQUESTS,
 } from '../shared/http-errors.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
@@ -25,7 +26,6 @@ import {
     assertOnlyKeys,
     assertStorableAddress,
     type MembershipCreate,
-    normalizedEmail,
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
     validateIdentityPiiEntity,
@@ -35,6 +35,7 @@ import {
     validateMembershipRequest,
     validateTimestampField,
 } from './validators.ts';
+import { normalizedEmail } from '../shared/mailbox.ts';
 import {
     attemptFor,
     canonicalPath,
@@ -53,7 +54,14 @@ import {
 import { membershipEventFor } from './write-events.ts';
 import type { NotificationEvent } from
     '../shared/notifications.ts';
-import { NO_MAIL, type Mail, type MailOutcome } from './mail.ts';
+import {
+    fullAsk,
+    NO_MAIL,
+    type Mail,
+    type MailAsk,
+    type MailOutcome,
+} from './mail.ts';
+import { isYoungOrganization } from './derive-organizations.ts';
 import {
     invitationMessage,
     invitationNoticeMessage,
@@ -72,6 +80,7 @@ import {
     requestFieldOf,
 } from './request-header-names.ts';
 import type {
+    FormedStateWrite,
     MessagePair,
     ParentSibling,
     ReceivedRequest,
@@ -89,6 +98,7 @@ import {
     deriveIdentityKindsOf,
     deriveIdentityPiiOf,
     deriveIdentityPiiRows,
+    holderOf,
     identityPiiFromHistories,
     identityPiiHistories,
     identityPrefixFor,
@@ -109,6 +119,7 @@ import {
     type ViewQuery,
 } from './membership-gate.ts';
 import {
+    DELIVERIES_SEGMENT,
     lastAdminRefusal,
     membershipOfHead,
     membershipTransition,
@@ -116,6 +127,7 @@ import {
     validateMembershipBody,
     organizationMembershipHeads,
     identityMembershipHeads,
+    storedMembership,
     type MembershipActor,
     type MembershipRequest,
     type MembershipTransitionBody,
@@ -252,23 +264,6 @@ function settledMembership(
         state: next.state,
         at: next.at,
     };
-}
-
-function storedMembership(
-    membership: MembershipEntity,
-): Record<string, unknown> {
-    const stored: Record<string, unknown> = {
-        id: membership.id,
-        organization_id: membership.organization_id,
-        identity_id: membership.identity_id,
-        type: membership.type,
-        state: membership.state,
-        at: membership.at,
-    };
-    if (membership.state === 'pending') {
-        stored['expires_at'] = membership.expires_at;
-    }
-    return stored;
 }
 
 function starCreate(received: ReceivedRequest): boolean {
@@ -1048,15 +1043,6 @@ function invitationParentOf(
     };
 }
 
-// The identity whose live PII holds `email`: the first in id
-// order, the one sign-in matches by that address.
-function holderOf(
-    rows: readonly IdentityPiiEntity[],
-    email: string,
-): IdentityPiiEntity | undefined {
-    return rows.find((person) => person.email === email);
-}
-
 // An invitation's statement: the received request and its
 // siblings, the pending membership first, answered 201 with
 // the invitation's Location.
@@ -1147,6 +1133,57 @@ const MAX_INVITATION_ATTEMPTS = 3;
 
 const INVITATION_CAP_REFUSAL = 'too many invitations to that address';
 const INVITATION_CONTENDED = 'the invitation contended; retry';
+const ORGANIZATION_CAP_REFUSAL =
+    'too many invitation mails from this organization today';
+const YOUNG_CAP_REFUSAL = 'new organizations cannot send'
+    + ' invitations right now, try again later';
+const YOUNG_CAP_LOGGED = 'young organizations mail cap reached';
+
+// The one key of the day all young organizations share.
+export const EVERY_YOUNG_ORGANIZATION = 'every young organization';
+
+// One invitation mail, asked of the door's own counter
+// (`door`, refused with `doorRefusal`) and then of the
+// organization's day: an established organization's own,
+// or a young one's and the day all young ones share. The
+// age is read first, at the request's own stamp, so the
+// ask itself awaits nothing. A refusal counts nothing; the
+// shared day's is a 503, since this organization did not
+// spend it, and is logged with no address.
+async function askInvitationMail(
+    db: DbAdapter,
+    mail: Mail,
+    door: MailAsk,
+    doorRefusal: string,
+    organizationId: Id,
+    requestAt: string,
+    requestId: string,
+): Promise<void> {
+    const { caps } = mail;
+    const young = await isYoungOrganization(
+        db.messagePairs, organizationId, Date.parse(requestAt),
+    );
+    const organizationAsks: readonly MailAsk[] = young
+        ? [
+            { counter: caps.youngOrganization, key: organizationId },
+            { counter: caps.youngTotal, key: EVERY_YOUNG_ORGANIZATION },
+        ]
+        : [{ counter: caps.organization, key: organizationId }];
+    const full = fullAsk([door, ...organizationAsks]);
+    if (full === undefined) return;
+    if (full === door) {
+        throw new ApiError(doorRefusal, HTTP_TOO_MANY_REQUESTS);
+    }
+    if (full.counter === caps.youngTotal) {
+        console.warn(YOUNG_CAP_LOGGED, { requestId });
+        throw new ApiError(
+            YOUNG_CAP_REFUSAL, HTTP_SERVICE_UNAVAILABLE,
+        );
+    }
+    throw new ApiError(
+        ORGANIZATION_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
+    );
+}
 
 // Whether a person signs in with a password today: their
 // current password credential's status is `set`, the rule
@@ -1163,14 +1200,16 @@ function holdsLivePassword(
     return current !== null && current.entity.status === 'set';
 }
 
-// The identity an invitation mints for an address no
-// identity holds: a person, and a PII of that address and
-// the house's absence markers. The person replaces the name
-// when they set a password. `email` is invitationFields',
-// which has put it through the address gate.
-function newPersonSiblings(
+// A person born at an address no identity holds: the person,
+// and a PII of that address, `name`, and the house's absence
+// markers. An invitation's person is nameless ('') and
+// replaces the name when they set a password; a sign-up's
+// gives one. `email` has passed an address gate: the
+// invitation's, or a verified sign-up link's.
+export function newPersonSiblings(
     identityId: Id,
     email: string,
+    name: string,
 ): StateSibling[] {
     const genesis: SiblingCondition = {
         kind: 'genesis',
@@ -1190,7 +1229,7 @@ function newPersonSiblings(
             name: PII_DOCUMENT_NAME,
             state: {
                 ...validateIdentityPiiEntity({
-                    name: '', email, phone: '', bio: '',
+                    name, email, phone: '', bio: '',
                 }),
             },
             condition: genesis,
@@ -1198,7 +1237,26 @@ function newPersonSiblings(
     ];
 }
 
-export const DELIVERIES_SEGMENT = 'deliveries';
+// Lands `formed` in one transaction that first takes the
+// identity-creation hold and reads again who holds `email`.
+// Where that is no longer `holder` (undefined: no one), it
+// lands nothing and answers 'diverged', and the caller reads
+// again. The body awaits row ops alone; `formed` was formed
+// before it.
+export function landHoldingAddress(
+    backed: ReturnType<typeof backedWrite>,
+    email: string,
+    holder: Id | undefined,
+    formed: FormedStateWrite,
+): Promise<WriteAnswer | 'diverged'> {
+    return backed.backend.transaction('readwrite', async (tx) => {
+        await tx.holdIdentityCreation();
+        const view = backed.clientOn(tx);
+        const held = holderOf(await deriveIdentityPiiRows(view), email);
+        if (held?.id !== holder) return 'diverged';
+        return landStateWrite(view, formed);
+    });
+}
 
 // '/invitations/<membership-name>/deliveries/': where an
 // invitation's delivery events rest, one document a send.
@@ -1281,9 +1339,13 @@ async function deliverInvitation(
 // is 409. A ticket rides where the person has no live
 // password, as a new one has none.
 //
-// The counter is asked once, by the first attempt that
-// reaches it, for the path organization and the address:
-// past it the answer is 429, with nothing landed.
+// The counters are asked once, by the first attempt that
+// reaches them: the address's in the path organization,
+// then the organization's day, or for a young one its own
+// day and the day all young ones share. Past the address's
+// or the organization's own the answer is 429, past the
+// shared one 503, each with nothing landed and nothing
+// counted.
 //
 // ONE statement lands, in a transaction that first takes
 // the identity-creation hold and reads again who holds the
@@ -1358,13 +1420,15 @@ export async function postOrganizationInvitation(
             await deriveCredentialHeadsFor(db, identityId),
         );
         if (!counted) {
-            if (!mail.caps.invitation.admits(
-                organizationId + ' ' + email,
-            )) {
-                throw new ApiError(
-                    INVITATION_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
-                );
-            }
+            await askInvitationMail(
+                db, mail,
+                {
+                    counter: mail.caps.invitation,
+                    key: organizationId + ' ' + email,
+                },
+                INVITATION_CAP_REFUSAL,
+                organizationId, requestAt, received.requestId,
+            );
             counted = true;
         }
         const ticket = ticketRides
@@ -1379,7 +1443,7 @@ export async function postOrganizationInvitation(
             receivedPair, organizationId, name, [
                 judged.parent,
                 ...(holder === undefined
-                    ? newPersonSiblings(identityId, email)
+                    ? newPersonSiblings(identityId, email, '')
                     : []),
                 ...(ticket === undefined
                     ? []
@@ -1390,17 +1454,8 @@ export async function postOrganizationInvitation(
                     )]),
             ],
         ));
-        const answer = await backed.backend.transaction(
-            'readwrite',
-            async (tx) => {
-                await tx.holdIdentityCreation();
-                const view = backed.clientOn(tx);
-                const held = holderOf(
-                    await deriveIdentityPiiRows(view), email,
-                );
-                if (held?.id !== holder?.id) return 'diverged';
-                return landStateWrite(view, formed);
-            },
+        const answer = await landHoldingAddress(
+            backed, email, holder?.id, formed,
         );
         // A stale or refused statement met a membership head
         // that moved since the read; its other rows are
@@ -1472,8 +1527,12 @@ function latchHolds(
 // path, and decide the mail: no live password, a ticket that
 // expires with the invitation or fourteen days after the
 // Resend, whichever is earlier; one, the sign-in notice. Then
-// the counter, keyed by the invitation, is asked once:
-// past it the answer is 429. Nothing before it spends it.
+// the counters are asked once: the invitation's, then the
+// organization's day, or for a young one its own day and
+// the day all young ones share. Past the invitation's or
+// the organization's own the answer is 429, past the shared
+// one 503, with nothing counted. Nothing before them spends
+// them.
 //
 // A ticket lands alone, in a statement before the send, so
 // the link mailed is live; earlier tickets stand to their
@@ -1531,11 +1590,11 @@ export async function postInvitationDelivery(
     const ticketRides = !holdsLivePassword(
         await deriveCredentialHeadsFor(db, identityId),
     );
-    if (!mail.caps.resend.admits(name)) {
-        throw new ApiError(
-            RESEND_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
-        );
-    }
+    await askInvitationMail(
+        db, mail, { counter: mail.caps.resend, key: name },
+        RESEND_CAP_REFUSAL,
+        organizationId, requestAt, received.requestId,
+    );
     const receivedPair = await operationPair(
         'POST', actor, requestAt, operationId, received,
         payload, name, DELIVERIES_SEGMENT,

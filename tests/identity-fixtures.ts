@@ -325,6 +325,15 @@ export async function seedServiceIdentity(
     await seedIdentityDocument(db, id, 'service');
 }
 
+// A person with no PII and no seat: the orphan a test needs
+// to show what no organization admin may reach.
+export async function seedBarePerson(
+    db: DbAdapter,
+    id: string,
+): Promise<void> {
+    await seedIdentityDocument(db, id, 'person');
+}
+
 // One identities/:id/registration document message pair — the
 // clients-elimination facet. Chainless below-facade append
 // (headPairId undefined): deriveDocumentsAt's (at, id)

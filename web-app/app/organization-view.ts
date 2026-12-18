@@ -2,7 +2,10 @@ import type {
     MembershipEntity,
     OrganizationEntity,
 } from '../../shared/types.ts';
-import { formatCalendarDate } from './format.ts';
+import {
+    DISPLAY_ABSENT,
+    formatCalendarDate,
+} from './format.ts';
 import type { RequestContext } from '../../client/request-context.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
@@ -11,6 +14,29 @@ import {
     getOrganizationSeats,
     type GeneralInfoDraft,
 } from '../../client/admin.ts';
+import { refusalSentenceOf } from './error-helpers.ts';
+import {
+    HTTP_BAD_REQUEST,
+    HTTP_TOO_MANY_REQUESTS,
+    RequestError,
+} from '../../shared/http-errors.ts';
+
+const SAVE_FAILED = 'Failed to save organization';
+
+// What a failed save of the organization's general
+// information tells the person: the reason the server gives
+// for a 400 or a 429, said as a sentence, and the plain
+// failure for every other answer and for none.
+export function organizationSaveFailedWords(err: unknown): string {
+    if (
+        err instanceof RequestError
+        && (err.status === HTTP_BAD_REQUEST
+            || err.status === HTTP_TOO_MANY_REQUESTS)
+    ) {
+        return refusalSentenceOf(err) ?? SAVE_FAILED;
+    }
+    return SAVE_FAILED;
+}
 
 // Ledger-derived facts about the org, computed at read time:
 // seat usage counts DISTINCT identities in the memberships
@@ -81,9 +107,11 @@ export class Organization {
     }
 
     nextBillingDate(): string {
-        return formatCalendarDate(
-            this.#entity.next_billing,
-        );
+        return this.#entity.next_billing === ''
+            ? DISPLAY_ABSENT
+            : formatCalendarDate(
+                this.#entity.next_billing,
+            );
     }
 }
 

@@ -33,6 +33,7 @@ import {
     type DerivedDocument,
 } from './derive-documents.ts';
 import { latestByKey } from '../shared/ledger-reduction.ts';
+import { addUtcSeconds } from '../shared/work-order-claims.ts';
 
 // The identity spine's reduction over the message ledger. The
 // facets: identity_pii, identity_credentials,
@@ -462,18 +463,66 @@ async function fetchRevocationDocumentsFor(
     return deriveDocumentsAt(messagePairs, prefix);
 }
 
+// What the bound below adds to the time a stamp landed, in
+// seconds. A token's `iat` is the app's clock; the landing
+// time is the ledger's (the database's, on Postgres). An
+// honest stamp is never cut back below its landing plus this
+// allowance, so it covers what it covered before the bound
+// wherever the ledger's clock is within the allowance of the
+// writer's; past that, the tokens minted in the excess
+// stand. It is also the whole of what a stamp dated ahead
+// can refuse: a person such a stamp was planted on is
+// refused until the end of the second the allowance after it
+// lands, by the ledger's clock. The gate does not simply
+// refuse a stamp dated ahead, because the page's own Sign
+// out sends the browser's clock, and a browser a few
+// minutes fast would lose it.
+export const SIGN_OUT_CLOCK_ALLOWANCE_SECONDS = 5;
+
+// A stamp's body `at` is its writer's word. It may only
+// shorten what the stamp covers: the row answers the
+// earlier of that time and the time the pair landed plus the
+// allowance above, the landing being the ledger's own clock
+// (the database's, on Postgres). The bound only ever narrows
+// the body's `at`. The instants are compared, not the
+// strings; a capped `at` is rendered by addUtcSeconds, in
+// the six-digit zulu form the reduce orders by. A stamp
+// dated ahead therefore counts as of its landing plus the
+// allowance, and a token minted after that stands. Only the
+// gate reads these rows; the GET serves the document as
+// written, through deriveTokenRevocation.
 export async function deriveTokenRevocationsFor(
     db: DbAdapter,
     identityId: Id,
 ): Promise<IdentityTokenRevocationEntity[]> {
-    const documents = await fetchRevocationDocumentsFor(
-        db, identityId,
+    const prefix = tokenRevocationsPrefixFor(identityId);
+    const heads = latestByKey(
+        documentMessagePairsAt(
+            await db.messagePairs.getCollectionPairs(prefix),
+            prefix,
+        ),
+        (messagePair) => messagePair.name,
     );
     const rows: IdentityTokenRevocationEntity[] = [];
-    for (const document of documents.values()) {
-        rows.push(nestedTokenRevocationEntityOf(
-            identityId, document,
-        ));
+    for (const head of heads.values()) {
+        if (head.method !== 'PUT') continue;
+        const entity = nestedTokenRevocationEntityOf(
+            identityId, {
+                name: head.name,
+                messagePairId: head.id,
+                method: head.method,
+                body: head.body,
+            },
+        );
+        const ceiling = addUtcSeconds(
+            head.at, SIGN_OUT_CLOCK_ALLOWANCE_SECONDS,
+        );
+        rows.push({
+            ...entity,
+            at: Date.parse(entity.at) > Date.parse(ceiling)
+                ? ceiling
+                : entity.at,
+        });
     }
     return rows.sort(byIdAscending);
 }
@@ -595,4 +644,13 @@ export async function deriveIdentityKindsOf(
         );
     }
     return kinds;
+}
+
+// The identity whose live PII holds `email`: the first in id
+// order, the one sign-in matches by that address.
+export function holderOf(
+    rows: readonly IdentityPiiEntity[],
+    email: string,
+): IdentityPiiEntity | undefined {
+    return rows.find((person) => person.email === email);
 }

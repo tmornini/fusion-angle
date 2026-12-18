@@ -11,7 +11,7 @@ import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import { PASSWORD_TICKET_REQUEST_REFUSED } from
+import { ADDRESS_REQUEST_REFUSED } from
     '../api/forgot-password.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import {
@@ -201,7 +201,7 @@ Deno.test('forgot password refuses an address that is no mailbox'
         }));
         assertStrictEquals(answer.status, 400);
         assertEquals(await answer.json(), {
-            error: PASSWORD_TICKET_REQUEST_REFUSED,
+            error: ADDRESS_REQUEST_REFUSED,
         });
     }
     await mail.supervisor.settled();

@@ -238,6 +238,20 @@ never stored (`api/password-tickets.ts`). Once
 redeemed, the redemption's own request secrets hold the
 spent token (ARCHITECTURE.md, KNOWN seams).
 
+A sign-up link is signed, not stored: its token names the
+address, an expiry 24 hours after the ask, and a jti
+(`api/sign-up-links.ts`), and no row holds it while it is
+live. A redeemed link is marked by a document at
+`/authentication/sign-up-links/<jti>`, whose body is
+`{ exp }` and holds no address, a handler genesis in the
+redemption's own statement, so a second redemption of
+the link finds the name taken and lands nothing. The
+mark outlives the account: a link stays used after its
+person's PII is removed. Against two redemptions at
+once it is a second line: the identity-creation hold,
+the read of the address's holder under it, and the PII
+latch already keep them to one account.
+
 `password` is the only credential kind. A service holds
 no stored secret: it signs in by `client_credentials`
 with `private_key_jwt`, verified against the `jwks` of
@@ -297,8 +311,8 @@ whole by every seed:
   `fa_api` does not hold; `fa_identity_creation_hold`
   takes the ledger root's row lock (`/migrations/`,
   `0000-root`) FOR UPDATE, the global hold under which
-  an invitation decides whether its address names an
-  identity or mints one; `fa_credential_secrets`
+  an invitation or a sign-up redemption decides whether
+  its address names an identity or mints one; `fa_credential_secrets`
   answers a live credential's response secrets, its
   verifier line, for sign-in. The hold stores nothing:
   it writes no row, needs no key, and leaves no
@@ -326,6 +340,22 @@ bodyless DELETE head; superseded PUT pairs remain in the
 owner-only ledger, and the fence hides them from
 `fa_api`. Credentials and registration stay append-only /
 tombstone.
+
+The person removes their own. An organization admin
+removes a co-member's only while that person is seated
+in their organization alone; once the person holds an
+accepted seat elsewhere too, the removal is theirs
+(ARCHITECTURE.md `## Tenancy`). A removal ends the
+person's sign-in in every organization, and no caller can
+write the address back: after a DELETE the slot admits
+the empty address alone (`putIdentityPii`).
+
+A removal does not reach every copy of an address. The
+superseded PII pairs stay in the owner-only ledger, as
+above, and so does each received pair that carried one:
+an invitation POST's body, and a sign-up redemption's
+request secrets, whose spent token names the address the
+link proved. `fa_api` reads neither column.
 
 ## State alphabets
 

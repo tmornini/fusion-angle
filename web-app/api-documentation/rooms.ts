@@ -69,7 +69,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '404',
@@ -80,6 +82,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -146,7 +155,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '404',
@@ -157,6 +169,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -236,6 +255,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -317,6 +343,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [],
         sample: {
@@ -391,6 +424,12 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, and nothing landed. '
+                    + 'Retry-After counts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -472,6 +511,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -557,6 +603,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -640,6 +693,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -733,6 +793,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -819,6 +886,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -6356,6 +6430,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'Send If-Match with the ETag you read, or If-None-Match:'
                     + ' * to create.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -6419,7 +6500,15 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         answers: [
             {
                 code: '200',
-                line: 'Done. The body is the outcome.',
+                line:
+                    'Done. The body is the outcome. With method sign-up, the'
+                    + ' Basic user-id is the token of a mailed sign-up link '
+                    + 'and the password the new one; the body adds name and '
+                    + 'organization_name. One statement makes or completes t'
+                    + 'he account, makes the organization, seats the person '
+                    + 'as its organization admin, and answers a code on auth'
+                    + 'entication-info, as password does. A token exchange t'
+                    + 'hat names no organization then lands in the new one.',
             },
             {
                 code: '400',
@@ -6429,8 +6518,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + ' does not take. Or the method is set-password and the'
                     + ' new password is under 15 characters, or name is abse'
                     + 'nt where the person has no name, or present where the'
-                    + 'y have one. The error names which; fix it and send it'
-                    + ' again.',
+                    + 'y have one. Or the method is sign-up and the new pass'
+                    + 'word is under 15 characters, or name or organization_'
+                    + 'name is absent, empty, over 100 characters, on more t'
+                    + 'han one line, holds a formatting character, or shows '
+                    + 'nothing. The request is judged before the link, so th'
+                    + 'is says nothing of it. The error names which; fix it '
+                    + 'and send it again.',
             },
             {
                 code: '401',
@@ -6440,27 +6534,39 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + 'e link\'s token is unknown, used, expired, or superse'
                     + 'ded, or its person holds no address: the answer is th'
                     + 'e same for each. Check both and retry, or ask for a n'
-                    + 'ew link.',
+                    + 'ew link. Or the method is sign-up and the link\'s tok'
+                    + 'en is malformed, not this server\'s, expired, or used'
+                    + ', or its address has an account: the answer is sign-i'
+                    + 'n\'s own, the same for each. Sign in, or ask for a ne'
+                    + 'w link.',
             },
             {
                 code: '409',
                 line:
                     'The method is set-password, and another write to the sa'
                     + 'me person landed during each of its tries. Nothing wa'
-                    + 's stored, and the link still stands. Send it again.',
+                    + 's stored, and the link still stands. Send it again. O'
+                    + 'r the method is sign-up (sign-up contended), and anot'
+                    + 'her write to the same address landed during each of i'
+                    + 'ts tries. Nothing was stored, and the link still stan'
+                    + 'ds. Send it again.',
             },
             {
                 code: '429',
                 line:
-                    'Too many sign-in attempts from this address. Wait, then'
-                    + ' retry.',
+                    'Too many sign-in attempts from this client network with'
+                    + 'in the minute. Wait, then retry. Too much was written'
+                    + ' today by your sign-ins, or, for a service, by its or'
+                    + 'ganization, and nothing landed. Retry-After counts th'
+                    + 'e seconds to midnight UTC.',
             },
             {
                 code: '501',
                 line:
                     'The method is passkey, provider, or oidc, which this se'
-                    + 'rver does not offer yet. Use password, or set-passwor'
-                    + 'd with the token of a mailed link.',
+                    + 'rver does not offer yet. Use password, set-password w'
+                    + 'ith the token of a mailed link, or sign-up with the t'
+                    + 'oken of a mailed sign-up link.',
             },
         ],
         related: [],
@@ -6506,9 +6612,11 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '202',
                 line:
-                    'Accepted, whatever the address: when it names a person '
-                    + 'who holds it, a link to set a password is mailed ther'
-                    + 'e. The body is {}.',
+                    'Accepted, whatever the address: when it is the address '
+                    + 'of an account, a link to set a password is mailed the'
+                    + 're. A person invited who has not yet set a password i'
+                    + 's mailed nothing: the invitation\'s Resend or sign-up'
+                    + ' serves them. The body is {}.',
             },
             {
                 code: '400',
@@ -6524,7 +6632,7 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '429',
                 line:
-                    'Too many requests from this client address within the m'
+                    'Too many requests from this client network within the m'
                     + 'inute, or for this email address within the hour. Wai'
                     + 't, then retry.',
             },
@@ -6533,6 +6641,84 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/post/authentication/password-tickets.json',
+        },
+    },
+    {
+        hash: 'post/authentication/sign-ups',
+        verb: 'POST',
+        uri: '/api/authentication/sign-ups/',
+        tier: 'none',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '202',
+                line:
+                    'Accepted, whatever the address: a link to finish signin'
+                    + 'g up is mailed there, or, where the address has an ac'
+                    + 'count, a mail that says where to sign in and where to'
+                    + ' set a new password. Nothing is stored. The body is {'
+                    + '}.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not { "email": a mailbox address of at most'
+                    + ' 254 characters }, or the request carries a precondit'
+                    + 'ion. Fix it and send it again.',
+            },
+            {
+                code: '405',
+                line: 'Only POST asks for a link, as the Allow line says.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many requests from this client network within the m'
+                    + 'inute, or for this email address within 24 hours, whe'
+                    + 'ther or not it has an account; or 10 sign-ups already'
+                    + ' accepted within 24 hours from this client network (a'
+                    + 'n IPv4 address or an IPv6 /64), or 30 from its site ('
+                    + 'an IPv6 /48). Nothing was sent. Wait, then retry.',
+            },
+            {
+                code: '503',
+                line:
+                    'Sign-up has taken every ask this server takes in 24 hou'
+                    + 'rs, whatever the address. Nothing was sent, and none '
+                    + 'of this address\'s asks was spent. Try again later.',
+            },
+        ],
+        related: [],
+        sample: {
+            kind: 'sample',
+            path: 'samples/post/authentication/sign-ups.json',
         },
     },
     {
@@ -6687,100 +6873,24 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The token request names an organization the subject is '
-                    + 'no member of, or a token exchange names an actor othe'
+                    + 'no member of, a token exchange names none for a subje'
+                    + 'ct with none, or a token exchange names an actor othe'
                     + 'r than its subject.',
             },
             {
                 code: '429',
                 line:
-                    'Too many sign-in attempts from this address. Wait, then'
-                    + ' retry.',
+                    'Too many sign-in attempts from this client network with'
+                    + 'in the minute. Wait, then retry. Too much was written'
+                    + ' today by your sign-ins, or, for a service, by its or'
+                    + 'ganization, and nothing landed. Retry-After counts th'
+                    + 'e seconds to midnight UTC.',
             },
         ],
         related: [],
         sample: {
             kind: 'sample',
             path: 'samples/post/authentication/token.json',
-        },
-    },
-    {
-        hash: 'post/identities',
-        verb: 'POST',
-        uri: '/api/identities/',
-        tier: 'admin',
-        headerSets: [
-            {
-                when: '',
-                headers: [
-                    {
-                        name: 'authorization',
-                        state: 'required',
-                        alternatives: [],
-                    },
-                    {
-                        name: 'operation-id',
-                        state: 'required',
-                        alternatives: [],
-                    },
-                    {
-                        name: 'if-match',
-                        state: 'forbidden',
-                        alternatives: [],
-                    },
-                    {
-                        name: 'if-none-match',
-                        state: 'forbidden',
-                        alternatives: [],
-                    },
-                    {
-                        name: 'request-id',
-                        state: 'forbidden',
-                        alternatives: [],
-                    },
-                ],
-            },
-        ],
-        query: [],
-        answers: [
-            {
-                code: '201',
-                line: 'Created. The body is the stored document.',
-            },
-            {
-                code: '400',
-                line:
-                    'The body is not a JSON object, or a field fails validat'
-                    + 'ion, or the request carries a precondition this route'
-                    + ' does not take. The error names which; fix it and sen'
-                    + 'd it again.',
-            },
-            {
-                code: '401',
-                line:
-                    'No bearer, or one expired or revoked. Refresh the sessi'
-                    + 'on, or sign in again.',
-            },
-            {
-                code: '403',
-                line: 'Your role is below organization admin.',
-            },
-            {
-                code: '409',
-                line:
-                    'A document already exists at the id the body names, as '
-                    + 'when a create is sent twice. Read it, or create under'
-                    + ' a fresh id.',
-            },
-        ],
-        related: [
-            {
-                hash: 'get/identities/id',
-                label: 'the item',
-            },
-        ],
-        sample: {
-            kind: 'sample',
-            path: 'samples/post/identities.json',
         },
     },
     {
@@ -6845,13 +6955,22 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '404',
                 line:
                     'Nothing has this id here. Use an id the listing returns'
                     + '.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -6927,13 +7046,22 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '409',
                 line:
                     'The jti is not live: rotating an unknown or used token '
                     + 'is reuse, which revokes its chain. Sign in again.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -7016,6 +7144,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'A document already exists at the id the body names, as '
                     + 'when a create is sent twice. Read it, or create under'
                     + ' a fresh id.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -7106,6 +7241,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -7194,6 +7336,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -7289,8 +7438,18 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '429',
                 line:
                     'Too many invitations to this address from this organiza'
-                    + 'tion within the hour. Nothing landed and nothing was '
-                    + 'sent. Wait, then retry.',
+                    + 'tion within the hour, or too many invitation mails fr'
+                    + 'om this organization within the day. Nothing landed a'
+                    + 'nd nothing was sent. Wait, then retry. Too much was w'
+                    + 'ritten today by you, and nothing landed. Retry-After '
+                    + 'counts the seconds to midnight UTC.',
+            },
+            {
+                code: '503',
+                line:
+                    'New organizations have sent all the invitation mail the'
+                    + 'y may send together today. Nothing landed and nothing'
+                    + ' was sent. Try again later.',
             },
         ],
         related: [
@@ -7396,8 +7555,16 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '429',
                 line:
-                    'Too many Resends of this invitation within the hour. No'
-                    + 'thing was sent. Wait, then retry.',
+                    'Too many Resends of this invitation within the hour, or'
+                    + ' too many invitation mails from this organization wit'
+                    + 'hin the day. Nothing was sent. Wait, then retry.',
+            },
+            {
+                code: '503',
+                line:
+                    'New organizations have sent all the invitation mail the'
+                    + 'y may send together today. Nothing landed and nothing'
+                    + ' was sent. Try again later.',
             },
         ],
         related: [],
@@ -7478,6 +7645,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'The membership\'s state does not allow this change. Rea'
                     + 'd it again; the error names the rule.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [],
         sample: {
@@ -7554,6 +7728,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'A document already exists at the id the body names, as '
                     + 'when a create is sent twice. Read it, or create under'
                     + ' a fresh id.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -7651,6 +7832,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + ' name is never written again. Send a fresh instance i'
                     + 'd.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -7739,6 +7927,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -7841,6 +8036,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'An edit body needs If-Match. Read the record type and s'
                     + 'end its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -7918,7 +8120,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '409',
@@ -7931,6 +8136,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8029,13 +8241,23 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8115,13 +8337,22 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8197,7 +8428,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity other than yours: only the i'
-                    + 'nvitee reads or answers an invitation.',
+                    + 'nvitee reads or answers an invitation. An organizatio'
+                    + 'n admin is refused too when the identity is seated in'
+                    + ' another organization as well: no other identity may '
+                    + 'change this.',
             },
             {
                 code: '404',
@@ -8224,6 +8458,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8332,6 +8573,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -8409,13 +8657,23 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8495,13 +8753,23 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8581,13 +8849,22 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [],
@@ -8661,13 +8938,23 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -8769,6 +9056,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -8866,6 +9160,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -8968,6 +9269,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'Send If-Match with the ETag you read, or If-None-Match:'
                     + ' * to create.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -9061,6 +9369,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -9146,6 +9461,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [],
         sample: {
@@ -9225,6 +9547,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -9311,6 +9640,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -9404,6 +9740,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -9514,6 +9857,12 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, and nothing landed. '
+                    + 'Retry-After counts the seconds to midnight UTC.',
             },
         ],
         related: [
@@ -9637,6 +9986,12 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'Send If-Match with the ETag you read, or If-None-Match:'
                     + ' * to create.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, and nothing landed. '
+                    + 'Retry-After counts the seconds to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -9723,6 +10078,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -9813,6 +10175,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -9899,6 +10268,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -9989,6 +10365,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -10075,6 +10458,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -10167,6 +10557,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -10270,6 +10667,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -10370,6 +10774,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -10478,6 +10889,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -10569,6 +10987,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '428',
                 line: 'Send If-Match with the ETag you read.',
             },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
         ],
         related: [
             {
@@ -10656,6 +11081,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -10760,6 +11192,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'If-Match names no current version. Read the document ag'
                     + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
             },
         ],
         related: [
@@ -11313,12 +11752,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11338,12 +11772,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11363,12 +11792,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11388,12 +11812,27 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
+        ],
+    },
+    {
+        when: 'POST /api/authentication/sign-ups/',
+        headers: [
             {
-                name: 'x-forwarded-for',
+                name: 'content-length',
+                state: 'required',
+                alternatives: [],
+            },
+            {
+                name: 'transfer-encoding',
+                state: 'forbidden',
+                alternatives: [],
+            },
+            {
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11441,7 +11880,9 @@ export const API_DOC_GENERIC_ANSWERS: readonly ApiDocAnswer[] = [
     },
     {
         code: '413',
-        line: 'The body is over 1048576 bytes. Send a smaller one.',
+        line:
+            'The body is over 4096 bytes at an authentication route, or over'
+            + ' 1048576 bytes at any other. Send a smaller one.',
     },
     {
         code: '500',
@@ -11449,6 +11890,13 @@ export const API_DOC_GENERIC_ANSWERS: readonly ApiDocAnswer[] = [
             'The server failed. The error is "internal error", or names a da'
             + 'tabase fault\'s class, such as a deadlock: retry, and report '
             + 'the Request-ID if it persists.',
+    },
+    {
+        code: '501',
+        line:
+            'The method is DELETE, GET, HEAD, OPTIONS, POST, or PUT not in u'
+            + 'pper case, or is CONNECT, TRACE, or TRACK in any case. Send a'
+            + ' method the route takes, in upper case.',
     },
     {
         code: '504',

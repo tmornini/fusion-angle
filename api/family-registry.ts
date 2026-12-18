@@ -65,9 +65,9 @@ export const FAMILY_REGISTRY: readonly FamilyRegistration[] = [
         organizationNested: false, // GLOBAL plane: the
             // identity spine spans every organization,
             // never scoped to one.
-        createBodyIdField: 'id', // LIVE — POST /identities
-            // consults this slot for its bare collection-
-            // POST create route.
+        createBodyIdField: 'id', // INERT — no collection
+            // POST exists for identities (route(
+            // 'identities/', {get}) is GET-only).
     },
     {
         family: 'organizations',

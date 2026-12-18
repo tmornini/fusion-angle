@@ -8,6 +8,7 @@ import {
     AIMember,
     type IdentityPiiEntity,
     type MembershipEntity,
+    type MembershipProfile,
 } from '../shared/types.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import { firstProviderModel } from './member-fixtures.ts';
@@ -87,26 +88,33 @@ function makeRecordingContainer(): {
     };
 }
 
+const ENGINEER: MembershipProfile = {
+    present: true,
+    title: 'Engineer',
+    department: 'Engineering',
+    strengths: ['Leadership'],
+    team_dimensions: {
+        driver: 60, analytical: 40,
+        expressive: 30, amiable: 50,
+    },
+};
+
 function makeHumanMember() {
-    return makeHumanMemberAt('sarah@example.com');
+    return makeHumanMemberAt(
+        'sarah@example.com', ENGINEER,
+    );
 }
 
-function makeHumanMemberAt(email: string) {
+function makeHumanMemberAt(
+    email: string,
+    profile: MembershipProfile,
+) {
     return new HumanMember(
         {
             id: 'hw_1',
             type: 'human',
         },
-        {
-            present: true,
-            title: 'Engineer',
-            department: 'Engineering',
-            strengths: ['Leadership'],
-            team_dimensions: {
-                driver: 60, analytical: 40,
-                expressive: 30, amiable: 50,
-            },
-        },
+        profile,
         {
             deleted: false,
             name: 'Sarah Chen',
@@ -188,6 +196,71 @@ Deno.test(
         );
         // No lifecycle state badge.
         assertStrictEquals(out.includes('Active'), false);
+    },
+);
+
+function titleSectionOf(
+    profile: MembershipProfile,
+): string {
+    const rec = makeRecordingContainer();
+    new HumanMemberDetailPresenter(
+        makeHumanMemberAt('sarah@example.com', profile),
+        REMOVABLE,
+    ).renderShell(rec.container);
+    return rec.allHtml();
+}
+
+Deno.test(
+    'a member with no title and no department shows'
+    + ' no line for them',
+    () => {
+        for (const profile of [
+            { present: false } as const,
+            {
+                present: true, title: '', department: '',
+                strengths: [], team_dimensions: {},
+            } as const,
+        ]) {
+            const out = titleSectionOf(profile);
+            assertStrictEquals(out.includes('•'), false);
+            assertStrictEquals(
+                /<p class="text-sm text-muted">\s*<\/p>/
+                    .test(out),
+                false,
+            );
+        }
+    },
+);
+
+Deno.test(
+    'one of the two shows alone',
+    () => {
+        const out = titleSectionOf({
+            present: true, title: 'Engineer',
+            department: '', strengths: [],
+            team_dimensions: {},
+        });
+        assertMatch(
+            out,
+            /<p class="text-sm text-muted">\s*Engineer\s*<\/p>/,
+        );
+        assertStrictEquals(out.includes('•'), false);
+    },
+);
+
+Deno.test(
+    'a department with no title shows alone',
+    () => {
+        const out = titleSectionOf({
+            present: true, title: '',
+            department: 'Engineering', strengths: [],
+            team_dimensions: {},
+        });
+        assertMatch(
+            out,
+            /<p class="text-sm text-muted">\s*Engineering\s*<\/p>/,
+        );
+        assertStrictEquals(out.includes('•'), false);
     },
 );
 
@@ -307,7 +380,10 @@ for (const [mode, render] of [
         + mode,
         () => {
             const rec = makeRecordingContainer();
-            render(makeHumanMemberAt(MARKUP_ADDRESS), rec.container);
+            render(
+                makeHumanMemberAt(MARKUP_ADDRESS, ENGINEER),
+                rec.container,
+            );
             const out = rec.allHtml();
             assertStrictEquals(out.includes(ESCAPED_ADDRESS), true);
             assertStrictEquals(out.includes(MARKUP_ADDRESS), false);

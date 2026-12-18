@@ -15,9 +15,13 @@ import {
     PostgresBell,
     type SqlClient,
 } from '../api/postgres-client.ts';
-import { mailOf, type Mail } from '../api/mail.ts';
+import { mailOf, type Mail, type MailPurpose } from '../api/mail.ts';
 import { ACCESS_TTL_SECONDS } from '../api/token-lifetimes.ts';
 import { DRAIN_TIMEOUT_MS, listenHttp } from './http-server.ts';
+import {
+    type ClientAddressSource,
+    clientAddressSourceOf,
+} from './client-address.ts';
 import {
     mailSenderFor,
     prepareOutbox,
@@ -34,6 +38,8 @@ import {
     STREAMS_PER_IDENTITY_MALFORMED,
     STREAMS_PER_PROCESS_MALFORMED,
     requiredEnvBy,
+    SIGNING_KEY_MIN_BYTES,
+    SIGNING_KEY_TOO_SHORT,
     assertBootable,
     bootErrorMessage,
 } from './postgres-gate.ts';
@@ -74,7 +80,10 @@ export interface ListenEnv {
     readonly postgresUrl: string;
     readonly jwtHmacSigningKey: string;
     readonly port: number;
-    readonly trustedProxyHops: string | undefined;
+    // FA_CLIENT_ADDRESS as given, which the listening line
+    // names, and where it says to read a caller's address.
+    readonly clientAddress: string;
+    readonly clientAddressSource: ClientAddressSource;
     readonly notifications: NotificationLimits;
 }
 
@@ -134,6 +143,12 @@ export function readListenEnv(
     const jwtHmacSigningKey = requiredEnvBy(
         'FA_JWT_HMAC_SIGNING_KEY', read,
     );
+    // RFC 7518 section 3.2: an HS256 key is at least as long
+    // as its hash output, 32 bytes, counted in UTF-8.
+    if (enc.encode(jwtHmacSigningKey).length
+        < SIGNING_KEY_MIN_BYTES) {
+        throw new Error(SIGNING_KEY_TOO_SHORT);
+    }
     const portRaw = requiredEnvBy('FA_PORT', read);
     const port = Number(portRaw);
     if (!Number.isInteger(port)
@@ -143,15 +158,16 @@ export function readListenEnv(
             'FA_PORT must be an integer 1-65535',
         );
     }
-    const hops = read('FA_TRUSTED_PROXY_HOPS');
+    // No default: socket in production makes every visitor
+    // one client, and the header on an open port lets anyone
+    // choose their own count.
+    const clientAddress = requiredEnvBy('FA_CLIENT_ADDRESS', read);
     return {
         postgresUrl,
         jwtHmacSigningKey,
         port,
-        trustedProxyHops:
-            hops !== undefined && hops !== ''
-                ? hops
-                : undefined,
+        clientAddress,
+        clientAddressSource: clientAddressSourceOf(clientAddress),
         notifications: readNotificationLimits(read),
     };
 }
@@ -193,6 +209,25 @@ async function mailFor(env: MailEnv): Promise<Mail> {
     return mailOf(sender, env.publicOrigin, Date.now);
 }
 
+// What the listening line says of the mail env: the
+// transport's kind, and under a provider the stream of each
+// purpose, which is no secret, and which two swapped would
+// misroute where boot cannot see and the operator can.
+export function listeningMailFieldsOf(env: MailEnv):
+    | { readonly mailTransport: 'outbox' }
+    | {
+        readonly mailTransport: 'provider';
+        readonly mailStreams: Readonly<Record<MailPurpose, string>>;
+    } {
+    if (env.transport.kind === 'outbox') {
+        return { mailTransport: env.transport.kind };
+    }
+    return {
+        mailTransport: env.transport.kind,
+        mailStreams: env.transport.streams,
+    };
+}
+
 // The env is read by main, so every refusal of it comes
 // before the pool opens.
 export async function boot(
@@ -231,12 +266,7 @@ export async function boot(
             adapter,
             staticRoot,
             port: listenEnv.port,
-            ...(listenEnv.trustedProxyHops !== undefined
-                ? {
-                    trustedProxyHops:
-                        listenEnv.trustedProxyHops,
-                }
-                : {}),
+            clientAddress: listenEnv.clientAddressSource,
             commit: build,
             mail,
         });
@@ -306,9 +336,10 @@ export async function main(
 }
 
 // Every line from here on names the build. The listening
-// line names the mail transport's kind, and no line holds
-// anything else of the mail env: FA_MAIL_API_KEY is a
-// secret, and an outbox's path leads to live links.
+// line names the mail transport's kind and a provider's
+// streams, and no line holds anything else of the mail env:
+// FA_MAIL_API_KEY is a secret, and an outbox's path leads
+// to live links.
 async function runServe(
     siteRoot: URL,
     read: EnvReader,
@@ -323,6 +354,10 @@ async function runServe(
             build,
             await mailFor(mailEnv),
         );
+        // The listener stands before the line is written,
+        // so whoever reads the line may end the server at
+        // once.
+        installSigterm(() => running.close());
         Deno.stdout.writeSync(enc.encode(
             JSON.stringify({
                 at: logStampUtc(),
@@ -336,10 +371,10 @@ async function runServe(
                     running.notifications.streamsPerProcess,
                 heartbeatSeconds:
                     running.notifications.heartbeatSeconds,
-                mailTransport: mailEnv.transport.kind,
+                clientAddress: listenEnv.clientAddress,
+                ...listeningMailFieldsOf(mailEnv),
             }) + '\n',
         ));
-        installSigterm(() => running.close());
     } catch (error: unknown) {
         writeBootFailure(error, { gitSha: build.sha });
         return 1;

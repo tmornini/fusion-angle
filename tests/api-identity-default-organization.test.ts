@@ -10,7 +10,9 @@ import { routes, matchRoute } from
     '../api/routes.ts';
 import { pathSegmentsOf } from
     '../api/path-segments.ts';
-import { devToken, organizationToken } from './token-fixtures.ts';
+import {
+    claimToken, devToken, organizationToken,
+} from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { landMembership } from
@@ -25,6 +27,11 @@ import {
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import { responseRecordOf } from '../api/message-pair.ts';
+import { identityDefaultOrganization } from
+    '../api/authentication.ts';
+import { alwaysSent } from '../api/mail-memory.ts';
+import { mailHandler } from './fixtures/mail-handler.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
 
 const BASE = 'http://localhost';
 const AT = '2026-06-04T00:00:00.000000Z';
@@ -409,5 +416,104 @@ Deno.test(
         assertStrictEquals(
             (await db.messagePairs.getAll()).length, before,
         );
+    },
+);
+
+const PROMOTED = '2026-06-06T00:00:00.000000Z';
+const BACKDATED = '2001-01-01T00:00:00.000000Z';
+const INVITATION_EXPIRES = '2099-12-31T00:00:00.000000Z';
+const STRANGER_ADMIN = 'mFNSxZqywTSMXhgUTdTqtA';
+
+async function putSeat(
+    db: MemoryDbAdapter,
+    organization: string,
+    token: string,
+    body: Record<string, unknown>,
+    nest: string = '/organizations/' + organization,
+): Promise<void> {
+    const name = membershipNameOf(organization, MEMBER);
+    const response = await handleRequest(
+        db, await invitationLatched(db, apiRequest({
+            method: 'PUT',
+            path: nest + '/invitations/' + name,
+            token,
+            body,
+        })),
+    );
+    assertStrictEquals(
+        response.status, 200, await response.text(),
+    );
+}
+
+Deno.test(
+    'accepting a stranger\'s invitation does not move where'
+        + ' a person lands',
+    async () => {
+        const db = await freshDb();
+        await seedPersonIdentity(db, MEMBER, {
+            name: 'Member',
+            email: 'member@example.com',
+            phone: '',
+            bio: '',
+        });
+        await seedMembership(db, MEMBER, OTHER);
+        await seedSeat(db, OTHER, STRANGER_ADMIN, 'admin', AT);
+        await seedSeat(db, STARK, STRANGER_ADMIN, 'admin', AT);
+        const adminOf = (organization: string) => claimToken({
+            sub: STRANGER_ADMIN,
+            organization,
+            organizations: [organization],
+            roles: ['admin:' + organization],
+        });
+        const employerAdmin = await adminOf(OTHER);
+        const strangerAdmin = await adminOf(STARK);
+        const lands = async () => assertStrictEquals(
+            await identityDefaultOrganization(db, MEMBER),
+            OTHER,
+        );
+        await lands();
+        const invited = await mailHandler(alwaysSent).handle(
+            db, apiRequest({
+                method: 'POST',
+                path: '/organizations/' + STARK
+                    + '/invitations/',
+                token: strangerAdmin,
+                body: {
+                    email: 'member@example.com',
+                    at: AT,
+                    expiresAt: INVITATION_EXPIRES,
+                },
+            }),
+        );
+        assertStrictEquals(invited.status, 201);
+        await invited.body?.cancel();
+        await putSeat(
+            db, STARK,
+            await claimToken({
+                sub: MEMBER,
+                organization: STARK,
+                organizations: [STARK],
+                roles: ['member:' + STARK],
+            }),
+            { state: 'accepted', at: LATER },
+            '/identities/' + MEMBER,
+        );
+        await lands();
+        await putSeat(db, STARK, strangerAdmin, {
+            state: 'accepted', type: 'admin', at: BACKDATED,
+        });
+        await lands();
+        await putSeat(db, STARK, strangerAdmin, {
+            state: 'removed', at: BACKDATED,
+        });
+        await lands();
+        await putSeat(db, STARK, strangerAdmin, {
+            state: 'accepted', type: 'member', at: BACKDATED,
+        });
+        await lands();
+        await putSeat(db, OTHER, employerAdmin, {
+            state: 'accepted', type: 'admin', at: PROMOTED,
+        });
+        await lands();
     },
 );

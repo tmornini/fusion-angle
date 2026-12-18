@@ -26,6 +26,7 @@ async () => {
             port: 0,
             host: '127.0.0.1',
             log: () => {},
+            clientAddress: 'socket',
             commit: TEST_COMMIT,
             mail: mailOf(
                 new MemoryMailSender(alwaysSent),

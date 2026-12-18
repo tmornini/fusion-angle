@@ -24,17 +24,26 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
+import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
 import {
     AUTHENTICATION_ROUTES,
+    MAILED_LINK_ROUTES,
     PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
     STATUS_ROUTE,
 } from '../../api/request-auth.ts';
 import { MAX_EMAIL_LENGTH } from '../../api/forgot-password.ts';
-import { REQUEST_BODY_MAX_BYTES } from
-    '../../server/http-server.ts';
+import {
+    AUTHENTICATION_BODY_MAX_BYTES,
+    REQUEST_BODY_MAX_BYTES,
+} from '../../server/http-server.ts';
+import {
+    SIGN_UP_CLIENT_LIMIT,
+    SIGN_UP_SITE_LIMIT,
+} from '../../server/throttle.ts';
 import {
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
@@ -59,6 +68,7 @@ import {
 } from '../../shared/http-errors.ts';
 import { NEW_PASSWORD_MIN_LENGTH } from
     '../../shared/password-hash.ts';
+import { DISPLAY_NAME_MAX_LENGTH } from '../../shared/text-rules.ts';
 import { QUERY_TEXT_MAX_LENGTH } from
     '../../shared/search-match.ts';
 import {
@@ -204,11 +214,18 @@ export const GENERIC_ANSWERS: readonly AnswerRule[] = [
         + ' or with Transfer-Encoding. Send the body with its'
         + ' length.'),
     stated(HTTP_PAYLOAD_TOO_LARGE, 'The body is over '
-        + REQUEST_BODY_MAX_BYTES + ' bytes. Send a smaller one.'),
+        + AUTHENTICATION_BODY_MAX_BYTES + ' bytes at an'
+        + ' authentication route, or over '
+        + REQUEST_BODY_MAX_BYTES + ' bytes at any other. Send a'
+        + ' smaller one.'),
     stated(HTTP_INTERNAL_ERROR, 'The server failed. The error is'
         + ' "internal error", or names a database fault\'s class,'
         + ' such as a deadlock: retry, and report the Request-ID'
         + ' if it persists.'),
+    stated(HTTP_NOT_IMPLEMENTED, 'The method is DELETE, GET,'
+        + ' HEAD, OPTIONS, POST, or PUT not in upper case, or is'
+        + ' CONNECT, TRACE, or TRACK in any case. Send a method'
+        + ' the route takes, in upper case.'),
     stated(HTTP_GATEWAY_TIMEOUT, 'The database did not answer in'
         + ' time. Retry later.'),
 ];
@@ -249,6 +266,7 @@ const REGISTRATION_PATTERN = 'identities/:id/registration';
 const ROTATION_PATTERN = 'identities/:id/tokens/:jti/rotation';
 const PII_PATTERN = 'identities/:id/pii';
 const IDENTITY_PATTERN = 'identities/:id';
+const IDENTITIES_ROOT = 'identities/';
 // The organization document and its versions, which the gate
 // fences to the caller's memberships, not the token's
 // organization (api/api.ts isOrganizationDocumentPath).
@@ -370,8 +388,30 @@ function classDefaultOf(facts: Facts): number {
 function successOf(facts: Facts, code: number): AnswerRule {
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
         return stated(code, 'Accepted, whatever the address: when'
-            + ' it names a person who holds it, a link to set a'
-            + ' password is mailed there. The body is {}.');
+            + ' it is the address of an account, a link to set a'
+            + ' password is mailed there. A person invited who has'
+            + ' not yet set a password is mailed nothing: the'
+            + ' invitation\'s Resend or sign-up serves them. The'
+            + ' body is {}.');
+    }
+    if (facts.pattern === SIGN_UPS_ROUTE) {
+        return stated(code, 'Accepted, whatever the address: a'
+            + ' link to finish signing up is mailed there, or,'
+            + ' where the address has an account, a mail that says'
+            + ' where to sign in and where to set a new password.'
+            + ' Nothing is stored. The body is {}.');
+    }
+    if (facts.pattern === AUTHORIZE_PATTERN) {
+        return stated(code, 'Done. The body is the outcome. With'
+            + ' method sign-up, the Basic user-id is the token of a'
+            + ' mailed sign-up link and the password the new one;'
+            + ' the body adds name and organization_name. One'
+            + ' statement makes or completes the account, makes the'
+            + ' organization, seats the person as its organization'
+            + ' admin, and'
+            + ' answers a code on authentication-info, as password'
+            + ' does. A token exchange that names no organization'
+            + ' then lands in the new one.');
     }
     if (code === HTTP_NO_CONTENT && isSelection(facts)) {
         return emptySelection();
@@ -494,7 +534,7 @@ function badRequestOf(facts: Facts): AnswerRule | undefined {
                         + ' takes.')
                 + ' Fix it and send it again.');
         }
-        if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+        if (MAILED_LINK_ROUTES.has(facts.pattern)) {
             return provokedBy(HTTP_BAD_REQUEST, 'The body is not'
                 + ' { "email": a mailbox address of at most '
                 + MAX_EMAIL_LENGTH + ' characters }, or the'
@@ -508,7 +548,14 @@ function badRequestOf(facts: Facts): AnswerRule | undefined {
                 + ' not take. Or the method is set-password and the'
                 + ' new password is under ' + NEW_PASSWORD_MIN_LENGTH
                 + ' characters, or name is absent where the person'
-                + ' has no name, or present where they have one. The'
+                + ' has no name, or present where they have one. Or'
+                + ' the method is sign-up and the new password is'
+                + ' under ' + NEW_PASSWORD_MIN_LENGTH + ' characters,'
+                + ' or name or organization_name is absent, empty,'
+                + ' over ' + DISPLAY_NAME_MAX_LENGTH + ' characters,'
+                + ' on more than one line, holds a formatting'
+                + ' character, or shows nothing. The request is judged'
+                + ' before the link, so this says nothing of it. The'
                 + ' error names which; fix it and send it again.');
         }
         return provokedBy(HTTP_BAD_REQUEST, 'The body is not a'
@@ -537,9 +584,10 @@ function badRequestOf(facts: Facts): AnswerRule | undefined {
     return undefined;
 }
 
-// Forgot password reads no credential, so it is never 401.
+// Forgot password and sign-up read no credential, so neither
+// is ever 401.
 function unauthorizedOf(facts: Facts): AnswerRule | undefined {
-    if (facts.pattern === PASSWORD_TICKETS_ROUTE) return undefined;
+    if (MAILED_LINK_ROUTES.has(facts.pattern)) return undefined;
     if (!facts.signIn) {
         return provokedBy(HTTP_UNAUTHORIZED, 'No bearer, or one'
             + ' expired or revoked. Refresh the session, or sign in'
@@ -551,12 +599,31 @@ function unauthorizedOf(facts: Facts): AnswerRule | undefined {
             + ' Or the method is set-password and the link\'s token'
             + ' is unknown, used, expired, or superseded, or its'
             + ' person holds no address: the answer is the same for'
-            + ' each. Check both and retry, or ask for a new link.');
+            + ' each. Check both and retry, or ask for a new link.'
+            + ' Or the method is sign-up and the link\'s token is'
+            + ' malformed, not this server\'s, expired, or used, or'
+            + ' its address has an account: the answer is sign-in\'s'
+            + ' own, the same for each. Sign in, or ask for a new'
+            + ' link.');
     }
     return stated(HTTP_UNAUTHORIZED, 'The credential the token'
         + ' request carries is missing, unknown, used, or revoked:'
         + ' the code, the refresh cookie, or the assertion. Sign in'
         + ' again.');
+}
+
+// A write under identities/:id that MEMBER_DETAIL_WRITES
+// does not hold: the identity's own once it is seated in
+// another organization too.
+function seatedElsewhereOf(facts: Facts): string {
+    return facts.verb !== 'get' && facts.verb !== 'query'
+        && !MEMBER_DETAIL_WRITES.has(
+            facts.verb.toUpperCase() + ' ' + facts.pattern,
+        )
+        ? ' An organization admin is refused too when the'
+            + ' identity is seated in another organization as'
+            + ' well: no other identity may change this.'
+        : '';
 }
 
 // D18: a path the caller does not own, and the role a route
@@ -578,13 +645,14 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             + ' for that organization first.' + role);
     }
     if (facts.nest === IDENTITIES && facts.owned) {
+        const seated = seatedElsewhereOf(facts);
         if (
             facts.tier === 'member'
             && facts.row.segments.includes(MEMBERSHIP_ID)
         ) {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours: only the invitee'
-                + ' reads or answers an invitation.');
+                + ' reads or answers an invitation.' + seated);
         }
         if (facts.streams) {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
@@ -594,10 +662,11 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
         if (facts.tier === 'member') {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours that your role may not'
-                + ' act for, or one outside your organization.');
+                + ' act for, or one outside your organization.'
+                + seated);
         }
         return stated(HTTP_FORBIDDEN, 'The path names an identity'
-            + ' outside your organization.' + role);
+            + ' outside your organization.' + role + seated);
     }
     if (facts.tier === 'admin') {
         return stated(HTTP_FORBIDDEN, 'Your role is below'
@@ -606,10 +675,11 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
     if (
         facts.signIn
         && facts.pattern !== AUTHORIZE_PATTERN
-        && facts.pattern !== PASSWORD_TICKETS_ROUTE
+        && !MAILED_LINK_ROUTES.has(facts.pattern)
     ) {
         return stated(HTTP_FORBIDDEN, 'The token request names an'
-            + ' organization the subject is no member of, or a'
+            + ' organization the subject is no member of, a token'
+            + ' exchange names none for a subject with none, or a'
             + ' token exchange names an actor other than its'
             + ' subject.');
     }
@@ -735,10 +805,11 @@ function unknownIdIsNotFound(facts: Facts): boolean {
 }
 
 // DELETE is not offered, so the catalog has no DELETE room.
-// The item still answers 405. Forgot password answers every
-// verb but POST itself, and names POST in Allow.
+// The item still answers 405. Forgot password and sign-up
+// answer every verb but POST themselves, and name POST in
+// Allow.
 function notAllowedOf(facts: Facts): AnswerRule | undefined {
-    if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
+    if (MAILED_LINK_ROUTES.has(facts.pattern)) {
         return stated(HTTP_METHOD_NOT_ALLOWED, 'Only POST asks'
             + ' for a link, as the Allow line says.');
     }
@@ -786,7 +857,7 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
         facts.verb === 'post'
         && facts.collection
         && facts.pattern !== INVITATIONS_COLLECTION
-        && facts.pattern !== PASSWORD_TICKETS_ROUTE
+        && !MAILED_LINK_ROUTES.has(facts.pattern)
     ) {
         return stated(HTTP_CONFLICT, 'A document already exists at'
             + ' the id the body names, as when a create is sent'
@@ -820,7 +891,10 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
         return stated(HTTP_CONFLICT, 'The method is set-password,'
             + ' and another write to the same person landed during'
             + ' each of its tries. Nothing was stored, and the link'
-            + ' still stands. Send it again.');
+            + ' still stands. Send it again. Or the method is sign-up'
+            + ' (sign-up contended), and another write to the same'
+            + ' address landed during each of its tries. Nothing was'
+            + ' stored, and the link still stands. Send it again.');
     }
     return undefined;
 }
@@ -943,55 +1017,151 @@ function unsupportedMediaTypeOf(
 // The server's sign-in throttle (server/throttle.ts), which a
 // refresh and a token exchange pass, a stream's caps
 // (api/notification-hub.ts), forgot password's own
-// counter, per address asked for, the invitation's, per
-// organization and address, and Resend's, per invitation
-// (api/mail.ts).
+// counter, per address asked for, sign-up's, per address
+// asked for in 24 hours and per client network and site
+// (server/throttle.ts), the invitation's, per
+// organization and address, and Resend's, per invitation,
+// each with the organization's day of invitation mail
+// (api/mail.ts). A write the day's write budgets can refuse
+// (api/write-budget.ts) adds the sentence that names whose
+// count refused it to the route's own.
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
+    const own = ownTooManyRequestsOf(facts);
+    const spent = writeBudgetSpentOf(facts);
+    if (spent === undefined) {
+        return own === undefined
+            ? undefined
+            : stated(HTTP_TOO_MANY_REQUESTS, own);
+    }
+    return stated(HTTP_TOO_MANY_REQUESTS, own === undefined
+        ? spent
+        : own + ' ' + spent);
+}
+
+const UNTIL_MIDNIGHT = ', and nothing landed. Retry-After counts'
+    + ' the seconds to midnight UTC.';
+
+// Whose count refuses a write. A sign-in is the requester's
+// sign-ins, and a service's organization's too. The roster is
+// the requester's own count alone, for no service writes it.
+// An identity's own rows are the requester's, and a service's
+// organization's too. Every other write is the organization's
+// and the requester's. Forgot password's rows the system
+// identity authors, which no budget charges, sign-up writes
+// none, and a Resend is charged and never refused, for its
+// mail may go before its statement; none carries a sentence.
+function writeBudgetSpentOf(facts: Facts): string | undefined {
+    const writes = facts.verb === 'put' || facts.verb === 'post'
+        || facts.verb === 'patch' || facts.verb === 'delete';
+    if (
+        !writes
+        || MAILED_LINK_ROUTES.has(facts.pattern)
+        || facts.pattern === RESEND_PATTERN
+    ) {
+        return undefined;
+    }
+    if (facts.signIn) {
+        return 'Too much was written today by your sign-ins, or,'
+            + ' for a service, by its organization' + UNTIL_MIDNIGHT;
+    }
+    if (facts.pattern.startsWith(INVITATIONS_COLLECTION)) {
+        return 'Too much was written today by you' + UNTIL_MIDNIGHT;
+    }
+    if (facts.pattern.startsWith(IDENTITIES_ROOT)) {
+        return 'Too much was written today by you, or, for a'
+            + ' service, by its organization' + UNTIL_MIDNIGHT;
+    }
+    return 'Too much was written today, by the organization or by'
+        + ' you' + UNTIL_MIDNIGHT;
+}
+
+// Whom the sign-in throttle counts: the client's network, an
+// IPv4 address or an IPv6 /64 (server/client-address.ts).
+const THIS_CLIENT_NETWORK = 'this client network';
+
+// The sign-in throttle's five a minute, for the doors that
+// count something more.
+const MINUTE_LIMIT_WORDS = 'Too many requests from '
+    + THIS_CLIENT_NETWORK + ' within the minute';
+
+function ownTooManyRequestsOf(facts: Facts): string | undefined {
     if (facts.streams) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Over a cap on open'
-            + ' streams; Retry-After says when to try again.');
+        return 'Over a cap on open streams; Retry-After says when'
+            + ' to try again.';
     }
     if (
         facts.verb === 'post'
         && facts.pattern === INVITATIONS_COLLECTION
     ) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many'
-            + ' invitations to this address from this organization'
-            + ' within the hour. Nothing landed and nothing was'
-            + ' sent. Wait, then retry.');
+        return 'Too many invitations to this address from this'
+            + ' organization within the hour, or too many invitation'
+            + ' mails from this organization within the day. Nothing'
+            + ' landed and nothing was sent. Wait, then retry.';
     }
     if (facts.pattern === RESEND_PATTERN) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many Resends of'
-            + ' this invitation within the hour. Nothing was sent.'
-            + ' Wait, then retry.');
+        return 'Too many Resends of this invitation within the'
+            + ' hour, or too many invitation mails from this'
+            + ' organization within the day. Nothing was sent.'
+            + ' Wait, then retry.';
     }
     if (!facts.signIn) return undefined;
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
-        return stated(HTTP_TOO_MANY_REQUESTS, 'Too many requests'
-            + ' from this client address within the minute, or for'
-            + ' this email address within the hour. Wait, then'
-            + ' retry.');
+        return MINUTE_LIMIT_WORDS + ', or for this email address'
+            + ' within the hour. Wait, then retry.';
     }
-    return stated(HTTP_TOO_MANY_REQUESTS, 'Too many sign-in'
-        + ' attempts from this address. Wait, then retry.');
+    if (facts.pattern === SIGN_UPS_ROUTE) {
+        return MINUTE_LIMIT_WORDS + ', or for this email address'
+            + ' within 24 hours, whether or not it has an account; or '
+            + String(SIGN_UP_CLIENT_LIMIT) + ' sign-ups already'
+            + ' accepted within 24 hours from ' + THIS_CLIENT_NETWORK
+            + ' (an IPv4 address or an IPv6 /64), or '
+            + String(SIGN_UP_SITE_LIMIT) + ' from its site (an IPv6'
+            + ' /48). Nothing was sent. Wait, then retry.';
+    }
+    return 'Too many sign-in attempts from ' + THIS_CLIENT_NETWORK
+        + ' within the minute. Wait, then retry.';
 }
 
-// D17: the password and set-password methods are real; the
-// others are seams (api/authentication.ts postAuthorize).
+// D17: the password, set-password, and sign-up methods are
+// real; the others are seams (api/authentication.ts postAuthorize).
 function notImplementedOf(facts: Facts): AnswerRule | undefined {
     if (facts.pattern !== AUTHORIZE_PATTERN) return undefined;
     return stated(HTTP_NOT_IMPLEMENTED, 'The method is passkey,'
         + ' provider, or oidc, which this server does not offer'
-        + ' yet. Use password, or set-password with the token of a'
-        + ' mailed link.');
+        + ' yet. Use password, set-password with the token of a'
+        + ' mailed link, or sign-up with the token of a mailed'
+        + ' sign-up link.');
 }
 
 // A stream opens only once the process hears the bell
-// (api/notification-hub.ts).
+// (api/notification-hub.ts). An invitation or a Resend from
+// an organization a sign-up made under thirty days ago waits
+// while all such organizations have spent their shared day
+// (api/invitations-domain.ts). Sign-up waits while every
+// ask it takes in 24 hours is taken (api/sign-up-request.ts).
 function serviceUnavailableOf(facts: Facts): AnswerRule | undefined {
-    if (!facts.streams) return undefined;
-    return stated(HTTP_SERVICE_UNAVAILABLE, 'The process cannot hear'
-        + ' the bell now; Retry-After says when to try again.');
+    if (facts.streams) {
+        return stated(HTTP_SERVICE_UNAVAILABLE, 'The process cannot'
+            + ' hear the bell now; Retry-After says when to try'
+            + ' again.');
+    }
+    if (
+        (facts.verb === 'post'
+            && facts.pattern === INVITATIONS_COLLECTION)
+        || facts.pattern === RESEND_PATTERN
+    ) {
+        return stated(HTTP_SERVICE_UNAVAILABLE, 'New organizations'
+            + ' have sent all the invitation mail they may send'
+            + ' together today. Nothing landed and nothing was sent.'
+            + ' Try again later.');
+    }
+    if (facts.pattern === SIGN_UPS_ROUTE) {
+        return stated(HTTP_SERVICE_UNAVAILABLE, 'Sign-up has taken'
+            + ' every ask this server takes in 24 hours, whatever the'
+            + ' address. Nothing was sent, and none of this'
+            + ' address\'s asks was spent. Try again later.');
+    }
+    return undefined;
 }
 
 // ---- provocations ----

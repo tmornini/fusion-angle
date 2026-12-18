@@ -32,6 +32,8 @@ import {
 
 export const MEMBERSHIPS_PATH = BODY_INDEXED_PATH;
 
+export const DELIVERIES_SEGMENT = 'deliveries';
+
 const MEMBERSHIP_BODY_KEYS: readonly string[] = [
     'id',
     'organization_id',
@@ -203,6 +205,25 @@ function typeFor(
     return request.type;
 }
 
+// The date a move lands with. A retype keeps the one its
+// seat began with, and no move is dated before the head it
+// follows. A person with no default organization lands in
+// their earliest seat (primaryMembershipOrganization), so an
+// organization admin must not be able to make theirs the
+// earliest. A date behind the head's is carried forward, not
+// refused: two honest clocks differ, and a seat accepted
+// with a date far ahead must still be removable.
+function movedAt(
+    typed: Typed,
+    from: MembershipEntity | null,
+    request: MembershipRequest,
+): string {
+    if (from === null) return request.at;
+    return typed === 'retypes' || request.at < from.at
+        ? from.at
+        : request.at;
+}
+
 // §1's table. `from` is the head's body, or null when
 // the name was never written.
 export function membershipTransition(
@@ -241,7 +262,7 @@ export function membershipTransition(
             identity_id: name.identityId,
             type,
             state: request.state,
-            at: request.at,
+            at: movedAt(row.typed, from, request),
         },
     };
 }
@@ -353,4 +374,21 @@ export async function identityMembershipHeads(
             { identity_id: identityId },
         );
     return headsAdmitting(heads, query);
+}
+
+export function storedMembership(
+    membership: MembershipEntity,
+): Record<string, unknown> {
+    const stored: Record<string, unknown> = {
+        id: membership.id,
+        organization_id: membership.organization_id,
+        identity_id: membership.identity_id,
+        type: membership.type,
+        state: membership.state,
+        at: membership.at,
+    };
+    if (membership.state === 'pending') {
+        stored['expires_at'] = membership.expires_at;
+    }
+    return stored;
 }

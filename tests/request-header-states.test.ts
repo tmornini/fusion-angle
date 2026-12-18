@@ -4,8 +4,8 @@
 // once more for a grant_type it does not take — is driven
 // through handleRequest's gate on the memory backend, for every
 // declared header handleRequest reads: the endpoint and
-// transport declarations, less forwarded and x-forwarded-for,
-// which the server reads before handleRequest.
+// transport declarations, less cf-connecting-ip, which the
+// server reads before handleRequest.
 //
 // B(K) is a kind's baseline: each driven header in the form
 // its declared state is satisfied by. A required one is
@@ -68,7 +68,9 @@ import {
 import { alwaysSent } from '../api/mail-memory.ts';
 import {
     AUTHENTICATION_ROUTES,
+    MAILED_LINK_ROUTES,
     PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
 } from '../api/request-auth.ts';
 import { REQUEST_HEADERS } from '../api/request-header-names.ts';
 import {
@@ -114,8 +116,8 @@ const BASE = 'http://localhost';
 
 // handleRequest's gate, handed a commit: with none the status
 // route answers 500, which agrees with no check. It holds no
-// mail, so forgot password, the one route here that sends
-// any, is sent through a mail of each request's own
+// mail, so forgot password and sign-up, the routes here that
+// send any, are sent through a mail of each request's own
 // (responseTo): one mail for the file would share its caps.
 const handle = requestHandlerFor(
     { sha: 'a'.repeat(40) }, undefined,
@@ -138,11 +140,10 @@ const WEB_CLIENT = 'web';
 const ASSERTION_AUDIENCE = 'fusion-angle';
 const ASSERTION_TTL_SECONDS = 300;
 
-// The server reads these two before handleRequest
-// (server/http-server.ts), so no request made here shows them.
+// The server reads this one before handleRequest
+// (server/http-server.ts), so no request made here shows it.
 const SERVER_READ: ReadonlySet<string> = new Set<string>([
-    REQUEST_HEADERS.forwarded.name,
-    REQUEST_HEADERS.xForwardedFor.name,
+    REQUEST_HEADERS.cfConnectingIp.name,
 ]);
 
 const DRIVEN: readonly RequestHeaderDeclaration[] =
@@ -304,9 +305,10 @@ async function authorizeWorld(): Promise<World> {
     };
 }
 
-// A person forgot password finds, so a request runs the
-// whole of the door's work.
-async function forgotWorld(): Promise<World> {
+// A person forgot password finds, and sign-up finds
+// unclaimed, so a request runs the whole of either door's
+// work.
+async function mailedLinkWorld(): Promise<World> {
     const db = await emptyDb();
     await seedPersonIdentity(db, IDENTITY, {
         name: 'Demo',
@@ -422,8 +424,8 @@ async function worldOf(
     if (kind.routePattern === AUTHORIZE_ROUTE) {
         return authorizeWorld();
     }
-    if (kind.routePattern === PASSWORD_TICKETS_ROUTE) {
-        return forgotWorld();
+    if (MAILED_LINK_ROUTES.has(kind.routePattern)) {
+        return mailedLinkWorld();
     }
     if (kind.routePattern === TOKEN_ROUTE) {
         // A grant_type the token route does not take.
@@ -767,7 +769,7 @@ async function responseTo(
             ...(kind.bodySent ? { body: bytes } : {}),
         },
     );
-    if (kind.routePattern !== PASSWORD_TICKETS_ROUTE) {
+    if (!MAILED_LINK_ROUTES.has(kind.routePattern)) {
         return handle(world.db, request);
     }
     // The door's work settles before its answer is read, so
@@ -888,10 +890,11 @@ for (const declaration of DRIVEN) {
     );
 }
 
-// worldOf states a world for these three bearer-exempt routes
+// worldOf states a world for these four bearer-exempt routes
 // alone, so the kinds on a bearer-exempt route are exactly
-// theirs: the authorize route and forgot password once each,
-// and the token route once per grant type and once with none.
+// theirs: the authorize route, forgot password, and sign-up
+// once each, and the token route once per grant type and once
+// with none.
 Deno.test('each sign-in kind is one this test drives', () => {
     const signInRoutes = [...new Set(
         KINDS.map((kind) => kind.routePattern),
@@ -902,10 +905,14 @@ Deno.test('each sign-in kind is one this test drives', () => {
             .map((kind) => kind.grantType);
     assertEquals(
         signInRoutes.sort(),
-        [AUTHORIZE_ROUTE, PASSWORD_TICKETS_ROUTE, TOKEN_ROUTE].sort(),
+        [
+            AUTHORIZE_ROUTE, PASSWORD_TICKETS_ROUTE, SIGN_UPS_ROUTE,
+            TOKEN_ROUTE,
+        ].sort(),
     );
     assertEquals(grantTypesOf(AUTHORIZE_ROUTE), [undefined]);
     assertEquals(grantTypesOf(PASSWORD_TICKETS_ROUTE), [undefined]);
+    assertEquals(grantTypesOf(SIGN_UPS_ROUTE), [undefined]);
     assertEquals(
         grantTypesOf(TOKEN_ROUTE),
         [...GRANT_TYPES, undefined],

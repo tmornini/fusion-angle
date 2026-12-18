@@ -13,6 +13,9 @@ import {
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_INVITATION_REFUSED,
+    MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
@@ -27,7 +30,7 @@ import { bootErrorMessage } from '../server/postgres-gate.ts';
 import { scratchDirectories } from
     './fixtures/scratch-directory.ts';
 
-// Boot's mail env: four names, each required or refused by
+// Boot's mail env: seven names, each required or refused by
 // rule, and an outbox proven writable, and proven to keep
 // its files from other users, before anything listens. A
 // refusal is a constant, so it holds nothing of the value
@@ -48,6 +51,40 @@ const WHOLE: Env = {
     FA_MAIL_TRANSPORT: 'outbox:' + OUTBOX,
     FA_MAIL_FROM: FROM,
     FA_PUBLIC_ORIGIN: ORIGIN,
+};
+
+// A stream id for each purpose, each its variable's, and
+// the refusal of each beside an outbox.
+const STREAMS = {
+    'sign-up': 'stream-sign-up',
+    'invitation': 'stream-invitation',
+    'password-reset': 'stream-password-reset',
+} as const;
+const STREAM_VARIABLES: readonly (readonly [
+    string, string, string,
+])[] = [
+    [
+        'FA_MAIL_STREAM_SIGN_UP', STREAMS['sign-up'],
+        MAIL_STREAM_SIGN_UP_REFUSED,
+    ],
+    [
+        'FA_MAIL_STREAM_INVITATION', STREAMS['invitation'],
+        MAIL_STREAM_INVITATION_REFUSED,
+    ],
+    [
+        'FA_MAIL_STREAM_PASSWORD_RESET', STREAMS['password-reset'],
+        MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    ],
+];
+
+// A whole env over Postmark, a stream for each purpose.
+const PROVIDER: Env = {
+    ...WHOLE,
+    FA_MAIL_TRANSPORT: 'provider:postmark',
+    FA_MAIL_API_KEY: KEY,
+    ...Object.fromEntries(
+        STREAM_VARIABLES.map(([name, stream]) => [name, stream]),
+    ),
 };
 
 function without(env: Env, name: string): Env {
@@ -72,19 +109,68 @@ Deno.test('a whole outbox env reads as its three values', () => {
     });
 });
 
-Deno.test('readMailEnv reads its four names and no other', () => {
-    const read: string[] = [];
-    readMailEnv((name) => {
-        read.push(name);
-        return WHOLE[name];
-    });
-    assertEquals(read.toSorted(), [
-        'FA_MAIL_API_KEY',
-        'FA_MAIL_FROM',
-        'FA_MAIL_TRANSPORT',
-        'FA_PUBLIC_ORIGIN',
-    ]);
+// Each name is read once, the streams under every
+// transport, as the key is.
+Deno.test('readMailEnv reads its seven names and no other', () => {
+    for (const env of [WHOLE, PROVIDER]) {
+        const read: string[] = [];
+        readMailEnv((name) => {
+            read.push(name);
+            return env[name];
+        });
+        assertEquals(read.toSorted(), [
+            'FA_MAIL_API_KEY',
+            'FA_MAIL_FROM',
+            'FA_MAIL_STREAM_INVITATION',
+            'FA_MAIL_STREAM_PASSWORD_RESET',
+            'FA_MAIL_STREAM_SIGN_UP',
+            'FA_MAIL_TRANSPORT',
+            'FA_PUBLIC_ORIGIN',
+        ]);
+    }
 });
+
+Deno.test('a whole provider env reads as its key and its streams',
+() => {
+    assertEquals(readMailEnv((name) => PROVIDER[name]), {
+        transport: { kind: 'provider', apiKey: KEY, streams: STREAMS },
+        from: FROM,
+        publicOrigin: ORIGIN,
+    });
+});
+
+for (const [name, stream, refused] of STREAM_VARIABLES) {
+    // A provider with no stream for a purpose would send it
+    // on Postmark's default stream, which one pause stops
+    // with every other.
+    Deno.test(name + ' is required with a provider', () => {
+        assertStrictEquals(
+            refusalOf(without(PROVIDER, name)),
+            'missing required env ' + name,
+        );
+        assertStrictEquals(
+            refusalOf({ ...PROVIDER, [name]: '' }),
+            'missing required env ' + name,
+        );
+    });
+
+    // An outbox sends on no stream, so one given beside it
+    // is a production env pointed at a disk by mistake.
+    Deno.test(name + ' given with an outbox is refused', () => {
+        const refusal = refusalOf({ ...WHOLE, [name]: stream });
+        assertStrictEquals(refusal, refused);
+        assert(refusal.startsWith(name + ' '), refusal);
+    });
+
+    Deno.test('an empty ' + name + ' with an outbox is no stream',
+    () => {
+        const env: Env = { ...WHOLE, [name]: '' };
+        assertEquals(
+            readMailEnv((read) => env[read]).transport,
+            { kind: 'outbox', directory: OUTBOX },
+        );
+    });
+}
 
 for (const name of Object.keys(WHOLE)) {
     Deno.test(name + ' is required', () => {
@@ -196,14 +282,10 @@ for (const [what, key] of UNHEADERABLE_KEYS) {
 Deno.test('a key with whitespace only at its ends is accepted',
 () => {
     const key = '  ' + KEY + ' \t\r\n';
-    const env: Env = {
-        ...WHOLE,
-        FA_MAIL_TRANSPORT: 'provider:postmark',
-        FA_MAIL_API_KEY: key,
-    };
+    const env: Env = { ...PROVIDER, FA_MAIL_API_KEY: key };
     assertEquals(
         readMailEnv((name) => env[name]).transport,
-        { kind: 'provider', apiKey: key },
+        { kind: 'provider', apiKey: key, streams: STREAMS },
     );
 });
 
@@ -214,29 +296,20 @@ Deno.test('a key with a leading line break is judged as its'
     + ' header carries it',
 () => {
     const key = '\n' + KEY;
-    const env: Env = {
-        ...WHOLE,
-        FA_MAIL_TRANSPORT: 'provider:postmark',
-        FA_MAIL_API_KEY: key,
-    };
+    const env: Env = { ...PROVIDER, FA_MAIL_API_KEY: key };
     assertEquals(
         readMailEnv((name) => env[name]).transport,
-        { kind: 'provider', apiKey: key },
+        { kind: 'provider', apiKey: key, streams: STREAMS },
     );
 });
 
 // The env reads, and Postmark's sender is built for it.
 // Nothing is sent: no test reaches Postmark.
 Deno.test('provider:postmark with a key builds a sender', () => {
-    const env: Env = {
-        ...WHOLE,
-        FA_MAIL_TRANSPORT: 'provider:postmark',
-        FA_MAIL_API_KEY: KEY,
-    };
-    const mailEnv = readMailEnv((name) => env[name]);
+    const mailEnv = readMailEnv((name) => PROVIDER[name]);
     assertEquals(
         mailEnv.transport,
-        { kind: 'provider', apiKey: KEY },
+        { kind: 'provider', apiKey: KEY, streams: STREAMS },
     );
     assertStrictEquals(
         typeof mailSenderFor(mailEnv).postMailMessage, 'function',
@@ -535,6 +608,7 @@ async () => {
     assertEquals(
         await mailSenderFor(mailEnv).postMailMessage({
             to: 'ann@example.com',
+            purpose: 'password-reset',
             subject: 'A subject',
             text: 'A text.',
         }),
@@ -563,8 +637,11 @@ Deno.test('boot names each mail refusal', () => {
         OUTBOX_NOT_PRIVATE,
         MAIL_VENDOR_MISSING,
         MAIL_VENDOR_UNKNOWN,
-        ...Object.keys(WHOLE).map((name) =>
-            'missing required env ' + name),
+        ...STREAM_VARIABLES.map(([, , refused]) => refused),
+        ...[
+            ...Object.keys(WHOLE),
+            ...STREAM_VARIABLES.map(([name]) => name),
+        ].map((name) => 'missing required env ' + name),
     ];
     assertEquals(
         refusals.map((refusal) =>
@@ -577,7 +654,11 @@ Deno.test('boot names each mail refusal', () => {
             OUTBOX_NOT_PRIVATE + ': ' + OUTBOX + ' is 0755',
             MAIL_API_KEY_REFUSED + ' ' + KEY,
             'FA_MAIL_FROM ' + FROM,
+            MAIL_STREAM_SIGN_UP_REFUSED + ' ' + STREAMS['sign-up'],
         ].map((message) => bootErrorMessage(new Error(message))),
-        ['boot failed', 'boot failed', 'boot failed', 'boot failed'],
+        [
+            'boot failed', 'boot failed', 'boot failed',
+            'boot failed', 'boot failed',
+        ],
     );
 });

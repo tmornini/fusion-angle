@@ -49,6 +49,7 @@ async function withServer(
                 logs.push(line);
             },
             ...(handle !== undefined ? { handle } : {}),
+            clientAddress: 'socket' as const,
             commit: TEST_COMMIT,
             mail: mailOf(
                 new MemoryMailSender(alwaysSent),

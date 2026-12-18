@@ -25,3 +25,8 @@ export const RESPONSE_HEADERS = {
     // This answer's own id, minted by the server.
     requestId: REQUEST_ID_HEADER,
 } as const;
+
+// Out of RESPONSE_HEADERS, because no replayed sample holds
+// a 429 or a 503. The notification hub sets it on its 429s
+// and 503s, and the write budget's refusal on its 429.
+export const RETRY_AFTER_HEADER = 'retry-after';

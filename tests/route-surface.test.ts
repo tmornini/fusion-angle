@@ -10,13 +10,13 @@ function routeNamed(pattern: string) {
         row.segments.join('/') === pattern);
 }
 
-Deno.test('identities collection offers GET and POST',
+Deno.test('identities collection offers GET and not POST',
 () => {
     const row = routeNamed('identities/');
     assert(row);
     const verbs = offeredVerbs(row);
     assert(verbs.includes('get'));
-    assert(verbs.includes('post'));
+    assert(!verbs.includes('post'));
 });
 
 Deno.test('empty handlers offer nothing', () => {

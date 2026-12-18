@@ -1855,10 +1855,9 @@ export function createdEntityName(
     // fires for TWO live routes. Flat POST records retired
     // (Task 23); nested collection POST rides
     // CREATE_BODY_ID_FIELDS above. Identities (twelfth
-    // family, Phase 10 Task 4) is the third live bare
-    // collection-POST create route whose pattern is literally
-    // 'identities' — the SAME slot the literal table above used
-    // to answer, now answered from the registry instead.
+    // family, Phase 10 Task 4) registers the same inert
+    // slot: `identities/` takes no POST, so this lookup never
+    // fires for identities.
     // Falls back to the literal table for every not-yet-
     // registered pattern.
     const stripped = routePattern.endsWith('/')
@@ -1915,7 +1914,6 @@ export const MESSAGE_PAIR_WIRED_ROUTE_PATTERNS: Set<string> = new Set([
         + '/objective-actual-scores/:sid',
     'organizations/:id/ai-agents/:id',
     'organizations/:id/services/:id',
-    'identities/',
     'identities/:id',
     'identities/:id/pii',
     PROFILE_ROUTE_PATTERN,

@@ -8,6 +8,8 @@ import {
     UniqueConstraintError,
 } from './db.ts';
 import type { LatencySimulation } from './latency.ts';
+import { requestAdapterOf } from './db-backed.ts';
+import { WriteBudgetSpentError } from './write-budget.ts';
 import {
     ValidationError,
     msSinceMonotonic,
@@ -64,12 +66,15 @@ import {
     HTTP_PRECONDITION_FAILED,
     HTTP_PRECONDITION_REQUIRED,
     HTTP_UNSUPPORTED_MEDIA_TYPE,
+    HTTP_TOO_MANY_REQUESTS,
     errorJson,
 } from '../shared/http-errors.ts';
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
+    MAILED_LINK_ROUTES,
     PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
     authenticateRequest,
     fenceRequest,
     authorizeRequest,
@@ -97,13 +102,19 @@ import {
     type FramedContext,
     type IncomingContext,
 } from './request-context.ts';
-import { RESPONSE_HEADERS } from './response-header-names.ts';
+import {
+    RESPONSE_HEADERS,
+    RETRY_AFTER_HEADER,
+} from './response-header-names.ts';
 import {
     isIdentifier,
 } from '../shared/identifier.ts';
 import { parsedMembershipName } from
     '../shared/membership-name.ts';
-import { membershipOf } from './memberships.ts';
+import {
+    membershipOf,
+    membershipsOfIdentity,
+} from './memberships.ts';
 import {
     membershipNameRefusal,
     type ViewQuery,
@@ -116,6 +127,7 @@ import type { RunningCommit } from
     '../shared/system-status.ts';
 import { NO_MAIL, type Mail } from './mail.ts';
 import { receivePasswordTicketRequest } from './forgot-password.ts';
+import { receiveSignUpRequest } from './sign-up-request.ts';
 
 export {
     ApiError,
@@ -427,6 +439,16 @@ const SELF_ONLY_TOKEN_ROUTES: ReadonlySet<string> = new Set([
     'POST identities/:id/tokens/:jti/revocation',
 ]);
 
+// The writes an organization admin makes for a member who
+// is also seated in another organization: the name, phone,
+// and bio, which every organization admin edits. The
+// address in that body is frozen for
+// every caller (`ADDRESS_FROZEN`). A route absent here is
+// that identity's own.
+export const MEMBER_DETAIL_WRITES: ReadonlySet<string> = new Set([
+    'PUT identities/:id/pii',
+]);
+
 function finish(
     ctx: IncomingContext,
     response: Response,
@@ -522,7 +544,9 @@ async function dispatched(
         ...arrived,
         operationId,
     };
-    const adapter = ctx.base;
+    // What this request writes counts against the write
+    // budgets of the UTC day its own stamp names.
+    const adapter = requestAdapterOf(ctx.base, ctx.requestAt);
     const { method, pathname } = ctx;
     const pathSegments = pathSegmentsOf(pathname);
     // Match first (pure, no I/O). Authentication runs before
@@ -781,12 +805,12 @@ async function dispatched(
     const { route: matched, params } = match;
     const routePattern = matched.segments.join('/');
 
-    // Forgot password takes POST alone, and names it (RFC
-    // 9110 §15.5.6), right after the route match: framing,
-    // a carried Request-ID, and Operation-ID are judged
-    // before it, and nothing else is. The other doors'
-    // 405s carry no Allow.
-    if (routePattern === PASSWORD_TICKETS_ROUTE && method !== 'POST') {
+    // Forgot password and sign-up take POST alone, and name
+    // it (RFC 9110 §15.5.6), right after the route match:
+    // framing, a carried Request-ID, and Operation-ID are
+    // judged before it, and nothing else is. The other
+    // doors' 405s carry no Allow.
+    if (MAILED_LINK_ROUTES.has(routePattern) && method !== 'POST') {
         return Response.json(
             {
                 error: 'Method ' + method + ' not allowed on '
@@ -831,6 +855,35 @@ async function dispatched(
                             + ' organization',
                     },
                     { status: HTTP_FORBIDDEN },
+                );
+            }
+            // An identity seated in another organization
+            // too is its own, but for MEMBER_DETAIL_WRITES.
+            // Pending, declined, revoked, and removed seats
+            // do not count. This binds an organization admin
+            // alone: a member's write is refused without a
+            // read of other seats, so its answer tells nothing
+            // of seats elsewhere. This does not close a seat
+            // accepted between this read and the write, nor
+            // undo what an organization admin wrote while
+            // the identity was seated with them alone.
+            if (
+                callerIsAdmin
+                && isWriteMethod(method)
+                && !MEMBER_DETAIL_WRITES.has(
+                    method + ' ' + routePattern,
+                )
+                && (await membershipsOfIdentity(
+                    adapter, pathIdentity,
+                )).some((seat) =>
+                    seat.organization_id !== organization)
+            ) {
+                return errorJson(
+                    'forbidden: ' + method + ' ' + pathname
+                        + ' names an identity seated in'
+                        + ' another organization, which it'
+                        + ' alone may change',
+                    HTTP_FORBIDDEN,
                 );
             }
         }
@@ -1333,6 +1386,21 @@ async function dispatched(
                         },
                     );
                 }
+                // Sign-up's arm, beside forgot password's: the
+                // door answers before any read, and neither it
+                // nor its work writes a row.
+                if (routePattern === SIGN_UPS_ROUTE) {
+                    if (mail === undefined) throw new Error(NO_MAIL);
+                    return receiveSignUpRequest(
+                        effective,
+                        mail,
+                        body ?? {},
+                        {
+                            requestAt: ctx.requestAt,
+                            requestId: received.requestId,
+                        },
+                    );
+                }
                 // The dedicated authentication arm (Task 3, C1
                 // discharge): both grant routes are bearerExempt,
                 // so the generic pair block above never fires
@@ -1503,6 +1571,20 @@ async function dispatched(
             error instanceof MissingTableError
         ) {
             throw error;
+        }
+        // RFC 6585 §4: the day's budget is spent until midnight
+        // UTC, which Retry-After counts down to.
+        if (error instanceof WriteBudgetSpentError) {
+            return Response.json(
+                { error: error.message },
+                {
+                    status: HTTP_TOO_MANY_REQUESTS,
+                    headers: {
+                        [RETRY_AFTER_HEADER]:
+                            String(error.retryAfterSeconds),
+                    },
+                },
+            );
         }
         if (error instanceof ApiError) {
             return Response.json(

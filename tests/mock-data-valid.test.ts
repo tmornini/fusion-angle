@@ -4,7 +4,12 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import {
+    memoryDbAdapter,
+    type MemoryDbAdapter,
+} from '../api/db-memory.ts';
+import { postBootstrap } from '../api/mock-data.ts';
+import { addressStandingOf } from '../api/sign-up-links.ts';
 import { membershipsOfIdentity } from
     '../api/memberships.ts';
 import { deriveDocumentsAt } from
@@ -50,6 +55,7 @@ import {
     type DocumentFamilyWiring,
 } from '../api/document-family.ts';
 import {
+    pickString,
     validateWorkOrderDocumentBody,
 } from '../api/validators.ts';
 import { postWorkOrderDocumentOp } from
@@ -79,6 +85,13 @@ import {
     type StateEntity,
 } from '../shared/types.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { deriveIdentityPiiRows } from
+    '../api/derive-identity-spine.ts';
+import {
+    bioOf,
+    displayNameOf,
+    phoneOf,
+} from '../shared/text-rules.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { getWorkOrderEvents } from
     './fixtures/work-order-events.ts';
@@ -458,6 +471,72 @@ async () => {
     const organization = await deriveOrganization(db
         , 'AjdvjuECVZEgZoFajaIEkg');
     validateOrganizationEntity(withoutId(organization));
+});
+
+// The seed writes below the gates, so the rule the gates hold
+// a name to is pinned here: every seeded name of a person, an
+// organization, an AI member, and a service member is one the
+// rule accepts as it stands.
+Deno.test('every seeded name is one the name rule accepts',
+async () => {
+    const db = await seededDb();
+    const organizations = await deriveOrganizations(db);
+    const names = [
+        ...organizations.map((organization) => organization.name),
+        ...(await deriveIdentityPiiRows(db)).map((pii) => pii.name),
+    ];
+    let counted = 0;
+    for (const organization of organizations) {
+        for (const family of ['/ai-agents/', '/services/']) {
+            const prefix = canonicalPath(organization.id, family);
+            const heads = deriveDocumentsAt(
+                await db.messagePairs.getCollectionPairs(prefix),
+                prefix,
+            );
+            for (const document of heads.values()) {
+                names.push(pickString(document.body, 'name'));
+                counted += 1;
+            }
+        }
+    }
+    assert(counted > 0, 'no seeded AI or service member');
+    for (const name of names) {
+        assertStrictEquals(displayNameOf(name), name, name);
+    }
+});
+
+// The seed writes a person's phone and bio below the gate as
+// well, so every seeded one is pinned to the rule here.
+Deno.test('every seeded phone and bio is one its rule accepts',
+async () => {
+    const rows = await deriveIdentityPiiRows(await seededDb());
+    assert(rows.some((pii) => pii.phone !== ''), 'no seeded phone');
+    assert(rows.some((pii) => pii.bio !== ''), 'no seeded bio');
+    for (const { phone, bio } of rows) {
+        assertStrictEquals(phoneOf(phone), phone, phone);
+        assertStrictEquals(bioOf(bio), bio, bio);
+    }
+});
+
+// A sign-up completes an unclaimed person, and its statement
+// latches a set-password only for a nameless one
+// (authorizeSignUp's residual). No door makes another kind,
+// and the seeds write below the doors, so neither the mock
+// seed nor the bootstrap seed may leave an address
+// unclaimed.
+Deno.test('no seeded address stands unclaimed', async () => {
+    const bootstrapped = memoryDbAdapter();
+    await postBootstrap(bootstrapped);
+    for (const db of [await seededDb(), bootstrapped]) {
+        const addresses = (await deriveIdentityPiiRows(db))
+            .map((pii) => pii.email)
+            .filter((email) => email !== '');
+        assert(addresses.length > 0, 'no seeded address');
+        for (const email of addresses) {
+            const { kind } = await addressStandingOf(db, email);
+            assert(kind !== 'unclaimed', email + ' stands unclaimed');
+        }
+    }
 });
 
 // Phase Final Task 2: flows seed row half stripped — validate

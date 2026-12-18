@@ -6,6 +6,7 @@ import {
     type AuthMessagePairSeed,
 } from './message-pair.ts';
 import { identityByEmail } from './authentication.ts';
+import { personHasAccount } from './sign-up-links.ts';
 import {
     deriveIdentityKind,
     deriveIdentityPiiRows,
@@ -19,7 +20,7 @@ import {
     forgotPasswordMessage,
     setPasswordLinkOf,
 } from './mail-messages.ts';
-import { normalizedEmail } from './validators.ts';
+import { normalizedEmail } from '../shared/mailbox.ts';
 import {
     errorJson,
     HTTP_ACCEPTED,
@@ -48,9 +49,12 @@ import { isMailbox, MAX_MAILBOX_LENGTH } from
 //
 // The work, after the answer: normalize the address, find
 // the identity sign-in would match, and when it is a person
-// with a live address, land the received request and a
-// ticket in one statement, then mail the link to the
-// address the person holds. Its outcome is logged by kind
+// with an account (personHasAccount) at a live address, land
+// the received request and a ticket in one statement, then
+// mail the link to the address the person holds. A person an
+// invitation made who has no account yet has no password to
+// forget and is mailed nothing: the invitation's Resend and
+// sign-up serve them. Its outcome is logged by kind
 // with the request id. No log line, error, or outcome holds
 // the address, the token, or the link: the one place a link
 // exists is the message handed to the sender.
@@ -61,20 +65,23 @@ export const MAX_EMAIL_LENGTH = MAX_MAILBOX_LENGTH;
 
 // The door's one refusal of a body, whatever is wrong with
 // it: it repeats nothing the body held.
-export const PASSWORD_TICKET_REQUEST_REFUSED =
+export const ADDRESS_REQUEST_REFUSED =
     'the body must be { "email": a mailbox address of at most '
     + MAX_EMAIL_LENGTH + ' characters }';
 
 // The forgot counter's refusal, the throttle's own words.
-const TOO_MANY_REQUESTS = 'too many requests';
+// Sign-up's address counter refuses in them too.
+export const TOO_MANY_REQUESTS = 'too many requests';
 
 // The supervisor's label for the work, and the line it logs.
 const PASSWORD_TICKET_WORK = 'password ticket';
 const PASSWORD_TICKET_REQUEST_LOGGED = 'password ticket request';
 
 // What the work came to:
-//   no-match     the address names no person with a live
-//                address;
+//   no-match     the address names no person with an
+//                account at a live address: no one, a
+//                non-person, or a person an invitation made
+//                who has no account yet;
 //   not-landed   the statement did not land, so nothing was
 //                sent;
 //   sent, refused, unreachable
@@ -88,7 +95,11 @@ type TicketRequestOutcome =
 // `email`, a string that is a mailbox once normalized
 // (shared/mailbox.ts), so of at most MAX_EMAIL_LENGTH
 // characters and never ''. Undefined for any other body.
-function requestedAddressOf(
+// The mailbox is judged after normalizing, since lowercasing
+// can lengthen a text: what passes is its own normalization,
+// as a sign-up link's address must be. Sign-up's door takes
+// it too, so the two refuse the same bodies.
+export function requestedAddressOf(
     body: Record<string, unknown>,
 ): string | undefined {
     const keys = Object.keys(body);
@@ -112,7 +123,7 @@ export function receivePasswordTicketRequest(
     const address = requestedAddressOf(body);
     if (address === undefined) {
         return errorJson(
-            PASSWORD_TICKET_REQUEST_REFUSED, HTTP_BAD_REQUEST,
+            ADDRESS_REQUEST_REFUSED, HTTP_BAD_REQUEST,
         );
     }
     if (!mail.caps.forgot.admits(address)) {
@@ -135,10 +146,13 @@ export function receivePasswordTicketRequest(
 }
 
 // The identity sign-in matches by this address
-// (identityByEmail), and its PII, when it is a person: a
-// listed PII slot is a live one, and the address is never
-// '', so it is a live address.
-async function personHolding(
+// (identityByEmail), and its PII, when it is a person with
+// an account: a listed PII slot is a live one, and the
+// address is never '', so it is a live address. The PII
+// rows are read once, here, so the work asks
+// personHasAccount, not addressStandingOf, which would read
+// them again.
+async function accountHolding(
     adapter: DbAdapter,
     address: string,
 ): Promise<IdentityPiiEntity | undefined> {
@@ -146,6 +160,9 @@ async function personHolding(
     const identityId = identityByEmail(rows, address);
     if (identityId === null) return undefined;
     if (await deriveIdentityKind(adapter, identityId) !== 'person') {
+        return undefined;
+    }
+    if (!await personHasAccount(adapter, identityId)) {
         return undefined;
     }
     return rows.find((row) => row.id === identityId);
@@ -161,7 +178,7 @@ async function ticketRequestOutcome(
     body: Record<string, unknown>,
     seed: AuthMessagePairSeed,
 ): Promise<TicketRequestOutcome> {
-    const person = await personHolding(adapter, address);
+    const person = await accountHolding(adapter, address);
     if (person === undefined) return 'no-match';
     const { id, name, email } = person;
     const ticket = await mintPasswordTicket();

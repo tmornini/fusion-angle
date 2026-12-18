@@ -23,6 +23,9 @@ import {
     MAIL_API_KEY_MALFORMED,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_INVITATION_REFUSED,
+    MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
@@ -30,6 +33,7 @@ import {
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
 } from './mail-refusals.ts';
+import { CLIENT_ADDRESS_MALFORMED } from './client-address.ts';
 
 export const STATEMENT_TIMEOUT_MS = 30_000;
 export const POOL_ACQUIRE_TIMEOUT_MS = 5_000;
@@ -40,6 +44,10 @@ export const LEDGER_ROOT_ABSENT =
 export const NO_ARGUMENTS =
     'fusion-angle serve takes no arguments; seed with '
     + './bin/postgres-seed';
+// RFC 7518 section 3.2 sets the floor for an HS256 key.
+export const SIGNING_KEY_MIN_BYTES = 32;
+export const SIGNING_KEY_TOO_SHORT =
+    'FA_JWT_HMAC_SIGNING_KEY must be at least 32 bytes';
 export const LEGACY_MESSAGE_TABLES =
     'legacy message tables present; wipe with '
     + './bin/postgres-wipe';
@@ -208,6 +216,7 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     UTF8_REQUIRED,
     LEDGER_ROOT_ABSENT,
     NO_ARGUMENTS,
+    SIGNING_KEY_TOO_SHORT,
     LEGACY_MESSAGE_TABLES,
     MISSING_GIT_SHA,
     MALFORMED_GIT_SHA,
@@ -217,6 +226,7 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     HEARTBEAT_SECONDS_MALFORMED,
     STREAMS_PER_IDENTITY_ABOVE_PROCESS,
     HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    CLIENT_ADDRESS_MALFORMED,
     // The mail refusals: each a constant that names a
     // variable and its rule and holds no value.
     MAIL_TRANSPORT_MALFORMED,
@@ -228,6 +238,9 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     OUTBOX_NOT_PRIVATE,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
+    MAIL_STREAM_SIGN_UP_REFUSED,
+    MAIL_STREAM_INVITATION_REFUSED,
+    MAIL_STREAM_PASSWORD_RESET_REFUSED,
 ]);
 
 export function safeErrorMessage(

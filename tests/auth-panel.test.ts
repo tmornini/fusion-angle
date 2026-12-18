@@ -299,3 +299,14 @@ Deno.test('auth outer edges share one inset', () => {
         true,
     );
 });
+
+Deno.test('sign-up mode holds no stub', () => {
+    assertStrictEquals(src.includes('signup-notice'), false);
+    assertStrictEquals(src.includes('companyName'), false);
+    assertStrictEquals(
+        src.toLowerCase().includes('coming soon'), false,
+    );
+    assertStrictEquals(
+        css.includes('.auth-signup-notice'), false,
+    );
+});

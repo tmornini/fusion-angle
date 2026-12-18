@@ -17,8 +17,7 @@ import { compareIdentifiers } from '../shared/identifier.ts';
 // the held message it latches. `getOrganizations` lists the
 // caller's live seats at the identity nest, by id: the
 // collection orders by write, and an organization's edit
-// must move neither the boot fallback's first reachable
-// organization nor the switcher's options.
+// must not move the switcher's options.
 export async function getOrganizations(
     ctx: RequestContext,
 ): Promise<HttpMessage<OrganizationEntity>[]> {

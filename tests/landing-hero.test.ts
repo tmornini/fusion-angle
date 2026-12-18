@@ -1,5 +1,10 @@
 import { assertStrictEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
+import { buildPageUrl } from '../web-app/app/navigation.ts';
+import {
+    AUTH_MODE_PARAM,
+    SIGN_UP_MODE,
+} from '../web-app/app/auth-redirect.ts';
 
 const src = Deno.readTextFileSync(
     fromFileUrl(
@@ -234,8 +239,14 @@ Deno.test('landing hero signs up then signs in', () => {
         true,
     );
     assertStrictEquals(
-        hero.includes('href="index.html"'),
+        hero.includes(
+            "'auth', { [AUTH_MODE_PARAM]: SIGN_UP_MODE }",
+        ),
         true,
+    );
+    assertStrictEquals(
+        buildPageUrl('auth', { [AUTH_MODE_PARAM]: SIGN_UP_MODE }),
+        '../auth/index.html?mode=sign-up',
     );
     assertStrictEquals(
         hero.includes('data-goto-auth'),

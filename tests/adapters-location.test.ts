@@ -1,6 +1,7 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
     skipViewTransitionsIntoRoot,
+    subscribeFragmentChanges,
 } from '../web-app/app/adapters/location.ts';
 
 const ORIGIN = 'http://fusion-angle.test';
@@ -184,5 +185,41 @@ Deno.test(
             });
         });
         assertEquals(unhandled, []);
+    },
+);
+
+// A fragment navigation to `url`, as the browser tells the
+// window of one.
+function hashChangeTo(url: string): Event {
+    return Object.assign(new Event('hashchange'), {
+        oldURL: APP_PAGE,
+        newURL: url,
+    });
+}
+
+Deno.test(
+    'each fragment change hands over its fragment until'
+    + ' unsubscribed',
+    () => {
+        const g = globalThis as Record<string, unknown>;
+        const previousWindow = g.window;
+        const shown = new EventTarget();
+        g.window = shown;
+        try {
+            const heard: string[] = [];
+            const unsubscribe = subscribeFragmentChanges(
+                (fragment) => heard.push(fragment),
+            );
+            shown.dispatchEvent(
+                hashChangeTo(APP_PAGE + '#sign-up=a.b.c'),
+            );
+            shown.dispatchEvent(hashChangeTo(APP_PAGE + '#'));
+            shown.dispatchEvent(hashChangeTo(APP_PAGE + '#x'));
+            unsubscribe();
+            shown.dispatchEvent(hashChangeTo(APP_PAGE + '#y'));
+            assertEquals(heard, ['#sign-up=a.b.c', '', '#x']);
+        } finally {
+            g.window = previousWindow;
+        }
     },
 );

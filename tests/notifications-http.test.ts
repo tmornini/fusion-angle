@@ -112,6 +112,7 @@ async function withStreamServer(
                 }
             }
         },
+        clientAddress: 'socket',
         commit: TEST_COMMIT,
         mail: mailOf(
             new MemoryMailSender(alwaysSent),

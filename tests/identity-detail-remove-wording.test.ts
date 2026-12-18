@@ -40,7 +40,9 @@ Deno.test('the remove dialog confirms with Remove', () => {
 });
 
 Deno.test('removing PII toasts in the remove wording', () => {
-    assertMatch(SOURCE, /showToast\('Failed to remove PII', 'error'\)/);
+    assertMatch(
+        SOURCE, /showToast\(removeFailedWords\(err\), 'error'\)/,
+    );
     assertMatch(
         SOURCE,
         /showToast\('Personal information removed', 'success'\)/,

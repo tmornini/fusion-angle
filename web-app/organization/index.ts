@@ -58,6 +58,7 @@ import type { HttpMessage } from
 import {
     getOrganization,
     Organization,
+    organizationSaveFailedWords,
 } from '../app/organization-view.ts';
 import {
     fetchMeasureName,
@@ -967,10 +968,7 @@ async function handleSave(): Promise<void> {
             'organization',
             err,
         );
-        showToast(
-            'Failed to save organization',
-            'error',
-        );
+        showToast(organizationSaveFailedWords(err), 'error');
         return;
     }
     showToast('Organization saved', 'success');

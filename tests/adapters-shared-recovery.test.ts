@@ -74,8 +74,10 @@ import {
     postInvitationAcceptance,
 } from '../client/invitations.ts';
 import { seedSeat } from './root-admin-fixture.ts';
-import { generateIdentifier } from
-    '../shared/identifier.ts';
+import {
+    compareIdentifiers,
+    generateIdentifier,
+} from '../shared/identifier.ts';
 
 // Every client a test builds, so afterEach can release it.
 const clients: Client[] = [];
@@ -484,6 +486,81 @@ Deno.test('recovery leaves the cross-tab active-org preference'
     );
 }));
 
+// The person seated first at the higher organization id, so
+// an order by id would land them in the later seat; GONE was
+// never theirs.
+const EARLIER_SEAT = '0AAAAAAAAAAAAAAAAAAAAA';
+const LATER_SEAT = 'BAAAAAAAAAAAAAAAAAAAAA';
+const GONE_SEAT = 'CAAAAAAAAAAAAAAAAAAAAA';
+
+async function seatedTwice(): Promise<MemoryDbAdapter> {
+    assert(compareIdentifiers(LATER_SEAT, EARLIER_SEAT) < 0);
+    const db = memoryDbAdapter();
+    await db.postSchemaCreation();
+    for (const [organization, at] of [
+        [EARLIER_SEAT, '2026-06-04T00:00:00.000000Z'],
+        [LATER_SEAT, '2026-06-05T00:00:00.000000Z'],
+    ] as const) {
+        await seedOrganizationDocumentMessagePair(
+            db, organization, organization,
+        );
+        await seedSeat(
+            db, organization, 'XXZruirZyAOoRpNxaDnpSA', 'member', at,
+        );
+    }
+    return db;
+}
+
+// Recover a session whose dying request was scoped to
+// `organization`, or to none, and answer the organization the
+// recovered session is scoped to.
+async function recoveredInto(
+    db: MemoryDbAdapter,
+    organization: string | undefined,
+): Promise<string | undefined> {
+    const client = inPageClient(db);
+    clients.push(client);
+    const pair = await issuePair(db);
+    const dead = organization === undefined
+        ? await expiredToken()
+        : await expiredOrganizationToken(organization);
+    client.putSessionCredentials({
+        accessToken: dead, refreshToken: pair.refresh_token,
+    });
+    client.putSessionToken(dead);
+    const ctx = client.recoveringRequestContext(dead);
+    await ctx.GETCollection(
+        'identities/XXZruirZyAOoRpNxaDnpSA/organizations/',
+    );
+    return principalFromToken(client.getSessionToken()).organization;
+}
+
+Deno.test('recovery with no organization of its own lands in the'
++ ' earliest seat, though its id is higher',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const db = await seatedTwice();
+    assertStrictEquals(
+        await recoveredInto(db, undefined), EARLIER_SEAT,
+    );
+}));
+
+Deno.test('recovery keeps its request\'s organization while it is'
++ ' a seat', () => withLocalStorageAsync(freshStorage(), async () => {
+    const db = await seatedTwice();
+    assertStrictEquals(
+        await recoveredInto(db, LATER_SEAT), LATER_SEAT,
+    );
+}));
+
+Deno.test('recovery from an organization that is no seat lands'
++ ' where the server says',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const db = await seatedTwice();
+    assertStrictEquals(
+        await recoveredInto(db, GONE_SEAT), EARLIER_SEAT,
+    );
+}));
+
 // Two recovering contexts race: a reader whose access token
 // is dead (its 401 opens the facade refresh) and an acceptor
 // whose token is live (its remint follows). Both would once
@@ -608,17 +685,7 @@ Deno.test(
             const facade: HttpFacade = {
                 GET: <T>(
                     resource: string,
-                    _token: string,
-                    fields?: HeaderFields,
                 ): Promise<HttpMessage<T>> => {
-                    if (resource.endsWith(
-                        '/default-organization',
-                    )) {
-                        record('re-scope', fields);
-                        return Promise.resolve(responseMessage({
-                            organization_id: organization,
-                        } as T));
-                    }
                     throw new Error('unexpected GET ' + resource);
                 },
                 GETCollection: <T>(
@@ -710,7 +777,7 @@ Deno.test(
             assertEquals(
                 kinds.filter((kind) =>
                     kind === 're-scope'),
-                ['re-scope', 're-scope'],
+                ['re-scope'],
             );
             assertEquals(
                 kinds.filter((kind) =>

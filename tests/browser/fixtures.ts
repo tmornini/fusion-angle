@@ -4,6 +4,7 @@
 // condition waits. Runs only under ./test-browser
 // (FA_STATIC_ROOT).
 
+import { assert } from '@std/assert';
 import { handleRequest } from '../../api/api.ts';
 import { seedAddress } from
     '../../api/mock-data/seed-address.ts';
@@ -432,6 +433,7 @@ export async function startOrigin(
         staticRoot,
         port: 0,
         host: '127.0.0.1',
+        clientAddress: 'socket',
         mail,
         ...http,
     });
@@ -658,8 +660,30 @@ export class Page {
         };
     }
 
+    // The press lands on the middle of the element's first
+    // box, as a person's would: a link that wraps onto two
+    // lines has a whole box whose middle may be no part of it.
+    // An element on one line has one box, its whole; one that
+    // draws none is aimed at as its whole box.
     async click(selector: string): Promise<void> {
-        const p = await this.center(selector);
+        const first = await this.evaluate<Rect | null>(
+            `(() => {
+                const el = document.querySelector(${
+                    JSON.stringify(selector)});
+                if (!el) return null;
+                const b = el.getClientRects()[0]
+                    ?? el.getBoundingClientRect();
+                return { x: b.x, y: b.y,
+                    width: b.width, height: b.height };
+            })()`,
+        );
+        if (first === null) {
+            throw new Error(`no element ${selector}[0]`);
+        }
+        const p = {
+            x: first.x + first.width / 2,
+            y: first.y + first.height / 2,
+        };
         await this.press(p);
         await this.release(p);
     }
@@ -1175,6 +1199,158 @@ export async function countNavigations(page: Page): Promise<void> {
 
 export function navigationsCounted(page: Page): Promise<string> {
     return page.evaluate<string>('sessionStorage.faNavigations');
+}
+
+export const NOT_HIDDEN = (selector: string): string =>
+    `(() => {
+        const el = document.querySelector(${
+            JSON.stringify(selector)});
+        return !!el && !el.classList.contains('hidden');
+    })()`;
+
+export const ACTIVE_ID = `document.activeElement?.id ?? ''`;
+
+export const TEXT_OF = (selector: string): string =>
+    `(document.querySelector(${JSON.stringify(selector)})`
+    + `?.textContent?.trim() ?? '')`;
+
+export const MEMBER_NAME =
+    `document.querySelector('#sidebar-member-name')`
+    + `?.textContent?.trim() || null`;
+
+export async function fill(
+    page: Page,
+    selector: string,
+    value: string,
+): Promise<void> {
+    const filled = await page.evaluate<boolean>(`(() => {
+        const input = document.querySelector(${
+            JSON.stringify(selector)});
+        if (!input) return false;
+        input.focus();
+        input.value = ${JSON.stringify(value)};
+        input.dispatchEvent(
+            new Event('input', { bubbles: true }));
+        return true;
+    })()`);
+    assert(filled, `no field ${selector}`);
+}
+
+// The page's submit button is enabled again: the answer to
+// the last submission has been shown.
+export async function answered(page: Page): Promise<void> {
+    await page.until(
+        `!document.querySelector('#submit-btn')`
+        + `?.hasAttribute('disabled')`,
+        'submit enabled',
+    );
+}
+
+// A request the page sent, as CDP saw it leave.
+export type SentRequest = {
+    readonly method: string;
+    readonly url: string;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly postData: string;
+};
+
+// Every request the page sends while recording.
+export function recordRequests(page: Page): {
+    readonly sent: SentRequest[];
+    off(): void;
+} {
+    const sent: SentRequest[] = [];
+    const off = page.session.client.on(
+        'Network.requestWillBeSent',
+        (params, sessionId) => {
+            if (sessionId !== page.session.sessionId) return;
+            const event = params as {
+                readonly request: {
+                    readonly method: string;
+                    readonly url: string;
+                    readonly headers: Record<string, string>;
+                    readonly postData?: string;
+                };
+            };
+            sent.push({
+                method: event.request.method,
+                url: event.request.url,
+                headers: event.request.headers,
+                postData: event.request.postData ?? '',
+            });
+        },
+    );
+    return { sent, off };
+}
+
+// The text of every console call the page makes while
+// recording.
+export function recordConsole(page: Page): {
+    readonly lines: string[];
+    off(): void;
+} {
+    const lines: string[] = [];
+    const off = page.session.client.on(
+        'Runtime.consoleAPICalled',
+        (params, sessionId) => {
+            if (sessionId !== page.session.sessionId) return;
+            lines.push(JSON.stringify(params));
+        },
+    );
+    return { lines, off };
+}
+
+export function sentTo(
+    sent: readonly SentRequest[],
+    path: string,
+): SentRequest[] {
+    return sent.filter(
+        (request) => new URL(request.url).pathname === path,
+    );
+}
+
+export function jsonBody(value: unknown): string {
+    return btoa(JSON.stringify(value));
+}
+
+// Whether the token rests anywhere the page can reach: the
+// address, both storages, the cookies script can read, the
+// title, and the document.
+export async function tokenAtRest(
+    page: Page,
+    token: string,
+): Promise<boolean> {
+    return await page.evaluate<boolean>(`(() => {
+        const token = ${JSON.stringify(token)};
+        const stored = (storage) => {
+            const parts = [];
+            for (let i = 0; i < storage.length; i += 1) {
+                const key = storage.key(i);
+                parts.push(key, storage.getItem(key));
+            }
+            return parts.join('\\n');
+        };
+        return [
+            location.href,
+            stored(localStorage),
+            stored(sessionStorage),
+            document.cookie,
+            document.title,
+            document.documentElement.outerHTML,
+        ].some((place) => place.includes(token));
+    })()`);
+}
+
+export async function historyHolds(
+    page: Page,
+    token: string,
+): Promise<boolean> {
+    const history = await page.session.send(
+        'Page.getNavigationHistory',
+    ) as { readonly entries: ReadonlyArray<{ url: string }> };
+    return history.entries.some(
+        (entry) => entry.url.includes(token),
+    );
 }
 
 // Leaves the page on a blank document. What the page

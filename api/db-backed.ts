@@ -19,6 +19,7 @@ import type {
     StatementBind,
 } from '../shared/ledger-statement.ts';
 import type { LatencySimulation } from './latency.ts';
+import { budgetedBackends } from './write-budget.ts';
 import type { ComponentState } from
     '../shared/system-status.ts';
 import { HistoryEntityStore }
@@ -179,9 +180,13 @@ export function backedWrite(
 
 // The adapter a process serves streams from: one hub, its
 // own, for its life. A transaction's view is built apart
-// and never carries it.
+// and never carries it. `writingAt` makes a new adapter for
+// one request, sharing this one's hub, whose writes count
+// against the write budgets of the UTC day the request's own
+// stamp names (api/write-budget.ts).
 export type ServedDbAdapter = BackedDbAdapter & {
     readonly notifications: NotificationHub;
+    readonly writingAt: (requestAt: string) => ServedDbAdapter;
 };
 
 // The hub subscribes to the bell on its first open, so
@@ -192,10 +197,29 @@ export function servedDbAdapter(
     limits: NotificationLimits,
     bell: Bell,
 ): ServedDbAdapter {
-    return Object.assign(
-        new BackedDbAdapter(backend, latency),
-        { notifications: new NotificationHub(limits, bell) },
-    );
+    const notifications = new NotificationHub(limits, bell);
+    const budgetedAt = budgetedBackends(backend);
+    const servedOver = (over: StorageBackend): ServedDbAdapter =>
+        Object.assign(new BackedDbAdapter(over, latency), {
+            notifications,
+            writingAt: (requestAt: string) =>
+                servedOver(budgetedAt(requestAt)),
+        });
+    return servedOver(backend);
+}
+
+// The adapter one request reads and writes through. Over a
+// served adapter it counts what the request writes against
+// the write budgets; over the plain adapter a test hands the
+// API it is that adapter, and counts nothing. The seed and
+// the wipe never pass through it.
+export function requestAdapterOf(
+    adapter: DbAdapter,
+    requestAt: string,
+): DbAdapter {
+    return 'writingAt' in adapter
+        ? (adapter as ServedDbAdapter).writingAt(requestAt)
+        : adapter;
 }
 
 // A stream opens on the hub beneath the adapter the route

@@ -10,12 +10,15 @@ import {
 } from '../api/db-memory.ts';
 import type { DbAdapter } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { basicAuthorization } from '../api/authentication.ts';
 import {
     FORGOT_MAIL_LIMIT,
     MAIL_SENDER_THREW,
     NO_MAIL,
+    YOUNG_ORGANIZATION_MAIL_LIMIT,
     type MailMessage,
     type MailOutcome,
+    type MailPurpose,
 } from '../api/mail.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { PII_DOCUMENT_NAME, runStateWrite } from
@@ -29,9 +32,19 @@ import {
 } from '../api/password-tickets.ts';
 import { ADDRESS_FROZEN } from '../api/routes.ts';
 import { withApiResponseDefaults } from '../server/http-server.ts';
+import { decodeAccessToken } from
+    '../shared/access-token-decode.ts';
+import { bytesToBase64Url } from '../shared/base64url.ts';
+import { sha256Bytes } from '../shared/digest.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
-import { nowUtc, SYSTEM_MEMBER_ID, type Id } from '../shared/types.ts';
+import {
+    nowUtc,
+    SECONDS_PER_DAY,
+    SYSTEM_MEMBER_ID,
+    type Id,
+    type MembershipEntity,
+} from '../shared/types.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import {
@@ -39,7 +52,7 @@ import {
     mailHandler,
 } from './fixtures/mail-handler.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
-import { apiRequest } from './http-fixtures.ts';
+import { apiRequest, invitationLatched } from './http-fixtures.ts';
 import {
     seedIdentityCredential,
     seedIdentityPii,
@@ -54,8 +67,9 @@ import { testHashPassword } from './mock-seed.ts';
 // Forgot password: anyone asks for a link for an address.
 // The answer is formed before any read, so nothing in it can
 // depend on whether the address names anyone; the work runs
-// after it, mails a person with a live address, and logs
-// its outcome by kind and never the address or the link.
+// after it, mails a person with an account at the live
+// address they hold, and logs its outcome by kind and never
+// the address or the link.
 
 const PATH = '/authentication/password-tickets/';
 const LINK_START = MAIL_TEST_ORIGIN
@@ -251,12 +265,8 @@ async function logged<T>(
     };
 }
 
-// Orders [recipient, verdict] pairs by recipient.
+// A mail's recipient, and what its ticket names.
 type Mailed = readonly [recipient: string, verdict: string];
-
-function byRecipient(a: Mailed, b: Mailed): number {
-    return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
-}
 
 Deno.test('the answer is the same whether or not the address'
     + ' names anyone', async () => {
@@ -289,24 +299,22 @@ Deno.test('the answer is the same whether or not the address'
         ],
         body: '{}',
     });
-    // Ann, Bea, and Bea again: a person with a live address,
-    // password or none, is mailed at the address she holds.
-    // Each request's work runs on its own after its answer,
-    // so the mails may land in any order: compare them by
-    // recipient.
+    // Ann alone: a person with an account is mailed at the
+    // address she holds. Bea, an invitee who has never set a
+    // password, is mailed nothing, however her address is
+    // typed.
     assertEquals(
-        sender.messages.map((message) => message.to).sort(),
-        [ANN, BEA, BEA].sort(),
+        sender.messages.map((message) => message.to), [ANN],
     );
     for (const message of sender.messages) {
         assert(linkOf(message).startsWith(LINK_START));
     }
-    // Each mailed request landed its received pair and its
+    // The mailed request landed its received pair and its
     // ticket; every other landed nothing.
     const landed = await Promise.all(answers.map(
         (answer) => rowsOf(db, requestIdOf(answer)),
     ));
-    assertEquals(landed, [2, 2, 0, 0, 0, 0, 2]);
+    assertEquals(landed, [2, 0, 0, 0, 0, 0, 0]);
     const named = await Promise.all(sender.messages.map(
         async (message): Promise<Mailed> => {
             const verdict = await judgePasswordTicket(
@@ -321,14 +329,7 @@ Deno.test('the answer is the same whether or not the address'
             ];
         },
     ));
-    const expected: Mailed[] = [
-        [ANN, who.ann],
-        [BEA, who.bea],
-        [BEA, who.bea],
-    ];
-    assertEquals(
-        named.sort(byRecipient), expected.sort(byRecipient),
-    );
+    assertEquals(named, [[ANN, who.ann]]);
 });
 
 Deno.test('the ticket lives an hour, is asked for by the system,'
@@ -388,10 +389,11 @@ Deno.test('the ticket lives an hour, is asked for by the system,'
     }
 });
 
-Deno.test('a person with no name is asked for one', async () => {
+Deno.test('an account with no name is asked for one', async () => {
     const db = await freshDb();
     const nameless = generateIdentifier();
     await seedPersonIdentity(db, nameless, piiOf('', ANN));
+    await withPassword(db, nameless);
     const { handle, mail, sender } = mailHandler(alwaysSent);
     await handle(db, forgotRequest({ email: ANN }));
     await mail.supervisor.settled();
@@ -760,5 +762,375 @@ Deno.test('the takeover: an offered address mails no one, the'
     assertStrictEquals(
         verdict.kind === 'live' ? verdict.identityId : verdict.kind,
         member,
+    );
+});
+
+// ------------------------------------------------------------
+// Who has an account. An invitation makes a person out of an
+// address before anyone proves it; forgot password mails that
+// person only once they have an account (api/sign-up-links.ts):
+// a password of any status, or an accepted seat.
+// ------------------------------------------------------------
+
+const INVITEE = 'invitee@example.com';
+const SEATED = 'seated@example.com';
+const PASSWORD = 'a new passphrase';
+const AUTHORIZE = '/authentication/authorize';
+const TOKEN = '/authentication/token';
+const SIGN_UPS = '/authentication/sign-ups/';
+const CLIENT = 'web-app';
+const VERIFIER = 'pkce-verifier-forgot-password';
+const CHALLENGE = {
+    code_challenge: bytesToBase64Url(await sha256Bytes(VERIFIER)),
+    code_challenge_method: 'S256',
+};
+// A sign-up mail's link carries its token after #sign-up=.
+const SIGN_UP_TOKEN = /#sign-up=([A-Za-z0-9_.-]+)/;
+const INVITATION_LIFETIME_SECONDS = 7 * SECONDS_PER_DAY;
+
+type Door = ReturnType<typeof mailHandler>;
+
+// An organization, and its organization admin's token.
+type Inviter = { readonly organization: Id; readonly token: string };
+
+async function seededInviter(db: MemoryDbAdapter): Promise<Inviter> {
+    const organization = generateIdentifier();
+    await seedOrganizationDocument(db, organization, 'Alpha');
+    await seedPersonIdentity(db, ADMIN, piiOf('Admin', 'admin@x.test'));
+    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
+    return {
+        organization,
+        token: await organizationToken(ADMIN, organization),
+    };
+}
+
+// The inviter invites `email`: where no one holds it, that
+// makes a nameless person with no password, and mails them a
+// set-password link.
+async function invitedBy(
+    door: Door,
+    db: MemoryDbAdapter,
+    inviter: Inviter,
+    email: string,
+): Promise<MembershipEntity> {
+    const at = nowUtc();
+    const answer = await door.handle(db, apiRequest({
+        method: 'POST',
+        path: '/organizations/' + inviter.organization
+            + '/invitations/',
+        token: inviter.token,
+        body: {
+            email,
+            at,
+            expiresAt: addUtcSeconds(at, INVITATION_LIFETIME_SECONDS),
+        },
+    }));
+    assertStrictEquals(answer.status, 201, email);
+    const membership = await answer.json() as MembershipEntity;
+    await door.mail.supervisor.settled();
+    return membership;
+}
+
+function authorizeRequest(
+    authorization: string,
+    body: Record<string, unknown>,
+): Request {
+    return apiRequest({
+        method: 'POST',
+        path: AUTHORIZE,
+        headers: { authorization },
+        body: { client_id: CLIENT, ...CHALLENGE, ...body },
+    });
+}
+
+function authParamOf(response: Response, name: string): string {
+    const info = response.headers.get('authentication-info');
+    assert(info !== null, 'the answer carries authentication-info');
+    const match = new RegExp(
+        '(?:^|\\s)' + name + '="([^"]*)"',
+    ).exec(info);
+    if (match === null || match[1] === undefined) {
+        throw new Error('authentication-info lacks ' + name);
+    }
+    return match[1];
+}
+
+// A stranger signs up with `email` as the page does: asks the
+// sign-up door, redeems the mailed link, trades the code for
+// a session, and lands in the organization sign-up made.
+async function signedUp(
+    door: Door,
+    db: MemoryDbAdapter,
+    email: string,
+): Promise<Inviter> {
+    const asked = await door.handle(db, apiRequest({
+        method: 'POST', path: SIGN_UPS, body: { email },
+    }));
+    assertStrictEquals(asked.status, 202);
+    await asked.body?.cancel();
+    await door.mail.supervisor.settled();
+    const mailed = door.sender.messages.at(-1);
+    assert(mailed !== undefined && mailed.purpose === 'sign-up');
+    const link = SIGN_UP_TOKEN.exec(mailed.text);
+    if (link === null || link[1] === undefined) {
+        throw new Error('no sign-up link in the mail');
+    }
+    const up = await door.handle(db, authorizeRequest(
+        basicAuthorization(link[1], PASSWORD),
+        {
+            method: 'sign-up',
+            name: 'Mallory',
+            organization_name: 'Mallory Works',
+        },
+    ));
+    assertStrictEquals(up.status, 200);
+    await up.body?.cancel();
+    const granted = await door.handle(db, apiRequest({
+        method: 'POST',
+        path: TOKEN,
+        headers: {
+            authorization: basicAuthorization(
+                authParamOf(up, 'code'), VERIFIER,
+            ),
+        },
+        body: { grant_type: 'authorization_code', client_id: CLIENT },
+    }));
+    assertStrictEquals(granted.status, 200);
+    await granted.body?.cancel();
+    const exchanged = await door.handle(db, apiRequest({
+        method: 'POST',
+        path: TOKEN,
+        token: authParamOf(granted, 'access_token'),
+        body: { grant_type: 'token-exchange' },
+    }));
+    assertStrictEquals(exchanged.status, 200);
+    await exchanged.body?.cancel();
+    const token = authParamOf(exchanged, 'access_token');
+    const { organization } = decodeAccessToken(token);
+    assert(organization !== undefined, 'sign-up made an organization');
+    return { organization, token };
+}
+
+// How many mails of each purpose the door has sent.
+function purposesOf(
+    messages: readonly MailMessage[],
+): Partial<Record<MailPurpose, number>> {
+    const counted: Partial<Record<MailPurpose, number>> = {};
+    for (const { purpose } of messages) {
+        counted[purpose] = (counted[purpose] ?? 0) + 1;
+    }
+    return counted;
+}
+
+// The line each forgot work logged, by its request's id.
+function outcomesOf(
+    lines: readonly unknown[][],
+): ReadonlyMap<string, unknown> {
+    return new Map(lines.map((line) => {
+        assertStrictEquals(line[0], 'password ticket request');
+        const fields = line[1] as { requestId: string; outcome: unknown };
+        return [fields.requestId, fields.outcome];
+    }));
+}
+
+// Asks forgot password once for each address in turn, then
+// waits for every work to end.
+async function forgotFor(
+    door: Door,
+    db: MemoryDbAdapter,
+    emails: readonly string[],
+): Promise<{ answers: Response[]; lines: unknown[][] }> {
+    const { result: answers, lines } = await logged(async () => {
+        const asked: Response[] = [];
+        for (const email of emails) {
+            asked.push(await door.handle(db, forgotRequest({ email })));
+        }
+        await door.mail.supervisor.settled();
+        return asked;
+    });
+    return { answers, lines };
+}
+
+Deno.test('an invited person who has never set a password is'
+    + ' mailed nothing, and the answer says nothing of it',
+async () => {
+    const db = await freshDb();
+    await people(db);
+    const inviter = await seededInviter(db);
+    const door = mailHandler(alwaysSent);
+    const { identity_id: invitee } = await invitedBy(
+        door, db, inviter, INVITEE,
+    );
+    const ticketsOfInvitee = async () => (await ownerPairsOf(db))
+        .filter((row) => row.path === PASSWORD_TICKETS_PATH
+            && row.response.includes(invitee)).length;
+    const ticketsBefore = await ticketsOfInvitee();
+    const mailedBefore = door.sender.messages.length;
+    // The invitee, an account, and a free address.
+    const { answers, lines } = await forgotFor(
+        door, db, [INVITEE, ANN, NOBODY],
+    );
+    const [invited, account, free] = await Promise.all(
+        answers.map(wholeAnswerOf),
+    );
+    assertEquals(invited, account);
+    assertEquals(invited, free);
+    assertEquals(
+        door.sender.messages.slice(mailedBefore).map(
+            (message) => [message.to, message.purpose],
+        ),
+        [[ANN, 'password-reset']],
+    );
+    assertStrictEquals(await rowsOf(db, requestIdOf(answers[0]!)), 0);
+    assertStrictEquals(await ticketsOfInvitee(), ticketsBefore);
+    assertEquals(
+        outcomesOf(lines),
+        new Map([
+            [requestIdOf(answers[0]!), 'no-match'],
+            [requestIdOf(answers[1]!), 'sent'],
+            [requestIdOf(answers[2]!), 'no-match'],
+        ]),
+    );
+});
+
+Deno.test('an organization made by sign-up invites its day, and'
+    + ' forgot password mails none of them', async () => {
+    const db = await freshDb();
+    const door = mailHandler(alwaysSent);
+    const inviter = await signedUp(door, db, 'mallory@example.com');
+    const invitees = Array.from(
+        { length: YOUNG_ORGANIZATION_MAIL_LIMIT },
+        (_, index) => 'invitee' + index + '@example.com',
+    );
+    for (const email of invitees) {
+        await invitedBy(door, db, inviter, email);
+    }
+    // That was the young organization's whole day.
+    const next = await door.handle(db, apiRequest({
+        method: 'POST',
+        path: '/organizations/' + inviter.organization
+            + '/invitations/',
+        token: inviter.token,
+        body: {
+            email: 'one-more@example.com',
+            at: nowUtc(),
+            expiresAt: addUtcSeconds(
+                nowUtc(), INVITATION_LIFETIME_SECONDS,
+            ),
+        },
+    }));
+    assertStrictEquals(next.status, 429);
+    await next.body?.cancel();
+    const rowsBefore = (await ownerPairsOf(db)).length;
+    const asks = invitees.flatMap(
+        (email) => Array<string>(FORGOT_MAIL_LIMIT).fill(email),
+    );
+    const { answers, lines } = await forgotFor(door, db, asks);
+    for (const answer of answers) {
+        assertStrictEquals(answer.status, 202);
+        await answer.body?.cancel();
+    }
+    assertEquals(purposesOf(door.sender.messages), {
+        'sign-up': 1,
+        invitation: YOUNG_ORGANIZATION_MAIL_LIMIT,
+    });
+    assertStrictEquals((await ownerPairsOf(db)).length, rowsBefore);
+    assertEquals(
+        [...outcomesOf(lines).values()],
+        Array(asks.length).fill('no-match'),
+    );
+});
+
+Deno.test('an invited person who sets a password through the'
+    + ' invitation is mailed', async () => {
+    const db = await freshDb();
+    const inviter = await seededInviter(db);
+    const door = mailHandler(alwaysSent);
+    const { identity_id: invitee } = await invitedBy(
+        door, db, inviter, INVITEE,
+    );
+    const invitation = door.sender.messages.at(-1);
+    assert(invitation !== undefined);
+    assertStrictEquals(invitation.purpose, 'invitation');
+    const set = await door.handle(db, authorizeRequest(
+        basicAuthorization(tokenOf(invitation), PASSWORD),
+        { method: 'set-password', name: 'Ivy' },
+    ));
+    assertStrictEquals(set.status, 200);
+    await set.body?.cancel();
+    const mailedBefore = door.sender.messages.length;
+    const { answers } = await forgotFor(door, db, [INVITEE]);
+    await answers[0]!.body?.cancel();
+    const mailed = door.sender.messages.slice(mailedBefore);
+    assertEquals(
+        mailed.map((message) => [message.to, message.purpose]),
+        [[INVITEE, 'password-reset']],
+    );
+    const verdict = await judgePasswordTicket(
+        db, await passwordTicketNameOf(tokenOf(mailed[0]!)), nowUtc(),
+    );
+    assertStrictEquals(
+        verdict.kind === 'live' ? verdict.identityId : verdict.kind,
+        invitee,
+    );
+});
+
+// A password credential of any status is an account, and so
+// is a seat: a seated person whose password was revoked has
+// one twice over.
+Deno.test('a seated person whose password was revoked is mailed',
+async () => {
+    const db = await freshDb();
+    const seated = generateIdentifier();
+    await seedPersonIdentity(db, seated, piiOf('Sam', SEATED));
+    const credential = generateIdentifier();
+    for (const status of ['set', 'revoked'] as const) {
+        await seedIdentityCredential(db, seated, credential, {
+            identity_id: seated,
+            kind: 'password',
+            status,
+            at: nowUtc(),
+        }, await testHashPassword('an old password'));
+    }
+    await seedSeat(
+        db, generateIdentifier(), seated, 'member', SEATED_AT,
+    );
+    const door = mailHandler(alwaysSent);
+    const { answers } = await forgotFor(door, db, [SEATED]);
+    await answers[0]!.body?.cancel();
+    assertEquals(
+        door.sender.messages.map(
+            (message) => [message.to, message.purpose],
+        ),
+        [[SEATED, 'password-reset']],
+    );
+    assertStrictEquals(await rowsOf(db, requestIdOf(answers[0]!)), 2);
+});
+
+Deno.test('a person whose invitation was revoked is mailed'
+    + ' nothing', async () => {
+    const db = await freshDb();
+    const inviter = await seededInviter(db);
+    const door = mailHandler(alwaysSent);
+    const { id } = await invitedBy(door, db, inviter, INVITEE);
+    const revoked = await door.handle(db, await invitationLatched(
+        db, apiRequest({
+            method: 'PUT',
+            path: '/organizations/' + inviter.organization
+                + '/invitations/' + id,
+            token: inviter.token,
+            body: { state: 'revoked', at: nowUtc() },
+        }),
+    ));
+    assertStrictEquals(revoked.status, 200);
+    await revoked.body?.cancel();
+    const mailedBefore = door.sender.messages.length;
+    const { answers, lines } = await forgotFor(door, db, [INVITEE]);
+    await answers[0]!.body?.cancel();
+    assertEquals(door.sender.messages.slice(mailedBefore), []);
+    assertStrictEquals(await rowsOf(db, requestIdOf(answers[0]!)), 0);
+    assertEquals(
+        outcomesOf(lines),
+        new Map([[requestIdOf(answers[0]!), 'no-match']]),
     );
 });

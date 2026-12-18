@@ -9,6 +9,8 @@ import { ICON_SIZE, iconTrendingUp } from '../icons.ts';
 import { buildGoalRow } from './gauge.ts';
 import type { TrendPoint } from '../scoring-aggregate.ts';
 import { buildSparkline } from './sparkline.ts';
+import { mutedEmptyNote } from './empty-note.ts';
+import { buildPageUrl } from '../navigation.ts';
 
 interface Definition {
     name: string;
@@ -62,14 +64,23 @@ export class DashboardObjectiveAggregatesPresenter {
                         'text-sm font-semibold'
                     }">Objectives</h3>
                 </div>
-                <ul class="objective-aggregates-rows">
+                ${this.#activeObjectives.length === 0
+                    ? this.#noObjectives()
+                    : html`<ul class="objective-aggregates-rows">
                     ${this.#activeObjectives
                         .map(m => m.body().toValue())
                         .map(o => this.#row(o, aggMap.get(o.id)))
                     }
-                </ul>
+                </ul>`}
             </div>
         `;
+    }
+
+    #noObjectives(): SafeHtml {
+        return mutedEmptyNote(html`No objectives yet.
+            <a class="text-primary font-medium"
+                href="${buildPageUrl('organization')}"
+                >Add one on the Organization page.</a>`);
     }
 
     #row(

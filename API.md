@@ -87,8 +87,24 @@ every request (`incomingContext`), then `dispatched`:
    names an identity outside this organization`.
    Self stays self: the seat check is skipped.
    Absent, orphan, and foreign are that same 403,
-   not 404. `POST identities/` is not this fence; it
-   creates a person only, and `kind: 'service'` is 400.
+   not 404. Then, for a caller holding the `admin`
+   role and a write, an identity with an accepted seat
+   in another organization is its own: the write is 403
+   `forbidden: <METHOD> <path> names an identity
+   seated in another organization, which it alone may
+   change`, and nothing else runs, unless the route is
+   in `MEMBER_DETAIL_WRITES` (`api/api.ts`), which
+   holds `PUT identities/:id/pii` alone: its body,
+   `{ name, email, phone, bio }`, is the name, phone,
+   and bio every organization admin edits, the address
+   frozen for every caller. Pending, declined, revoked,
+   and removed seats do not count. A plain member is
+   not asked: its write is refused as it always was,
+   with no read of other seats (ARCHITECTURE.md
+   `## Tenancy`). `POST identities/` is not this fence:
+   the route takes no POST, so it is 405 to an
+   organization admin and 403 to a plain member, whom
+   the role policy refuses first, and stores nothing.
    `PUT identities/:id` never changes a kind: a body
    naming a kind other than the live head's is 409
    `the kind cannot be changed`, after the conditional
@@ -104,8 +120,14 @@ every request (`incomingContext`), then `dispatched`:
    routes (`SELF_ONLY_TOKEN_ROUTES`): the
    token-revocations PUT and the jti rotation and
    revocation POSTs. A member acts on its own token
-   chain, an admin on a co-member's. The identity
+   chain, an organization admin on a co-member's
+   seated in their organization alone. The identity
    fence has already refused every other identity.
+   A token-revocations stamp's `at` is the writer's
+   clock; the gate counts it no later than its pair
+   landed plus `SIGN_OUT_CLOCK_ALLOWANCE_SECONDS`, 5
+   (`deriveTokenRevocationsFor`), and its GET serves it
+   as written.
    Any other caller is 403 by form, before any read.
 9. **Pair plane.** Wired writes form the received
    pair before any transaction
@@ -136,7 +158,14 @@ every request (`incomingContext`), then `dispatched`:
     `Operation-ID` (steps 1, 2, and 4) are judged before
     it; the route is bearer-exempt, so nothing else is. A
     well-formed body is answered 202 `{}` before any
-    read, and its work runs after the answer. A body that
+    read, and its work runs after the answer: it lands a
+    ticket and mails a set-password link only where the
+    address is held by a person with an account, a
+    password credential of any status or an accepted seat
+    (`personHasAccount`, `api/sign-up-links.ts`), and
+    mails nothing to an invited person who has not set a
+    password, whom the invitation's Resend (below) or
+    sign-up serves. A body that
     is not exactly `{ "email": <address> }`, the address
     a mailbox (`shared/mailbox.ts`), is 400. An address
     asked for more than three times in the hour is 429
@@ -145,6 +174,17 @@ every request (`incomingContext`), then `dispatched`:
     this door shares with authorize and with the token
     door's `authorization_code` and `client_credentials`
     grants (`server/throttle.ts`).
+    `authentication/sign-ups/` is sign-up's POST arm
+    beside it (`api/sign-up-request.ts`), judged the same
+    way to the same 202 and the same 400. Its 429 is the
+    address's three asks in 24 hours
+    (`SIGN_UP_MAIL_LIMIT`, `too many requests`), or the
+    listener's limits on the client's network and site
+    (ARCHITECTURE.md `## KNOWN seams`); its 503 `sign-up is unavailable, try
+    again later` is the day's hundred asks for every
+    address (`SIGN_UP_TOTAL_MAIL_LIMIT`). Neither carries
+    `Retry-After`. Neither the door nor its work writes a
+    row.
     The `status` row offers GET for the catalog alone:
     Status answered it, and its `select` never runs.
 
@@ -152,9 +192,15 @@ every request (`incomingContext`), then `dispatched`:
 
 Pointer: `AUTHENTICATION_ROUTES` in `api/request-auth.ts`.
 The set is `authentication/token`,
-`authentication/authorize`, and
-`authentication/password-tickets/` (forgot password).
-Nothing else. An unmatched path is never exempt.
+`authentication/authorize`,
+`authentication/password-tickets/` (forgot password),
+and `authentication/sign-ups/` (sign-up). Nothing
+else. An unmatched path is never exempt.
+The listener refuses a body over 4 KiB on any path
+under `authentication/` with 413 `payload too large`
+(`AUTHENTICATION_BODY_MAX_BYTES`,
+`server/http-server.ts`) before the API sees it; every
+other path's cap is 1 MiB.
 
 `STATUS_ROUTE` (`status`, in the same file) is not a
 member. The gate answers it at Status, before the bearer
@@ -319,9 +365,25 @@ Status ladder:
 - **428** — a `required` or `in-order` route with no
   conditional; a tag missing for a document the
   operation derives from
+- **429** — a write whose day is spent (`too much was
+  written today, try again tomorrow`, `WRITE_BUDGET_SPENT`,
+  `api/write-budget.ts`), with `Retry-After`, the seconds
+  to midnight UTC: the organization's count, or the
+  requester's own for its writes or its sign-ins, which a
+  sign-in, a refresh, and an exchange answer too. Only a
+  request's first statement is refused, so nothing of it
+  lands (ARCHITECTURE.md `## KNOWN seams`)
 - **500** — `GET status` on a handler built with no
   commit (`git sha unavailable`), with no probe; a
   server fault, redacted to `internal error`
+- **501** — `method not implemented`, from the listener
+  before anything else, on every path: a method the API
+  could not read as it arrived, DELETE, GET, HEAD,
+  OPTIONS, POST, or PUT not in upper case (a method is
+  case-sensitive, RFC 9110 §9.1, and a Fetch `Request`
+  would upper-case it), and CONNECT, TRACE, or TRACK in
+  any case, which a `Request` cannot carry (RFC 9110
+  §15.6.2; `readAsSent`, `server/http-server.ts`)
 - **503** — `GET status` when Postgres is not `up`:
   the status document, with `up: false` and
   `postgres` as `down` or `timeout`
@@ -501,8 +563,8 @@ received pair's ETag names that head. The work-order transition, the
 record-type edit, and conversion read so.
 
 **POST creates** (class D). Flows, work orders,
-objectives, identities, record types, and the
-memberships statement.
+objectives, record types, and the memberships
+statement.
 The handler declares each created document's genesis,
 so a resent create answers 409 and stores nothing. The
 201 answers the created document's state. A work-order
@@ -562,7 +624,8 @@ email under one organization names one document,
 | 400 | a body fault, as above; any conditional |
 | 403 | a member token, or a foreign organization path, before any read |
 | 409 | an accepted membership here (`no transition from accepted to pending for the admin`, `ALREADY_MEMBER_REFUSAL`, `shared/membership-refusal.ts`, which the client tells apart); three attempts whose holder or membership head moved under them (`the invitation contended; retry`) |
-| 429 | the invitation counter, five an hour per organization and address (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), asked once the membership is judged and before any statement: nothing lands and nothing is sent |
+| 429 | the invitation counter, five an hour per organization and address (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), `too many invitations to that address`; or the organization's count, `too many invitation mails from this organization today`: fifty in 24 hours (`ORGANIZATION_MAIL_LIMIT`), or twenty for a young organization, one a sign-up made less than 30 days ago (`YOUNG_ORGANIZATION_MAIL_LIMIT`, `YOUNG_ORGANIZATION_DAYS`), invitations and Resends together. Each is asked once the membership is judged and before any statement: nothing lands, nothing is sent, and no counter counts |
+| 503 | the count all young organizations share, a hundred invitation mails in 24 hours (`YOUNG_TOTAL_MAIL_LIMIT`), is spent: `new organizations cannot send invitations right now, try again later`, logged as `young organizations mail cap reached` with the request id and no address |
 | 500 | a handler built with no mail; a sender that throws, after the statement landed, with no delivery event |
 
 An address that names no identity is not an error: the
@@ -604,7 +667,8 @@ delivery event, the parent the 201 answers.
 | 409 | the invitation is not pending, or has expired by the request's moment, or the invitee's live PII holds no address |
 | 412 | an If-Match none of whose tags names the invitation's head; If-Match and If-None-Match together, at the gate (`cannot both hold`) |
 | 428 | no If-Match |
-| 429 | the Resend counter, three an hour per invitation (`RESEND_MAIL_LIMIT`, `api/mail.ts`), asked after every judgment above: nothing is minted, sent, or landed |
+| 429 | the Resend counter, three an hour per invitation (`RESEND_MAIL_LIMIT`, `api/mail.ts`), `too many resends of that invitation`; or the organization's count, as the invitation POST's. Each is asked after every judgment above: nothing is minted, sent, or landed |
+| 503 | the young organizations' shared count, as the invitation POST's |
 | 500 | a handler built with no mail; a sender that throws, with any ticket it minted landed and no event |
 
 The 403s come at the gate, before any read of an
@@ -692,6 +756,41 @@ precondition is 428. A foreign AI or service member id
 under the caller's own path is 404, never 403. The
 global `ai-agents/` routes are gone. The statement
 creates the document; the item PUT does not.
+
+**Names.** One rule judges every name a door takes
+(`displayNameOf`, `shared/text-rules.ts`): the trimmed
+text is 1 to 100 characters (`DISPLAY_NAME_MAX_LENGTH`)
+on one line, with at least one visible character and no
+control or format character but U+200C and U+200D, and
+is stored trimmed. A refusal is 400 with the rule's
+words, `a name is 1 to 100 characters on one line, with
+no formatting characters` for a person
+(`PERSON_NAME_REFUSED`), and the same rule after `an
+organization name`, `an AI member name`, or `a service
+member name` for the others. The memberships statement
+judges the new AI's or service's name. `PUT
+organizations/:id`, `PUT identities/:id/pii`, and the AI
+and service member PUTs judge a name only where it
+differs from the one the document holds
+(`assertStorableText`, `api/validators.ts`), so a held
+name the rule refuses is kept by a write that does not
+change it, and blocks no other field. Since `''` is no
+name, a name once set is edited and never emptied; a
+person not yet named keeps `''`, and spaces alone store
+it. The set-password link and sign-up take a person's
+first name by the same rule.
+
+`PUT identities/:id/pii` bounds a phone and a bio as
+well, each stored trimmed and, as a name is, judged only
+where it changes. A phone is empty, or at most 40
+characters (`PHONE_MAX_LENGTH`) on one line with no
+formatting character (`phoneOf`); a refusal is 400 `a
+phone number is at most 40 characters on one line, with
+no formatting characters`. A bio is empty, or at most
+2,000 characters (`BIO_MAX_LENGTH`) with no formatting
+character but the line feed (`bioOf`); a refusal is 400
+`a bio is at most 2,000 characters, with no formatting
+characters`.
 
 **Flow write law.** A node's `memberIds` refuses any of
 the organization's AI or service member ids, accepted or
@@ -823,7 +922,10 @@ demoting the last accepted admin. Promoting an AI or
 service member to `admin`, by retype or
 reinstatement, is 409. The item PUT reinstates a
 removed member (`removed` → `accepted`) of any kind,
-and makes no other seat. A stale latch is
+and makes no other seat. A move's `at` never moves a
+seat back: one dated before the head it follows lands
+with the head's date, and a retype keeps the date its
+seat began with (`membershipTransition`). A stale latch is
 412. DELETE on a membership is 405. A membership is
 never `deleted`, so its GET is never 410.
 
@@ -895,7 +997,7 @@ no sample, since a replay would never end.
 authentication/authorize` → `postAuthorize`.
 grant_type: authorization_code, refresh,
 token-exchange, client_credentials. Authorize
-methods: password and set-password. passkey,
+methods: password, set-password, and sign-up. passkey,
 provider, and oidc answer 501. A grant keeps OAuth's response on its
 received pair; its token events land beside it as
 siblings (class E, no client latch). An issued jti is
@@ -905,7 +1007,14 @@ order on the head the handler read.
 The examples move to the lines. Authorize and the
 code grant use Basic. Refresh uses the cookie.
 token-exchange sends one Bearer, and that token is
-both subject and actor. client_credentials sends
+both subject and actor. Its body may name an
+`organization`: one the subject holds no seat in is 403
+`subject is not a member of the organization`, and an
+exchange that names none is scoped to where the subject
+lands (`identityDefaultOrganization`, ARCHITECTURE.md
+`## Tenancy`), or is 403 `subject is a member of no
+organization` for a subject with no seat, minting
+nothing. client_credentials sends
 the assertion as Bearer. `access_token` and the
 code are `authentication-info`. The refresh cookie
 is a `set-cookie` line. A token success body is
@@ -942,15 +1051,22 @@ and `invalid refresh token: ` plus one of
 `malformed token`, `bad signature`,
 `bad claim shape`, `unparseable claims`,
 `wrong audience`, `not yet valid`, or `expired`.
+A spent refresh token presented again is reuse: its
+chain is revoked, one `revoked` event for each of its
+jtis not yet revoked (`planRotation`,
+`shared/identity-tokens.ts`), so a replay of a chain
+already revoked stores nothing, and the answer is
+`refresh token reuse or unknown`.
 `invalid_token` is the protected-route bearer
 failure (`unauthorizedBearerResponse`).
-The three bearer-exempt doors (`AUTHENTICATION_ROUTES`)
+The four bearer-exempt doors (`AUTHENTICATION_ROUTES`)
 never emit it. `authentication/token` answers 401 with
 the bodies above. Authorize's 401 is `invalid_grant`,
-for `invalid credentials` and for every refusal of a
-set-password ticket. `authentication/password-tickets/`
-answers no 401: a well-formed ask is 202 whoever the
-address names. PKCE: authorize without
+for `invalid credentials`, for every refusal of a
+set-password ticket, and for every refusal of a sign-up
+link. `authentication/password-tickets/` and
+`authentication/sign-ups/` answer no 401: a well-formed
+ask is 202 whoever the address names. PKCE: authorize without
 S256 is 400; redeem verifies S256.
 
 `set-password` redeems a mailed ticket: the credential is
@@ -965,10 +1081,12 @@ password is at least 15 characters`. Then the ticket:
 every refusal of it (unknown, spent, expired, superseded,
 or no address) is sign-in's 401
 `{"error":"invalid_grant"}`, byte for byte, with its kind in
-the log alone. A live ticket whose person has no name needs
-one: 400 `a name is required`; and a named person who sends
-a `name` key is 400 `the name is already set`; each leaves
-the ticket live. A statement that goes stale starts again
+the log alone. A live ticket whose person has no name
+needs one by the name rule (Names, above): 400 `a name is
+1 to 100 characters on one line, with no formatting
+characters`; and a named person who sends a `name` key
+is 400 `the name is already set`; each leaves the ticket
+live. A statement that goes stale starts again
 from the verdict, and the third stale attempt is 409
 `set-password contended`, with the link alive. Only the PII
 of a person with no name, written under three attempts in a
@@ -982,6 +1100,41 @@ person can refuse it or grow it. The person's other
 sessions end by the credential they name (ARCHITECTURE.md
 `## Tenancy`), each at its next refresh or exchange; the
 session this code mints names the new one.
+
+`sign-up` redeems a mailed sign-up link
+(`authorizeSignUp`): the credential is `Authorization:
+Basic <token>:<new password>`, the token a JWT, whose
+segments hold no colon, and the body names the person and
+the organization, `name` and `organization_name`. The
+request is judged before the link, so no 400 says
+anything of one: a credential key in the body, no S256
+challenge, a `client_id` that is absent or not a string,
+a header that is absent, not Basic, or holds a password
+under 15 characters (`a new password is at least 15
+characters`), then each name by the name rule
+(Names, above), the person's first. Then the token, with
+no read until its signature holds, then the ledger: a
+link malformed, badly signed, expired, used, or for an
+address that has an account (a password, an accepted
+seat, or a kind other than person) is sign-in's 401
+`{"error":"invalid_grant"}`, byte for byte, its reason
+logged as `invalid sign-up link: <reason>`. The address
+is the link's alone; the request never names one. On
+success one statement, in a transaction that first
+takes the identity-creation hold and reads the address's
+holder again, lands nine rows for an address no one
+holds, or eight for an invitation's person, completed:
+the received pair, the credential, the code, the used
+mark (`/authentication/sign-up-links/<jti>`, SCHEMA.md
+`## Secrets`), the identity and its PII or the PII
+successor that keeps its phone and bio, the
+organization, with no domain and no billing date, its
+accepted `admin` membership dated the request, and the
+default organization naming it. A holder that changed
+under the hold, or a stale statement, lands nothing and
+starts again from the link, and the third attempt is 409
+`sign-up contended`, with the link alive. The answer is
+a code, as the password method's is.
 
 ## Why composition is store-level
 

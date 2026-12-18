@@ -8,13 +8,17 @@ import {
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
+    readMailEnv,
 } from '../server/mail-env.ts';
+import { listeningMailFieldsOf } from '../server/boot.ts';
+import { CLIENT_ADDRESS_MALFORMED } from '../server/client-address.ts';
 import { USAGE, dispatch } from '../server/main.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 import { scratchDirectories } from
@@ -233,11 +237,12 @@ async function verbAlone(
 function listenEnv(outbox: string): Record<string, string> {
     return {
         FA_POSTGRES_API_URL: LEAKY_URL,
-        FA_JWT_HMAC_SIGNING_KEY: 'k',
+        FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
         FA_PORT: '8099',
         FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
         FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',
         FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
+        FA_CLIENT_ADDRESS: 'socket',
         FA_MAIL_TRANSPORT: 'outbox:' + outbox,
         FA_MAIL_FROM: 'serve@localhost',
         FA_PUBLIC_ORIGIN: 'http://localhost:8099',
@@ -484,8 +489,52 @@ async () => {
     }
 });
 
+// A header a client may write, which no line may repeat.
+const CHOSEN_HEADER = 'x-client-chosen-header';
+
+// FA_CLIENT_ADDRESS has no default and two values. Each
+// refusal is serve's one error line, on stderr, naming the
+// build and never the value given.
+for (
+    const [what, value, message] of [
+        [
+            'an empty FA_CLIENT_ADDRESS', '',
+            'missing required env FA_CLIENT_ADDRESS',
+        ],
+        [
+            'a header a client may write',
+            'header:' + CHOSEN_HEADER,
+            CLIENT_ADDRESS_MALFORMED,
+        ],
+    ] as const
+) {
+    Deno.test('serve refuses ' + what + ' by name', async () => {
+        const run = await serveAlone(
+            builtProgram(headLog(TEST_GIT_SHA, 'Build')),
+            { FA_GIT_SHA: TEST_GIT_SHA, FA_CLIENT_ADDRESS: value },
+        );
+        assertStrictEquals(run.code, 1, run.stderr);
+        assertStrictEquals(run.stdout, '');
+        assertEquals(run.records, [{
+            at: run.records[0]?.['at'],
+            level: 'error',
+            message,
+            gitSha: TEST_GIT_SHA,
+        }]);
+        assertNotMatch(run.stderr, new RegExp(CHOSEN_HEADER));
+        assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
+    });
+}
+
 // A key no line may repeat.
 const MAIL_KEY = 'mail-key-that-reaches-no-log';
+
+// A stream for each purpose, by the variable that names it.
+const MAIL_STREAMS = {
+    FA_MAIL_STREAM_SIGN_UP: 'sign-up',
+    FA_MAIL_STREAM_INVITATION: 'invitation',
+    FA_MAIL_STREAM_PASSWORD_RESET: 'password-reset',
+};
 
 // Each mail refusal boot can meet before it proves its
 // outbox, by the one name that brings it on.
@@ -501,6 +550,21 @@ const MAIL_REFUSALS: readonly (readonly [
         'a key given with an outbox',
         { FA_MAIL_API_KEY: MAIL_KEY },
         MAIL_API_KEY_REFUSED,
+    ],
+    [
+        'a stream given with an outbox',
+        { FA_MAIL_STREAM_SIGN_UP: 'sign-up' },
+        MAIL_STREAM_SIGN_UP_REFUSED,
+    ],
+    [
+        'a provider with no stream for a purpose',
+        {
+            ...MAIL_STREAMS,
+            FA_MAIL_TRANSPORT: 'provider:postmark',
+            FA_MAIL_API_KEY: MAIL_KEY,
+            FA_MAIL_STREAM_SIGN_UP: '',
+        },
+        'missing required env FA_MAIL_STREAM_SIGN_UP',
     ],
     [
         'a sender that is no address',
@@ -583,15 +647,16 @@ async () => {
     assertNotMatch(run.stderr, new RegExp(MAIL_KEY_TAIL));
 });
 
-// Postmark, with its key, passes the mail env; past it, the
-// boot fails at the connection. No line holds the key, and
-// no outbox is made.
+// Postmark, with its key and its streams, passes the mail
+// env; past it, the boot fails at the connection. No line
+// holds the key, and no outbox is made.
 Deno.test('serve takes provider:postmark with a key', async () => {
     const ground = Deno.realPathSync(scratch());
     const run = recordsOf(await serveOver(
         ground,
         builtProgram(headLog(TEST_GIT_SHA, 'Build')),
         {
+            ...MAIL_STREAMS,
             FA_GIT_SHA: TEST_GIT_SHA,
             FA_MAIL_TRANSPORT: 'provider:postmark',
             FA_MAIL_API_KEY: MAIL_KEY,
@@ -605,6 +670,44 @@ Deno.test('serve takes provider:postmark with a key', async () => {
     assertNotMatch(run.stderr, new RegExp(MAIL_KEY));
     assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
     assertEquals(namesIn(ground), []);
+});
+
+// The listening line names each purpose's stream under a
+// provider, where two values swapped are the operator's to
+// see, and holds no key. An outbox has no streams, so its
+// line names the transport alone.
+Deno.test('the listening line names the streams of a provider',
+() => {
+    const mail = {
+        FA_MAIL_FROM: 'serve@localhost',
+        FA_PUBLIC_ORIGIN: 'http://localhost:8099',
+    };
+    const provider: Readonly<Record<string, string>> = {
+        ...mail,
+        ...MAIL_STREAMS,
+        FA_MAIL_TRANSPORT: 'provider:postmark',
+        FA_MAIL_API_KEY: MAIL_KEY,
+    };
+    const fields = listeningMailFieldsOf(
+        readMailEnv((name) => provider[name]),
+    );
+    assertEquals(fields, {
+        mailTransport: 'provider',
+        mailStreams: {
+            'sign-up': 'sign-up',
+            'invitation': 'invitation',
+            'password-reset': 'password-reset',
+        },
+    });
+    assertNotMatch(JSON.stringify(fields), new RegExp(MAIL_KEY));
+    const outbox: Readonly<Record<string, string>> = {
+        ...mail,
+        FA_MAIL_TRANSPORT: 'outbox:/srv/fa-outbox',
+    };
+    assertEquals(
+        listeningMailFieldsOf(readMailEnv((name) => outbox[name])),
+        { mailTransport: 'outbox' },
+    );
 });
 
 // Postmark is the one vendor: each name the adapter once

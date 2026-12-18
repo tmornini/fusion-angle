@@ -30,11 +30,13 @@ import {
     LEGACY_MESSAGE_TABLES,
     NO_ARGUMENTS,
     SERVING_LOGIN_HOLDS,
+    SIGNING_KEY_TOO_SHORT,
     STREAMS_PER_IDENTITY_ABOVE_PROCESS,
     STREAMS_PER_IDENTITY_MALFORMED,
     STREAMS_PER_PROCESS_MALFORMED,
     UTF8_REQUIRED,
 } from '../server/postgres-gate.ts';
+import { CLIENT_ADDRESS_MALFORMED } from '../server/client-address.ts';
 import { DRAIN_TIMEOUT_MS } from '../server/http-server.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { OPEN_FRAME } from '../shared/notification-frames.ts';
@@ -72,6 +74,11 @@ import {
 } from '../api/db.ts';
 import { seedPostgres } from '../server/seed.ts';
 import { testHashPassword } from './mock-seed.ts';
+import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
+import { captureConsole } from './fixtures/console-capture.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
+import { organizationToken } from './token-fixtures.ts';
 
 // The serve verb's main, as the compiled binary calls it.
 const MAIN_PROGRAM = 'import { main } from '
@@ -87,12 +94,17 @@ const NOTIFICATION_ENV = {
     FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
 } as const;
 
+// Where a served caller's address is read: the socket, as on
+// every stack but production's.
+const CLIENT_ADDRESS_ENV = { FA_CLIENT_ADDRESS: 'socket' } as const;
+
 // Everything readListenEnv reads, at a value it reads.
 const LISTEN_ENV: Readonly<Record<string, string>> = {
     FA_POSTGRES_API_URL: 'postgres://u@h/d',
-    FA_JWT_HMAC_SIGNING_KEY: 'k',
+    FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
     FA_PORT: '8080',
     ...NOTIFICATION_ENV,
+    ...CLIENT_ADDRESS_ENV,
 };
 
 // What readListenEnv refuses LISTEN_ENV with the given
@@ -261,9 +273,10 @@ Deno.test('assertLedgerRoot reads the root row', async () => {
 Deno.test('readListenEnv requires the three secrets', () => {
     assertThrows(
         () => readListenEnv((name) => ({
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_POSTGRES_API_URL',
     );
@@ -272,35 +285,54 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_JWT_HMAC_SIGNING_KEY',
     );
     assertThrows(
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_PORT',
     );
     assertThrows(
         () => readListenEnv((name) => ({
             FA_POSTGRES_API_URL: 'postgres://x',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: 'nope',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'FA_PORT must be an integer',
     );
     const env = readListenEnv((name) => ({
         FA_POSTGRES_API_URL: 'postgres://x',
-        FA_JWT_HMAC_SIGNING_KEY: 'k',
+        FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
         FA_PORT: '8080',
-        FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
         ...NOTIFICATION_ENV,
+        ...CLIENT_ADDRESS_ENV,
     }[name]));
     assertStrictEquals(env.port, 8080);
-    assertStrictEquals(env.trustedProxyHops, '10.0.0.1');
+    assertStrictEquals(env.clientAddressSource, 'socket');
+});
+
+// RFC 7518 section 3.2: an HS256 key is at least 32 bytes,
+// counted in UTF-8, so eleven three-byte characters pass.
+Deno.test('readListenEnv refuses a signing key under 32 bytes',
+() => {
+    const key = (value: string) => listenRefusal({
+        FA_JWT_HMAC_SIGNING_KEY: value,
+    });
+    assertStrictEquals(key('k'.repeat(31)), SIGNING_KEY_TOO_SHORT);
+    assertStrictEquals(key('k'.repeat(32)), undefined);
+    assertStrictEquals(key('\u20ac'.repeat(11)), undefined);
+    assertStrictEquals(
+        bootErrorMessage(new Error(SIGNING_KEY_TOO_SHORT)),
+        SIGNING_KEY_TOO_SHORT,
+    );
 });
 
 Deno.test('readListenEnv reads by name, never the bag', () => {
@@ -309,22 +341,22 @@ Deno.test('readListenEnv reads by name, never the bag', () => {
         seen.push(name);
         return {
             FA_POSTGRES_API_URL: 'postgres://u@h/d',
-            FA_JWT_HMAC_SIGNING_KEY: 'k',
+            FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name];
     };
     const env = readListenEnv(read);
     assertStrictEquals(env.port, 8080);
-    assertStrictEquals(env.trustedProxyHops, undefined);
     assertEquals(seen.sort(), [
+        'FA_CLIENT_ADDRESS',
         'FA_JWT_HMAC_SIGNING_KEY',
         'FA_NOTIFICATION_HEARTBEAT_SECONDS',
         'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
         'FA_NOTIFICATION_STREAMS_PER_PROCESS',
         'FA_PORT',
         'FA_POSTGRES_API_URL',
-        'FA_TRUSTED_PROXY_HOPS',
     ]);
 });
 
@@ -397,6 +429,53 @@ Deno.test('readListenEnv refuses a heartbeat as long as the access token',
         FA_NOTIFICATION_HEARTBEAT_SECONDS: '899',
     })[name]);
     assertStrictEquals(env.notifications.heartbeatSeconds, 899);
+});
+
+// FA_CLIENT_ADDRESS has no default, and names the socket or
+// the edge's one header, spelled as the edge's documentation
+// does: any other value would let a client choose its count.
+// FA_TRUSTED_PROXY_HOPS, which it replaced, is never read.
+Deno.test('readListenEnv requires where a client address is read',
+() => {
+    for (const absent of [undefined, '']) {
+        assertStrictEquals(
+            listenRefusal({ FA_CLIENT_ADDRESS: absent }),
+            'missing required env FA_CLIENT_ADDRESS',
+        );
+        assertStrictEquals(
+            listenRefusal({
+                FA_CLIENT_ADDRESS: absent,
+                FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
+            }),
+            'missing required env FA_CLIENT_ADDRESS',
+        );
+    }
+    for (const value of [
+        'Socket', 'header', 'header:x-forwarded-for',
+        'header:CF-Connecting-IP', ' socket',
+    ]) {
+        assertStrictEquals(
+            listenRefusal({ FA_CLIENT_ADDRESS: value }),
+            CLIENT_ADDRESS_MALFORMED,
+            value,
+        );
+    }
+    assertStrictEquals(
+        bootErrorMessage(new Error(CLIENT_ADDRESS_MALFORMED)),
+        CLIENT_ADDRESS_MALFORMED,
+    );
+    for (const [given, source] of [
+        ['socket', 'socket'],
+        ['header:cf-connecting-ip', 'header'],
+    ] as const) {
+        const env = readListenEnv((name) => ({
+            ...LISTEN_ENV,
+            FA_CLIENT_ADDRESS: given,
+            FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
+        })[name]);
+        assertStrictEquals(env.clientAddress, given);
+        assertStrictEquals(env.clientAddressSource, source);
+    }
 });
 
 Deno.test('bootErrorMessage passes each notification refusal through',
@@ -607,9 +686,10 @@ Deno.test('boot refuses argv before connecting', async () => {
         () => resolveBuild(
             (name) => ({
                 FA_POSTGRES_API_URL: 'postgres://user:pw@h/db',
-                FA_JWT_HMAC_SIGNING_KEY: 'k',
+                FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                 FA_PORT: '8080',
                 ...NOTIFICATION_ENV,
+                ...CLIENT_ADDRESS_ENV,
             }[name]),
             ['--seed-mock-data'],
         ),
@@ -632,10 +712,11 @@ async () => {
         () => resolveBuild(
             (name) => ({
                 FA_POSTGRES_API_URL: 'postgres://user:pw@127.0.0.1:1/db',
-                FA_JWT_HMAC_SIGNING_KEY: 'k',
+                FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                 FA_PORT: '8080',
                 FA_GIT_SHA: TEST_GIT_SHA,
                 ...NOTIFICATION_ENV,
+                ...CLIENT_ADDRESS_ENV,
                 FA_GIT_COMMIT_LOG: otherBuildSha + ' 1795240408 Other',
             }[name]),
             [],
@@ -664,6 +745,7 @@ for (const absent of [
             FA_GIT_SHA: TEST_GIT_SHA,
             FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
             ...mailEnvOver('/nowhere/fa-outbox'),
         };
         delete env[absent];
@@ -741,10 +823,14 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
         }
 
         // A fenced schema a bootstrap seed filled, as the
-        // api login sees it, for one body; dropped after.
+        // api login sees it, and the owner's adapter over it,
+        // for one body; dropped after.
         async function withSeededSchema(
             suffix: string,
-            body: (apiSchemaUrl: string) => Promise<void>,
+            body: (
+                apiSchemaUrl: string,
+                owner: BackedDbAdapter,
+            ) => Promise<void>,
         ): Promise<void> {
             const schema = (
                 Deno.env.get('FA_SCHEMA_NAME')
@@ -754,21 +840,22 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             const owner = connectPostgres(
                 urlWithSearchPath(ownerUrl, schema),
             );
+            const ownerDb = new BackedDbAdapter(
+                new PostgresBackend(owner),
+                async () => {},
+            );
             try {
                 await createOwnerSchema(owner, schema);
                 await seedPostgres(
                     owner,
-                    new BackedDbAdapter(
-                        new PostgresBackend(owner),
-                        async () => {},
-                    ),
+                    ownerDb,
                     'bootstrap',
                     {
                         hashPassword: testHashPassword,
                         write: () => {},
                     },
                 );
-                await body(urlWithSearchPath(apiUrl, schema));
+                await body(urlWithSearchPath(apiUrl, schema), ownerDb);
             } finally {
                 try {
                     await dropOwnerSchema(owner, schema);
@@ -846,6 +933,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
@@ -871,6 +959,120 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
             });
         });
 
+        // A body just under the listener's edge, and the most
+        // requests this pin sends before it gives up on a
+        // refusal. A person's day of writes is 32 MiB, and each
+        // padded idea keeps its body twice, in its request and
+        // in its response, so the 18th is refused. Boot counts
+        // on the real clock, and a run that crosses midnight UTC
+        // starts the count again: twice that many still meets a
+        // refusal.
+        const EDGE_PADDING = 1_000_000;
+        const LISTENER_TRIES = 40;
+
+        // Boot hands its listener the served adapter, so what a
+        // request writes is counted: a member who PUTs padded
+        // ideas is refused once their day is spent. The memory
+        // suite's twin is 'a spent identity is refused through
+        // the listener' (tests/write-budget.test.ts).
+        Deno.test('boot counts what a request writes', async () => {
+            await withSeededSchema('_budget', async (postgresUrl, owner) => {
+                const organization = generateIdentifier();
+                const member = generateIdentifier();
+                await seedPersonIdentity(owner, member, {
+                    name: 'Member',
+                    email: member.toLowerCase() + '@budget.test',
+                    phone: '', bio: '',
+                });
+                await seedSeat(owner, organization, member, 'member');
+                const token = await organizationToken(
+                    member, organization,
+                );
+                const env: Record<string, string> = {
+                    FA_POSTGRES_API_URL: postgresUrl,
+                    FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
+                    FA_PORT: String(vacantPort()),
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
+                };
+                const read = (name: string) => env[name];
+                const running = await boot(
+                    readListenEnv(read),
+                    '/unused',
+                    await resolveBuild(read, [], TEST_COMMIT),
+                    recordingMail(),
+                );
+                try {
+                    const { result: refusal } = await captureConsole(
+                        'warn', async () => {
+                            for (
+                                let sent = 0;
+                                sent < LISTENER_TRIES;
+                                sent++
+                            ) {
+                                const response = await fetch(
+                                    'http://127.0.0.1:'
+                                        + String(running.port)
+                                        + '/api/organizations/'
+                                        + organization + '/ideas/'
+                                        + generateIdentifier(),
+                                    {
+                                        method: 'PUT',
+                                        headers: {
+                                            'authorization':
+                                                'Bearer ' + token,
+                                            'content-type':
+                                                'application/json',
+                                            'operation-id':
+                                                generateIdentifier(),
+                                        },
+                                        body: JSON.stringify(
+                                            paddedIdea(),
+                                        ),
+                                    },
+                                );
+                                if (response.status !== 201) {
+                                    return {
+                                        status: response.status,
+                                        retryAfter: response.headers
+                                            .get('retry-after'),
+                                        body: await response.json(),
+                                    };
+                                }
+                                await response.body?.cancel();
+                            }
+                            throw new Error(
+                                String(LISTENER_TRIES)
+                                    + ' padded ideas all landed',
+                            );
+                        },
+                    );
+                    assertStrictEquals(refusal.status, 429);
+                    assert(refusal.retryAfter !== null);
+                    assertEquals(
+                        refusal.body, { error: WRITE_BUDGET_SPENT },
+                    );
+                } finally {
+                    await running.close();
+                }
+            });
+        });
+
+        // An idea whose problem statement is EDGE_PADDING bytes.
+        function paddedIdea(): Record<string, unknown> {
+            return {
+                title: 'A padded idea',
+                position: 1,
+                problem_statement: 'x'.repeat(EDGE_PADDING),
+                target_users: 't',
+                proposed_solution: 's',
+                expected_outcome: 'o',
+                success_metrics: 'm',
+                state: 'active',
+            };
+        }
+
         // Streams end before HTTP closes (spec D8), so a
         // close with a stream open waits out no drain: it
         // settles inside half of DRAIN_TIMEOUT_MS, and the
@@ -885,6 +1087,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
@@ -954,6 +1157,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_PORT: String(held.addr.port),
                         FA_GIT_SHA: TEST_GIT_SHA,
                         ...NOTIFICATION_ENV,
+                        ...CLIENT_ADDRESS_ENV,
                     };
                     const read = (name: string) => env[name];
                     const build = await resolveBuild(
@@ -1000,6 +1204,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_PORT: String(vacantPort()),
                         FA_GIT_SHA: TEST_GIT_SHA,
                         ...NOTIFICATION_ENV,
+                        ...CLIENT_ADDRESS_ENV,
                         FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                         ...mailEnvOver(join(ground, 'fa-outbox')),
                     }, ['--allow-write=' + ground]);
@@ -1031,13 +1236,87 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         ],
                         [16, 1024, 20],
                     );
+                    assertStrictEquals(line['clientAddress'], 'socket');
                     assertStrictEquals(line['mailTransport'], 'outbox');
                     assertEquals(Object.keys(line), [
                         'at', 'level', 'message', 'port', 'gitSha',
                         'streamsPerIdentity', 'streamsPerProcess',
-                        'heartbeatSeconds', 'mailTransport',
+                        'heartbeatSeconds', 'clientAddress',
+                        'mailTransport',
                     ]);
                 }));
+        });
+
+        // A provider's listening line comes from
+        // listeningMailFieldsOf: it names the provider and
+        // each purpose's stream, and holds neither the API key
+        // nor the signing key. Nothing is sent: boot sends no
+        // mail.
+        Deno.test('the listening line names a provider and'
+            + ' its streams',
+        async () => {
+            const apiKey = 'mail-key-that-reaches-no-log';
+            const signingKey = 'signing-key-that-reaches-no-log'
+                .padEnd(64, 'k');
+            await withSeededSchema('_provider', async (postgresUrl) => {
+                const child = await mainChild({
+                    FA_POSTGRES_API_URL: postgresUrl,
+                    FA_JWT_HMAC_SIGNING_KEY: signingKey,
+                    FA_PORT: String(vacantPort()),
+                    FA_GIT_SHA: TEST_GIT_SHA,
+                    ...NOTIFICATION_ENV,
+                    // Production's, and logged as given.
+                    FA_CLIENT_ADDRESS: 'header:cf-connecting-ip',
+                    FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
+                    FA_MAIL_TRANSPORT: 'provider:postmark',
+                    FA_MAIL_API_KEY: apiKey,
+                    FA_MAIL_STREAM_SIGN_UP: 'stream-one',
+                    FA_MAIL_STREAM_INVITATION: 'stream-two',
+                    FA_MAIL_STREAM_PASSWORD_RESET: 'stream-three',
+                    FA_MAIL_FROM: 'boot@localhost',
+                    FA_PUBLIC_ORIGIN: 'http://localhost:8080',
+                }, []);
+                const stderr = new Response(child.stderr).text();
+                const reader = child.stdout
+                    .pipeThrough(new TextDecoderStream())
+                    .getReader();
+                let stdout = '';
+                while (!stdout.includes('\n')) {
+                    const chunk = await reader.read();
+                    if (chunk.done) break;
+                    stdout += chunk.value;
+                }
+                if (stdout.includes('\n')) child.kill('SIGTERM');
+                await reader.cancel();
+                const status = await child.status;
+                const failure = await stderr;
+                assertStrictEquals(status.code, 0, failure);
+                const text = stdout.slice(0, stdout.indexOf('\n'));
+                const line = JSON.parse(text) as
+                    Record<string, unknown>;
+                assertStrictEquals(line['message'], 'listening');
+                assertStrictEquals(
+                    line['mailTransport'], 'provider',
+                );
+                assertEquals(line['mailStreams'], {
+                    'sign-up': 'stream-one',
+                    'invitation': 'stream-two',
+                    'password-reset': 'stream-three',
+                });
+                assertStrictEquals(
+                    line['clientAddress'], 'header:cf-connecting-ip',
+                );
+                assertEquals(Object.keys(line), [
+                    'at', 'level', 'message', 'port', 'gitSha',
+                    'streamsPerIdentity', 'streamsPerProcess',
+                    'heartbeatSeconds', 'clientAddress',
+                    'mailTransport', 'mailStreams',
+                ]);
+                assertNotMatch(text, new RegExp(apiKey));
+                assertNotMatch(text, new RegExp(signingKey));
+                assertNotMatch(failure, new RegExp(apiKey));
+                assertNotMatch(failure, new RegExp(signingKey));
+            });
         });
 
         // Boot's gates as the api login, on one schema the
@@ -1313,6 +1592,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                     FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                     ...mailEnvOver(join(ground, 'fa-outbox')),
                 }, ['--allow-write=' + ground]);

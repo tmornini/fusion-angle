@@ -70,6 +70,7 @@ function held(
 function expectLands(
     state: InvitationState,
     type: MembershipType,
+    at: string = LATER,
 ) {
     return {
         kind: 'lands' as const,
@@ -79,7 +80,7 @@ function expectLands(
             identity_id: I,
             type,
             state,
-            at: LATER,
+            at,
         },
     };
 }
@@ -303,7 +304,7 @@ Deno.test('an admin retypes an accepted membership', () => {
                 at: LATER,
             },
         ),
-        expectLands('accepted', 'admin'),
+        expectLands('accepted', 'admin', AT),
     );
     assertEquals(
         membershipTransition(
@@ -313,7 +314,7 @@ Deno.test('an admin retypes an accepted membership', () => {
                 at: LATER,
             },
         ),
-        expectLands('accepted', 'member'),
+        expectLands('accepted', 'member', AT),
     );
     assertEquals(
         membershipTransition(
@@ -323,6 +324,73 @@ Deno.test('an admin retypes an accepted membership', () => {
             },
         ),
         expectRefused('accepted', 'accepted', 'admin'),
+    );
+});
+
+const BEFORE = '2001-01-01T00:00:00.000000Z';
+
+// Every row of the table that has a head, as the request
+// that takes it.
+const HEAD_ROWS: readonly [
+    MembershipActor, InvitationState, InvitationState,
+    MembershipType | undefined,
+][] = [
+    ['admin', 'declined', 'pending', 'member'],
+    ['admin', 'revoked', 'pending', 'member'],
+    ['admin', 'removed', 'pending', 'member'],
+    ['invitee', 'pending', 'accepted', undefined],
+    ['invitee', 'pending', 'declined', undefined],
+    ['admin', 'pending', 'revoked', undefined],
+    ['admin', 'accepted', 'removed', undefined],
+    ['admin', 'accepted', 'accepted', 'admin'],
+    ['admin', 'removed', 'accepted', 'member'],
+];
+
+Deno.test('a move dated before its head lands with the'
+    + ' head\'s date', () => {
+    for (const [actor, from, to, type] of HEAD_ROWS) {
+        const outcome = membershipTransition(
+            actor, NAME, held(from), {
+                state: to,
+                ...(type === undefined ? {} : { type }),
+                at: BEFORE,
+            },
+        );
+        assertEquals(outcome.kind, 'lands', from + to);
+        if (outcome.kind === 'lands') {
+            assertEquals(outcome.next.at, AT, from + to);
+        }
+    }
+});
+
+Deno.test('a later move keeps its own date', () => {
+    for (const [actor, from, to, type] of HEAD_ROWS) {
+        if (from === 'accepted' && to === 'accepted') continue;
+        const outcome = membershipTransition(
+            actor, NAME, held(from), {
+                state: to,
+                ...(type === undefined ? {} : { type }),
+                at: LATER,
+            },
+        );
+        assertEquals(outcome.kind, 'lands', from + to);
+        if (outcome.kind === 'lands') {
+            assertEquals(outcome.next.at, LATER, from + to);
+        }
+    }
+});
+
+Deno.test('a retype keeps the date its seat began with', () => {
+    const outcome = membershipTransition(
+        'admin', NAME, held('accepted', 'member'), {
+            state: 'accepted',
+            type: 'admin',
+            at: LATER,
+        },
+    );
+    assertEquals(
+        outcome.kind === 'lands' ? outcome.next.at : null,
+        AT,
     );
 });
 

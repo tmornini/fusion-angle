@@ -239,9 +239,17 @@ async () => {
         assertStrictEquals(
             env.get('FA_PUBLIC_ORIGIN'), 'http://localhost:8080',
         );
-        // The key is the provider's, never a local stack's.
+        // The key and the streams are the provider's, never
+        // a local stack's: its outbox refuses them.
         assertStrictEquals(env.get('FA_MAIL_API_KEY'), undefined);
         assertStrictEquals(env.get('FA_MAIL_TRANSPORT'), undefined);
+        for (const name of [
+            'FA_MAIL_STREAM_SIGN_UP',
+            'FA_MAIL_STREAM_INVITATION',
+            'FA_MAIL_STREAM_PASSWORD_RESET',
+        ]) {
+            assertStrictEquals(env.get(name), undefined);
+        }
     });
 });
 
@@ -296,7 +304,8 @@ function serverService(): string {
 // there, and must exist before the stack starts (a bind
 // of a missing source is refused, never made as root).
 // Every mail name is required and none defaulted; the key
-// is no compose name at all.
+// and the streams, which the outbox refuses, are no compose
+// name at all.
 Deno.test('compose binds the minted outbox where the server writes',
 () => {
     const server = serverService();
@@ -320,6 +329,7 @@ Deno.test('compose binds the minted outbox where the server writes',
     );
     const compose = Deno.readTextFileSync('compose.yaml');
     assertEquals(compose.includes('FA_MAIL_API_KEY'), false);
+    assertEquals(compose.includes('FA_MAIL_STREAM_'), false);
     assertEquals(
         compose.match(/\$\{FA_MAIL_\w+:-|\$\{FA_PUBLIC_ORIGIN:-/g),
         null,

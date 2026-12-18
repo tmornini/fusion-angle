@@ -29,7 +29,6 @@ import {
     formInvitationSeedInput,
     humanMemberPiiSeedBody,
     identityCredentialSeedBody,
-    identityPersonSeedBody,
     mockFlowRecords,
     mockProjectFlows,
     mockStateFieldValues,
@@ -45,7 +44,11 @@ import {
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
-import { PASSWORD_TICKETS_ROUTE } from '../../api/request-auth.ts';
+import {
+    PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
+} from '../../api/request-auth.ts';
+import { seedAddress } from '../../api/mock-data/seed-address.ts';
 import { conditionalOf, routes } from '../../api/routes.ts';
 import type {
     Conditional,
@@ -1949,6 +1952,26 @@ function forgotRecipe(scene: WriteScene): Promise<PlannedWrite> {
     });
 }
 
+// Sign-up for an address no one holds, as the sign-in page's
+// sign-up mode asks (client/authentication.ts). The answer is
+// the same for any address; the mail it starts is no part of
+// the sample. The address is the seed's own mailbox, tagged,
+// so the mail reaches no stranger.
+function signUpRecipe(): Promise<PlannedWrite> {
+    return Promise.resolve({
+        kind: 'planned',
+        latch: UNLATCHED,
+        setup: [],
+        request: {
+            method: 'POST',
+            target: API_MOUNT + '/' + SIGN_UPS_ROUTE,
+            headers: [[CONTENT_TYPE, JSON_MEDIA_TYPE]],
+            body: JSON.stringify({ email: seedAddress('stranger') }),
+        },
+        pathIds: [],
+    });
+}
+
 // A service the organization admin creates, as the web app
 // does (client/service-members.ts): its identity, of kind
 // 'service', and its seat at the story organization.
@@ -2259,10 +2282,7 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/authorize', authorizeRecipe],
     ['POST authentication/token', refreshRecipe],
     ['POST ' + PASSWORD_TICKETS_ROUTE, forgotRecipe],
-    ['POST identities/', posting(() => ({
-        id: generateIdentifier(),
-        kind: identityPersonSeedBody()['kind'],
-    }))],
+    ['POST ' + SIGN_UPS_ROUTE, signUpRecipe],
     ['PUT identities/:id', seededDocumentPut],
     // A revocation of the caller's password: the seed's
     // credential, revoked now

@@ -731,15 +731,37 @@ const PINS: readonly Hit[] = [
     },
     { shape: 'grant', file: 'bin/build', name: 'FA_PORT' },
     { shape: 'grantVariable', file: 'bin/develop', name: 'FA_PORT' },
+    // Where a client's address is read has no default, so
+    // every supplier names it and every grant lists it.
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/boot.ts',
+        name: 'FA_CLIENT_ADDRESS',
+    },
     {
         shape: 'grant',
         file: 'bin/build',
-        name: 'FA_TRUSTED_PROXY_HOPS',
+        name: 'FA_CLIENT_ADDRESS',
     },
     {
         shape: 'grantVariable',
         file: 'bin/develop',
-        name: 'FA_TRUSTED_PROXY_HOPS',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'export',
+        file: 'bin/develop',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'composeEnvironment',
+        file: 'compose.yaml',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'envBag',
+        file: 'web-app/app/measure.ts',
+        name: 'FA_CLIENT_ADDRESS',
     },
     { shape: 'grant', file: 'bin/build', name: 'FA_GIT_SHA' },
     {
@@ -747,11 +769,15 @@ const PINS: readonly Hit[] = [
         file: 'bin/develop',
         name: 'FA_GIT_SHA',
     },
-    // Boot reads the four mail names under every transport,
-    // FA_MAIL_API_KEY among them, so each server is granted
-    // all four: an ungranted read is NotCapable.
+    // Boot reads the seven mail names under every transport,
+    // FA_MAIL_API_KEY and the streams among them, so each
+    // server is granted all seven: an ungranted read is
+    // NotCapable.
     ...['FA_MAIL_TRANSPORT', 'FA_MAIL_API_KEY', 'FA_MAIL_FROM',
-        'FA_PUBLIC_ORIGIN'].flatMap((name): Hit[] => [
+        'FA_PUBLIC_ORIGIN', 'FA_MAIL_STREAM_SIGN_UP',
+        'FA_MAIL_STREAM_INVITATION',
+        'FA_MAIL_STREAM_PASSWORD_RESET',
+    ].flatMap((name): Hit[] => [
         { shape: 'grant', file: 'bin/build', name },
         { shape: 'grantVariable', file: 'bin/develop', name },
     ]),

@@ -158,7 +158,8 @@ ENTRY
 
     # One binary holds serve, seed, and wipe, so it is granted
     # both logins' URLs; each verb reads its own. Serve reads
-    # the four mail names, the key under every transport.
+    # the seven mail names, the key and the three streams
+    # under every transport.
     # Its one file grant is fa-outbox, which deno resolves
     # against the directory the binary is launched from:
     # boot makes and examines it there, and an outbox
@@ -176,11 +177,13 @@ PGTARGET_SESSION_ATTRS,PGAPPNAME,PGTARGETSESSIONATTRS,\
 PGSSLMODE,PGCHANNELBINDING,PGCHANNEL_BINDING,PGMIN,\
 PGQUEUE_TIMEOUT,PGQUERY_TIMEOUT,PGCANCEL_TIMEOUT,\
 PGSCHEDULER,PGINFER,PGSLOT,\
-FA_JWT_HMAC_SIGNING_KEY,FA_PORT,FA_TRUSTED_PROXY_HOPS,FA_GIT_SHA,\
+FA_JWT_HMAC_SIGNING_KEY,FA_PORT,FA_CLIENT_ADDRESS,FA_GIT_SHA,\
 FA_NOTIFICATION_STREAMS_PER_IDENTITY,\
 FA_NOTIFICATION_STREAMS_PER_PROCESS,\
 FA_NOTIFICATION_HEARTBEAT_SECONDS,\
-FA_MAIL_TRANSPORT,FA_MAIL_API_KEY,FA_MAIL_FROM,FA_PUBLIC_ORIGIN \
+FA_MAIL_TRANSPORT,FA_MAIL_API_KEY,FA_MAIL_FROM,FA_PUBLIC_ORIGIN,\
+FA_MAIL_STREAM_SIGN_UP,FA_MAIL_STREAM_INVITATION,\
+FA_MAIL_STREAM_PASSWORD_RESET \
         ${TARGET_FLAG} \
         -o "$BUILD_DIR/fusion-angle" \
         "$BUILD_DIR/main.ts"

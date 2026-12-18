@@ -54,7 +54,6 @@ import {
     validateFlowUndoBody,
     validateIdeaConversionBody,
     validateIdeaDocumentBody,
-    validateIdentityCreateBody,
     validateIdentityDocumentBody,
     validateMembershipProfileEntity,
     validateCredentialRevocationBody,
@@ -83,7 +82,20 @@ import {
     pickBoolean,
     pickNumber,
     assertStorableAddress,
+    assertStorableText,
+    validateOrganizationEntity,
 } from './validators.ts';
+import {
+    AI_MEMBER_NAME_REFUSED,
+    BIO_REFUSED,
+    bioOf,
+    displayNameOf,
+    ORGANIZATION_NAME_REFUSED,
+    PERSON_NAME_REFUSED,
+    PHONE_REFUSED,
+    phoneOf,
+    SERVICE_MEMBER_NAME_REFUSED,
+} from '../shared/text-rules.ts';
 import {
     asWorkOrderFlowGraph,
     asStoredGraph,
@@ -110,7 +122,6 @@ import {
 } from './message-pair.ts';
 import type {
     MessagePair,
-    ParentSibling,
     ReceivedRequest,
     StateSibling,
 } from './message-pair.ts';
@@ -294,6 +305,7 @@ import {
     documentCollectionRoute,
     documentEditHandler,
     documentEntityRoute,
+    entityIdParam,
     documentPutHandler,
     documentSelect,
     documentVersionSelectRoute,
@@ -538,9 +550,13 @@ export function aiAgentDocumentEntityOf(
     document: DerivedDocument,
     _organization: Id,
 ): object {
+    // A PUT stores this over the incoming body (a stream
+    // family, api/document-family.ts), so the trim here is
+    // what stores the name trimmed.
     return {
         id: document.name,
         ...document.body,
+        name: pickString(document.body, 'name').trim(),
     };
 }
 // The ai-agents wiring row — the FOURTEENTH registered
@@ -562,9 +578,13 @@ export function serviceDocumentEntityOf(
     document: DerivedDocument,
     _organization: Id,
 ): object {
+    // A PUT stores this over the incoming body (a stream
+    // family, api/document-family.ts), so the trim here is
+    // what stores the name trimmed.
     return {
         id: document.name,
         ...document.body,
+        name: pickString(document.body, 'name').trim(),
     };
 }
 // The services wiring row: an organization's service member
@@ -1677,8 +1697,7 @@ export async function postObjectiveDocumentOp(
 // The wire body a synthesized PUT identities/:id carries:
 // `kind` alone, as every identity body is. The identity
 // kind is a server-supplied fact the caller pins, never
-// read off a request body — the ONE builder the
-// identity-create route and the seed share.
+// read off a request body — the builder the seed uses.
 export function identityDocumentBodyOf(
     kind: IdentityKind,
 ): Record<string, unknown> {
@@ -2606,14 +2625,16 @@ export async function postActualScoreDocumentOp(
 export const ADDRESS_FROZEN =
     'the address cannot be changed here';
 
-// The address a PII slot holds: '' when its head is absent
-// or a DELETE, else the head PUT's, normalized.
-function liveAddressOf(
+// What a PII slot holds: '' each when its head is absent or
+// a DELETE, else the head PUT's, normalized.
+function livePiiOf(
     id: Id,
     head: VisiblePair | null,
-): string {
-    if (head === null || head.method === 'DELETE') return '';
-    return piiEntityOf(id, headDocumentOf(head)).email;
+): Omit<IdentityPiiEntity, 'id'> {
+    if (head === null || head.method === 'DELETE') {
+        return { name: '', email: '', phone: '', bio: '' };
+    }
+    return piiEntityOf(id, headDocumentOf(head));
 }
 
 // The route's PUT. The address is frozen, since a changed
@@ -2628,7 +2649,12 @@ function liveAddressOf(
 // Whatever lands in between, a PUT can land only the
 // address that read saw, or '' where it saw none. An
 // address that is no mailbox is 400 before any read, so
-// that answer says nothing of what is stored.
+// that answer says nothing of what is stored. The name, the
+// phone, and the bio are judged last, each against what the
+// slot holds; the gate admits only the slot's self or an
+// organization admin, who may read it. '' is no name: a
+// slot that holds it may keep it, and no slot that holds a
+// name is emptied.
 export async function putIdentityPii(
     db: DbAdapter,
     id: Id,
@@ -2653,9 +2679,17 @@ export async function putIdentityPii(
         staleAnswerAhead(messagePair);
         return entity;
     }
-    if (entity.email !== liveAddressOf(id, head)) {
+    const live = livePiiOf(id, head);
+    if (entity.email !== live.email) {
         throw new ApiError(ADDRESS_FROZEN, HTTP_CONFLICT);
     }
+    assertStorableText(
+        entity.name, live.name, displayNameOf, PERSON_NAME_REFUSED,
+    );
+    assertStorableText(
+        entity.phone, live.phone, phoneOf, PHONE_REFUSED,
+    );
+    assertStorableText(entity.bio, live.bio, bioOf, BIO_REFUSED);
     return postIdentityPiiDocumentOp(
         db, id, body, actor, messagePair,
     );
@@ -2730,8 +2764,8 @@ export const KIND_FROZEN = 'the kind cannot be changed';
 // §13.2.2), as at the PII PUT: a latch the head read refuses
 // is answered as the statement answers it, and never
 // written. Nothing else writes over an identity's head: the
-// seed, the members statement, the invitation, and POST
-// identities/ each land a genesis. So the kind this read
+// seed, the members statement, and the invitation each land
+// a genesis. So the kind this read
 // sees is the kind of every head the statement can land
 // over.
 export async function putIdentityDocument(
@@ -2761,6 +2795,40 @@ export async function putIdentityDocument(
         throw new ApiError(KIND_FROZEN, HTTP_CONFLICT);
     }
     return postIdentityDocumentOp(db, id, body, actor, messagePair);
+}
+
+// An AI or service member's PUT: the family's miss first,
+// then a changed name is judged against the one the head
+// holds (assertStorableText).
+function memberDocumentEdit(
+    wiring: DocumentFamilyWiring,
+    refusal: string,
+): PutHandler {
+    const edit = documentEditHandler(wiring);
+    return async (
+        db, params, body, actor, messagePair, organization,
+        ...rest
+    ) => {
+        const head = await db.messagePairs.getHeadPair(
+            canonicalPath(
+                requireOrganization(organization),
+                '/' + wiring.family + '/',
+            ),
+            entityIdParam(wiring, params),
+        );
+        if (head !== null) {
+            assertStorableText(
+                pickString(withoutId(body), 'name').trim(),
+                pickString(headDocumentOf(head).body, 'name').trim(),
+                displayNameOf,
+                refusal,
+            );
+        }
+        return edit(
+            db, params, body, actor, messagePair, organization,
+            ...rest,
+        );
+    };
 }
 
 // AI-agent document write — message-plane only. It writes
@@ -3199,7 +3267,6 @@ export const WRITE_RESPONSE_SPECS:
             });
         },
     },
-    'identities/': { conditional: 'none' },
     // G3: identities/:id emits identityDocumentEntityOf
     // (GET derive).
     'identities/:id': documentWriteResponseSpec(IDENTITIES_WIRING),
@@ -3348,6 +3415,7 @@ export const WRITE_RESPONSE_SPECS:
     'authentication/token': { conditional: 'none' },
     'authentication/authorize': { conditional: 'none' },
     'authentication/password-tickets/': { conditional: 'none' },
+    'authentication/sign-ups/': { conditional: 'none' },
     'organizations/:id/invitations/': {
         conditional: 'none',
     },
@@ -3781,6 +3849,15 @@ async function passwordTicketRequestOffered(): Promise<never> {
     );
 }
 
+// Offer only: sign-up's arm in api.ts answers this pattern
+// before matched.post. Reaching this function is a wiring
+// bug.
+async function signUpRequestOffered(): Promise<never> {
+    throw new Error(
+        'sign-up is dispatched by its own arm',
+    );
+}
+
 // Offer only: the gate answers this pattern before it
 // matches a route. Reaching this function is a wiring
 // bug.
@@ -3824,7 +3901,9 @@ export async function postOrganizationDocumentOp(
 // request creates an organization. A claim organization
 // with no document is the head read's miss, 404, whichever
 // conditional the PUT carries (RFC 9110 §13.2.1); a foreign
-// path is the fence's 403 before this runs.
+// path is the fence's 403 before this runs. A rename is
+// judged after the miss, so a name says nothing of an
+// organization that is not there.
 async function putLiveOrganizationDocumentOp(
     db: DbAdapter,
     p: string[],
@@ -3832,7 +3911,13 @@ async function putLiveOrganizationDocumentOp(
     actor: Id,
     messagePair: MessagePair | undefined,
 ) {
-    await deriveOrganization(db, param(p, 0));
+    const live = await deriveOrganization(db, param(p, 0));
+    assertStorableText(
+        validateOrganizationEntity(withoutId(body)).name,
+        live.name,
+        displayNameOf,
+        ORGANIZATION_NAME_REFUSED,
+    );
     return postOrganizationDocumentOp(
         db, p, body, actor, messagePair,
     );
@@ -3890,35 +3975,6 @@ export const routes: Route[] = [
                     seated.has(head.name)),
                 'stateless',
             );
-        },
-        post: async (
-            db, _p, body, _actor, messagePair, organization,
-        ) => {
-            const org = requireOrganization(organization);
-            const b = validateIdentityCreateBody(body);
-            const identity: ParentSibling = {
-                method: 'PUT',
-                path: canonicalPath(org, '/identities/'),
-                name: b.id,
-                state: {
-                    ...identityDocumentEntityOf({
-                        name: b.id,
-                        messagePairId: b.id,
-                        method: 'PUT',
-                        body: identityDocumentBodyOf(b.kind),
-                    }, org),
-                },
-                condition: {
-                    kind: 'genesis', declarer: 'handler',
-                },
-            };
-            await runStateWrite(db, {
-                kind: 'siblings',
-                received: requirePair(messagePair),
-                siblings: [identity],
-                reader: { sees: 'whole' },
-                answer: { kind: 'created', location: b.id },
-            });
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)
@@ -4319,6 +4375,11 @@ export const routes: Route[] = [
     // generator advertises the verb.
     route('authentication/password-tickets/', {
         post: passwordTicketRequestOffered,
+    }),
+    // Sign-up, answered by its own arm in api.ts as forgot
+    // password is.
+    route('authentication/sign-ups/', {
+        post: signUpRequestOffered,
     }),
     // The gate answers the status route itself, ahead
     // of the Operation-ID and bearer checks (api.ts
@@ -5607,14 +5668,18 @@ export const routes: Route[] = [
     documentCollectionRoute(AI_AGENTS_WIRING),
     route('organizations/:id/ai-agents/:id', {
         select: documentSelect(AI_AGENTS_WIRING),
-        put: documentEditHandler(AI_AGENTS_WIRING),
+        put: memberDocumentEdit(
+            AI_AGENTS_WIRING, AI_MEMBER_NAME_REFUSED,
+        ),
     }),
     documentVersionsSelectRoute(AI_AGENTS_WIRING),
     documentVersionSelectRoute(AI_AGENTS_WIRING),
     documentCollectionRoute(SERVICES_WIRING),
     route('organizations/:id/services/:id', {
         select: documentSelect(SERVICES_WIRING),
-        put: documentEditHandler(SERVICES_WIRING),
+        put: memberDocumentEdit(
+            SERVICES_WIRING, SERVICE_MEMBER_NAME_REFUSED,
+        ),
     }),
     documentVersionsSelectRoute(SERVICES_WIRING),
     documentVersionSelectRoute(SERVICES_WIRING),

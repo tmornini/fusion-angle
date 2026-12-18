@@ -1202,9 +1202,14 @@ Deno.test(
         const token = await organizationToken();
         const operationId = generateIdentifier();
         const id = generateIdentifier();
-        const raw = '{"kind": "person","id": "'
-            + id + '"}';
-        const target = '/identities/?kept=1';
+        const organization = 'AjdvjuECVZEgZoFajaIEkg';
+        const raw = '{"kind": "create","id": "' + id + '",'
+            + '"record": {"organization_id": "'
+            + organization + '","name": "Kept",'
+            + '"description": "","position": 1},'
+            + '"attributes": [],"initialState": "active"}';
+        const target = '/organizations/' + organization
+            + '/record-types/?kept=1';
         const before = new Set(
             (await db.messagePairs.getAll())
                 .map((row) => row.id),
