@@ -354,6 +354,10 @@ async function runServe(
             build,
             await mailFor(mailEnv),
         );
+        // The listener stands before the line is written,
+        // so whoever reads the line may end the server at
+        // once.
+        installSigterm(() => running.close());
         Deno.stdout.writeSync(enc.encode(
             JSON.stringify({
                 at: logStampUtc(),
@@ -371,7 +375,6 @@ async function runServe(
                 ...listeningMailFieldsOf(mailEnv),
             }) + '\n',
         ));
-        installSigterm(() => running.close());
     } catch (error: unknown) {
         writeBootFailure(error, { gitSha: build.sha });
         return 1;
