@@ -6612,9 +6612,11 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '202',
                 line:
-                    'Accepted, whatever the address: when it names a person '
-                    + 'who holds it, a link to set a password is mailed ther'
-                    + 'e. The body is {}.',
+                    'Accepted, whatever the address: when it is the address '
+                    + 'of an account, a link to set a password is mailed the'
+                    + 're. A person invited who has not yet set a password i'
+                    + 's mailed nothing: the invitation\'s Resend or sign-up'
+                    + ' serves them. The body is {}.',
             },
             {
                 code: '400',

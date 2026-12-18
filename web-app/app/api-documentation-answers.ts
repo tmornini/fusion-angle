@@ -388,8 +388,11 @@ function classDefaultOf(facts: Facts): number {
 function successOf(facts: Facts, code: number): AnswerRule {
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
         return stated(code, 'Accepted, whatever the address: when'
-            + ' it names a person who holds it, a link to set a'
-            + ' password is mailed there. The body is {}.');
+            + ' it is the address of an account, a link to set a'
+            + ' password is mailed there. A person invited who has'
+            + ' not yet set a password is mailed nothing: the'
+            + ' invitation\'s Resend or sign-up serves them. The'
+            + ' body is {}.');
     }
     if (facts.pattern === SIGN_UPS_ROUTE) {
         return stated(code, 'Accepted, whatever the address: a'

@@ -747,7 +747,9 @@ async function pairsUnder(
         .length;
 }
 
-// A person with a name and an address of their own.
+// A person with a name, an address of their own, and an
+// account the forgot door mails: a seat in an organization of
+// their own, and no password credential yet.
 async function racedPerson(
     db: DbAdapter,
 ): Promise<{ readonly id: string; readonly email: string }> {
@@ -756,6 +758,7 @@ async function racedPerson(
     await seedPersonIdentity(db, id, {
         name: 'Raced', email, phone: '', bio: '',
     });
+    await seedSeat(db, generateIdentifier(), id, 'member');
     return { id, email };
 }
 

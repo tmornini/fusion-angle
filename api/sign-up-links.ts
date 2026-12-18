@@ -218,6 +218,23 @@ export type AddressStanding =
 const FREE: AddressStanding = { kind: 'free' };
 const ACCOUNT: AddressStanding = { kind: 'account' };
 
+// Whether a person has an account: a password credential of
+// any status, or an accepted seat. A person with neither was
+// made by an invitation and has proved nothing. The one
+// statement of who has an account: addressStandingOf asks it
+// of the person holding an address, and forgot password of
+// the person it would mail.
+export async function personHasAccount(
+    db: DbAdapter,
+    identityId: Id,
+): Promise<boolean> {
+    const password = latestPasswordCredential(
+        await deriveCredentialHeadsFor(db, identityId),
+    );
+    if (password !== null) return true;
+    return (await membershipsOfIdentity(db, identityId)).length > 0;
+}
+
 // Reads the live PII and its holder, then the holder's
 // kind, password credentials of any status, accepted seats,
 // and PII head, each only while every condition before it
@@ -236,13 +253,7 @@ export async function addressStandingOf(
     if (await deriveIdentityKind(db, identityId) !== 'person') {
         return ACCOUNT;
     }
-    const password = latestPasswordCredential(
-        await deriveCredentialHeadsFor(db, identityId),
-    );
-    if (password !== null) return ACCOUNT;
-    if ((await membershipsOfIdentity(db, identityId)).length > 0) {
-        return ACCOUNT;
-    }
+    if (await personHasAccount(db, identityId)) return ACCOUNT;
     const piiHead = await db.messagePairs.getHeadPair(
         identityPrefixFor(identityId), PII_DOCUMENT_NAME,
     );

@@ -6,6 +6,7 @@ import {
     type AuthMessagePairSeed,
 } from './message-pair.ts';
 import { identityByEmail } from './authentication.ts';
+import { personHasAccount } from './sign-up-links.ts';
 import {
     deriveIdentityKind,
     deriveIdentityPiiRows,
@@ -48,9 +49,12 @@ import { isMailbox, MAX_MAILBOX_LENGTH } from
 //
 // The work, after the answer: normalize the address, find
 // the identity sign-in would match, and when it is a person
-// with a live address, land the received request and a
-// ticket in one statement, then mail the link to the
-// address the person holds. Its outcome is logged by kind
+// with an account (personHasAccount) at a live address, land
+// the received request and a ticket in one statement, then
+// mail the link to the address the person holds. A person an
+// invitation made who has no account yet has no password to
+// forget and is mailed nothing: the invitation's Resend and
+// sign-up serve them. Its outcome is logged by kind
 // with the request id. No log line, error, or outcome holds
 // the address, the token, or the link: the one place a link
 // exists is the message handed to the sender.
@@ -74,8 +78,10 @@ const PASSWORD_TICKET_WORK = 'password ticket';
 const PASSWORD_TICKET_REQUEST_LOGGED = 'password ticket request';
 
 // What the work came to:
-//   no-match     the address names no person with a live
-//                address;
+//   no-match     the address names no person with an
+//                account at a live address: no one, a
+//                non-person, or a person an invitation made
+//                who has no account yet;
 //   not-landed   the statement did not land, so nothing was
 //                sent;
 //   sent, refused, unreachable
@@ -140,10 +146,13 @@ export function receivePasswordTicketRequest(
 }
 
 // The identity sign-in matches by this address
-// (identityByEmail), and its PII, when it is a person: a
-// listed PII slot is a live one, and the address is never
-// '', so it is a live address.
-async function personHolding(
+// (identityByEmail), and its PII, when it is a person with
+// an account: a listed PII slot is a live one, and the
+// address is never '', so it is a live address. The PII
+// rows are read once, here, so the work asks
+// personHasAccount, not addressStandingOf, which would read
+// them again.
+async function accountHolding(
     adapter: DbAdapter,
     address: string,
 ): Promise<IdentityPiiEntity | undefined> {
@@ -151,6 +160,9 @@ async function personHolding(
     const identityId = identityByEmail(rows, address);
     if (identityId === null) return undefined;
     if (await deriveIdentityKind(adapter, identityId) !== 'person') {
+        return undefined;
+    }
+    if (!await personHasAccount(adapter, identityId)) {
         return undefined;
     }
     return rows.find((row) => row.id === identityId);
@@ -166,7 +178,7 @@ async function ticketRequestOutcome(
     body: Record<string, unknown>,
     seed: AuthMessagePairSeed,
 ): Promise<TicketRequestOutcome> {
-    const person = await personHolding(adapter, address);
+    const person = await accountHolding(adapter, address);
     if (person === undefined) return 'no-match';
     const { id, name, email } = person;
     const ticket = await mintPasswordTicket();

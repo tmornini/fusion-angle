@@ -54,6 +54,7 @@ import { generateIdentifier } from
 import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import {
     TEST_COMMIT,
     TEST_GIT_SHA,
@@ -282,7 +283,8 @@ Deno.test('an authentication body over 4 KiB is 413 and is not'
 const PADDING_BYTES = 1_000_000;
 
 // A forgot-password POST with a megabyte of padding to `path`,
-// for a known address: the status it answers, and the pairs
+// for the address of an account, a seated person, which
+// forgot password mails: the status it answers, and the pairs
 // it stored, counted once the listener has closed, which waits
 // for the mail work whose write is the one that would land.
 async function paddedForgot(
@@ -291,9 +293,11 @@ async function paddedForgot(
     const adapter = memoryDbAdapter();
     await adapter.postSchemaCreation();
     const address = 'ann@example.com';
-    await seedPersonIdentity(adapter, generateIdentifier(), {
+    const ann = generateIdentifier();
+    await seedPersonIdentity(adapter, ann, {
         name: 'Ann', email: address, phone: '555-0100', bio: '',
     });
+    await seedSeat(adapter, generateIdentifier(), ann, 'member');
     const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
     const listener = await listenHttp({
         adapter,

@@ -61,8 +61,13 @@ function modeOfParam(asked: string | null): AuthMode {
 
 // The design's words (Pages): the same whatever the address,
 // so the page says nothing of whether an account uses it.
+// Forgot password mails an account alone, so the notice tells
+// a person invited who has set no password where their link
+// comes from.
 const FORGOT_NOTICE = 'If an account uses that address, a link'
-    + ' to set a password is on its way.';
+    + ' to set a password is on its way. If you were invited and'
+    + ' have not yet set a password, ask your organization admin'
+    + ' to send the invitation again.';
 const SIGN_UP_NOTICE = 'Check your email. We have sent a'
     + ' message to that address with what to do next.';
 const INVALID_EMAIL = 'Please enter a valid email address';

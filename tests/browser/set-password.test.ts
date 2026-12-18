@@ -44,8 +44,12 @@ import {
 } from '../../web-app/app/browser-drive.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
-import { seedPersonIdentity } from '../identity-fixtures.ts';
+import {
+    seedIdentityCredential,
+    seedPersonIdentity,
+} from '../identity-fixtures.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
+import { nowUtc } from '../../shared/types.ts';
 import {
     HTTP_ACCEPTED,
     HTTP_CONFLICT,
@@ -60,7 +64,9 @@ const browser = useBrowser();
 
 // The design's words (Pages).
 const NOTICE = 'If an account uses that address, a link to set'
-    + ' a password is on its way.';
+    + ' a password is on its way. If you were invited and have not'
+    + ' yet set a password, ask your organization admin to send the'
+    + ' invitation again.';
 const REFUSAL = 'This link is no longer valid. Ask for a new one.';
 // The page's words where the password is set and the sign-in
 // after it did not finish, and for a contended or throttled
@@ -515,9 +521,20 @@ function sentName(request: SentRequest | undefined): unknown {
 Deno.test('the server asks for a name; a blank one is no name',
 async () => {
     await withSignedOutPage('a name', async (page, origin) => {
-        await seedPersonIdentity(origin.db, generateIdentifier(), {
+        // An account with no name: a password and no seat.
+        // Forgot password mails an account alone.
+        const newcomer = generateIdentifier();
+        await seedPersonIdentity(origin.db, newcomer, {
             name: '', email: NEWCOMER_EMAIL, phone: '', bio: '',
         });
+        await seedIdentityCredential(
+            origin.db, newcomer, generateIdentifier(), {
+                identity_id: newcomer,
+                kind: 'password',
+                status: 'set',
+                at: nowUtc(),
+            },
+        );
         const link = await mailedLink(origin, NEWCOMER_EMAIL);
         assert(link.hash.endsWith('&name'), 'the link hints a name');
         // The hint is advisory: without it the page asks for
