@@ -11,14 +11,27 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import {
+    ACTIVE_ID,
+    answered,
+    fill,
+    historyHolds,
+    jsonBody,
+    MEMBER_NAME,
+    NOT_HIDDEN,
     type Origin,
     type Page,
     type PausedRequest,
     passwordOf,
+    recordConsole,
+    recordRequests,
     SECOND_EMAIL,
+    type SentRequest,
+    sentTo,
     signIn,
     startOrigin,
     stays,
+    TEXT_OF,
+    tokenAtRest,
     useBrowser,
     withAdminPage,
     withHeldRequests,
@@ -58,8 +71,6 @@ const CONTENDED = 'Your password was not set. Please try again.';
 const THROTTLED = 'Too many attempts. Wait a minute, then try again.';
 const ASKED_TOO_OFTEN = 'Too many requests. Wait a while, then try'
     + ' again.';
-const MEMBER_NAME = `document.querySelector('#sidebar-member-name')`
-    + `?.textContent?.trim() || null`;
 const ADMIN_NAME = 'Tony Stark';
 const SECOND_NAME = 'Sarah Chen';
 
@@ -78,19 +89,6 @@ const MAILED_LINK = new RegExp(
     String.raw`\S+/auth/set-password\.html`
     + String.raw`#token=[A-Za-z0-9_-]{43}(?:&name)?`,
 );
-
-const NOT_HIDDEN = (selector: string): string =>
-    `(() => {
-        const el = document.querySelector(${
-            JSON.stringify(selector)});
-        return !!el && !el.classList.contains('hidden');
-    })()`;
-
-const ACTIVE_ID = `document.activeElement?.id ?? ''`;
-
-const TEXT_OF = (selector: string): string =>
-    `(document.querySelector(${JSON.stringify(selector)})`
-    + `?.textContent?.trim() ?? '')`;
 
 // One origin and one signed-out page, released whatever the
 // body does.
@@ -113,69 +111,6 @@ async function withSignedOutPage(
             await origin.close();
         }
     })(), name);
-}
-
-// A request the page sent, as CDP saw it leave.
-type SentRequest = {
-    readonly method: string;
-    readonly url: string;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly postData: string;
-};
-
-// Every request the page sends while recording.
-function recordRequests(page: Page): {
-    readonly sent: SentRequest[];
-    off(): void;
-} {
-    const sent: SentRequest[] = [];
-    const off = page.session.client.on(
-        'Network.requestWillBeSent',
-        (params, sessionId) => {
-            if (sessionId !== page.session.sessionId) return;
-            const event = params as {
-                readonly request: {
-                    readonly method: string;
-                    readonly url: string;
-                    readonly headers: Record<string, string>;
-                    readonly postData?: string;
-                };
-            };
-            sent.push({
-                method: event.request.method,
-                url: event.request.url,
-                headers: event.request.headers,
-                postData: event.request.postData ?? '',
-            });
-        },
-    );
-    return { sent, off };
-}
-
-// The text of every console call the page makes while
-// recording.
-function recordConsole(page: Page): {
-    readonly lines: string[];
-    off(): void;
-} {
-    const lines: string[] = [];
-    const off = page.session.client.on(
-        'Runtime.consoleAPICalled',
-        (params, sessionId) => {
-            if (sessionId !== page.session.sessionId) return;
-            lines.push(JSON.stringify(params));
-        },
-    );
-    return { lines, off };
-}
-
-function sentTo(
-    sent: readonly SentRequest[],
-    path: string,
-): SentRequest[] {
-    return sent.filter(
-        (request) => new URL(request.url).pathname === path,
-    );
 }
 
 // The set-password link the forgot door mailed to `email`
@@ -238,64 +173,6 @@ function pageAddressOf(
     return origin.baseUrl + path + fragment;
 }
 
-async function fill(
-    page: Page,
-    selector: string,
-    value: string,
-): Promise<void> {
-    const filled = await page.evaluate<boolean>(`(() => {
-        const input = document.querySelector(${
-            JSON.stringify(selector)});
-        if (!input) return false;
-        input.focus();
-        input.value = ${JSON.stringify(value)};
-        input.dispatchEvent(
-            new Event('input', { bubbles: true }));
-        return true;
-    })()`);
-    assert(filled, `no field ${selector}`);
-}
-
-// Whether the token rests anywhere the page can reach: the
-// address, both storages, the cookies script can read, the
-// title, and the document.
-async function tokenAtRest(
-    page: Page,
-    token: string,
-): Promise<boolean> {
-    return await page.evaluate<boolean>(`(() => {
-        const token = ${JSON.stringify(token)};
-        const stored = (storage) => {
-            const parts = [];
-            for (let i = 0; i < storage.length; i += 1) {
-                const key = storage.key(i);
-                parts.push(key, storage.getItem(key));
-            }
-            return parts.join('\\n');
-        };
-        return [
-            location.href,
-            stored(localStorage),
-            stored(sessionStorage),
-            document.cookie,
-            document.title,
-            document.documentElement.outerHTML,
-        ].some((place) => place.includes(token));
-    })()`);
-}
-
-async function historyHolds(
-    page: Page,
-    token: string,
-): Promise<boolean> {
-    const history = await page.session.send(
-        'Page.getNavigationHistory',
-    ) as { readonly entries: ReadonlyArray<{ url: string }> };
-    return history.entries.some(
-        (entry) => entry.url.includes(token),
-    );
-}
-
 async function setPassword(
     page: Page,
     password: string,
@@ -304,16 +181,6 @@ async function setPassword(
     await fill(page, '#new-password', password);
     await fill(page, '#confirm-password', confirmation);
     await page.click('#submit-btn');
-}
-
-// The page's submit button is enabled again: the answer to
-// the last submission has been shown.
-async function answered(page: Page): Promise<void> {
-    await page.until(
-        `!document.querySelector('#submit-btn')`
-        + `?.hasAttribute('disabled')`,
-        'submit enabled',
-    );
 }
 
 async function forgotMode(page: Page): Promise<void> {
@@ -721,10 +588,6 @@ Deno.test('a named person told to name themself is asked again'
         }
     });
 });
-
-function jsonBody(value: unknown): string {
-    return btoa(JSON.stringify(value));
-}
 
 Deno.test('a contended, throttled, or failed redemption lets the'
     + ' person try again', async () => {

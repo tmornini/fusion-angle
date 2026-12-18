@@ -7,7 +7,7 @@ import { generateIdentifier } from
     '../../shared/identifier.ts';
 import { apiRequest, partBodiesOf } from '../http-fixtures.ts';
 import {
-    ADMIN_EMAIL, SECOND_EMAIL, adminToken, signIn,
+    ADMIN_EMAIL, MEMBER_NAME, SECOND_EMAIL, adminToken, signIn,
     startOrigin, useBrowser, type Origin,
 } from './fixtures.ts';
 import { registryUrl } from
@@ -15,9 +15,6 @@ import { registryUrl } from
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 
 const browser = useBrowser();
-const MEMBER_NAME =
-    `document.querySelector('#sidebar-member-name')`
-    + `?.textContent?.trim() || null`;
 
 // The seed's admin identity (Tony Stark) — a member of
 // every seeded org, so it always resolves for

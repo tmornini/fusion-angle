@@ -28,9 +28,13 @@ import {
 import { nowUtc } from '../../shared/types.ts';
 import { apiRequest, invitationLatched } from '../http-fixtures.ts';
 import {
+    ACTIVE_ID,
     adminToken,
+    fill,
+    MEMBER_NAME,
     type Origin,
     type Page,
+    TEXT_OF,
     useBrowser,
     withAdminPage,
     withHeldRequests,
@@ -77,17 +81,10 @@ const MAILED_LINK = new RegExp(
     String.raw`\S+/auth/set-password\.html`
     + String.raw`#token=[A-Za-z0-9_-]{43}(?:&name)?`,
 );
-const MEMBER_NAME = `document.querySelector('#sidebar-member-name')`
-    + `?.textContent?.trim() || null`;
-const ACTIVE_ID = `document.activeElement?.id ?? ''`;
 const REPORT = '#invite-member-report';
 const ACCEPT = '[data-invitation-action="accept"]';
 const DELIVERIES = '/deliveries/';
 const INVITATIONS = '/invitations/';
-
-const TEXT_OF = (selector: string): string =>
-    `(document.querySelector(${JSON.stringify(selector)})`
-    + `?.textContent?.trim() ?? '')`;
 
 const TOAST_SAYS = (words: string): string =>
     `[...document.querySelectorAll('.toast')].some(t =>`
@@ -165,24 +162,6 @@ async function sentRowOf(page: Page, email: string): Promise<string> {
         `the sent row for ${email}`,
     );
     return `#sent-invitations-list [data-invitation-id="${id}"]`;
-}
-
-async function fill(
-    page: Page,
-    selector: string,
-    value: string,
-): Promise<void> {
-    const filled = await page.evaluate<boolean>(`(() => {
-        const input = document.querySelector(${
-            JSON.stringify(selector)});
-        if (!input) return false;
-        input.focus();
-        input.value = ${JSON.stringify(value)};
-        input.dispatchEvent(
-            new Event('input', { bubbles: true }));
-        return true;
-    })()`);
-    assert(filled, `no field ${selector}`);
 }
 
 async function scrolledClick(page: Page, selector: string):
