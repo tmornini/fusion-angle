@@ -1160,16 +1160,6 @@ Each entry carries its oracle.
   produced that version, and a later type write leaves
   the older version's `record_type_etag` unchanged.
   Rank: 3 · VI · C2
-- Seed one bound Data Capture work order. A live
-  create binds, but the one seeded bound work order,
-  WO01, is Archive, so R14/WB11 have no seeded bound
-  Data Capture subject. Oracle: the mock seed includes
-  one bound Customer Onboarding work order at Data
-  Capture that the claim button (or a birth-claimed
-  seed row) can claim; a later walk can fill Company
-  Name and Contact Email and submit; the
-  gate-violation work order stays unbound.
-  Rank: 4 · I · C1
 - Class the ideas-list drop indicator. The walk of
   the build "Bind a genesis instance before WB11
   submit" (31 Oct) scored D37 BLOCKED: `buildIndicator`
@@ -3498,7 +3488,7 @@ measurement, and internal work.
   body is one the gate refuses today. Its cost is not
   measured: the memory seed loads in 1.7 s with a
   cheap hasher, and the gate adds validation and
-  authorization to each of 2,565 rows. Beyond the
+  authorization to each of 2,585 rows. Beyond the
   axiom it buys two things. The seed could no longer
   write a body the gate would refuse. And the API
   documentation generator could take a write sample's
@@ -3713,8 +3703,8 @@ measurement, and internal work.
   Rank: 4 · IV · C1
 - `postServiceDocumentOp` (`api/routes.ts:2844-2861`)
   and the AI op answer an entity and write nothing when
-  given no pair; `tests/mock-data-pairs.test.ts:84-175`'s
-  count addends do not sum to 2565. Oracle: the ops
+  given no pair; `tests/mock-data-pairs.test.ts:84-179`'s
+  count addends do not sum to 2585. Oracle: the ops
   refuse a missing pair, and the addends sum to
   `EXPECTED_MESSAGE_PAIR_COUNT`.
   Rank: 4 · IV · C1

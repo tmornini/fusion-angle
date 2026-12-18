@@ -461,7 +461,9 @@ not repeat the note in every case.
   work order box opens it bound and claimed by me at
   Data Capture. The box has no instance picker; do
   not invent one. `eOlNZpGQfmCdpSFWXGkzFQ` stays
-  unbound, and seeded bound WO01 is already Archive.
+  unbound. Seeded bound WO01 is already Archive; the
+  five seeded work orders waiting at Data Capture or
+  Review are bound, each to an empty instance.
   A value-bearing transition while unbound is 400,
   not 409; 409 is rebind. Opening does not claim.
 - R16: PASS if the Instances section lists at least
@@ -8918,10 +8920,12 @@ that reads a section opens its tab.
   (`validateRecordTransition` on CURRENT-node refs) is
   the durable covenant; CLI pins it; constraint
   failures still surface via
-  `WorkboxDetailPresenter.buildViolations` banner. Only
-  WO01 (`xqcXYHXBJJXcLkRYkRngKA`) is
-  instance-bound — `eOlNZpGQfmCdpSFWXGkzFQ`
-  stays unbound here (the seeded Customer
+  `WorkboxDetailPresenter.buildViolations` banner. WO01
+  (`xqcXYHXBJJXcLkRYkRngKA`) is instance-bound, and so
+  are the five other seeded work orders waiting at
+  Data Capture or Review, each to an empty instance
+  of its own — `eOlNZpGQfmCdpSFWXGkzFQ` alone
+  stays unbound here (WO01's seeded Customer
   Profile instance, Acme, already has values
   set).
   Pin: tests/adapters-record-transitions.test.ts
@@ -8938,7 +8942,11 @@ that reads a section opens its tab.
        tests/mock-data-records.test.ts 'seeded work
        orders are created before their flow's record
        join, so the gate-violation work order stays
-       unbound'; exploratory — the work order
+       unbound';
+       tests/mock-data-work-order-bindings.test.ts
+       'every seeded work order waiting at a step that
+       takes values is bound, but the gate-violation
+       work order'; exploratory — the work order
        box's disabled inputs; no bind prompt
 - [ ] **R14** Create a work order on Customer
   Onboarding from the Workbox. The create binds a
@@ -9003,6 +9011,8 @@ that reads a section opens its tab.
   control. The genesis Company Name is "Acme Corp";
   WB19a may have renamed it to "Walk Co B". Either
   name is this walk's instance, not a missing seed.
+  Five more seeded instances hold no values yet: each
+  belongs to a seeded work order waiting at a step.
   The empty "No instances yet" state is a
   real UI branch the CLI pin below decides; Customer
   Profile is never empty on this seed, so the
