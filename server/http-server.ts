@@ -48,6 +48,11 @@ import {
     type StatusComponents,
 } from './status-page.ts';
 import {
+    type ClientAddressSource,
+    type ClientNetwork,
+    clientNetworkOf,
+} from './client-address.ts';
+import {
     createAuthThrottle,
     isAuthenticationPath,
     isAuthThrottlePath,
@@ -124,7 +129,9 @@ export interface HttpListenOptions {
     readonly log?: RequestLog;
     readonly drainMs?: number;
     readonly apiStatusWaitMs?: number;
-    readonly trustedProxyHops?: string;
+    // Where a caller's address is read, for every count kept
+    // by client and the /status member that names it.
+    readonly clientAddress: ClientAddressSource;
     readonly commit: RunningCommit;
     // What the API's mail doors send through; close()
     // waits on its supervisor.
@@ -400,9 +407,14 @@ function jsonResponse(
     });
 }
 
+// The system's status, and the network the caller is
+// counted under, from the reading the throttle takes: the
+// release check of FA_CLIENT_ADDRESS. /api/status, the API's
+// own, names no caller.
 function statusDocument(
     commit: RunningCommit,
     components: StatusComponents,
+    client: ClientNetwork,
 ): {
     readonly status: number;
     readonly response: Response;
@@ -413,7 +425,11 @@ function statusDocument(
     const status = systemStatus.up
         ? HTTP_OK
         : HTTP_SERVICE_UNAVAILABLE;
-    const response = new Response(JSON.stringify(systemStatus), {
+    const callerStatus = {
+        ...systemStatus,
+        'counted-as': client.network,
+    };
+    const response = new Response(JSON.stringify(callerStatus), {
         status,
         headers: {
             'Content-Type':
@@ -799,6 +815,13 @@ async function dispatch(
     try {
         const url = new URL(request.url);
         const apiUrl = apiUrlOf(url);
+        const client = clientNetworkOf(
+            options.clientAddress,
+            remoteHostname(info.remoteAddr),
+            headerLine(requestHeaderOf(
+                request.headers, REQUEST_HEADERS.cfConnectingIp,
+            )),
+        );
         const body = await readCappedBody(
             request,
             bodyMaxBytesOf(apiUrl),
@@ -823,7 +846,9 @@ async function dispatch(
             );
             const components = { api: await askApiState() };
             const answered = wantJson
-                ? statusDocument(options.commit, components)
+                ? statusDocument(
+                    options.commit, components, client,
+                )
                 : await statusHtml(
                     options.commit,
                     components,
@@ -862,21 +887,7 @@ async function dispatch(
             if (isAuthThrottlePath(requestPathname)
                 && grantType !== 'refresh'
                 && grantType !== 'token-exchange'
-                && throttle.limited(
-                    remoteHostname(info.remoteAddr),
-                    headerLine(
-                        requestHeaderOf(
-                            request.headers,
-                            REQUEST_HEADERS.forwarded,
-                        ),
-                    ),
-                    headerLine(
-                        requestHeaderOf(
-                            request.headers,
-                            REQUEST_HEADERS.xForwardedFor,
-                        ),
-                    ),
-                )) {
+                && throttle.limited(client.network)) {
                 status = HTTP_TOO_MANY_REQUESTS;
                 response = jsonResponse(
                     HTTP_TOO_MANY_REQUESTS,
@@ -1008,9 +1019,7 @@ export function listenHttp(
     const drainMs = options.drainMs ?? DRAIN_TIMEOUT_MS;
     const apiStatusWaitMs = options.apiStatusWaitMs
         ?? API_STATUS_WAIT_MS;
-    const throttle = createAuthThrottle(
-        options.trustedProxyHops,
-    );
+    const throttle = createAuthThrottle(Date.now);
     const controller = new AbortController();
     // Deno.serve takes no request before onListen, so the
     // URL /status asks is fixed there, from the port

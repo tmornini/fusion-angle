@@ -11281,12 +11281,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11306,12 +11301,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11331,12 +11321,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },
@@ -11356,12 +11341,7 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
                 alternatives: [],
             },
             {
-                name: 'forwarded',
-                state: 'optional',
-                alternatives: [],
-            },
-            {
-                name: 'x-forwarded-for',
+                name: 'cf-connecting-ip',
                 state: 'optional',
                 alternatives: [],
             },

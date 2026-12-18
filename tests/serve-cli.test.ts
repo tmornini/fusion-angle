@@ -117,6 +117,21 @@ Deno.test('serve --help names the mail env to export', async () => {
     );
 });
 
+// The operator chooses where a client's address is read;
+// --help names the variable and both its values.
+Deno.test('serve --help names where a client address is read',
+async () => {
+    const result = await runServe(['--help']);
+    assertStrictEquals(result.status, 0);
+    for (
+        const text of [
+            'FA_CLIENT_ADDRESS', 'socket', 'header:cf-connecting-ip',
+        ]
+    ) {
+        assertStringIncludes(result.stdout, text);
+    }
+});
+
 Deno.test('serve missing FA_POSTGRES_API_URL exits 1',
 async () => {
     const result = await runServe(['bundle/', '8080']);

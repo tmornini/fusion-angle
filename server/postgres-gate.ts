@@ -33,6 +33,7 @@ import {
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
 } from './mail-refusals.ts';
+import { CLIENT_ADDRESS_MALFORMED } from './client-address.ts';
 
 export const STATEMENT_TIMEOUT_MS = 30_000;
 export const POOL_ACQUIRE_TIMEOUT_MS = 5_000;
@@ -225,6 +226,7 @@ const SAFE_BOOT_MESSAGES: ReadonlySet<string> = new Set([
     HEARTBEAT_SECONDS_MALFORMED,
     STREAMS_PER_IDENTITY_ABOVE_PROCESS,
     HEARTBEAT_NOT_BELOW_ACCESS_TTL,
+    CLIENT_ADDRESS_MALFORMED,
     // The mail refusals: each a constant that names a
     // variable and its rule and holds no value.
     MAIL_TRANSPORT_MALFORMED,

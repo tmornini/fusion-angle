@@ -19,6 +19,10 @@ import { mailOf, type Mail, type MailPurpose } from '../api/mail.ts';
 import { ACCESS_TTL_SECONDS } from '../api/token-lifetimes.ts';
 import { DRAIN_TIMEOUT_MS, listenHttp } from './http-server.ts';
 import {
+    type ClientAddressSource,
+    clientAddressSourceOf,
+} from './client-address.ts';
+import {
     mailSenderFor,
     prepareOutbox,
     readMailEnv,
@@ -76,7 +80,10 @@ export interface ListenEnv {
     readonly postgresUrl: string;
     readonly jwtHmacSigningKey: string;
     readonly port: number;
-    readonly trustedProxyHops: string | undefined;
+    // FA_CLIENT_ADDRESS as given, which the listening line
+    // names, and where it says to read a caller's address.
+    readonly clientAddress: string;
+    readonly clientAddressSource: ClientAddressSource;
     readonly notifications: NotificationLimits;
 }
 
@@ -151,15 +158,16 @@ export function readListenEnv(
             'FA_PORT must be an integer 1-65535',
         );
     }
-    const hops = read('FA_TRUSTED_PROXY_HOPS');
+    // No default: socket in production makes every visitor
+    // one client, and the header on an open port lets anyone
+    // choose their own count.
+    const clientAddress = requiredEnvBy('FA_CLIENT_ADDRESS', read);
     return {
         postgresUrl,
         jwtHmacSigningKey,
         port,
-        trustedProxyHops:
-            hops !== undefined && hops !== ''
-                ? hops
-                : undefined,
+        clientAddress,
+        clientAddressSource: clientAddressSourceOf(clientAddress),
         notifications: readNotificationLimits(read),
     };
 }
@@ -258,12 +266,7 @@ export async function boot(
             adapter,
             staticRoot,
             port: listenEnv.port,
-            ...(listenEnv.trustedProxyHops !== undefined
-                ? {
-                    trustedProxyHops:
-                        listenEnv.trustedProxyHops,
-                }
-                : {}),
+            clientAddress: listenEnv.clientAddressSource,
             commit: build,
             mail,
         });
@@ -364,6 +367,7 @@ async function runServe(
                     running.notifications.streamsPerProcess,
                 heartbeatSeconds:
                     running.notifications.heartbeatSeconds,
+                clientAddress: listenEnv.clientAddress,
                 ...listeningMailFieldsOf(mailEnv),
             }) + '\n',
         ));

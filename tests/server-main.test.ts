@@ -18,6 +18,7 @@ import {
     readMailEnv,
 } from '../server/mail-env.ts';
 import { listeningMailFieldsOf } from '../server/boot.ts';
+import { CLIENT_ADDRESS_MALFORMED } from '../server/client-address.ts';
 import { USAGE, dispatch } from '../server/main.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 import { scratchDirectories } from
@@ -241,6 +242,7 @@ function listenEnv(outbox: string): Record<string, string> {
         FA_NOTIFICATION_STREAMS_PER_IDENTITY: '16',
         FA_NOTIFICATION_STREAMS_PER_PROCESS: '1024',
         FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
+        FA_CLIENT_ADDRESS: 'socket',
         FA_MAIL_TRANSPORT: 'outbox:' + outbox,
         FA_MAIL_FROM: 'serve@localhost',
         FA_PUBLIC_ORIGIN: 'http://localhost:8099',
@@ -486,6 +488,43 @@ async () => {
         assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
     }
 });
+
+// A header a client may write, which no line may repeat.
+const CHOSEN_HEADER = 'x-client-chosen-header';
+
+// FA_CLIENT_ADDRESS has no default and two values. Each
+// refusal is serve's one error line, on stderr, naming the
+// build and never the value given.
+for (
+    const [what, value, message] of [
+        [
+            'an empty FA_CLIENT_ADDRESS', '',
+            'missing required env FA_CLIENT_ADDRESS',
+        ],
+        [
+            'a header a client may write',
+            'header:' + CHOSEN_HEADER,
+            CLIENT_ADDRESS_MALFORMED,
+        ],
+    ] as const
+) {
+    Deno.test('serve refuses ' + what + ' by name', async () => {
+        const run = await serveAlone(
+            builtProgram(headLog(TEST_GIT_SHA, 'Build')),
+            { FA_GIT_SHA: TEST_GIT_SHA, FA_CLIENT_ADDRESS: value },
+        );
+        assertStrictEquals(run.code, 1, run.stderr);
+        assertStrictEquals(run.stdout, '');
+        assertEquals(run.records, [{
+            at: run.records[0]?.['at'],
+            level: 'error',
+            message,
+            gitSha: TEST_GIT_SHA,
+        }]);
+        assertNotMatch(run.stderr, new RegExp(CHOSEN_HEADER));
+        assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
+    });
+}
 
 // A key no line may repeat.
 const MAIL_KEY = 'mail-key-that-reaches-no-log';

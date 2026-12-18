@@ -17,6 +17,7 @@ import {
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
     HTTP_SERVICE_UNAVAILABLE,
+    HTTP_TOO_MANY_REQUESTS,
     HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
 import {
@@ -63,6 +64,9 @@ const JSON_ASK = {
 
 const STATUS_SHA =
     '0123456789abcdef0123456789abcdef01234567';
+
+// What a caller of a socket listener on 127.0.0.1 counts as.
+const LOOPBACK = '127.0.0.1';
 
 // /status's wait for an API expected to answer. Generous, so
 // a loaded run never reads its answer as a timeout: the
@@ -217,6 +221,7 @@ async function withServer(
                 logs.push(line);
             },
             ...(handle !== undefined ? { handle } : {}),
+            clientAddress: 'socket' as const,
             commit,
             mail: recordingMail(),
             apiStatusWaitMs: apiStatusWaitMs ?? ANSWER_WAIT_MS,
@@ -360,6 +365,7 @@ async function paddedForgot(
         port: 0,
         host: '127.0.0.1',
         log: () => {},
+        clientAddress: 'socket',
         commit: TEST_COMMIT,
         mail: recordingMail(),
     });
@@ -963,6 +969,7 @@ async () => {
                 'git-sha': sha,
                 up: true,
                 components: { api: 'up' },
+                'counted-as': LOOPBACK,
             },
         );
         assertStrictEquals(
@@ -1028,6 +1035,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: true,
             components: { api: 'up' },
+            'counted-as': LOOPBACK,
         });
     }, { sha: STATUS_SHA });
     assertEquals(seen, [['GET', '/status', 'application/json']]);
@@ -1072,6 +1080,7 @@ async () => {
             up: true,
             components: { api: 'up' },
             'git-history': history,
+            'counted-as': LOOPBACK,
         });
         assertEquals(
             history.map(unaged),
@@ -1090,7 +1099,12 @@ Deno.test('GET /status names the commit by its subject',
 async () => {
     const subject = `<b>"it's" \\ \${x} é`;
     await withServer({}, undefined, async (base) => {
-        for (const path of ['/status', '/api/status']) {
+        for (
+            const [path, keys] of [
+                ['/status', ['counted-as']],
+                ['/api/status', []],
+            ] as const
+        ) {
             const res = await fetch(base + path, JSON_ASK);
             assertStrictEquals(res.status, HTTP_OK);
             const document = await res.json();
@@ -1099,7 +1113,7 @@ async () => {
             );
             assertEquals(
                 Object.keys(document),
-                ['git-sha', 'git-subject', 'up', 'components'],
+                ['git-sha', 'git-subject', 'up', 'components', ...keys],
             );
         }
         const page = await fetch(base + '/status');
@@ -1128,6 +1142,7 @@ async () => {
             'git-sha': sha,
             up: false,
             components: { api: 'down' },
+            'counted-as': LOOPBACK,
         });
         assertEquals(
             logs.map((line) => [
@@ -1167,6 +1182,7 @@ async () => {
                 'git-sha': STATUS_SHA,
                 up: false,
                 components: { api: 'timeout' },
+                'counted-as': LOOPBACK,
             });
             const page = await fetch(base + '/status');
             const html = await page.text();
@@ -1196,6 +1212,76 @@ async () => {
             await res.text();
         }
     }, { sha });
+});
+
+// FA_CLIENT_ADDRESS's release check: /status names the
+// network the edge's header counts the caller under, from the
+// one reading the throttle takes, and counts nothing, so it
+// may be asked any number of times.
+const STATUS_ASKS = 50;
+const SIGN_INS = 5;
+
+Deno.test('/status names the caller\'s own network', async () => {
+    const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
+    const listener = await listenHttp({
+        adapter: memoryDbAdapter(),
+        staticRoot: root,
+        port: 0,
+        host: '127.0.0.1',
+        handle: async () => Response.json({ up: true }),
+        log: () => {},
+        apiStatusWaitMs: ANSWER_WAIT_MS,
+        clientAddress: 'header',
+        commit: TEST_COMMIT,
+        mail: recordingMail(),
+    });
+    const base = 'http://127.0.0.1:' + String(listener.port);
+    const countedAs = async (
+        headers: Record<string, string>,
+    ): Promise<unknown> => {
+        const res = await fetch(base + '/status', {
+            headers: { ...headers, accept: 'application/json' },
+        });
+        assertStrictEquals(res.status, HTTP_OK);
+        return (await res.json())['counted-as'];
+    };
+    const signIn = async (): Promise<number> => {
+        const res = await fetchDiscardingBody(
+            base + '/api/authentication/authorize',
+            {
+                method: 'POST',
+                headers: { 'cf-connecting-ip': '203.0.113.7' },
+            },
+        );
+        return res.status;
+    };
+    try {
+        assertStrictEquals(
+            await countedAs({ 'cf-connecting-ip': '2001:db8:1:2::9' }),
+            '2001:db8:1:2::/64',
+        );
+        assertStrictEquals(
+            await countedAs({ 'x-forwarded-for': '203.0.113.9' }),
+            'unnamed',
+        );
+        for (let ask = 0; ask < STATUS_ASKS; ask += 1) {
+            assertStrictEquals(
+                await countedAs({ 'cf-connecting-ip': '203.0.113.7' }),
+                '203.0.113.7',
+            );
+        }
+        const statuses: number[] = [];
+        for (let n = 0; n <= SIGN_INS; n += 1) {
+            statuses.push(await signIn());
+        }
+        assertEquals(statuses, [
+            ...Array.from({ length: SIGN_INS }, () => HTTP_OK),
+            HTTP_TOO_MANY_REQUESTS,
+        ]);
+    } finally {
+        await listener.close();
+        await Deno.remove(root, { recursive: true });
+    }
 });
 
 Deno.test('POST /status is not the status document',
@@ -1317,6 +1403,7 @@ Deno.test(
                 'git-sha': STATUS_SHA,
                 up: true,
                 components: { api: 'up' },
+                'counted-as': LOOPBACK,
             });
         }, { sha: STATUS_SHA });
     },
@@ -1333,6 +1420,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: true,
             components: { api: 'up' },
+            'counted-as': LOOPBACK,
         });
     }, { sha: STATUS_SHA });
 });
@@ -1390,6 +1478,7 @@ async () => {
             'git-sha': STATUS_SHA,
             up: false,
             components: { api: 'down' },
+            'counted-as': LOOPBACK,
         });
         const page = await fetch(base + '/status');
         const html = await page.text();
@@ -1499,6 +1588,7 @@ async function drainingListener(
         port: 0,
         host: '127.0.0.1',
         log,
+        clientAddress: 'socket',
         commit: TEST_COMMIT,
         mail: {
             ...mail,

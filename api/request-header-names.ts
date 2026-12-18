@@ -1,8 +1,7 @@
 // The one place a request header is read by name. Every
 // header the product reads off a request is declared here,
 // once, with the surface that reads it; the two accessors
-// take a declaration, never a string. `forwarded` and
-// `x-forwarded-for` are set by proxies, not by clients.
+// take a declaration, never a string.
 
 import type { FieldLine } from '../shared/http-message/types.ts';
 import { CONTENT_TYPE } from '../shared/http-message/body.ts';
@@ -43,8 +42,9 @@ export const REQUEST_HEADERS = {
     requestId: { name: REQUEST_ID_HEADER, surface: 'endpoint' },
     contentLength: { name: CONTENT_LENGTH, surface: 'transport' },
     transferEncoding: { name: TRANSFER_ENCODING, surface: 'transport' },
-    forwarded: { name: 'forwarded', surface: 'transport' },
-    xForwardedFor: { name: 'x-forwarded-for', surface: 'transport' },
+    // Written by the platform's edge over whatever a client
+    // sent (server/client-address.ts).
+    cfConnectingIp: { name: 'cf-connecting-ip', surface: 'transport' },
     acceptEncoding: { name: 'accept-encoding', surface: 'site' },
     secFetchMode: { name: 'sec-fetch-mode', surface: 'site' },
     accept: { name: 'accept', surface: 'site' },

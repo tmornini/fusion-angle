@@ -129,13 +129,16 @@ function preconditionStatesOf(
     return PRECONDITION_STATES[conditionalOf(kind.routePattern, method)];
 }
 
-// The throttle reads the proxy lines on its own paths
+// Where FA_CLIENT_ADDRESS names the edge's header, the
+// throttle counts a caller by it on its own paths
 // (server/throttle.ts isAuthThrottlePath), except for a
 // refresh or a token exchange (server/http-server.ts
 // dispatch). api/ cannot import server/, so its paths are
 // AUTHENTICATION_ROUTES; tests/request-headers.test.ts pins
 // that the two agree.
-function proxyStateOf(kind: RequestKind): RequestHeaderState {
+function clientAddressStateOf(
+    kind: RequestKind,
+): RequestHeaderState {
     return AUTHENTICATION_ROUTES.has(kind.routePattern)
             && kind.grantType !== 'refresh'
             && kind.grantType !== 'token-exchange'
@@ -205,12 +208,8 @@ const HEADER_STATES: {
         stateOf: () => 'forbidden',
         alternatives: NO_ALTERNATIVES,
     },
-    forwarded: {
-        stateOf: proxyStateOf,
-        alternatives: NO_ALTERNATIVES,
-    },
-    xForwardedFor: {
-        stateOf: proxyStateOf,
+    cfConnectingIp: {
+        stateOf: clientAddressStateOf,
         alternatives: NO_ALTERNATIVES,
     },
     // The site keys are read outside the API: accept-encoding

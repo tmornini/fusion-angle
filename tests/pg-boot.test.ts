@@ -36,6 +36,7 @@ import {
     STREAMS_PER_PROCESS_MALFORMED,
     UTF8_REQUIRED,
 } from '../server/postgres-gate.ts';
+import { CLIENT_ADDRESS_MALFORMED } from '../server/client-address.ts';
 import { DRAIN_TIMEOUT_MS } from '../server/http-server.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { OPEN_FRAME } from '../shared/notification-frames.ts';
@@ -88,12 +89,17 @@ const NOTIFICATION_ENV = {
     FA_NOTIFICATION_HEARTBEAT_SECONDS: '20',
 } as const;
 
+// Where a served caller's address is read: the socket, as on
+// every stack but production's.
+const CLIENT_ADDRESS_ENV = { FA_CLIENT_ADDRESS: 'socket' } as const;
+
 // Everything readListenEnv reads, at a value it reads.
 const LISTEN_ENV: Readonly<Record<string, string>> = {
     FA_POSTGRES_API_URL: 'postgres://u@h/d',
     FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
     FA_PORT: '8080',
     ...NOTIFICATION_ENV,
+    ...CLIENT_ADDRESS_ENV,
 };
 
 // What readListenEnv refuses LISTEN_ENV with the given
@@ -265,6 +271,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_POSTGRES_API_URL',
     );
@@ -273,6 +280,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_JWT_HMAC_SIGNING_KEY',
     );
@@ -281,6 +289,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_POSTGRES_API_URL: 'postgres://x',
             FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'missing required env FA_PORT',
     );
@@ -290,6 +299,7 @@ Deno.test('readListenEnv requires the three secrets', () => {
             FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: 'nope',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name])),
         Error, 'FA_PORT must be an integer',
     );
@@ -297,11 +307,11 @@ Deno.test('readListenEnv requires the three secrets', () => {
         FA_POSTGRES_API_URL: 'postgres://x',
         FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
         FA_PORT: '8080',
-        FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
         ...NOTIFICATION_ENV,
+        ...CLIENT_ADDRESS_ENV,
     }[name]));
     assertStrictEquals(env.port, 8080);
-    assertStrictEquals(env.trustedProxyHops, '10.0.0.1');
+    assertStrictEquals(env.clientAddressSource, 'socket');
 });
 
 // RFC 7518 section 3.2: an HS256 key is at least 32 bytes,
@@ -329,19 +339,19 @@ Deno.test('readListenEnv reads by name, never the bag', () => {
             FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
             FA_PORT: '8080',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
         }[name];
     };
     const env = readListenEnv(read);
     assertStrictEquals(env.port, 8080);
-    assertStrictEquals(env.trustedProxyHops, undefined);
     assertEquals(seen.sort(), [
+        'FA_CLIENT_ADDRESS',
         'FA_JWT_HMAC_SIGNING_KEY',
         'FA_NOTIFICATION_HEARTBEAT_SECONDS',
         'FA_NOTIFICATION_STREAMS_PER_IDENTITY',
         'FA_NOTIFICATION_STREAMS_PER_PROCESS',
         'FA_PORT',
         'FA_POSTGRES_API_URL',
-        'FA_TRUSTED_PROXY_HOPS',
     ]);
 });
 
@@ -414,6 +424,53 @@ Deno.test('readListenEnv refuses a heartbeat as long as the access token',
         FA_NOTIFICATION_HEARTBEAT_SECONDS: '899',
     })[name]);
     assertStrictEquals(env.notifications.heartbeatSeconds, 899);
+});
+
+// FA_CLIENT_ADDRESS has no default, and names the socket or
+// the edge's one header, spelled as the edge's documentation
+// does: any other value would let a client choose its count.
+// FA_TRUSTED_PROXY_HOPS, which it replaced, is never read.
+Deno.test('readListenEnv requires where a client address is read',
+() => {
+    for (const absent of [undefined, '']) {
+        assertStrictEquals(
+            listenRefusal({ FA_CLIENT_ADDRESS: absent }),
+            'missing required env FA_CLIENT_ADDRESS',
+        );
+        assertStrictEquals(
+            listenRefusal({
+                FA_CLIENT_ADDRESS: absent,
+                FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
+            }),
+            'missing required env FA_CLIENT_ADDRESS',
+        );
+    }
+    for (const value of [
+        'Socket', 'header', 'header:x-forwarded-for',
+        'header:CF-Connecting-IP', ' socket',
+    ]) {
+        assertStrictEquals(
+            listenRefusal({ FA_CLIENT_ADDRESS: value }),
+            CLIENT_ADDRESS_MALFORMED,
+            value,
+        );
+    }
+    assertStrictEquals(
+        bootErrorMessage(new Error(CLIENT_ADDRESS_MALFORMED)),
+        CLIENT_ADDRESS_MALFORMED,
+    );
+    for (const [given, source] of [
+        ['socket', 'socket'],
+        ['header:cf-connecting-ip', 'header'],
+    ] as const) {
+        const env = readListenEnv((name) => ({
+            ...LISTEN_ENV,
+            FA_CLIENT_ADDRESS: given,
+            FA_TRUSTED_PROXY_HOPS: '10.0.0.1',
+        })[name]);
+        assertStrictEquals(env.clientAddress, given);
+        assertStrictEquals(env.clientAddressSource, source);
+    }
 });
 
 Deno.test('bootErrorMessage passes each notification refusal through',
@@ -627,6 +684,7 @@ Deno.test('boot refuses argv before connecting', async () => {
                 FA_JWT_HMAC_SIGNING_KEY: 'k'.repeat(64),
                 FA_PORT: '8080',
                 ...NOTIFICATION_ENV,
+                ...CLIENT_ADDRESS_ENV,
             }[name]),
             ['--seed-mock-data'],
         ),
@@ -653,6 +711,7 @@ async () => {
                 FA_PORT: '8080',
                 FA_GIT_SHA: TEST_GIT_SHA,
                 ...NOTIFICATION_ENV,
+                ...CLIENT_ADDRESS_ENV,
                 FA_GIT_COMMIT_LOG: otherBuildSha + ' 1795240408 Other',
             }[name]),
             [],
@@ -681,6 +740,7 @@ for (const absent of [
             FA_GIT_SHA: TEST_GIT_SHA,
             FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
             ...NOTIFICATION_ENV,
+            ...CLIENT_ADDRESS_ENV,
             ...mailEnvOver('/nowhere/fa-outbox'),
         };
         delete env[absent];
@@ -863,6 +923,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
@@ -902,6 +963,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                 };
                 const read = (name: string) => env[name];
                 const running = await boot(
@@ -971,6 +1033,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_PORT: String(held.addr.port),
                         FA_GIT_SHA: TEST_GIT_SHA,
                         ...NOTIFICATION_ENV,
+                        ...CLIENT_ADDRESS_ENV,
                     };
                     const read = (name: string) => env[name];
                     const build = await resolveBuild(
@@ -1017,6 +1080,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         FA_PORT: String(vacantPort()),
                         FA_GIT_SHA: TEST_GIT_SHA,
                         ...NOTIFICATION_ENV,
+                        ...CLIENT_ADDRESS_ENV,
                         FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                         ...mailEnvOver(join(ground, 'fa-outbox')),
                     }, ['--allow-write=' + ground]);
@@ -1048,11 +1112,13 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                         ],
                         [16, 1024, 20],
                     );
+                    assertStrictEquals(line['clientAddress'], 'socket');
                     assertStrictEquals(line['mailTransport'], 'outbox');
                     assertEquals(Object.keys(line), [
                         'at', 'level', 'message', 'port', 'gitSha',
                         'streamsPerIdentity', 'streamsPerProcess',
-                        'heartbeatSeconds', 'mailTransport',
+                        'heartbeatSeconds', 'clientAddress',
+                        'mailTransport',
                     ]);
                 }));
         });
@@ -1075,6 +1141,8 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    // Production's, and logged as given.
+                    FA_CLIENT_ADDRESS: 'header:cf-connecting-ip',
                     FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                     FA_MAIL_TRANSPORT: 'provider:postmark',
                     FA_MAIL_API_KEY: apiKey,
@@ -1111,11 +1179,14 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     'invitation': 'stream-two',
                     'password-reset': 'stream-three',
                 });
+                assertStrictEquals(
+                    line['clientAddress'], 'header:cf-connecting-ip',
+                );
                 assertEquals(Object.keys(line), [
                     'at', 'level', 'message', 'port', 'gitSha',
                     'streamsPerIdentity', 'streamsPerProcess',
-                    'heartbeatSeconds', 'mailTransport',
-                    'mailStreams',
+                    'heartbeatSeconds', 'clientAddress',
+                    'mailTransport', 'mailStreams',
                 ]);
                 assertNotMatch(text, new RegExp(apiKey));
                 assertNotMatch(text, new RegExp(signingKey));
@@ -1397,6 +1468,7 @@ if (OWNER_URL === undefined || OWNER_URL === '') {
                     FA_PORT: String(vacantPort()),
                     FA_GIT_SHA: TEST_GIT_SHA,
                     ...NOTIFICATION_ENV,
+                    ...CLIENT_ADDRESS_ENV,
                     FA_GIT_COMMIT_LOG: TEST_GIT_SHA + ' 1795240408',
                     ...mailEnvOver(join(ground, 'fa-outbox')),
                 }, ['--allow-write=' + ground]);

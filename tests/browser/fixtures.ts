@@ -432,6 +432,7 @@ export async function startOrigin(
         staticRoot,
         port: 0,
         host: '127.0.0.1',
+        clientAddress: 'socket',
         mail,
         ...http,
     });

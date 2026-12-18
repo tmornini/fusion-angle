@@ -4,8 +4,8 @@
 // once more for a grant_type it does not take — is driven
 // through handleRequest's gate on the memory backend, for every
 // declared header handleRequest reads: the endpoint and
-// transport declarations, less forwarded and x-forwarded-for,
-// which the server reads before handleRequest.
+// transport declarations, less cf-connecting-ip, which the
+// server reads before handleRequest.
 //
 // B(K) is a kind's baseline: each driven header in the form
 // its declared state is satisfied by. A required one is
@@ -138,11 +138,10 @@ const WEB_CLIENT = 'web';
 const ASSERTION_AUDIENCE = 'fusion-angle';
 const ASSERTION_TTL_SECONDS = 300;
 
-// The server reads these two before handleRequest
-// (server/http-server.ts), so no request made here shows them.
+// The server reads this one before handleRequest
+// (server/http-server.ts), so no request made here shows it.
 const SERVER_READ: ReadonlySet<string> = new Set<string>([
-    REQUEST_HEADERS.forwarded.name,
-    REQUEST_HEADERS.xForwardedFor.name,
+    REQUEST_HEADERS.cfConnectingIp.name,
 ]);
 
 const DRIVEN: readonly RequestHeaderDeclaration[] =

@@ -731,15 +731,37 @@ const PINS: readonly Hit[] = [
     },
     { shape: 'grant', file: 'bin/build', name: 'FA_PORT' },
     { shape: 'grantVariable', file: 'bin/develop', name: 'FA_PORT' },
+    // Where a client's address is read has no default, so
+    // every supplier names it and every grant lists it.
+    {
+        shape: 'requiredEnvBy',
+        file: 'server/boot.ts',
+        name: 'FA_CLIENT_ADDRESS',
+    },
     {
         shape: 'grant',
         file: 'bin/build',
-        name: 'FA_TRUSTED_PROXY_HOPS',
+        name: 'FA_CLIENT_ADDRESS',
     },
     {
         shape: 'grantVariable',
         file: 'bin/develop',
-        name: 'FA_TRUSTED_PROXY_HOPS',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'export',
+        file: 'bin/develop',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'composeEnvironment',
+        file: 'compose.yaml',
+        name: 'FA_CLIENT_ADDRESS',
+    },
+    {
+        shape: 'envBag',
+        file: 'web-app/app/measure.ts',
+        name: 'FA_CLIENT_ADDRESS',
     },
     { shape: 'grant', file: 'bin/build', name: 'FA_GIT_SHA' },
     {

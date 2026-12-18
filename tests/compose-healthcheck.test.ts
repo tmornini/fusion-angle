@@ -74,6 +74,15 @@ Deno.test('compose server is handed the ruled notification limits',
     }
 });
 
+// Compose publishes the server on loopback alone, so the
+// socket's peer is the client: no edge writes a header.
+Deno.test('compose server reads a client address off the socket',
+() => {
+    assert(
+        serviceLines('server').includes('FA_CLIENT_ADDRESS: socket'),
+    );
+});
+
 Deno.test(
     'compose server healthcheck fetches /status',
     async () => {

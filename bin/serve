@@ -10,6 +10,12 @@ Usage: ./bin/serve dir/ port
   Requires FA_NOTIFICATION_STREAMS_PER_IDENTITY,
   FA_NOTIFICATION_STREAMS_PER_PROCESS, and
   FA_NOTIFICATION_HEARTBEAT_SECONDS; none has a default.
+  Requires FA_CLIENT_ADDRESS, where a client's address is
+  read, with no default: socket, the connection's peer, on
+  a port clients reach directly; header:cf-connecting-ip
+  only where every request reaches the port through
+  Cloudflare, which writes that header: on any other route
+  the client writes it.
   Requires dir/FA_GIT_SHA, the record ./bin/build writes.
   Requires the mail env, exported by the operator; serve
   sets none of it:

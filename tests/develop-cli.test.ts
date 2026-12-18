@@ -203,7 +203,7 @@ async function runDevelop(
                 + 'mode=$(ls -ld "$outbox" 2>/dev/null'
                 + ' | cut -c1-10)\n'
                 + 'printf \'deno\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s'
-                + '\\t%s\\t%s\\t%s\\t%s\\t%s\\n\' \\\n'
+                + '\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\' \\\n'
                 + '    "${FA_POSTGRES_OWNER_URL-}" \\\n'
                 + '    "${FA_POSTGRES_OWNER_PASSWORD-}" \\\n'
                 + '    "${FA_JWT_HMAC_SIGNING_KEY-}" \\\n'
@@ -214,6 +214,7 @@ async function runDevelop(
                 + ',${FA_NOTIFICATION_HEARTBEAT_SECONDS-}" \\\n'
                 + '    "${FA_MAIL_TRANSPORT-}" "${FA_MAIL_FROM-}" \\\n'
                 + '    "${FA_PUBLIC_ORIGIN-}" "$mode" \\\n'
+                + '    "${FA_CLIENT_ADDRESS-}" \\\n'
                 + `    >> "${log}"\n`
                 + 'prev=""\n'
                 + 'for arg in "$@"; do\n'
@@ -575,6 +576,10 @@ Deno.test(
         assertStrictEquals(served[6], head);
         // The ruled limits, as the served process sees them.
         assertStrictEquals(served[8], '16,1024,20');
+        // A develop server is reached directly, so a client is
+        // the socket's peer.
+        assertStrictEquals(served[13], 'socket');
+        assert(grantedEnv(served).includes('FA_CLIENT_ADDRESS'));
         // Each child is granted its own login's URL alone.
         assert(grantedEnv(seed).includes('FA_POSTGRES_OWNER_URL'));
         assert(!grantedEnv(seed).includes('FA_POSTGRES_API_URL'));
@@ -604,7 +609,7 @@ Deno.test(
         // one directory it may write; every mail name is
         // minted over the ambient decoys.
         const outbox = `${run.sessionRoot}/outbox`;
-        assertEquals(served.slice(9), [
+        assertEquals(served.slice(9, 13), [
             `outbox:${outbox}`,
             'develop@localhost',
             'http://localhost:8080',
@@ -612,7 +617,8 @@ Deno.test(
         ]);
         for (const name of [
             'FA_MAIL_TRANSPORT', 'FA_MAIL_API_KEY', 'FA_MAIL_FROM',
-            'FA_PUBLIC_ORIGIN',
+            'FA_PUBLIC_ORIGIN', 'FA_MAIL_STREAM_SIGN_UP',
+            'FA_MAIL_STREAM_INVITATION', 'FA_MAIL_STREAM_PASSWORD_RESET',
         ]) {
             assert(grantedEnv(served).includes(name), name);
             assert(!grantedEnv(seed).includes(name), name);
