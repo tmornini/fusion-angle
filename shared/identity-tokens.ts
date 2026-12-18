@@ -66,9 +66,10 @@ function parentOf(
 }
 
 // The chain-wide revocation rows: one 'revoked' event per jti
-// ever seen in the chain, all at one instant. Shared by the
-// replay path of planRotation and the explicit revocation
-// operation — one truth for what "revoke the chain" appends.
+// ever seen in the chain, all at one instant, whatever each
+// jti's head already says. The explicit revocation operation
+// revokes every one of them; the replay path of planRotation
+// appends only those whose jti is not yet revoked.
 export function revocationAppends(
     heads: readonly IdentityTokenEntity[],
     chainId: string,
@@ -85,8 +86,9 @@ export function revocationAppends(
 // The lifecycle rows a refresh produces, decided purely. A LIVE
 // jti rotates (retire it, issue a successor in the chain); a
 // known but non-live jti is REPLAY (revoke every jti in the
-// chain); an unknown jti was never issued by us. The caller
-// supplies the new jti + timestamp and applies the appends.
+// chain not yet revoked); an unknown jti was never issued by
+// us. The caller supplies the new jti + timestamp and applies
+// the appends.
 export type RotationPlan =
     | {
         readonly kind: 'rotate';
@@ -151,10 +153,12 @@ export function planRotation(
             ],
         };
     }
+    // A replay revokes only what is not yet revoked, so
+    // replaying a wholly revoked chain appends nothing.
     return {
         kind: 'replay',
         appends: revocationAppends(
             heads, chainId, identityId, at,
-        ),
+        ).filter((event) => !isTokenRevoked(heads, event.jti)),
     };
 }
