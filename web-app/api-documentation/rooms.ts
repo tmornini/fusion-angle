@@ -6687,7 +6687,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The token request names an organization the subject is '
-                    + 'no member of, or a token exchange names an actor othe'
+                    + 'no member of, a token exchange names none for a subje'
+                    + 'ct with none, or a token exchange names an actor othe'
                     + 'r than its subject.',
             },
             {

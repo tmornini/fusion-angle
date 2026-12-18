@@ -1,16 +1,25 @@
-import { assertRejects, assertStrictEquals } from '@std/assert';
+import {
+    assert,
+    assertEquals,
+    assertRejects,
+    assertStrictEquals,
+} from '@std/assert';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { inPageContext } from './in-page-facade.ts';
-import { devToken } from './token-fixtures.ts';
+import { devToken, reachableToken } from './token-fixtures.ts';
 import { principalFromToken } from '../api/access-token.ts';
 import {
+    postActiveOrganizationExchange,
     postOrganizationSessionExchange,
     shouldShowOrganizationSwitcher,
-    resolveActiveOrganization,
 } from '../client/organization-session.ts';
+import {
+    putIdentityDefaultOrganization,
+} from '../client/identity-default-organization.ts';
+import { compareIdentifiers } from '../shared/identifier.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { seedFixtureCredential } from './identity-fixtures.ts';
@@ -109,42 +118,95 @@ Deno.test('shouldShowOrganizationSwitcher only at two or more orgs', () => {
         true);
 });
 
-Deno.test('resolveActiveOrganization prefers a reachable persisted choice',
-() => {
-    assertStrictEquals(
-        resolveActiveOrganization(['AjdvjuECVZEgZoFajaIEkg'
-            , 'BBjWJsjYIDkTRKIIPrzWRw'], 'BBjWJsjYIDkTRKIIPrzWRw', null)
-            , 'BBjWJsjYIDkTRKIIPrzWRw');
-});
+// The person seated first at the higher organization id, so
+// an order by id would land them in the later seat; GONE is
+// no seat of theirs.
+const EARLIER_SEAT = '0AAAAAAAAAAAAAAAAAAAAA';
+const LATER_SEAT = 'BAAAAAAAAAAAAAAAAAAAAA';
+const GONE_SEAT = 'CAAAAAAAAAAAAAAAAAAAAA';
+const PERSON = 'XXZruirZyAOoRpNxaDnpSA';
 
-Deno.test('resolveActiveOrganization prefers a reachable identity default',
-() => {
-    assertStrictEquals(
-        resolveActiveOrganization(['AjdvjuECVZEgZoFajaIEkg'
-            , 'BBjWJsjYIDkTRKIIPrzWRw'], null, 'BBjWJsjYIDkTRKIIPrzWRw')
-            , 'BBjWJsjYIDkTRKIIPrzWRw');
-});
+async function seatedTwice(): Promise<MemoryDbAdapter> {
+    assert(compareIdentifiers(LATER_SEAT, EARLIER_SEAT) < 0);
+    const db = memoryDbAdapter();
+    await db.postSchemaCreation();
+    await seedFixtureCredential(db, PERSON);
+    for (const [organization, at] of [
+        [EARLIER_SEAT, '2026-06-04T00:00:00.000000Z'],
+        [LATER_SEAT, '2026-06-05T00:00:00.000000Z'],
+    ] as const) {
+        await seedOrganizationDocument(db, organization, organization);
+        await seedSeat(db, organization, PERSON, 'member', at);
+    }
+    return db;
+}
 
-Deno.test('resolveActiveOrganization falls back to the first reachable',
-() => {
-    assertStrictEquals(
-        resolveActiveOrganization(['AjdvjuECVZEgZoFajaIEkg'
-            , 'BBjWJsjYIDkTRKIIPrzWRw'], null, null)
-            , 'AjdvjuECVZEgZoFajaIEkg');
-    assertStrictEquals(
-        resolveActiveOrganization(['AjdvjuECVZEgZoFajaIEkg'
-            , 'BBjWJsjYIDkTRKIIPrzWRw'], 'stale', '9')
-            , 'AjdvjuECVZEgZoFajaIEkg');
-});
-
-Deno.test('resolveActiveOrganization returns a single membership directly',
-() => {
-    assertStrictEquals(
-        resolveActiveOrganization(
-            ['BBjWJsjYIDkTRKIIPrzWRw'], null, null,
-        ),
-        'BBjWJsjYIDkTRKIIPrzWRw',
+// Scope a signed-in person's flat session as boot does, with
+// the browser's saved choice; answer where the token landed.
+async function bootLandsIn(
+    db: MemoryDbAdapter,
+    saved: string | null,
+): Promise<string> {
+    const flat = await reachableToken(
+        PERSON, [EARLIER_SEAT, LATER_SEAT],
     );
-    assertStrictEquals(resolveActiveOrganization(['BBjWJsjYIDkTRKIIPrzWRw']
-        , 'AjdvjuECVZEgZoFajaIEkg', null), 'BBjWJsjYIDkTRKIIPrzWRw');
+    const scoped = await postActiveOrganizationExchange(
+        inPageContext(db, flat), flat, saved,
+    );
+    assert(scoped !== null);
+    assertStrictEquals(
+        principalFromToken(scoped.token).organization,
+        scoped.organization,
+    );
+    assertEquals(
+        scoped.organizations.map((o) => o.body().toValue().id),
+        [LATER_SEAT, EARLIER_SEAT],
+    );
+    return scoped.organization;
+}
+
+Deno.test('with no saved choice, a session lands in the earliest'
+    + ' seat, though its id is higher', async () => {
+    assertStrictEquals(
+        await bootLandsIn(await seatedTwice(), null), EARLIER_SEAT,
+    );
+});
+
+Deno.test('a saved choice that is a seat is where a session lands',
+async () => {
+    assertStrictEquals(
+        await bootLandsIn(await seatedTwice(), LATER_SEAT),
+        LATER_SEAT,
+    );
+});
+
+Deno.test('a saved choice that is no seat lands where the server'
+    + ' says', async () => {
+    assertStrictEquals(
+        await bootLandsIn(await seatedTwice(), GONE_SEAT),
+        EARLIER_SEAT,
+    );
+});
+
+Deno.test('with no saved choice, a session lands in the chosen'
+    + ' default', async () => {
+    const db = await seatedTwice();
+    const flat = await reachableToken(
+        PERSON, [EARLIER_SEAT, LATER_SEAT],
+    );
+    await putIdentityDefaultOrganization(
+        inPageContext(db, flat), LATER_SEAT,
+    );
+    assertStrictEquals(await bootLandsIn(db, null), LATER_SEAT);
+});
+
+Deno.test('a person with no seat exchanges nothing', async () => {
+    const db = await memberOf([]);
+    const flat = await reachableToken(PERSON, []);
+    assertStrictEquals(
+        await postActiveOrganizationExchange(
+            inPageContext(db, flat), flat, null,
+        ),
+        null,
+    );
 });

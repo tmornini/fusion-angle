@@ -35,13 +35,10 @@ import type {
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
 import {
-    resolveActiveOrganization,
+    postActiveOrganizationExchange,
     postOrganizationSessionExchange,
     ACTIVE_ORGANIZATION_ID,
 } from '../../client/organization-session.ts';
-import {
-    getIdentityDefaultOrganization,
-} from '../../client/identity-default-organization.ts';
 import {
     nowEpochSeconds,
 } from '../../shared/types.ts';
@@ -126,12 +123,12 @@ function bounceTo(
 // already scoped to a reachable tenant, or a flat token
 // whose organizations claim contains the persisted choice,
 // ends here with no GETs (null = sidebar self-fetches).
-// Otherwise walk today's path: enumerate reachable
-// organizations, resolve the active one (persisted, else
-// the identity's default, else the first reachable), and
-// exchange. Empty walk rows = unscoped. Callers that need
-// a bounce decision treat empty reachable as fail;
-// auth-exempt pages degrade anonymously.
+// Otherwise walk: enumerate reachable organizations and
+// exchange, naming the persisted choice while it is one of
+// them, and otherwise none, so the server scopes the token to
+// where the person lands. Empty walk rows = unscoped.
+// Callers that need a bounce decision treat empty reachable
+// as fail; auth-exempt pages degrade anonymously.
 async function scopeBootToActiveOrganization(
 ): Promise<
     readonly HttpMessage<OrganizationEntity>[] | null
@@ -163,35 +160,19 @@ async function scopeBootToActiveOrganization(
         );
         return null;
     }
-    const ctx = sessionContext();
-    // getIdentityDefaultOrganization returns null when no
-    // default is set (never throws on absence) — both reads
-    // are independent and join before the empty-reachable
-    // guard and the exchange.
-    const [
-        organizations, defaultOrganization,
-    ] = await Promise.all([
-        getOrganizations(ctx),
-        getIdentityDefaultOrganization(ctx),
-    ]);
-    const reachable = organizations.map(
-        o => o.body().toValue().id,
-    );
-    if (reachable.length === 0) return [];
-    const active = resolveActiveOrganization(
-        reachable,
+    const scoped = await postActiveOrganizationExchange(
+        sessionContext(),
+        getClient().getSessionToken(),
         getPreference(ACTIVE_ORGANIZATION_ID),
-        defaultOrganization,
     );
-    getClient().putSessionToken(
-        await postOrganizationSessionExchange(
-            ctx, getClient().getSessionToken(), active));
+    if (scoped === null) return [];
+    getClient().putSessionToken(scoped.token);
     await handOverLiveUpdates();
-    putPreference(ACTIVE_ORGANIZATION_ID, active);
+    putPreference(ACTIVE_ORGANIZATION_ID, scoped.organization);
     // Pre/post-exchange rows equal: getOrganizations is
     // identity-scoped (membership filter), not
     // organization-fenced.
-    return organizations;
+    return scoped.organizations;
 }
 
 // Best-effort scoping for an auth-EXEMPT page that still

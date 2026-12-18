@@ -1,4 +1,9 @@
 import type { RequestContext } from './request-context.ts';
+import type { Id, OrganizationEntity } from '../shared/types.ts';
+import type { HttpMessage } from
+    '../shared/http-message/http-message.ts';
+import { principalFromToken } from
+    '../shared/access-token-decode.ts';
 import {
     STORAGE_KEY_ACTIVE_ORGANIZATION_ID,
 } from './session-storage-keys.ts';
@@ -6,6 +11,7 @@ import {
     authParam,
     refusedDoor,
 } from './authentication.ts';
+import { getOrganizations } from './organizations.ts';
 
 // localStorage slot for the active organization id — the
 // CLIENT-side org vessel. We persist the org id, NEVER the
@@ -16,23 +22,24 @@ import {
 export const ACTIVE_ORGANIZATION_ID =
     STORAGE_KEY_ACTIVE_ORGANIZATION_ID;
 
-// Exchange the held bearer for a token scoped to `org` via the
-// real OAuth token-exchange (RFC 8693 self-delegation: subject
-// == actor == the caller). The server fences on membership — a
-// non-member exchange is a 403 that mints nothing, surfaced
-// here as a thrown error. Returns the org-scoped access token;
-// the caller installs it as the per-tab session, kept free of
-// that global side effect so it stays testable (mirrors
-// postPasswordLogin).
+// Exchange the held bearer for a token scoped to
+// `organization` via the real OAuth token-exchange (RFC 8693
+// self-delegation: subject == actor == the caller), or, where
+// it is null, to the identity's default, which the server
+// resolves. The server fences on membership — a non-member
+// exchange is a 403 that mints nothing, surfaced here as a
+// thrown error. Returns the scoped access token; the caller
+// installs it as the per-tab session, kept free of that global
+// side effect so it stays testable (mirrors postPasswordLogin).
 export async function postOrganizationSessionExchange(
     ctx: RequestContext,
     subjectToken: string,
-    organization: string,
+    organization: Id | null,
 ): Promise<string> {
     const answered = await ctx.POSTUnauthenticated(
         'authentication/token', {
             grant_type: 'token-exchange',
-            organization: organization,
+            ...(organization === null ? {} : { organization }),
         },
         [[
             'authorization',
@@ -58,23 +65,40 @@ export function shouldShowOrganizationSwitcher(
     return organizations.length >= 2;
 }
 
-// Boot ALWAYS resolves an active org from the reachable set:
-// the persisted per-tab choice if still reachable, else the
-// identity's default (its set choice, else primary membership —
-// resolved server-side), else the first reachable. A single-org
-// member always lands in their org.
-export function resolveActiveOrganization(
-    reachable: readonly string[],
-    persisted: string | null,
-    identityDefault: string | null,
-): string {
-    if (persisted !== null
-        && reachable.includes(persisted)) {
-        return persisted;
+// A flat session, scoped: the token, the organization it names,
+// and the identity's live seats as getOrganizations reads them.
+export interface ActiveOrganizationSession {
+    readonly token: string;
+    readonly organization: Id;
+    readonly organizations: readonly HttpMessage<OrganizationEntity>[];
+}
+
+// Scope a flat session, at boot and in recovery. The exchange
+// names `chosen` — the browser's saved choice, or a recovering
+// request's own organization — while it is still a seat, and
+// otherwise names none, so the server scopes the token to where
+// the person lands (identityDefaultOrganization): the chosen
+// default while it is a seat, else the earliest seat. That rule
+// has one home, and the client keeps no copy of it. An
+// identity with no seat exchanges nothing: null.
+export async function postActiveOrganizationExchange(
+    ctx: RequestContext,
+    flatToken: string,
+    chosen: Id | null,
+): Promise<ActiveOrganizationSession | null> {
+    const organizations = await getOrganizations(ctx);
+    const reachable = organizations.map(o => o.body().toValue().id);
+    if (reachable.length === 0) return null;
+    const token = await postOrganizationSessionExchange(
+        ctx, flatToken,
+        chosen !== null && reachable.includes(chosen) ? chosen : null,
+    );
+    const organization = principalFromToken(token).organization;
+    if (organization === undefined) {
+        throw new Error(
+            'a session exchange answered a token scoped to no'
+            + ' organization',
+        );
     }
-    if (identityDefault !== null
-        && reachable.includes(identityDefault)) {
-        return identityDefault;
-    }
-    return reachable[0]!;
+    return { token, organization, organizations };
 }

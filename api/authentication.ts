@@ -189,6 +189,10 @@ const REFRESH_OUTLIVES_SESSION =
 const REFRESH_IS_NO_EXCHANGE_SUBJECT =
     'refresh token is not an exchange subject';
 
+// An exchange naming no organization, by a subject seated in
+// none: there is nowhere to scope its token.
+const SUBJECT_HAS_NO_SEAT = 'subject is a member of no organization';
+
 // A set-password ticket's refusal, as the door's result
 // carries it: this, then the verdict's kind.
 const INVALID_TICKET = 'invalid ticket: ';
@@ -482,7 +486,9 @@ export async function subjectOrganizations(
         .organizations;
 }
 
-// The org a flat (un-exchanged) token resolves to, server-side:
+// The org a flat (un-exchanged) token resolves to, server-side,
+// and the one an exchange naming none is scoped to — where a
+// person with no saved choice lands at sign-in:
 // the SET default-organization document if that organization
 // is an accepted membership, else PRIMARY (earliest remaining join `at`,
 // lex organization id on tie), else null. The gate denies a
@@ -1405,18 +1411,26 @@ async function grantTokenExchange(
     const claims = await subjectClaims(
         adapter, subject,
     );
-    const organization =
+    const named =
         typeof body.organization === 'string'
             ? body.organization
             : '';
-    if (organization !== '') {
-        if (!claims.organizations.includes(organization)) {
-            return failure(
-                HTTP_FORBIDDEN,
-                'subject is not a member of'
-                + ' the organization',
-            );
-        }
+    if (named !== '' && !claims.organizations.includes(named)) {
+        return failure(
+            HTTP_FORBIDDEN,
+            'subject is not a member of'
+            + ' the organization',
+        );
+    }
+    // An exchange that names no organization is scoped to
+    // where the subject lands (identityDefaultOrganization),
+    // so a browser with no choice of its own asks the one
+    // rule's one home rather than keep a copy of it.
+    const organization = named !== ''
+        ? named
+        : await identityDefaultOrganization(adapter, subject);
+    if (organization === null) {
+        return failure(HTTP_FORBIDDEN, SUBJECT_HAS_NO_SEAT);
     }
     const name = await nameFor(adapter, subject);
     const issued = await issueTokenPair(
@@ -1424,7 +1438,7 @@ async function grantTokenExchange(
         { kind: 'inherited', expiresAt: subjectV.claims.exp },
         subjectV.claims.credential,
         { sub: actor },
-        organization === '' ? undefined : organization,
+        organization,
         claims,
     );
     return {

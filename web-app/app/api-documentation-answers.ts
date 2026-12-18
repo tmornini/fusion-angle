@@ -614,7 +614,8 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
         && facts.pattern !== PASSWORD_TICKETS_ROUTE
     ) {
         return stated(HTTP_FORBIDDEN, 'The token request names an'
-            + ' organization the subject is no member of, or a'
+            + ' organization the subject is no member of, a token'
+            + ' exchange names none for a subject with none, or a'
             + ' token exchange names an actor other than its'
             + ' subject.');
     }

@@ -211,6 +211,15 @@ async function seatedWorld(name: string): Promise<World & {
     };
 }
 
+// Seat `id` in an organization of its own. An exchange that
+// names no organization is scoped to the subject's seat, and
+// refused to a subject with none.
+async function seatAlone(db: MemoryDbAdapter, id: Id): Promise<void> {
+    const organization = generateIdentifier();
+    await seedOrganizationDocument(db, organization, 'Own');
+    await seedSeat(db, organization, id, 'member', SEATED_AT);
+}
+
 // Every argument of every captured line, as one text each.
 function textsOf(calls: readonly unknown[][]): string[] {
     return calls.flat().map((argument) => Deno.inspect(argument, {
@@ -1140,6 +1149,7 @@ async function rotatedTimes(
 Deno.test('a session names the credential it was born from, and'
     + ' refresh and exchange copy it', async () => {
     const fx = await world('Ann');
+    await seatAlone(fx.db, fx.ann);
     const seeded = await currentCredentialId(fx.db, fx.ann);
     const authorized = await sent(fx, fx.db, signIn(ANN, OLD));
     assertStrictEquals(authorized.response.status, 200);
@@ -1262,6 +1272,7 @@ Deno.test('the redemption ends the other sessions', async () => {
 Deno.test('an access token from before a redemption cannot be'
     + ' exchanged after it', async () => {
     const fx = await world('Ann');
+    await seatAlone(fx.db, fx.ann);
     const session = await sessionOf(
         fx, (await sent(fx, fx.db, signIn(ANN, OLD))).response,
     );
@@ -1292,6 +1303,7 @@ Deno.test('an access token from before a redemption cannot be'
 Deno.test('an access token still renews by exchange after its'
     + ' chain is revoked', async () => {
     const fx = await world('Ann');
+    await seatAlone(fx.db, fx.ann);
     const session = await sessionOf(
         fx, (await sent(fx, fx.db, signIn(ANN, OLD))).response,
     );
@@ -1351,6 +1363,7 @@ Deno.test('a code held from before a redemption mints nothing'
 Deno.test('the session a redemption mints refreshes and'
     + ' exchanges', async () => {
     const fx = await world('Ann');
+    await seatAlone(fx.db, fx.ann);
     const token = await linkToken(fx);
     const redeemed = await sent(fx, fx.db, redemption(token, NEW, {}));
     const minted = await sessionOf(fx, redeemed.response);
@@ -1428,6 +1441,7 @@ Deno.test('a session that rotates under the redemption cannot'
 Deno.test('a session survives its own refreshes and another'
     + ' person\'s redemption', async () => {
     const fx = await world('Ann');
+    await seatAlone(fx.db, fx.ann);
     await personNamed(fx.db, 'Bo', BO);
     const session = await sessionOf(
         fx, (await sent(fx, fx.db, signIn(ANN, OLD))).response,
@@ -1537,6 +1551,7 @@ Deno.test('a token that names no credential is honored for a'
     const fx = await world('Ann');
     const service = generateIdentifier();
     await seedServiceIdentity(fx.db, service);
+    await seatAlone(fx.db, service);
     const honored = await sent(fx, fx.db, exchangeWith(
         await unnamedToken(service, generateIdentifier()),
     ));

@@ -19,13 +19,8 @@ import {
 } from './credential-resolution.ts';
 import type { SessionCredentials } from './session-credentials.ts';
 import { postSessionRefresh } from './session-refresh.ts';
-import { getOrganizations } from './organizations.ts';
 import {
-    getIdentityDefaultOrganization,
-} from './identity-default-organization.ts';
-import {
-    resolveActiveOrganization,
-    postOrganizationSessionExchange,
+    postActiveOrganizationExchange,
 } from './organization-session.ts';
 import type {
     HeaderFields,
@@ -560,47 +555,27 @@ async function refreshCredentials(
 }
 
 // Re-scope the freshly refreshed (org-agnostic) token to the
-// request's own org, resolving the target from the REACHABLE
-// set first so the exchange never targets a non-member org
-// (H13). Unlike boot, recovery neither reads nor writes the
+// request's own org while it is still a seat, read from the
+// REACHABLE set so the exchange never targets a non-member org
+// (H13), and otherwise to where the server says the person
+// lands. Unlike boot, recovery neither reads nor writes the
 // cross-tab ACTIVE_ORGANIZATION_ID preference: the target is the
 // vessel's verified org claim, so a recovering request stays in
 // the org it was operating in — and a background recovery never
-// clobbers the org another tab is viewing (F-109). A flat vessel
-// (no claim) falls back to the identity default, then the first
-// reachable.
+// clobbers the org another tab is viewing (F-109).
 async function rescopeToActiveOrganization(
     core: ClientCore,
     flatToken: string,
     requestOrganization: Id | undefined,
     operationId: string,
 ): Promise<void> {
-    const ctx = openRequestContext(
-        core, flatToken, false, operationId,
-    );
-    // Overlap independent rescope reads. Named delta: the
-    // default-organization read now fires (and can surface
-    // errors)
-    // on the empty-membership corner path too.
-    const [
-        organizations, defaultOrganization,
-    ] = await Promise.all([
-        getOrganizations(ctx),
-        getIdentityDefaultOrganization(ctx),
-    ]);
-    const reachable = organizations.map(
-        o => o.body().toValue().id,
-    );
-    if (reachable.length === 0) {
-        return;
-    }
-    const active = resolveActiveOrganization(
-        reachable,
+    const scoped = await postActiveOrganizationExchange(
+        openRequestContext(core, flatToken, false, operationId),
+        flatToken,
         requestOrganization ?? null,
-        defaultOrganization,
     );
-    core.session.putSessionToken(
-        await postOrganizationSessionExchange(ctx, flatToken, active));
+    if (scoped === null) return;
+    core.session.putSessionToken(scoped.token);
 }
 
 // The active org the session is scoped to. Post-boot the
