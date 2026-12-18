@@ -354,3 +354,20 @@ export async function identityMembershipHeads(
         );
     return headsAdmitting(heads, query);
 }
+
+export function storedMembership(
+    membership: MembershipEntity,
+): Record<string, unknown> {
+    const stored: Record<string, unknown> = {
+        id: membership.id,
+        organization_id: membership.organization_id,
+        identity_id: membership.identity_id,
+        type: membership.type,
+        state: membership.state,
+        at: membership.at,
+    };
+    if (membership.state === 'pending') {
+        stored['expires_at'] = membership.expires_at;
+    }
+    return stored;
+}

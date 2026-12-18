@@ -596,3 +596,12 @@ export async function deriveIdentityKindsOf(
     }
     return kinds;
 }
+
+// The identity whose live PII holds `email`: the first in id
+// order, the one sign-in matches by that address.
+export function holderOf(
+    rows: readonly IdentityPiiEntity[],
+    email: string,
+): IdentityPiiEntity | undefined {
+    return rows.find((person) => person.email === email);
+}

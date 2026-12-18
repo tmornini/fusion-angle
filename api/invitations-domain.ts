@@ -89,6 +89,7 @@ import {
     deriveIdentityKindsOf,
     deriveIdentityPiiOf,
     deriveIdentityPiiRows,
+    holderOf,
     identityPiiFromHistories,
     identityPiiHistories,
     identityPrefixFor,
@@ -116,6 +117,7 @@ import {
     validateMembershipBody,
     organizationMembershipHeads,
     identityMembershipHeads,
+    storedMembership,
     type MembershipActor,
     type MembershipRequest,
     type MembershipTransitionBody,
@@ -252,23 +254,6 @@ function settledMembership(
         state: next.state,
         at: next.at,
     };
-}
-
-function storedMembership(
-    membership: MembershipEntity,
-): Record<string, unknown> {
-    const stored: Record<string, unknown> = {
-        id: membership.id,
-        organization_id: membership.organization_id,
-        identity_id: membership.identity_id,
-        type: membership.type,
-        state: membership.state,
-        at: membership.at,
-    };
-    if (membership.state === 'pending') {
-        stored['expires_at'] = membership.expires_at;
-    }
-    return stored;
 }
 
 function starCreate(received: ReceivedRequest): boolean {
@@ -1046,15 +1031,6 @@ function invitationParentOf(
                 : { kind: 'in-order', head: head.id },
         },
     };
-}
-
-// The identity whose live PII holds `email`: the first in id
-// order, the one sign-in matches by that address.
-function holderOf(
-    rows: readonly IdentityPiiEntity[],
-    email: string,
-): IdentityPiiEntity | undefined {
-    return rows.find((person) => person.email === email);
 }
 
 // An invitation's statement: the received request and its
