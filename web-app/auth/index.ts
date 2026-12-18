@@ -4,7 +4,6 @@ import {
 import {
     html,
     setHtml,
-    trusted,
 } from '../app/safe-html.ts';
 import { showToast } from '../app/toast.ts';
 import {
@@ -19,13 +18,18 @@ import { getClient, signedOutContext } from '../app/client.ts';
 import {
     postPasswordLogin,
     postPasswordTicketRequest,
+    postSignUpRequest,
 } from '../../client/authentication.ts';
 import type {
     SessionCredentials,
 } from '../../client/session-credentials.ts';
+import type { RequestContext } from '../../client/request-context.ts';
+import type { HttpMessage } from
+    '../../shared/http-message/http-message.ts';
 import {
     AUTH_MODE_PARAM,
     FORGOT_MODE,
+    SIGN_UP_MODE,
     decodeReturnTarget,
 } from '../app/auth-redirect.ts';
 import { getUrlParam } from '../app/adapters/url-params.ts';
@@ -34,23 +38,67 @@ import {
     RequestError,
     HTTP_BAD_REQUEST,
     HTTP_TOO_MANY_REQUESTS,
+    HTTP_SERVICE_UNAVAILABLE,
 } from '../../shared/http-errors.ts';
 
-// Sign in, sign up (SP-6: not yet), or ask for a link that
-// sets a forgotten password.
+// Sign in, or ask for a link: one that creates an account,
+// or one that sets a forgotten password.
 type AuthMode = 'sign-in' | 'sign-up' | 'forgot';
+type LinkMode = Exclude<AuthMode, 'sign-in'>;
+
+// The mode the page opens in, by the value of its mode
+// parameter: a link opens forgot password or sign-up, and
+// any other value, or none, opens sign-in.
+function modeOfParam(asked: string | null): AuthMode {
+    if (asked === FORGOT_MODE) {
+        return 'forgot';
+    }
+    if (asked === SIGN_UP_MODE) {
+        return 'sign-up';
+    }
+    return 'sign-in';
+}
 
 // The design's words (Pages): the same whatever the address,
 // so the page says nothing of whether an account uses it.
 const FORGOT_NOTICE = 'If an account uses that address, a link'
     + ' to set a password is on its way.';
+const SIGN_UP_NOTICE = 'Check your email. We have sent a'
+    + ' message to that address with what to do next.';
 const INVALID_EMAIL = 'Please enter a valid email address';
 
-// Forgot mode's address check, and sign-up's: the shape
-// forgot's door judges once it has trimmed the address
-// (shared/mailbox.ts), so the page refuses only what the
-// door would. Sign-up has no door yet; the PII write it
-// will make judges the same shape.
+// A link mode's request to its door: 202 whatever the
+// address, and a refusal thrown.
+type LinkAsk = (
+    ctx: RequestContext,
+    email: string,
+) => Promise<HttpMessage>;
+
+// What a link mode asks of its door, what the page says once
+// the door has answered 202, and the refusals that read as
+// too many requests: forgot's door counts requests and
+// answers 429, and sign-up's counts them too, and answers
+// 503 once sign-up mail is spent for everyone.
+const LINK_REQUESTS: Readonly<Record<LinkMode, {
+    readonly ask: LinkAsk;
+    readonly notice: string;
+    readonly tooMany: readonly number[];
+}>> = {
+    'sign-up': {
+        ask: postSignUpRequest,
+        notice: SIGN_UP_NOTICE,
+        tooMany: [HTTP_TOO_MANY_REQUESTS, HTTP_SERVICE_UNAVAILABLE],
+    },
+    forgot: {
+        ask: postPasswordTicketRequest,
+        notice: FORGOT_NOTICE,
+        tooMany: [HTTP_TOO_MANY_REQUESTS],
+    },
+};
+
+// The link modes' address check: the shape their doors judge
+// once they have trimmed the address (shared/mailbox.ts), so
+// the page refuses only what a door would.
 function validateMailbox(
     email: string,
 ): string | null {
@@ -109,10 +157,11 @@ const MODE_WORDS: Readonly<Record<AuthMode, {
     },
     'sign-up': {
         title: 'Get started',
-        subtitle: 'Create your account and start your journey',
+        subtitle: 'Enter your email to get a link that creates'
+            + ' your account.',
         prompt: 'Already have an account?',
         toggle: 'Sign in',
-        submit: 'Create account',
+        submit: 'Send link',
     },
     forgot: {
         title: 'Forgot your password?',
@@ -239,25 +288,12 @@ export async function init(): Promise<void> {
                         }</p>
                     </div>
 
-                    <p class="${
-                        'auth-signup-notice'
-                        + ' hidden'
-                    }" id="signup-notice"
-                        role="status">${
-                        'Sign-up is not available'
-                        + ' yet in this demo.'
-                        + ' Sign in with the'
-                        + ' credentials revealed'
-                        + ' when the data was'
-                        + ' seeded.'
-                    }</p>
-
                     <p class="auth-notice"
-                        id="forgot-notice"
+                        id="link-notice"
                         role="status"></p>
 
                     <p class="auth-form-alert mb-5"
-                        id="forgot-alert"
+                        id="link-alert"
                         role="alert"></p>
 
                     <form id="auth-form"
@@ -345,42 +381,6 @@ export async function init(): Promise<void> {
                             </div>
                         </div>
 
-                        <div id="${
-                            'company-field'
-                        }"
-                            class="${
-                                'hidden '
-                                + 'animate-fade-in'
-                            }">
-                            <label class="${
-                                'label mb-2 '
-                                + 'block'
-                            }" for="${
-                                'companyName'
-                            }">
-                                Company name
-                                <span class="${
-                                    'text-muted'
-                                }">${
-                                    '(optional)'
-                                }</span>
-                            </label>
-                            <input class="input"
-                                id="${
-                                    'companyName'
-                                }"
-                                name="${
-                                    'companyName'
-                                }"
-                                type="text"
-                                placeholder="${
-                                    'Acme Inc.'
-                                }"
-                                autocomplete="${
-                                    'organization'
-                                }" />
-                        </div>
-
                         <button type="submit"
                             class="${
                                 'btn btn-primary'
@@ -435,10 +435,9 @@ export async function init(): Promise<void> {
         </div>
     </div>`);
 
-    let mode: AuthMode =
-        getUrlParam(AUTH_MODE_PARAM) === FORGOT_MODE
-            ? 'forgot'
-            : 'sign-in';
+    let mode: AuthMode = modeOfParam(
+        getUrlParam(AUTH_MODE_PARAM),
+    );
 
     const form = $('#auth-form', document);
     const emailInput = $input('#email', document);
@@ -449,8 +448,6 @@ export async function init(): Promise<void> {
         $('#password-error', document);
     const passwordField =
         $('#password-field', document);
-    const companyField =
-        $('#company-field', document);
     const toggleMode = $('#toggle-mode', document);
     const togglePrompt =
         $('#toggle-prompt', document);
@@ -459,12 +456,10 @@ export async function init(): Promise<void> {
     const authSubtitle =
         $('#auth-subtitle', document);
     const submitBtn = $('#submit-btn', document);
-    const signupNotice =
-        $('#signup-notice', document);
-    const forgotNotice =
-        $('#forgot-notice', document);
-    const forgotAlert =
-        $('#forgot-alert', document);
+    const linkNotice =
+        $('#link-notice', document);
+    const linkAlert =
+        $('#link-alert', document);
 
     if (
         !form
@@ -473,16 +468,14 @@ export async function init(): Promise<void> {
         || !emailError
         || !passwordError
         || !passwordField
-        || !companyField
         || !toggleMode
         || !togglePrompt
         || !forgotToggle
         || !authTitle
         || !authSubtitle
         || !submitBtn
-        || !signupNotice
-        || !forgotNotice
-        || !forgotAlert
+        || !linkNotice
+        || !linkAlert
     ) {
         return;
     }
@@ -491,17 +484,9 @@ export async function init(): Promise<void> {
         const words = MODE_WORDS[mode];
         authTitle.textContent = words.title;
         authSubtitle.textContent = words.subtitle;
-        companyField.classList.toggle(
-            'hidden',
-            mode !== 'sign-up',
-        );
-        signupNotice.classList.toggle(
-            'hidden',
-            mode !== 'sign-up',
-        );
         passwordField.classList.toggle(
             'hidden',
-            mode === 'forgot',
+            mode !== 'sign-in',
         );
         togglePrompt.textContent = words.prompt;
         toggleMode.textContent = words.toggle;
@@ -514,12 +499,6 @@ export async function init(): Promise<void> {
         emailInput.setAttribute(
             'autocomplete',
             mode === 'sign-in' ? 'username' : 'email',
-        );
-        passwordInput.setAttribute(
-            'autocomplete',
-            mode === 'sign-up'
-                ? 'new-password'
-                : 'current-password',
         );
     };
 
@@ -548,8 +527,8 @@ export async function init(): Promise<void> {
         passwordError.classList.add(
             'hidden',
         );
-        forgotNotice.textContent = '';
-        forgotAlert.textContent = '';
+        linkNotice.textContent = '';
+        linkAlert.textContent = '';
         updateMode();
     };
 
@@ -578,11 +557,15 @@ export async function init(): Promise<void> {
         emailInput.setAttribute('aria-invalid', 'true');
     };
 
-    // Forgot password: the door answers 202 whatever the
-    // address, and the page then shows the one notice.
-    const askForLink = async (): Promise<void> => {
-        forgotNotice.textContent = '';
-        forgotAlert.textContent = '';
+    // Sign-up and forgot password: the door answers 202
+    // whatever the address, and the page then shows the
+    // mode's one notice. The answer is the asking mode's: a
+    // person who has left it meanwhile sees the mode they are
+    // in, its button and no word of the link.
+    const askForLink = async (asking: LinkMode): Promise<void> => {
+        const link = LINK_REQUESTS[asking];
+        linkNotice.textContent = '';
+        linkAlert.textContent = '';
         emailError.textContent = '';
         emailError.classList.add('hidden');
         emailInput.classList.remove('input-error');
@@ -593,41 +576,57 @@ export async function init(): Promise<void> {
             refuseEmail(emailErr);
             return;
         }
-        const savedBtn = submitBtn.innerHTML;
         setHtml(
             submitBtn,
             iconLoader(ICON_SIZE.xl, 'animate-spin-slow'),
         );
         submitBtn.setAttribute('disabled', '');
         try {
-            await postPasswordTicketRequest(
-                signedOutContext(), email,
-            );
+            await link.ask(signedOutContext(), email);
         } catch (err) {
-            setHtml(submitBtn, trusted(savedBtn));
-            submitBtn.removeAttribute('disabled');
-            answerLinkRefusal(err);
+            restoreSubmit();
+            answerLinkRefusal(asking, err);
             return;
         }
-        setHtml(submitBtn, trusted(savedBtn));
-        submitBtn.removeAttribute('disabled');
-        forgotNotice.textContent = FORGOT_NOTICE;
+        restoreSubmit();
+        if (mode === asking) {
+            linkNotice.textContent = link.notice;
+        }
     };
 
-    // A refusal names no account: a 429 counts requests
-    // whatever the address, and a 400 judges only its form.
-    const answerLinkRefusal = (err: unknown): void => {
-        // The form's alert, not the address's: nothing is
-        // wrong with what was typed.
-        if (err instanceof RequestError
-            && err.status === HTTP_TOO_MANY_REQUESTS) {
-            forgotAlert.textContent = 'Too many requests. Wait a'
-                + ' while, then try again.';
-            return;
-        }
-        if (err instanceof RequestError
-            && err.status === HTTP_BAD_REQUEST) {
-            refuseEmail(INVALID_EMAIL);
+    // The submit button as the mode the page is in now draws
+    // it, which need not be the mode that asked.
+    const restoreSubmit = (): void => {
+        updateMode();
+        submitBtn.removeAttribute('disabled');
+    };
+
+    // A refusal names no account: a too-many status counts
+    // requests whatever the address (the asking mode's
+    // `tooMany`), and a 400 judges only the address's form.
+    // Each is said only in the mode that asked, whose form
+    // still holds the address. A fault is said in any mode.
+    const answerLinkRefusal = (
+        asking: LinkMode,
+        err: unknown,
+    ): void => {
+        const status = err instanceof RequestError
+            ? err.status
+            : null;
+        const tooMany = status !== null
+            && LINK_REQUESTS[asking].tooMany.includes(status);
+        if (tooMany || status === HTTP_BAD_REQUEST) {
+            if (mode !== asking) {
+                return;
+            }
+            if (tooMany) {
+                // The form's alert, not the address's:
+                // nothing is wrong with what was typed.
+                linkAlert.textContent = 'Too many requests.'
+                    + ' Wait a while, then try again.';
+            } else {
+                refuseEmail(INVALID_EMAIL);
+            }
             return;
         }
         // Logged by kind alone: the address is the asker's.
@@ -643,8 +642,8 @@ export async function init(): Promise<void> {
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (mode === 'forgot') {
-            await askForLink();
+        if (mode !== 'sign-in') {
+            await askForLink(mode);
             return;
         }
         emailError.classList.add('hidden');
@@ -656,9 +655,7 @@ export async function init(): Promise<void> {
         const password =
             passwordInput.value;
 
-        const emailErr = mode === 'sign-in'
-            ? validateSignInAddress(email)
-            : validateMailbox(email);
+        const emailErr = validateSignInAddress(email);
         const passErr =
             validatePassword(password);
 
@@ -706,7 +703,6 @@ export async function init(): Promise<void> {
 
         if (emailErr || passErr) return;
 
-        const savedBtn = submitBtn.innerHTML;
         setHtml(
             submitBtn,
             iconLoader(
@@ -719,78 +715,60 @@ export async function init(): Promise<void> {
             '',
         );
 
-        if (mode === 'sign-in') {
-            // A recovery-free context: login establishes a
-            // NEW session and must not refresh-recover the
-            // OLD one on a 401 (a wrong password).
-            let creds: SessionCredentials | null;
-            try {
-                creds = await postPasswordLogin(
-                    signedOutContext(), email, password,
-                );
-            } catch (err) {
-                // A THROWN login is a fault (DB/crypto), not
-                // a wrong password — which returns null. Do
-                // not leave the button spinning: restore it
-                // and surface the failure visibly.
-                log.error('login failed', 'auth', err);
-                setHtml(submitBtn, trusted(savedBtn));
-                submitBtn.removeAttribute('disabled');
-                showToast(
-                    'Something went wrong signing in.'
-                    + ' Please try again.',
-                    'error',
-                );
-                return;
-            }
-            if (creds === null) {
-                setHtml(submitBtn, trusted(savedBtn));
-                submitBtn.removeAttribute('disabled');
-                passwordError.textContent =
-                    'Invalid email or password.';
-                passwordError.classList.remove(
-                    'hidden',
-                );
-                passwordInput.classList.add(
-                    'input-error',
-                );
-                passwordInput.setAttribute(
-                    'aria-invalid', 'true',
-                );
-                return;
-            }
-            // Persist BEFORE navigating: navigateTo hard-
-            // reloads, wiping the in-memory token holder —
-            // only the persisted blob survives to re-
-            // establish the session at boot.
-            getClient().putSessionCredentials(creds);
-            getClient().putSessionToken(creds.accessToken);
-            // A zero-membership identity reaches no org and
-            // would 403 every org-scoped route; land it on
-            // its pending invitations instead of the return
-            // target's dead end.
-            if (!getClient().sessionHasReachableOrganization()) {
-                navigateTo('invitations');
-                return;
-            }
-            const dest = decodeReturnTarget(
-                getUrlParam('return'),
+        // A recovery-free context: login establishes a
+        // NEW session and must not refresh-recover the
+        // OLD one on a 401 (a wrong password).
+        let creds: SessionCredentials | null;
+        try {
+            creds = await postPasswordLogin(
+                signedOutContext(), email, password,
             );
-            navigateTo(dest.page, dest.params);
+        } catch (err) {
+            // A THROWN login is a fault (DB/crypto), not
+            // a wrong password — which returns null. Do
+            // not leave the button spinning: restore it
+            // and surface the failure visibly.
+            log.error('login failed', 'auth', err);
+            restoreSubmit();
+            showToast(
+                'Something went wrong signing in.'
+                + ' Please try again.',
+                'error',
+            );
             return;
         }
-        // Real sign-up (identity + credential creation) is
-        // SP-6. Until then DO NOT mock-establish a session:
-        // a bare mock with no refresh token bounces on
-        // reload and would admit anyone to the seeded
-        // admin's data. Nudge to sign-in instead.
-        submitBtn.removeAttribute('disabled');
-        showToast(
-            'Sign-up is coming soon — sign in with a'
-            + ' seeded account.',
-            'info',
+        if (creds === null) {
+            restoreSubmit();
+            passwordError.textContent =
+                'Invalid email or password.';
+            passwordError.classList.remove(
+                'hidden',
+            );
+            passwordInput.classList.add(
+                'input-error',
+            );
+            passwordInput.setAttribute(
+                'aria-invalid', 'true',
+            );
+            return;
+        }
+        // Persist BEFORE navigating: navigateTo hard-
+        // reloads, wiping the in-memory token holder —
+        // only the persisted blob survives to re-
+        // establish the session at boot.
+        getClient().putSessionCredentials(creds);
+        getClient().putSessionToken(creds.accessToken);
+        // A zero-membership identity reaches no org and
+        // would 403 every org-scoped route; land it on
+        // its pending invitations instead of the return
+        // target's dead end.
+        if (!getClient().sessionHasReachableOrganization()) {
+            navigateTo('invitations');
+            return;
+        }
+        const dest = decodeReturnTarget(
+            getUrlParam('return'),
         );
-        mode = 'sign-in';
-        updateMode();
+        navigateTo(dest.page, dest.params);
     });
 }

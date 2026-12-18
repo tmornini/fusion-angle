@@ -9,28 +9,47 @@ import {
     type UnsafeOptions,
 } from '../api/postgres-client.ts';
 import {
+    IDENTITY_CREATION_HOLD_SQL,
     ORGANIZATION_ROW_FOR_UPDATE_SQL,
     PostgresBackend,
 } from '../api/backend-postgres.ts';
-import { BackedDbAdapter } from '../api/db-backed.ts';
-import type {
-    CollectionHeadRead,
-    DbAdapter,
-    StorageBackend,
-    Tx,
-    TxMode,
-    VisiblePair,
+import {
+    BackedDbAdapter,
+    servedDbAdapter,
+} from '../api/db-backed.ts';
+import {
+    type Bell,
+    BellUnavailable,
+    type CollectionHeadRead,
+    type DbAdapter,
+    type StorageBackend,
+    type Tx,
+    type TxMode,
+    type VisiblePair,
 } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
 import { basicAuthorization } from '../api/authentication.ts';
+import { defaultOrganizationPrefix } from
+    '../api/derive-default-organization.ts';
+import { bodyOf } from '../api/derive-documents.ts';
 import {
+    credentialsPrefixFor,
     deriveCredentialHeadsFor,
     deriveIdentityPiiRows,
+    identityPrefixFor,
 } from '../api/derive-identity-spine.ts';
 import { tokensPrefixFor } from
     '../api/derive-identity-tokens.ts';
+import type { MailMessage } from '../api/mail.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
+import { PII_DOCUMENT_NAME } from '../api/message-pair.ts';
+import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
+import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
+import {
+    mintSignUpToken,
+    SIGN_UP_LINKS_PATH,
+} from '../api/sign-up-links.ts';
 import {
     PASSWORD_TICKETS_PATH,
     passwordTicketNameOf,
@@ -40,7 +59,11 @@ import {
     seedAdminSchema,
     seedOrganizationDocument,
 } from './test-fixtures.ts';
-import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    seedPersonIdentity,
+    seedServiceIdentity,
+} from './identity-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import {
     apiRequest,
@@ -54,9 +77,17 @@ import {
 } from '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
+import { decodeAccessToken } from
+    '../shared/access-token-decode.ts';
 import { bytesToBase64Url } from '../shared/base64url.ts';
-import { sha256Bytes } from '../shared/digest.ts';
-import { DEFAULT_LOCK_TIMEOUT } from '../shared/types.ts';
+import { sha256Bytes, sha256Hex } from '../shared/digest.ts';
+import { decodeSignUpClaims } from
+    '../shared/sign-up-token-decode.ts';
+import {
+    DEFAULT_LOCK_TIMEOUT,
+    type Id,
+    nowUtc,
+} from '../shared/types.ts';
 import {
     createArchiveDelta,
     createArchiveGraph,
@@ -67,6 +98,8 @@ import {
     MAIL_TEST_ORIGIN,
     mailHandler,
 } from './fixtures/mail-handler.ts';
+import { TEST_NOTIFICATION_LIMITS } from
+    './fixtures/notification-stream.ts';
 import { openPoolToFullWidth } from './fixtures/open-pool.ts';
 import {
     API_URL,
@@ -81,8 +114,10 @@ import {
 // under a seat removal, a program member created under a
 // flow write, two flow writes that do not wait on each
 // other, two redemptions of one mailed link's token, a
-// redemption beside the person's other sessions, and two
-// invitations of one new address.
+// redemption beside the person's other sessions, two
+// invitations of one new address, sign-up redemptions
+// against each other, an invitation, and a set-password
+// link, and what the write budget reads and gives back.
 // The product's clients connect as the api login;
 // the owner sets the schema up and holds the If-Match
 // race's row, root probes the waits and holds the advisory
@@ -110,10 +145,15 @@ const INVITATIONS_PREFIX =
 const PAUSED_FLOW = 'fusion-angle-paused-flow';
 // Likewise the paused seat removal's.
 const PAUSED_ROSTER = 'fusion-angle-paused-roster';
+// Likewise a write paused holding the identity-creation hold.
+const PAUSED_HOLDER = 'fusion-angle-paused-holder';
 // A cap only a hang reaches: each probe is one round trip
 // and the code decides the outcome, so the bound is a count
-// of probes, never a timer.
-const PROBE_LIMIT = 10_000;
+// of probes, never a timer. A racer probes for as long as it
+// runs before it waits, a sign-up's hash and reads among
+// that; the most seen in a run is near fifty. A green run
+// leaves at the first wait it sees, so only a hang pays.
+const PROBE_LIMIT = 100_000;
 
 function schemaName(): string {
     const base = Deno.env.get('FA_SCHEMA_NAME')
@@ -332,20 +372,24 @@ function serviceMember(id: string): Record<string, unknown> {
     };
 }
 
+// A backend that pauses once, its transaction still open
+// and holding its connection: `paused` settles as it
+// pauses, and it goes on at `release`.
+interface PausedBackend {
+    readonly backend: StorageBackend;
+    readonly paused: Promise<void>;
+    readonly release: () => void;
+}
+
 // A backend over `inner` whose transactions pause once: the
 // first head batch that reads `organization`'s memberships
-// answers, then its transaction waits, still open and still
-// holding its connection, until `release`. The statement
-// runs on the inner handle, the one the backend knows its
-// client by.
+// answers, then its transaction waits until `release`. The
+// statement runs on the inner handle, the one the backend
+// knows its client by.
 function pausedAfterRosterRead(
     inner: StorageBackend,
     organization: string,
-): {
-    readonly backend: StorageBackend;
-    readonly readDone: Promise<void>;
-    readonly release: () => void;
-} {
+): PausedBackend {
     let readDone!: () => void;
     const read = new Promise<void>((resolve) => {
         readDone = resolve;
@@ -409,29 +453,62 @@ function pausedAfterRosterRead(
         deleteSchema: () => inner.deleteSchema(),
         probe: () => inner.probe(),
     };
-    return { backend, readDone: read, release };
+    return { backend, paused: read, release };
 }
 
-// A client over `inner` that pauses once: after the query
-// whose text is the product's FOR UPDATE on an organization
-// row answers, its caller waits — its transaction, if any,
-// still open — until `release`. A transaction hands out the
-// same pausing face, so a take inside BEGIN pauses inside it.
-function pausedAfterTake(inner: SqlClient): {
-    readonly client: SqlClient;
-    readonly takeDone: Promise<void>;
-    readonly release: () => void;
-} {
-    let takeDone!: () => void;
-    const taken = new Promise<void>((resolve) => {
-        takeDone = resolve;
-    });
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+// A backend over `inner` whose first statement inside a
+// transaction pauses once it has run: its rows written and
+// not yet committed, and every lock its transaction took
+// still held, the identity-creation hold among them, until
+// `release`. A redemption and an invitation each run one
+// such statement an attempt, after the hold and the read
+// again under it.
+function pausedAfterHeldStatement(
+    inner: StorageBackend,
+): PausedBackend {
+    const paused = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     let armed = true;
-    const pausing = (client: SqlClient): SqlClient => ({
+    const backend: StorageBackend = {
+        read: (fn) => inner.read(fn),
+        transaction: (mode, fn) => inner.transaction(mode, fn),
+        seedTransaction: (fn) => inner.seedTransaction(fn),
+        ensureTable: () => inner.ensureTable(),
+        executeLedger: async (attempt, rows, now, tx) => {
+            const answers = await inner.executeLedger(
+                attempt, rows, now, tx,
+            );
+            if (armed && tx !== undefined) {
+                armed = false;
+                paused.resolve();
+                await released.promise;
+            }
+            return answers;
+        },
+        hasSchema: () => inner.hasSchema(),
+        postSchemaCreation: () => inner.postSchemaCreation(),
+        deleteSchema: () => inner.deleteSchema(),
+        probe: () => inner.probe(),
+    };
+    return {
+        backend,
+        paused: paused.promise,
+        release: () => released.resolve(),
+    };
+}
+
+// A client over `inner` that runs `then` once, on the same
+// client, right after the query whose text is `text`
+// answers, and before that query's caller goes on: inside
+// its transaction, when it runs in one. A transaction hands
+// out the same face, so a query inside BEGIN is seen there.
+function onceAfter(
+    inner: SqlClient,
+    text: string,
+    then: (sql: SqlClient) => Promise<void>,
+): SqlClient {
+    let armed = true;
+    const watching = (client: SqlClient): SqlClient => ({
         query: <T>(
             strings: TemplateStringsArray,
             ...values: readonly unknown[]
@@ -440,26 +517,135 @@ function pausedAfterTake(inner: SqlClient): {
             fn: (sql: SqlClient) => Promise<T>,
             options?: string,
         ): Promise<T> => client.begin(
-            (sql) => fn(pausing(sql)), options,
+            (sql) => fn(watching(sql)), options,
         ),
         unsafe: async <T>(
-            text: string,
+            query: string,
             parameters?: readonly unknown[],
             options?: UnsafeOptions,
         ): Promise<T[]> => {
             const rows = await client.unsafe<T>(
-                text, parameters, options,
+                query, parameters, options,
             );
-            if (armed && text === ORGANIZATION_ROW_FOR_UPDATE_SQL) {
+            if (armed && query === text) {
                 armed = false;
-                takeDone();
-                await released;
+                await then(client);
             }
             return rows;
         },
         end: () => client.end(),
     });
-    return { client: pausing(inner), takeDone: taken, release };
+    return watching(inner);
+}
+
+// A client over `inner` that keeps, in `beside`, the text of
+// each query it runs outside a transaction while one of its
+// transactions is open: a read that belongs to that
+// transaction but asks the pool instead.
+function besideTransactions(
+    inner: SqlClient,
+    beside: string[],
+): SqlClient {
+    let open = 0;
+    const noted = (text: string) => {
+        if (open > 0) beside.push(text);
+    };
+    return {
+        query: <T>(
+            strings: TemplateStringsArray,
+            ...values: readonly unknown[]
+        ): Promise<T[]> => {
+            noted(strings.join('?'));
+            return inner.query<T>(strings, ...values);
+        },
+        begin: async <T>(
+            fn: (sql: SqlClient) => Promise<T>,
+            options?: string,
+        ): Promise<T> => {
+            open++;
+            try {
+                return await inner.begin(fn, options);
+            } finally {
+                open--;
+            }
+        },
+        unsafe: <T>(
+            query: string,
+            parameters?: readonly unknown[],
+            options?: UnsafeOptions,
+        ): Promise<T[]> => {
+            noted(query);
+            return inner.unsafe<T>(query, parameters, options);
+        },
+        end: () => inner.end(),
+    };
+}
+
+// A client over `inner` that keeps, in `failed`, the text of
+// each query that rejects, then rejects as it did: a tagged
+// query by its strings joined at each value. A transaction
+// hands out the same face.
+function failuresKept(inner: SqlClient, failed: string[]): SqlClient {
+    const kept = async <T>(
+        text: string,
+        run: () => Promise<T>,
+    ): Promise<T> => {
+        try {
+            return await run();
+        } catch (error) {
+            failed.push(text);
+            throw error;
+        }
+    };
+    const keeping = (client: SqlClient): SqlClient => ({
+        query: <T>(
+            strings: TemplateStringsArray,
+            ...values: readonly unknown[]
+        ): Promise<T[]> => kept(
+            strings.join('?'),
+            () => client.query<T>(strings, ...values),
+        ),
+        begin: <T>(
+            fn: (sql: SqlClient) => Promise<T>,
+            options?: string,
+        ): Promise<T> => client.begin(
+            (sql) => fn(keeping(sql)), options,
+        ),
+        unsafe: <T>(
+            query: string,
+            parameters?: readonly unknown[],
+            options?: UnsafeOptions,
+        ): Promise<T[]> => kept(
+            query,
+            () => client.unsafe<T>(query, parameters, options),
+        ),
+        end: () => client.end(),
+    });
+    return keeping(inner);
+}
+
+// A client over `inner` that pauses once: after the query
+// whose text is the product's FOR UPDATE on an organization
+// row answers, its caller waits — its transaction, if any,
+// still open — until `release`.
+function pausedAfterTake(inner: SqlClient): {
+    readonly client: SqlClient;
+    readonly takeDone: Promise<void>;
+    readonly release: () => void;
+} {
+    const taken = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const client = onceAfter(
+        inner, ORGANIZATION_ROW_FOR_UPDATE_SQL, () => {
+            taken.resolve();
+            return released.promise;
+        },
+    );
+    return {
+        client,
+        takeDone: taken.promise,
+        release: () => released.resolve(),
+    };
 }
 
 // The application names of the backends in this database
@@ -486,10 +672,18 @@ async function lockWaitersBlockedBy(
     return rows.map((row) => row.application_name);
 }
 
-// The two answers of a roster write raced under a flow
-// write paused after its roster read, and what ended the
-// pause: the roster write settled, or it waited on the
-// paused flow.
+// The two answers of a write raced under a paused one, and
+// what ended the pause: the racing write settled, or it
+// waited on the paused one.
+interface RacedUnderPause {
+    readonly pausedResponse: Response;
+    readonly racingResponse: Response;
+    readonly settledDuringPause: boolean;
+    readonly blocked: boolean;
+}
+
+// The same, of a roster write raced under a flow write
+// paused after its roster read.
 interface RacedUnderPausedFlow {
     readonly flowResponse: Response;
     readonly rosterResponse: Response;
@@ -582,6 +776,11 @@ async function linkFor(
     assertStrictEquals(asked.status, 202);
     const [message] = door.sender.messages;
     assert(message !== undefined, 'the door mailed a link');
+    return tokenOf(message);
+}
+
+// The token of the set-password link `message` holds.
+function tokenOf(message: MailMessage): string {
     const start = message.text.indexOf(LINK_START);
     assert(start >= 0, 'the message holds a link');
     const match = LINK_TOKEN.exec(
@@ -627,33 +826,151 @@ async function heldCode(db: DbAdapter, id: string): Promise<string> {
     return code;
 }
 
-// The code a set-password answered.
-function answeredCode(answer: Response): string {
-    const match = /code="([^"]*)"/.exec(
+// The parameter `name` of an answer's authentication-info.
+function authParamOf(answer: Response, name: string): string {
+    const match = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(
         answer.headers.get('authentication-info') ?? '',
     );
     if (match === null || match[1] === undefined) {
-        throw new Error('the answer carries no code');
+        throw new Error('the answer carries no ' + name);
     }
     return match[1];
 }
 
-async function redemption(
-    token: string,
+// The code a redemption answered.
+function answeredCode(answer: Response): string {
+    return authParamOf(answer, 'code');
+}
+
+// An authorize of `fields`' method, `user` and `password` on
+// the Basic line, its code bound to the S256 challenge of
+// PKCE_VERIFIER.
+async function authorizing(
+    fields: Record<string, unknown>,
+    user: string,
     password: string,
+    operationId: string,
 ): Promise<Request> {
     return req(
         'POST', '/authentication/authorize', undefined,
         {
-            method: 'set-password',
+            ...fields,
             client_id: 'web-app',
             code_challenge: bytesToBase64Url(
                 await sha256Bytes(PKCE_VERIFIER),
             ),
             code_challenge_method: 'S256',
         },
-        { authorization: basicAuthorization(token, password) },
+        { authorization: basicAuthorization(user, password) },
+        operationId,
     );
+}
+
+function redemption(
+    token: string,
+    password: string,
+): Promise<Request> {
+    return authorizing(
+        { method: 'set-password' }, token, password,
+        generateIdentifier(),
+    );
+}
+
+// What a sign-up names: the person and their organization.
+const SIGNER = 'Raced Signer';
+const SIGNED_UP_ORGANIZATION = 'Raced Organization';
+// The name a nameless invitee gives at set-password.
+const TICKET_HOLDER = 'Ticket Holder';
+const SIGN_UP_PASSPHRASE = 'a sign-up passphrase';
+const TICKET_PASSPHRASE = 'a ticket passphrase';
+
+// An address no one holds, as a sign-up link names one:
+// normalized.
+function freshAddress(): string {
+    return ('sign-up-' + generateIdentifier() + '@example.com')
+        .toLowerCase();
+}
+
+// A sign-up link for `email`, minted now.
+function signUpLinkFor(email: string): Promise<string> {
+    return mintSignUpToken(email, nowUtc());
+}
+
+function signUpWith(
+    token: string,
+    password: string,
+    operationId: string,
+): Promise<Request> {
+    return authorizing(
+        {
+            method: 'sign-up',
+            name: SIGNER,
+            organization_name: SIGNED_UP_ORGANIZATION,
+        },
+        token, password, operationId,
+    );
+}
+
+// A set-password that names the nameless person it sets.
+function namingRedemption(
+    token: string,
+    password: string,
+): Promise<Request> {
+    return authorizing(
+        { method: 'set-password', name: TICKET_HOLDER },
+        token, password, generateIdentifier(),
+    );
+}
+
+function signIn(email: string, password: string): Promise<Request> {
+    return authorizing(
+        { method: 'password' }, email, password,
+        generateIdentifier(),
+    );
+}
+
+// The fixture organization admin's invitation of `email` to
+// `organization`.
+async function invitationTo(
+    organization: string,
+    email: string,
+): Promise<Request> {
+    return req(
+        'POST',
+        '/organizations/' + organization + '/invitations/',
+        await organizationToken(
+            'XXZruirZyAOoRpNxaDnpSA', organization,
+        ),
+        {
+            email,
+            at: AT,
+            expiresAt: '2099-12-31T00:00:00.000000Z',
+        },
+    );
+}
+
+// Runs `body` with its info, warn, and error lines kept off
+// the run's output, and answers them beside its result.
+async function logged<T>(
+    body: () => Promise<T>,
+): Promise<{ readonly result: T; readonly lines: unknown[][] }> {
+    const { calls: errors, result: inner } = await captureConsole(
+        'error', () => captureConsole(
+            'warn', () => captureConsole('info', body),
+        ),
+    );
+    return {
+        result: inner.result.result,
+        lines: [...inner.result.calls, ...inner.calls, ...errors],
+    };
+}
+
+// The reason of each refusal a sign-in door logged.
+function refusalsIn(lines: readonly unknown[][]): unknown[] {
+    return lines
+        .filter(([message]) => message === 'authentication failed')
+        .map(([, fields]) =>
+            (fields as Record<string, unknown>)['reason']);
 }
 
 // `db`, except that its first statement first runs
@@ -757,41 +1074,41 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         return connectPostgres(url.href);
     };
 
-    // `flow` runs on a client of its own, paused right after
-    // its roster read; `roster` then runs on the shared pool.
-    // The pause ends when the roster write settles or waits
-    // on the paused flow, whichever the code decides; then
-    // both answer.
-    const racedUnderPausedFlow = async (
-        flow: (paused: DbAdapter) => Promise<Response>,
-        roster: () => Promise<Response>,
-    ): Promise<RacedUnderPausedFlow> => {
-        const flowSql = clientNamed(PAUSED_FLOW);
+    // `paused` runs on a client of its own, over the backend
+    // `pause` makes of it, until that backend pauses;
+    // `racing` then runs on the shared pool. The pause ends
+    // when the racing write settles or waits on the paused
+    // one, whichever the code decides; then both answer.
+    const racedUnderPause = async (
+        application: string,
+        pause: (inner: StorageBackend) => PausedBackend,
+        paused: (db: DbAdapter) => Promise<Response>,
+        racing: () => Promise<Response>,
+    ): Promise<RacedUnderPause> => {
+        const pausedSql = clientNamed(application);
         const probe = connectPostgres(
             urlWithSearchPath(rootUrl, schema),
         );
-        const seam = pausedAfterRosterRead(
-            new PostgresBackend(flowSql), ORGANIZATION,
-        );
-        const paused = new BackedDbAdapter(
+        const seam = pause(new PostgresBackend(pausedSql));
+        const pausedDb = new BackedDbAdapter(
             seam.backend,
             async () => {},
         );
         try {
-            const flowAnswer = flow(paused);
+            const pausedAnswer = paused(pausedDb);
             const early = await Promise.race([
-                seam.readDone.then(() => undefined),
-                flowAnswer,
+                seam.paused.then(() => undefined),
+                pausedAnswer,
             ]);
             if (early !== undefined) {
                 throw new Error(
-                    'the flow write answered ' + early.status
-                    + ' before its roster read',
+                    'the paused write answered ' + early.status
+                    + ' before its pause',
                 );
             }
-            const rosterAnswer = roster();
+            const racingAnswer = racing();
             let settled = false;
-            rosterAnswer.then(
+            racingAnswer.then(
                 () => {
                     settled = true;
                 },
@@ -804,32 +1121,61 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             while (!settled && !blocked) {
                 if (probes === PROBE_LIMIT) {
                     throw new Error(
-                        'the roster write neither settled nor'
-                        + ' waited on the paused flow within '
+                        'the racing write neither settled nor'
+                        + ' waited on the paused one within '
                         + String(PROBE_LIMIT) + ' probes',
                     );
                 }
                 probes += 1;
                 blocked = (
-                    await lockWaitersBlockedBy(probe, PAUSED_FLOW)
+                    await lockWaitersBlockedBy(probe, application)
                 ).length > 0;
             }
             const settledDuringPause = settled;
             seam.release();
-            const [flowResponse, rosterResponse] =
-                await Promise.all([flowAnswer, rosterAnswer]);
+            const [pausedResponse, racingResponse] =
+                await Promise.all([pausedAnswer, racingAnswer]);
             return {
-                flowResponse,
-                rosterResponse,
+                pausedResponse,
+                racingResponse,
                 settledDuringPause,
                 blocked,
             };
         } finally {
             seam.release();
-            await flowSql.end();
+            await pausedSql.end();
             await probe.end();
         }
     };
+
+    // `flow` paused right after its roster read, `roster`
+    // raced under it.
+    const racedUnderPausedFlow = async (
+        flow: (paused: DbAdapter) => Promise<Response>,
+        roster: () => Promise<Response>,
+    ): Promise<RacedUnderPausedFlow> => {
+        const raced = await racedUnderPause(
+            PAUSED_FLOW,
+            (inner) => pausedAfterRosterRead(inner, ORGANIZATION),
+            flow,
+            roster,
+        );
+        return {
+            flowResponse: raced.pausedResponse,
+            rosterResponse: raced.racingResponse,
+            settledDuringPause: raced.settledDuringPause,
+            blocked: raced.blocked,
+        };
+    };
+
+    // `holder` paused after its statement, holding the
+    // identity-creation hold, `racing` raced under it.
+    const racedUnderHolder = (
+        holder: (paused: DbAdapter) => Promise<Response>,
+        racing: () => Promise<Response>,
+    ): Promise<RacedUnderPause> => racedUnderPause(
+        PAUSED_HOLDER, pausedAfterHeldStatement, holder, racing,
+    );
 
     Deno.test.beforeAll(async () => {
         const owner = connectPostgres(
@@ -1180,7 +1526,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 generateIdentifier(),
             ));
             let read = false;
-            flowSeam.readDone.then(() => {
+            flowSeam.paused.then(() => {
                 read = true;
             });
             let answered = false;
@@ -1217,7 +1563,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             rosterSeam.release();
             const removalResponse = await removal;
             assertStrictEquals(removalResponse.status, 200);
-            await Promise.race([flowSeam.readDone, flow]);
+            await Promise.race([flowSeam.paused, flow]);
             flowSeam.release();
             const flowResponse = await flow;
             const removalHead = await db.messagePairs
@@ -1599,20 +1945,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         await seedOrganizationDocument(db, other, 'Raced');
         const email = ('race-' + generateIdentifier()
             + '@example.com').toLowerCase();
-        const invitationOf = async (
-            organization: string,
-        ): Promise<Request> => req(
-            'POST',
-            '/organizations/' + organization + '/invitations/',
-            await organizationToken(
-                'XXZruirZyAOoRpNxaDnpSA', organization,
-            ),
-            {
-                email,
-                at: AT,
-                expiresAt: '2099-12-31T00:00:00.000000Z',
-            },
-        );
         let read = 0;
         let open!: () => void;
         const opened = new Promise<void>((resolve) => {
@@ -1629,7 +1961,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             organization: string,
         ): Promise<Response> => door.handle(
             pausedBeforeTransaction(db, bothRead),
-            await invitationOf(organization),
+            await invitationTo(organization, email),
         ).finally(open);
         const answers = await Promise.all([
             racing(ORGANIZATION), racing(other),
@@ -1663,5 +1995,808 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             door.sender.messages.map((message) => message.to),
             [email, email],
         );
+    });
+
+    // ---- sign-up, against Postgres ----
+
+    // The rows one operation stored, as fa_api reads them.
+    const rowsOf = async (operationId: string): Promise<{
+        readonly method: string;
+        readonly path: string;
+        readonly name: string;
+        readonly requester: string;
+    }[]> => {
+        const rows = await sql.query<{
+            method: string;
+            path: string;
+            name: string;
+            requester_identity_id: string;
+        }>`
+            SELECT method, path, name, requester_identity_id
+            FROM fa_message_pairs
+            WHERE operation_id = ${uuidTextOfIdentifier(operationId)}
+        `;
+        return rows.map((row) => ({
+            method: row.method,
+            path: row.path,
+            name: row.name,
+            requester: row.requester_identity_id,
+        }));
+    };
+
+    // The identities whose live PII holds `email`.
+    const holdersOf = async (email: string): Promise<Id[]> =>
+        (await deriveIdentityPiiRows(db))
+            .filter((pii) => pii.email === email)
+            .map((pii) => pii.id);
+
+    // The organizations whose documents `identityId` asked
+    // for: those a sign-up of theirs made.
+    const organizationsMadeBy = async (
+        identityId: Id,
+    ): Promise<Id[]> => [...new Set(
+        (await db.messagePairs.getCollectionPairs(ORGANIZATIONS_PATH))
+            .filter((row) => row.requester_identity_id === identityId)
+            .map((row) => row.name),
+    )];
+
+    const credentialCount = async (identityId: Id): Promise<number> =>
+        (await deriveCredentialHeadsFor(db, identityId)).length;
+
+    // The live body of the document `name` at `path`.
+    const headBodyOf = async (
+        path: string,
+        name: string,
+    ): Promise<Record<string, unknown>> => {
+        const head = await db.messagePairs.getHeadPair(path, name);
+        assert(head !== null, 'a head at ' + path + name);
+        return bodyOf(head.response);
+    };
+
+    // An invitation of `email` to this file's organization,
+    // which makes a nameless person, and the set-password
+    // link it mailed them.
+    const invited = async (email: string): Promise<{
+        readonly identityId: Id;
+        readonly ticket: string;
+    }> => {
+        const door = mailHandler(alwaysSent);
+        const answer = await quietly(async () => door.handle(
+            db, await invitationTo(ORGANIZATION, email),
+        ));
+        assertStrictEquals(answer.status, 201);
+        const { identity_id: identityId } = await answer.json() as {
+            identity_id: Id;
+        };
+        await door.mail.supervisor.settled();
+        const message = door.sender.messages.at(-1);
+        assert(message !== undefined, 'the invitation mailed a link');
+        return { identityId, ticket: tokenOf(message) };
+    };
+
+    // The two standings a link redeems at: no one holds the
+    // address, or an invitation made a nameless person there.
+    const STANDINGS = ['free', 'unclaimed'] as const;
+    type Standing = (typeof STANDINGS)[number];
+
+    const standingAt = async (
+        standing: Standing,
+        email: string,
+    ): Promise<Id | undefined> => standing === 'free'
+        ? undefined
+        : (await invited(email)).identityId;
+
+    // Every row of a sign-up, one statement, as fa_api lands
+    // it and reads it back, and the code it answers redeems
+    // into the organization it made.
+    Deno.test('fa_api lands a sign-up: every row, one organization',
+    async () => {
+        const door = mailHandler(alwaysSent);
+        const email = freshAddress();
+        const token = await signUpLinkFor(email);
+        const claims = decodeSignUpClaims(token);
+        assert(claims !== null);
+        const operationId = generateIdentifier();
+        const answer = await quietly(async () => door.handle(
+            db, await signUpWith(token, SIGN_UP_PASSPHRASE, operationId),
+        ));
+        assertStrictEquals(answer.status, 200);
+        const [identityId, ...others] = await holdersOf(email);
+        assert(identityId !== undefined);
+        assertEquals(others, []);
+        const [organizationId, ...more] =
+            await organizationsMadeBy(identityId);
+        assert(organizationId !== undefined);
+        assertEquals(more, []);
+        const code = answeredCode(answer);
+        const rows = await rowsOf(operationId);
+        const credential = rows.find(
+            (row) => row.path === credentialsPrefixFor(identityId),
+        );
+        assert(credential !== undefined);
+        const seat = membershipNameOf(organizationId, identityId);
+        assertEquals(
+            rows.map((row) => [row.method, row.path, row.name]).sort(),
+            [
+                ['POST', AUTHORIZE_PREFIX, ''],
+                ['PUT', credentialsPrefixFor(identityId), credential.name],
+                ['PUT', CODES_PREFIX, await sha256Hex(code)],
+                ['PUT', SIGN_UP_LINKS_PATH, claims.jti],
+                ['PUT', '/identities/', identityId],
+                ['PUT', identityPrefixFor(identityId), PII_DOCUMENT_NAME],
+                ['PUT', ORGANIZATIONS_PATH, organizationId],
+                ['PUT', MEMBERSHIPS_PATH, seat],
+                ['PUT', defaultOrganizationPrefix(identityId), ''],
+            ].sort(),
+        );
+        assertEquals(
+            [...new Set(rows.map((row) => row.requester))],
+            [identityId],
+        );
+        const seated = await headBodyOf(MEMBERSHIPS_PATH, seat);
+        assertEquals(
+            [seated['type'], seated['state']], ['admin', 'accepted'],
+        );
+        assertStrictEquals(
+            (await headBodyOf(
+                identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+            ))['name'],
+            SIGNER,
+        );
+        const granted = await quietly(async () => door.handle(
+            db, codeGrant(code, PKCE_VERIFIER),
+        ));
+        assertStrictEquals(granted.status, 200);
+        await granted.body?.cancel();
+        assertEquals(
+            decodeAccessToken(
+                authParamOf(granted, 'access_token'),
+            ).organizations,
+            [organizationId],
+        );
+    });
+
+    // What two redemptions for one address leave when the
+    // paused one holds the hold and the racing one waits on
+    // it: the paused one's 200; the racing one's 401, its
+    // `reason` logged, nothing stored; and one person holding
+    // the address, with one password and one organization.
+    const assertOneAccount = async (
+        email: string,
+        raced: {
+            readonly result: RacedUnderPause;
+            readonly lines: unknown[][];
+        },
+        racingOperation: string,
+        reason: string,
+        invitee: Id | undefined,
+    ): Promise<void> => {
+        const { pausedResponse, racingResponse } = raced.result;
+        assertEquals(
+            [pausedResponse.status, racingResponse.status],
+            [200, 401],
+        );
+        await pausedResponse.body?.cancel();
+        assertEquals(
+            await racingResponse.json(), { error: 'invalid_grant' },
+        );
+        assertEquals(
+            refusalsIn(raced.lines),
+            ['invalid sign-up link: ' + reason],
+        );
+        assertEquals(await rowsOf(racingOperation), []);
+        const holders = await holdersOf(email);
+        assertStrictEquals(holders.length, 1, 'holders: ' + holders);
+        const holder = holders[0]!;
+        if (invitee !== undefined) assertStrictEquals(holder, invitee);
+        assertStrictEquals(await credentialCount(holder), 1);
+        assertStrictEquals(
+            (await organizationsMadeBy(holder)).length, 1,
+        );
+        assert(
+            raced.result.blocked,
+            'the racing redemption did not wait on the paused one',
+        );
+    };
+
+    // Two links for one address, each redeemed on a
+    // connection of its own: the first pauses after its
+    // statement, holding the hold, and the second runs until
+    // it waits on it. For a free address only the hold, and
+    // the read again under it, keep one account: neither
+    // statement names a row the other does. An unclaimed
+    // person's PII head orders them as well.
+    for (const standing of STANDINGS) {
+        Deno.test('two links for one address redeemed at once: one'
+            + ' account' + (standing === 'free' ? '' : ' (unclaimed)'),
+        async () => {
+            const email = freshAddress();
+            const invitee = await standingAt(standing, email);
+            const door = mailHandler(alwaysSent);
+            const first = await signUpLinkFor(email);
+            const second = await signUpLinkFor(email);
+            const racingOperation = generateIdentifier();
+            const raced = await logged(() => racedUnderHolder(
+                async (paused) => door.handle(paused, await signUpWith(
+                    first, SIGN_UP_PASSPHRASE, generateIdentifier(),
+                )),
+                async () => door.handle(db, await signUpWith(
+                    second, 'another passphrase', racingOperation,
+                )),
+            ));
+            await assertOneAccount(
+                email, raced, racingOperation, 'has-account', invitee,
+            );
+        });
+    }
+
+    // One link, redeemed twice at once. The loser reads its
+    // link used: the hold orders them, and the used mark is a
+    // genesis both statements name, so where they meet in
+    // flight the second settles as stale, never a 500.
+    for (const standing of STANDINGS) {
+        Deno.test('one link redeemed twice at once: one account'
+            + (standing === 'free' ? '' : ' (unclaimed)'),
+        async () => {
+            const email = freshAddress();
+            const invitee = await standingAt(standing, email);
+            const door = mailHandler(alwaysSent);
+            const token = await signUpLinkFor(email);
+            const racingOperation = generateIdentifier();
+            const raced = await logged(() => racedUnderHolder(
+                async (paused) => door.handle(paused, await signUpWith(
+                    token, SIGN_UP_PASSPHRASE, generateIdentifier(),
+                )),
+                async () => door.handle(db, await signUpWith(
+                    token, 'another passphrase', racingOperation,
+                )),
+            ));
+            await assertOneAccount(
+                email, raced, racingOperation, 'used', invitee,
+            );
+        });
+    }
+
+    // A sign-up and an invitation of its free address, each on
+    // a connection of its own, the first paused after its
+    // statement holding the hold. Whichever lands second reads
+    // the other's person under the hold: the invitation seats
+    // the person the sign-up made; the sign-up completes the
+    // person the invitation made. One identity either way.
+    Deno.test('a sign-up and an invitation of its address: one'
+        + ' identity, both answered, the sign-up first',
+    async () => {
+        const email = freshAddress();
+        const door = mailHandler(alwaysSent);
+        const token = await signUpLinkFor(email);
+        const { result: raced } = await logged(() => racedUnderHolder(
+            async (paused) => door.handle(paused, await signUpWith(
+                token, SIGN_UP_PASSPHRASE, generateIdentifier(),
+            )),
+            async () => door.handle(
+                db, await invitationTo(ORGANIZATION, email),
+            ),
+        ));
+        await door.mail.supervisor.settled();
+        assertEquals(
+            [raced.pausedResponse.status, raced.racingResponse.status],
+            [200, 201],
+        );
+        // The sign-up mails nothing. The invitation finds a
+        // person with a password, so it mails them a notice to
+        // sign in, never a set-password link.
+        const [notice, ...unsent] = door.sender.messages;
+        assert(notice !== undefined, 'the invitation mailed nothing');
+        assertEquals(unsent, []);
+        assertStrictEquals(notice.to, email);
+        assert(
+            !notice.text.includes(LINK_START),
+            'the notice carries a set-password link',
+        );
+        assert(notice.text.includes(MAIL_TEST_ORIGIN + '/auth/'));
+        await raced.pausedResponse.body?.cancel();
+        const { identity_id: seated } =
+            await raced.racingResponse.json() as { identity_id: Id };
+        assertEquals(await holdersOf(email), [seated]);
+        assertStrictEquals(
+            (await headBodyOf(
+                identityPrefixFor(seated), PII_DOCUMENT_NAME,
+            ))['name'],
+            SIGNER,
+        );
+        assertStrictEquals(await credentialCount(seated), 1);
+        assertStrictEquals(
+            (await organizationsMadeBy(seated)).length, 1,
+        );
+        assertStrictEquals(
+            (await headBodyOf(
+                MEMBERSHIPS_PATH, membershipNameOf(ORGANIZATION, seated),
+            ))['state'],
+            'pending',
+        );
+        assert(raced.blocked, 'the invitation did not wait on the hold');
+    });
+
+    Deno.test('a sign-up and an invitation of its address: one'
+        + ' identity, both answered, the invitation first',
+    async () => {
+        const email = freshAddress();
+        const door = mailHandler(alwaysSent);
+        const token = await signUpLinkFor(email);
+        const signUpOperation = generateIdentifier();
+        const { result: raced } = await logged(() => racedUnderHolder(
+            async (paused) => door.handle(
+                paused, await invitationTo(ORGANIZATION, email),
+            ),
+            async () => door.handle(db, await signUpWith(
+                token, SIGN_UP_PASSPHRASE, signUpOperation,
+            )),
+        ));
+        await door.mail.supervisor.settled();
+        assertEquals(
+            [raced.pausedResponse.status, raced.racingResponse.status],
+            [201, 200],
+        );
+        // The invitation mailed the nameless person a
+        // set-password link; the sign-up mails nothing.
+        const [invitation, ...unsent] = door.sender.messages;
+        assert(invitation !== undefined, 'the invitation mailed nothing');
+        assertEquals(unsent, []);
+        assertStrictEquals(invitation.to, email);
+        const ticket = tokenOf(invitation);
+        await raced.racingResponse.body?.cancel();
+        const { identity_id: invitee } =
+            await raced.pausedResponse.json() as { identity_id: Id };
+        assertEquals(await holdersOf(email), [invitee]);
+        assertStrictEquals(
+            (await headBodyOf(
+                identityPrefixFor(invitee), PII_DOCUMENT_NAME,
+            ))['name'],
+            SIGNER,
+        );
+        assertStrictEquals(await credentialCount(invitee), 1);
+        assertStrictEquals(
+            (await organizationsMadeBy(invitee)).length, 1,
+        );
+        const rows = await rowsOf(signUpOperation);
+        assertStrictEquals(rows.length, 8);
+        assert(!rows.some((row) => row.path === '/identities/'));
+        assertStrictEquals(
+            (await headBodyOf(
+                MEMBERSHIPS_PATH,
+                membershipNameOf(ORGANIZATION, invitee),
+            ))['state'],
+            'pending',
+        );
+        assert(raced.blocked, 'the sign-up did not wait on the hold');
+        // The link the invitation mailed now meets a password
+        // that landed after it: refused, and it sets none.
+        const { result: redeemed, lines } = await logged(async () =>
+            door.handle(
+                db, await namingRedemption(ticket, TICKET_PASSPHRASE),
+            ));
+        assertStrictEquals(redeemed.status, 401);
+        assertEquals(await redeemed.json(), { error: 'invalid_grant' });
+        assertEquals(
+            refusalsIn(lines), ['invalid ticket: superseded'],
+        );
+        assertStrictEquals(await credentialCount(invitee), 1);
+    });
+
+    // What a sign-up and a set-password link of one nameless
+    // person leave: one 200, one 401, one password, and an
+    // organization only where the sign-up won. The winner's
+    // password signs in.
+    const assertOnePassword = async (
+        email: string,
+        identityId: Id,
+        signUpAnswer: Response,
+        setAnswer: Response,
+    ): Promise<void> => {
+        assertEquals(
+            [signUpAnswer.status, setAnswer.status].sort(), [200, 401],
+        );
+        await signUpAnswer.body?.cancel();
+        await setAnswer.body?.cancel();
+        assertEquals(await holdersOf(email), [identityId]);
+        assertStrictEquals(await credentialCount(identityId), 1);
+        const signedUp = signUpAnswer.status === 200;
+        assertStrictEquals(
+            (await organizationsMadeBy(identityId)).length,
+            signedUp ? 1 : 0,
+        );
+        const door = mailHandler(alwaysSent);
+        const answers = await quietly(async () => [
+            await door.handle(db, await signIn(
+                email, signedUp ? SIGN_UP_PASSPHRASE : TICKET_PASSPHRASE,
+            )),
+            await door.handle(db, await signIn(
+                email, signedUp ? TICKET_PASSPHRASE : SIGN_UP_PASSPHRASE,
+            )),
+        ]);
+        assertEquals(answers.map((answer) => answer.status), [200, 401]);
+        await Promise.all(answers.map((answer) => answer.body?.cancel()));
+    };
+
+    // Set-password takes no hold, so only the PII head both
+    // latch stands between them. The sign-up pauses after its
+    // statement, its PII successor written and not committed;
+    // the set-password's successor of the same head waits on
+    // it, then goes stale, reads the sign-up's password, and
+    // is refused.
+    Deno.test('a sign-up and a set-password link for one person:'
+        + ' one password, the sign-up first', async () => {
+        const email = freshAddress();
+        const { identityId, ticket } = await invited(email);
+        const door = mailHandler(alwaysSent);
+        const token = await signUpLinkFor(email);
+        const { result: raced } = await logged(() => racedUnderHolder(
+            async (paused) => door.handle(paused, await signUpWith(
+                token, SIGN_UP_PASSPHRASE, generateIdentifier(),
+            )),
+            async () => door.handle(
+                db, await namingRedemption(ticket, TICKET_PASSPHRASE),
+            ),
+        ));
+        assertStrictEquals(raced.pausedResponse.status, 200);
+        await assertOnePassword(
+            email, identityId,
+            raced.pausedResponse, raced.racingResponse,
+        );
+        assert(
+            raced.blocked,
+            'the set-password did not wait on the sign-up',
+        );
+    });
+
+    // The set-password lands whole between the sign-up's read
+    // and its transaction; the sign-up's PII successor then
+    // names a head that has moved.
+    Deno.test('a sign-up and a set-password link for one person:'
+        + ' one password, the set-password first', async () => {
+        const email = freshAddress();
+        const { identityId, ticket } = await invited(email);
+        const door = mailHandler(alwaysSent);
+        const token = await signUpLinkFor(email);
+        let set: Response | undefined;
+        const raced = pausedBeforeTransaction(db, async () => {
+            set = await door.handle(
+                db, await namingRedemption(ticket, TICKET_PASSPHRASE),
+            );
+        });
+        const { result: up, lines } = await logged(async () =>
+            door.handle(raced, await signUpWith(
+                token, SIGN_UP_PASSPHRASE, generateIdentifier(),
+            )));
+        assert(set !== undefined);
+        assertStrictEquals(set.status, 200);
+        assertEquals(
+            refusalsIn(lines), ['invalid sign-up link: has-account'],
+        );
+        await assertOnePassword(email, identityId, up, set);
+    });
+
+    // The read under the hold sees a holder who committed
+    // while this redemption waited only if it takes a
+    // snapshot of its own after the wait: READ COMMITTED.
+    // Under REPEATABLE READ the snapshot is the hold's own
+    // statement's, taken before the wait. The same connection,
+    // right after the hold, says which level it runs at, and
+    // that a transaction is open there: the hold's FOR UPDATE
+    // gave it a transaction id, which a statement run on its
+    // own would have given back at its end.
+    Deno.test('a redemption holds the hold in a read committed'
+        + ' transaction', async () => {
+        const levels: string[] = [];
+        const open: boolean[] = [];
+        const observed = connectPostgres(
+            urlWithSearchPath(apiUrl, schema),
+        );
+        const watched = onceAfter(
+            observed, IDENTITY_CREATION_HOLD_SQL, async (tx) => {
+                const [level] = await tx.query<{
+                    transaction_isolation: string;
+                }>`SHOW transaction_isolation`;
+                assert(level !== undefined);
+                levels.push(level.transaction_isolation);
+                const [held] = await tx.query<{ open: boolean }>`
+                    SELECT pg_current_xact_id_if_assigned() IS NOT NULL
+                        AS open
+                `;
+                assert(held !== undefined);
+                open.push(held.open);
+            },
+        );
+        try {
+            const door = mailHandler(alwaysSent);
+            const answer = await quietly(async () => door.handle(
+                new BackedDbAdapter(
+                    new PostgresBackend(watched), async () => {},
+                ),
+                await signUpWith(
+                    await signUpLinkFor(freshAddress()),
+                    SIGN_UP_PASSPHRASE, generateIdentifier(),
+                ),
+            ));
+            assertStrictEquals(answer.status, 200);
+            await answer.body?.cancel();
+            assertEquals(levels, ['read committed']);
+            assertEquals(open, [true]);
+        } finally {
+            await observed.end();
+        }
+    });
+
+    // A redemption's client bounds every statement it runs,
+    // the wait on the hold among them. This one's runs a half
+    // second at most, the paused holder far longer.
+    const WAITER_STATEMENT_TIMEOUT_MS = 500;
+
+    // The hold is one row for the whole ledger, so a
+    // redemption for any address waits on it. A wait past
+    // the statement timeout ends the waiter's transaction:
+    // it answers, stores nothing, and its link redeems later.
+    // The one statement of the waiter's that fails is the
+    // hold: a slow read before it would end the same way, and
+    // say nothing of the hold.
+    Deno.test('a redemption that waits on the hold past its'
+        + ' statement timeout is 504, stores nothing, and its link'
+        + ' still redeems', async () => {
+        const door = mailHandler(alwaysSent);
+        const holderLink = await signUpLinkFor(freshAddress());
+        const waiterEmail = freshAddress();
+        const waiterLink = await signUpLinkFor(waiterEmail);
+        const waiterOperation = generateIdentifier();
+        const holderSql = clientNamed(PAUSED_HOLDER);
+        const seam = pausedAfterHeldStatement(
+            new PostgresBackend(holderSql),
+        );
+        const waiterSql = connectPostgres(
+            urlWithSearchPath(apiUrl, schema),
+            { statementTimeoutMs: WAITER_STATEMENT_TIMEOUT_MS },
+        );
+        const failed: string[] = [];
+        try {
+            const { result } = await logged(async () => {
+                const holding = door.handle(
+                    new BackedDbAdapter(seam.backend, async () => {}),
+                    await signUpWith(
+                        holderLink, SIGN_UP_PASSPHRASE,
+                        generateIdentifier(),
+                    ),
+                );
+                const early = await Promise.race([
+                    seam.paused.then(() => undefined), holding,
+                ]);
+                if (early !== undefined) {
+                    throw new Error(
+                        'the holder answered ' + early.status
+                        + ' before its pause',
+                    );
+                }
+                const waited = await door.handle(
+                    new BackedDbAdapter(
+                        new PostgresBackend(
+                            failuresKept(waiterSql, failed),
+                        ),
+                        async () => {},
+                    ),
+                    await signUpWith(
+                        waiterLink, SIGN_UP_PASSPHRASE, waiterOperation,
+                    ),
+                );
+                seam.release();
+                return { held: await holding, waited };
+            });
+            assertStrictEquals(result.held.status, 200);
+            await result.held.body?.cancel();
+            assertStrictEquals(result.waited.status, 504);
+            assertEquals(
+                await result.waited.json(), { error: 'gateway timeout' },
+            );
+            assertEquals(failed, [IDENTITY_CREATION_HOLD_SQL]);
+            assertEquals(await rowsOf(waiterOperation), []);
+            assertEquals(await holdersOf(waiterEmail), []);
+            const again = await quietly(async () => door.handle(
+                db, await signUpWith(
+                    waiterLink, SIGN_UP_PASSPHRASE, generateIdentifier(),
+                ),
+            ));
+            assertStrictEquals(again.status, 200);
+            await again.body?.cancel();
+            assertStrictEquals((await holdersOf(waiterEmail)).length, 1);
+        } finally {
+            seam.release();
+            await holderSql.end();
+            await waiterSql.end();
+        }
+    });
+
+    // ---- the write budget, against Postgres ----
+
+    // A bell no test here subscribes: the hub asks it only
+    // when a stream opens.
+    const UNHEARD_BELL: Bell = {
+        subscribeBell: () => Promise.reject(new BellUnavailable()),
+    };
+
+    // A served adapter over `client`, this file's pool unless
+    // named, as boot composes one: each request it serves
+    // counts what it writes against budgets of the adapter's
+    // own, so its first request is the first write of the day
+    // for everyone.
+    const servedOverPool = (client: SqlClient = sql) =>
+        servedDbAdapter(
+            new PostgresBackend(client), async () => {},
+            TEST_NOTIFICATION_LIMITS, UNHEARD_BELL,
+        );
+
+    // The status of `request`, the first write of the day:
+    // the budget reads the requester's kind, a service's
+    // seat, and the organization's first row as fa_api, on
+    // the pool when the statement runs alone and on the
+    // transaction's own connection when it runs in one. A
+    // read on the pool while the transaction is open would
+    // need a second connection for one request, and a full
+    // pool would wait on itself.
+    const firstOfTheDay = async (request: Request): Promise<number> => {
+        const beside: string[] = [];
+        const served = servedOverPool(besideTransactions(sql, beside));
+        const door = mailHandler(alwaysSent);
+        try {
+            const answer = await quietly(
+                () => door.handle(served, request),
+            );
+            await answer.body?.cancel();
+            assertEquals(beside, [], 'a read left its transaction');
+            return answer.status;
+        } finally {
+            served.notifications.release();
+        }
+    };
+
+    // A padded idea's body: a person's day of writes, 32 MiB,
+    // is spent by the 18th, each keeping it twice. The most
+    // padded ideas a pin sends before it gives up on a
+    // refusal is twice that.
+    const PADDED = 'x'.repeat(1_000_000);
+    const SPENDING_TRIES = 40;
+
+    Deno.test('fa_api reads what a budget needs, in and out of a'
+        + ' transaction', async () => {
+        const person = generateIdentifier();
+        await seedPersonIdentity(db, person, {
+            name: 'Budgeted', email: freshAddress(), phone: '', bio: '',
+        });
+        await seedSeat(db, ORGANIZATION, person, 'member');
+        const service = generateIdentifier();
+        await seedServiceIdentity(db, service);
+        await seedSeat(db, ORGANIZATION, service, 'member');
+        for (const identityId of [person, service]) {
+            const token = await organizationToken(
+                identityId, ORGANIZATION,
+            );
+            // An idea's statement runs alone; a flow's, in the
+            // transaction that holds the organization.
+            assertStrictEquals(await firstOfTheDay(req(
+                'PUT', IDEA_PREFIX + generateIdentifier(), token,
+                ideaDocument('Budgeted'),
+            )), 201);
+            assertStrictEquals(await firstOfTheDay(req(
+                'POST', FLOW_PREFIX, token,
+                flowCreate(generateIdentifier()),
+            )), 201);
+        }
+        // A sign-up: a person whose identity is not yet
+        // written, in the transaction that holds the hold.
+        const email = freshAddress();
+        assertStrictEquals(await firstOfTheDay(await signUpWith(
+            await signUpLinkFor(email), SIGN_UP_PASSPHRASE,
+            generateIdentifier(),
+        )), 200);
+        // The organization it made, young, at its first
+        // write after its birth.
+        const [signer] = await holdersOf(email);
+        assert(signer !== undefined);
+        const [young] = await organizationsMadeBy(signer);
+        assert(young !== undefined);
+        assertStrictEquals(await firstOfTheDay(req(
+            'PUT',
+            '/organizations/' + young + '/ideas/' + generateIdentifier(),
+            await organizationToken(signer, young),
+            ideaDocument('Young'),
+        )), 201);
+        // And the count is kept: on one adapter the person spends
+        // their day with padded ideas, each alone, and their next
+        // write, a flow's, in its transaction, is refused.
+        const served = servedOverPool();
+        try {
+            const token = await organizationToken(person, ORGANIZATION);
+            const padded = {
+                ...ideaDocument('Spent'), problem_statement: PADDED,
+            };
+            const spent = await quietly(async () => {
+                for (let sent = 0; sent < SPENDING_TRIES; sent++) {
+                    const answer = await handleRequest(served, req(
+                        'PUT', IDEA_PREFIX + generateIdentifier(),
+                        token, padded,
+                    ));
+                    if (answer.status !== 201) return answer;
+                    await answer.body?.cancel();
+                }
+                throw new Error(
+                    String(SPENDING_TRIES) + ' padded ideas all landed',
+                );
+            });
+            assertStrictEquals(spent.status, 429);
+            await spent.body?.cancel();
+            const refused = await quietly(() => handleRequest(
+                served, req(
+                    'POST', FLOW_PREFIX, token,
+                    flowCreate(generateIdentifier()),
+                ),
+            ));
+            assertStrictEquals(refused.status, 429);
+            assertEquals(
+                await refused.json(), { error: WRITE_BUDGET_SPENT },
+            );
+        } finally {
+            served.notifications.release();
+        }
+    });
+
+    // More stale attempts of a padded idea than the small
+    // budget's bytes take were each kept.
+    const STALE_ATTEMPTS = 20;
+
+    // Each stale attempt reserves its whole statement against
+    // the person's own count, then lands nothing and gives it
+    // back. Were it kept, the count would be spent well
+    // before the last attempt, which would answer 429.
+    Deno.test('a stale attempt on the served adapter gives back'
+        + ' what it reserved', async () => {
+        const person = generateIdentifier();
+        await seedPersonIdentity(db, person, {
+            name: 'Stale', email: freshAddress(), phone: '', bio: '',
+        });
+        await seedSeat(db, ORGANIZATION, person, 'member');
+        const token = await organizationToken(person, ORGANIZATION);
+        const served = servedOverPool();
+        try {
+            const ideaPath = IDEA_PREFIX + generateIdentifier();
+            const created = await handleRequest(served, req(
+                'PUT', ideaPath, token, ideaDocument('First'),
+            ));
+            assertStrictEquals(created.status, 201);
+            await created.body?.cancel();
+            const firstTag = created.headers.get('ETag');
+            assert(firstTag !== null);
+            const updated = await handleRequest(served, req(
+                'PUT', ideaPath, token, ideaDocument('Second'),
+                { 'if-match': firstTag },
+            ));
+            assertStrictEquals(updated.status, 200);
+            await updated.body?.cancel();
+            const padded = {
+                ...ideaDocument('Stale'), problem_statement: PADDED,
+            };
+            for (let attempt = 0; attempt < STALE_ATTEMPTS; attempt++) {
+                const stale = await handleRequest(served, req(
+                    'PUT', ideaPath, token, padded,
+                    { 'if-match': firstTag }, generateIdentifier(),
+                ));
+                assertStrictEquals(
+                    stale.status, 412, 'attempt ' + String(attempt),
+                );
+                await stale.body?.cancel();
+            }
+            const landed = await handleRequest(served, req(
+                'PUT', IDEA_PREFIX + generateIdentifier(), token, padded,
+            ));
+            assertStrictEquals(landed.status, 201);
+            await landed.body?.cancel();
+        } finally {
+            served.notifications.release();
+        }
     });
 }

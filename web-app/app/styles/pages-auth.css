@@ -126,7 +126,6 @@
     cursor: pointer;
 }
 
-.auth-signup-notice,
 .auth-notice {
     background-color: hsl(var(--info-soft));
     border: 1px solid hsl(var(--info-border));

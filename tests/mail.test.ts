@@ -18,6 +18,8 @@ import {
     mailOf,
     ORGANIZATION_MAIL_LIMIT,
     RESEND_MAIL_LIMIT,
+    SIGN_UP_MAIL_LIMIT,
+    SIGN_UP_TOTAL_MAIL_LIMIT,
     YOUNG_ORGANIZATION_MAIL_LIMIT,
     YOUNG_TOTAL_MAIL_LIMIT,
     type Mail,
@@ -153,6 +155,8 @@ Deno.test('the counters are independent', () => {
         organization,
         youngOrganization,
         youngTotal,
+        signUp,
+        signUpTotal,
     } = mailAt({ at: 0 }).caps;
     const counters: [MailCounter, number][] = [
         [forgot, FORGOT_MAIL_LIMIT],
@@ -161,6 +165,8 @@ Deno.test('the counters are independent', () => {
         [organization, ORGANIZATION_MAIL_LIMIT],
         [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
         [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+        [signUp, SIGN_UP_MAIL_LIMIT],
+        [signUpTotal, SIGN_UP_TOTAL_MAIL_LIMIT],
     ];
     for (const [counter, limit] of counters) {
         assertEquals(
@@ -176,19 +182,28 @@ Deno.test('the daily limits', () => {
             ORGANIZATION_MAIL_LIMIT,
             YOUNG_ORGANIZATION_MAIL_LIMIT,
             YOUNG_TOTAL_MAIL_LIMIT,
+            SIGN_UP_MAIL_LIMIT,
+            SIGN_UP_TOTAL_MAIL_LIMIT,
         ],
-        [50, 20, 100],
+        [50, 20, 100, 3, 100],
     );
 });
 
 Deno.test('a daily counter outlasts the hour', () => {
     const clock: Clock = { at: 0 };
-    const { organization, youngOrganization, youngTotal } =
-        mailAt(clock).caps;
+    const {
+        organization,
+        youngOrganization,
+        youngTotal,
+        signUp,
+        signUpTotal,
+    } = mailAt(clock).caps;
     const counters: [MailCounter, number][] = [
         [organization, ORGANIZATION_MAIL_LIMIT],
         [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
         [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+        [signUp, SIGN_UP_MAIL_LIMIT],
+        [signUpTotal, SIGN_UP_TOTAL_MAIL_LIMIT],
     ];
     for (const [counter, limit] of counters) {
         assertEquals(

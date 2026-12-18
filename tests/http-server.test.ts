@@ -247,6 +247,7 @@ Deno.test('an authentication body over 4 KiB is 413 and is not'
         '/api/authentication/token',
         '/api/authentication/authorize',
         '/api/authentication/password-tickets/',
+        '/api/authentication/sign-ups/',
     ]) {
         await withServer({}, handle, async (base) => {
             for (const way of [send, sendStreamed]) {

@@ -16,9 +16,13 @@ export const DEFAULT_POST_LOGIN_PAGE = 'dashboard';
 
 // The sign-in page's mode parameter: `?mode=forgot` opens it
 // in forgot password, where a set-password link that is no
-// longer valid sends a person to ask for a new one.
+// longer valid sends a person to ask for a new one, and
+// `?mode=sign-up` opens it in sign-up, where the landing
+// button sends a person, and a sign-up link that is no
+// longer valid sends them to ask again.
 export const AUTH_MODE_PARAM = 'mode';
 export const FORGOT_MODE = 'forgot';
+export const SIGN_UP_MODE = 'sign-up';
 
 export interface ReturnTarget {
     readonly page: string;

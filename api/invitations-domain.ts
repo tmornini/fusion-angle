@@ -80,6 +80,7 @@ import {
     requestFieldOf,
 } from './request-header-names.ts';
 import type {
+    FormedStateWrite,
     MessagePair,
     ParentSibling,
     ReceivedRequest,
@@ -1199,14 +1200,16 @@ function holdsLivePassword(
     return current !== null && current.entity.status === 'set';
 }
 
-// The identity an invitation mints for an address no
-// identity holds: a person, and a PII of that address and
-// the house's absence markers. The person replaces the name
-// when they set a password. `email` is invitationFields',
-// which has put it through the address gate.
-function newPersonSiblings(
+// A person born at an address no identity holds: the person,
+// and a PII of that address, `name`, and the house's absence
+// markers. An invitation's person is nameless ('') and
+// replaces the name when they set a password; a sign-up's
+// gives one. `email` has passed an address gate: the
+// invitation's, or a verified sign-up link's.
+export function newPersonSiblings(
     identityId: Id,
     email: string,
+    name: string,
 ): StateSibling[] {
     const genesis: SiblingCondition = {
         kind: 'genesis',
@@ -1226,12 +1229,33 @@ function newPersonSiblings(
             name: PII_DOCUMENT_NAME,
             state: {
                 ...validateIdentityPiiEntity({
-                    name: '', email, phone: '', bio: '',
+                    name, email, phone: '', bio: '',
                 }),
             },
             condition: genesis,
         },
     ];
+}
+
+// Lands `formed` in one transaction that first takes the
+// identity-creation hold and reads again who holds `email`.
+// Where that is no longer `holder` (undefined: no one), it
+// lands nothing and answers 'diverged', and the caller reads
+// again. The body awaits row ops alone; `formed` was formed
+// before it.
+export function landHoldingAddress(
+    backed: ReturnType<typeof backedWrite>,
+    email: string,
+    holder: Id | undefined,
+    formed: FormedStateWrite,
+): Promise<WriteAnswer | 'diverged'> {
+    return backed.backend.transaction('readwrite', async (tx) => {
+        await tx.holdIdentityCreation();
+        const view = backed.clientOn(tx);
+        const held = holderOf(await deriveIdentityPiiRows(view), email);
+        if (held?.id !== holder) return 'diverged';
+        return landStateWrite(view, formed);
+    });
 }
 
 // '/invitations/<membership-name>/deliveries/': where an
@@ -1419,7 +1443,7 @@ export async function postOrganizationInvitation(
             receivedPair, organizationId, name, [
                 judged.parent,
                 ...(holder === undefined
-                    ? newPersonSiblings(identityId, email)
+                    ? newPersonSiblings(identityId, email, '')
                     : []),
                 ...(ticket === undefined
                     ? []
@@ -1430,17 +1454,8 @@ export async function postOrganizationInvitation(
                     )]),
             ],
         ));
-        const answer = await backed.backend.transaction(
-            'readwrite',
-            async (tx) => {
-                await tx.holdIdentityCreation();
-                const view = backed.clientOn(tx);
-                const held = holderOf(
-                    await deriveIdentityPiiRows(view), email,
-                );
-                if (held?.id !== holder?.id) return 'diverged';
-                return landStateWrite(view, formed);
-            },
+        const answer = await landHoldingAddress(
+            backed, email, holder?.id, formed,
         );
         // A stale or refused statement met a membership head
         // that moved since the read; its other rows are

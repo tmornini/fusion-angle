@@ -4,7 +4,12 @@ import {
     assertMatch,
     assertStrictEquals,
 } from '@std/assert';
-import type { MemoryDbAdapter } from '../api/db-memory.ts';
+import {
+    memoryDbAdapter,
+    type MemoryDbAdapter,
+} from '../api/db-memory.ts';
+import { postBootstrap } from '../api/mock-data.ts';
+import { addressStandingOf } from '../api/sign-up-links.ts';
 import { membershipsOfIdentity } from
     '../api/memberships.ts';
 import { deriveDocumentsAt } from
@@ -510,6 +515,27 @@ async () => {
     for (const { phone, bio } of rows) {
         assertStrictEquals(phoneOf(phone), phone, phone);
         assertStrictEquals(bioOf(bio), bio, bio);
+    }
+});
+
+// A sign-up completes an unclaimed person, and its statement
+// latches a set-password only for a nameless one
+// (authorizeSignUp's residual). No door makes another kind,
+// and the seeds write below the doors, so neither the mock
+// seed nor the bootstrap seed may leave an address
+// unclaimed.
+Deno.test('no seeded address stands unclaimed', async () => {
+    const bootstrapped = memoryDbAdapter();
+    await postBootstrap(bootstrapped);
+    for (const db of [await seededDb(), bootstrapped]) {
+        const addresses = (await deriveIdentityPiiRows(db))
+            .map((pii) => pii.email)
+            .filter((email) => email !== '');
+        assert(addresses.length > 0, 'no seeded address');
+        for (const email of addresses) {
+            const { kind } = await addressStandingOf(db, email);
+            assert(kind !== 'unclaimed', email + ' stands unclaimed');
+        }
     }
 });
 

@@ -3415,6 +3415,7 @@ export const WRITE_RESPONSE_SPECS:
     'authentication/token': { conditional: 'none' },
     'authentication/authorize': { conditional: 'none' },
     'authentication/password-tickets/': { conditional: 'none' },
+    'authentication/sign-ups/': { conditional: 'none' },
     'organizations/:id/invitations/': {
         conditional: 'none',
     },
@@ -3845,6 +3846,15 @@ async function authGrantOffered(): Promise<never> {
 async function passwordTicketRequestOffered(): Promise<never> {
     throw new Error(
         'forgot password is dispatched by its own arm',
+    );
+}
+
+// Offer only: sign-up's arm in api.ts answers this pattern
+// before matched.post. Reaching this function is a wiring
+// bug.
+async function signUpRequestOffered(): Promise<never> {
+    throw new Error(
+        'sign-up is dispatched by its own arm',
     );
 }
 
@@ -4365,6 +4375,11 @@ export const routes: Route[] = [
     // generator advertises the verb.
     route('authentication/password-tickets/', {
         post: passwordTicketRequestOffered,
+    }),
+    // Sign-up, answered by its own arm in api.ts as forgot
+    // password is.
+    route('authentication/sign-ups/', {
+        post: signUpRequestOffered,
     }),
     // The gate answers the status route itself, ahead
     // of the Operation-ID and bearer checks (api.ts

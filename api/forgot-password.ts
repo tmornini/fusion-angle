@@ -66,7 +66,8 @@ export const ADDRESS_REQUEST_REFUSED =
     + MAX_EMAIL_LENGTH + ' characters }';
 
 // The forgot counter's refusal, the throttle's own words.
-const TOO_MANY_REQUESTS = 'too many requests';
+// Sign-up's address counter refuses in them too.
+export const TOO_MANY_REQUESTS = 'too many requests';
 
 // The supervisor's label for the work, and the line it logs.
 const PASSWORD_TICKET_WORK = 'password ticket';
@@ -88,7 +89,11 @@ type TicketRequestOutcome =
 // `email`, a string that is a mailbox once normalized
 // (shared/mailbox.ts), so of at most MAX_EMAIL_LENGTH
 // characters and never ''. Undefined for any other body.
-function requestedAddressOf(
+// The mailbox is judged after normalizing, since lowercasing
+// can lengthen a text: what passes is its own normalization,
+// as a sign-up link's address must be. Sign-up's door takes
+// it too, so the two refuse the same bodies.
+export function requestedAddressOf(
     body: Record<string, unknown>,
 ): string | undefined {
     const keys = Object.keys(body);

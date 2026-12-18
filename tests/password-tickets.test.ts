@@ -36,11 +36,15 @@ import {
     type TicketVerdict,
 } from '../api/password-tickets.ts';
 import {
+    accountExistsMessage,
+    forgotLinkOf,
     forgotPasswordMessage,
     invitationMessage,
     invitationNoticeMessage,
     setPasswordLinkOf,
     signInLinkOf,
+    signUpLinkOf,
+    signUpMessage,
 } from '../api/mail-messages.ts';
 import { sha256Hex } from '../shared/digest.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
@@ -513,5 +517,60 @@ Deno.test('the sign-in link names the auth page', () => {
     assertStrictEquals(
         signInLinkOf('https://fusionangle.com'),
         'https://fusionangle.com/auth/',
+    );
+});
+
+Deno.test('the sign-up links name the auth pages', () => {
+    assertStrictEquals(
+        signUpLinkOf('https://fusionangle.com', 't'),
+        'https://fusionangle.com/auth/set-password.html'
+            + '#sign-up=t',
+    );
+    assertStrictEquals(
+        forgotLinkOf('https://fusionangle.com'),
+        'https://fusionangle.com/auth/?mode=forgot',
+    );
+});
+
+Deno.test('the sign-up mail says what it says', () => {
+    assertEquals(signUpMessage('ann@example.com', 'LINK'), {
+        to: 'ann@example.com',
+        purpose: 'sign-up',
+        subject: 'Finish signing up for Fusion Angle',
+        text: 'Someone asked to sign up for Fusion Angle with'
+            + ' this address.\n'
+            + '\n'
+            + 'To choose a password and name your organization,'
+            + ' open this link within 24 hours:\n'
+            + '\n'
+            + 'LINK\n'
+            + '\n'
+            + 'If you did not ask, ignore this mail. Nothing is'
+            + ' created unless the link is followed.\n',
+    });
+});
+
+Deno.test('the account-exists mail says what it says', () => {
+    assertEquals(
+        accountExistsMessage('ann@example.com', 'IN', 'FORGOT'),
+        {
+            to: 'ann@example.com',
+            purpose: 'sign-up',
+            subject: 'You already have a Fusion Angle account',
+            text: 'Someone asked to sign up for Fusion Angle with'
+                + ' this address, which already has an'
+                + ' account.\n'
+                + '\n'
+                + 'To sign in:\n'
+                + '\n'
+                + 'IN\n'
+                + '\n'
+                + 'To set a new password:\n'
+                + '\n'
+                + 'FORGOT\n'
+                + '\n'
+                + 'If you did not ask, ignore this mail. Nothing'
+                + ' has changed.\n',
+        },
     );
 });

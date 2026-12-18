@@ -37,7 +37,9 @@ import {
 import {
     pickString,
     validateIdentityCredentialEntity,
+    validateDefaultOrganizationBody,
     validateIdentityPiiEntity,
+    validateOrganizationEntity,
 } from './validators.ts';
 import { normalizedEmail } from '../shared/mailbox.ts';
 import { bodyOf } from './derive-documents.ts';
@@ -58,8 +60,15 @@ import {
 } from '../shared/password-hash.ts';
 import {
     displayNameOf,
+    ORGANIZATION_NAME_REFUSED,
     PERSON_NAME_REFUSED,
 } from '../shared/text-rules.ts';
+import {
+    TIER_IDEAS_LIMIT,
+    TIER_PROJECTS_LIMIT,
+    TIER_SEATS_LIMIT,
+} from '../shared/organization-limits.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     quotedAuthParam,
     verifierLine,
@@ -70,6 +79,7 @@ import {
     currentDefaultOrganizationFor,
 } from './authorization.ts';
 import {
+    defaultOrganizationPrefix,
     deriveDefaultOrganization,
 } from './derive-default-organization.ts';
 import { findFirstByKey } from '../shared/ledger-reduction.ts';
@@ -100,7 +110,23 @@ import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     membershipOf,
     membershipsOfIdentity,
+    MEMBERSHIPS_PATH,
+    storedMembership,
 } from './memberships.ts';
+import { ORGANIZATIONS_PATH } from './organization-hold.ts';
+import {
+    landHoldingAddress,
+    newPersonSiblings,
+} from './invitations-domain.ts';
+import {
+    addressStandingOf,
+    type AddressStanding,
+    signUpLinkIsUsed,
+    type SignUpRefusal,
+    type SignUpToken,
+    usedSignUpLinkSibling,
+    verifySignUpToken,
+} from './sign-up-links.ts';
 import {
     credentialsPrefixFor,
     currentPasswordCredential,
@@ -200,6 +226,10 @@ const SUBJECT_HAS_NO_SEAT = 'subject is a member of no organization';
 // carries it: this, then the verdict's kind.
 const INVALID_TICKET = 'invalid ticket: ';
 
+// A sign-up link's refusal, as the door's result carries
+// it: this, then why (SignUpRefusal).
+const INVALID_SIGN_UP_LINK = 'invalid sign-up link: ';
+
 // A revoked chain's refusal, and the two refusals of a
 // token by the credential it names, which the wire answers
 // as that one: which of the three it was is the log's.
@@ -210,7 +240,8 @@ const TOKEN_NAMES_NO_CREDENTIAL = 'token names no credential';
 
 // Grant 401s: named class on the wire; reason stays on the
 // TokenResult / AuthorizeResult for logs at the HTTP arm.
-// A refused ticket is one class whatever its kind.
+// A refused ticket, and a refused sign-up link, is one
+// class whatever its kind.
 export function wireGrantError(error: string): string {
     if (error.startsWith('invalid client_assertion')) {
         return 'invalid_client';
@@ -228,6 +259,7 @@ export function wireGrantError(error: string): string {
         || error === 'missing refresh token'
         || error === REFRESH_OUTLIVES_SESSION
         || error.startsWith(INVALID_TICKET)
+        || error.startsWith(INVALID_SIGN_UP_LINK)
     ) {
         return 'invalid_grant';
     }
@@ -240,6 +272,12 @@ export function wireGrantError(error: string): string {
 }
 
 const AUTHORIZATION_CODE_TTL_SECONDS = 10 * 60;
+
+// A document the handler mints under a fresh name: it lands
+// only where none stands.
+const HANDLER_GENESIS = {
+    kind: 'genesis', declarer: 'handler',
+} as const;
 
 const REFRESH_COOKIE_NAME = 'refresh_token';
 const REFRESH_COOKIE_PATH = '/api/authentication';
@@ -724,7 +762,7 @@ function tokenSiblingOf(
     if (event.action === 'issued') {
         return {
             method: 'PUT', path, name: event.jti, state,
-            condition: { kind: 'genesis', declarer: 'handler' },
+            condition: HANDLER_GENESIS,
         };
     }
     const head = heads.find(
@@ -1580,9 +1618,7 @@ async function grantClientCredentials(
                 path: ASSERTION_JTIS_PATH,
                 name: verdict.jti,
                 state: { exp: verdict.exp },
-                condition: {
-                    kind: 'genesis', declarer: 'handler',
-                },
+                condition: HANDLER_GENESIS,
             },
         ]),
     );
@@ -2142,6 +2178,17 @@ function ticketRefused(reason: TicketRefusal): AuthorizeResult {
 
 type LiveTicket = Extract<TicketVerdict, { kind: 'live' }>;
 
+// A text field of the body as a name rule reads it: the
+// string, or '' for anything else, which no name rule
+// accepts.
+function textField(
+    body: Record<string, unknown>,
+    key: string,
+): string {
+    const value = body[key];
+    return typeof value === 'string' ? value : '';
+}
+
 type NameRuling =
     | { readonly ok: true; readonly name: string | undefined }
     | { readonly ok: false; readonly error: string };
@@ -2149,8 +2196,8 @@ type NameRuling =
 // The name rule: a person with no name gives one, trimmed,
 // that shared/text-rules.ts accepts, and a person with one
 // gives none. Only a live verdict is ruled on, so only the
-// holder of a live ticket learns which the person is. Both
-// names are destructured, since
+// holder of a live ticket learns which the person is. The
+// held name is destructured, since
 // tests/request-header-ban.test.ts reads a `.name ===` as a
 // header compared by name.
 function nameRuling(
@@ -2163,18 +2210,54 @@ function nameRuling(
             ? { ok: false, error: NAME_ALREADY_SET }
             : { ok: true, name: undefined };
     }
-    const { name: presented } = body;
-    const given = displayNameOf(
-        typeof presented === 'string' ? presented : '',
-    );
+    const given = displayNameOf(textField(body, 'name'));
     return given === undefined
         ? { ok: false, error: PERSON_NAME_REFUSED }
         : { ok: true, name: given };
 }
 
+// The new password's credential, a set under a fresh cid
+// with its verifier in its response secrets, and the code
+// document that names it: what each redemption lands first.
+// The credential leads, since a received answer's parent is
+// a handler genesis.
+function passwordCodeSiblings(input: {
+    readonly identityId: Id,
+    readonly cid: Id,
+    readonly hashed: string,
+    readonly codeName: string,
+    readonly codeState: Record<string, unknown>,
+    readonly requestAt: string,
+}): readonly [ParentSibling, StateSibling] {
+    return [
+        {
+            method: 'PUT',
+            path: credentialsPrefixFor(input.identityId),
+            name: input.cid,
+            state: {
+                id: input.cid,
+                ...validateIdentityCredentialEntity({
+                    identity_id: input.identityId,
+                    kind: 'password',
+                    status: 'set',
+                    at: input.requestAt,
+                }),
+            },
+            responseFields: [verifierLine(input.hashed)],
+            condition: HANDLER_GENESIS,
+        },
+        {
+            method: 'PUT',
+            path: AUTHORIZATION_CODES_PATH,
+            name: input.codeName,
+            state: input.codeState,
+            condition: HANDLER_GENESIS,
+        },
+    ];
+}
+
 // What one attempt lands beside the received pair, formed
-// from the verdict that attempt read. The credential is
-// first: a received answer's parent is a handler genesis.
+// from the verdict that attempt read.
 function redemptionSiblings(input: {
     readonly verdict: LiveTicket,
     readonly ticketName: string,
@@ -2202,29 +2285,7 @@ function redemptionSiblings(input: {
             condition: { kind: 'in-order', head: verdict.piiHeadId },
         }];
     return [
-        {
-            method: 'PUT',
-            path: credentialsPrefixFor(identityId),
-            name: input.cid,
-            state: {
-                id: input.cid,
-                ...validateIdentityCredentialEntity({
-                    identity_id: identityId,
-                    kind: 'password',
-                    status: 'set',
-                    at: input.requestAt,
-                }),
-            },
-            responseFields: [verifierLine(input.hashed)],
-            condition: { kind: 'genesis', declarer: 'handler' },
-        },
-        {
-            method: 'PUT',
-            path: AUTHORIZATION_CODES_PATH,
-            name: input.codeName,
-            state: input.codeState,
-            condition: { kind: 'genesis', declarer: 'handler' },
-        },
+        ...passwordCodeSiblings({ ...input, identityId }),
         {
             method: 'DELETE',
             path: PASSWORD_TICKETS_PATH,
@@ -2380,8 +2441,291 @@ async function authorizeSetPassword(
     };
 }
 
-// Interactive front door. The password loop and the
-// set-password redemption are real; passkey, provider-IdP,
+const SIGN_UP_CONTENDED = 'sign-up contended';
+
+// Every refusal of a sign-up link is one 401, as a refused
+// ticket is: its reason rides the result's error to the log,
+// and wireGrantError answers sign-in's class.
+function signUpRefused(reason: SignUpRefusal): AuthorizeResult {
+    return {
+        ok: false,
+        status: HTTP_UNAUTHORIZED,
+        error: INVALID_SIGN_UP_LINK + reason,
+    };
+}
+
+type LiveSignUpLink = Extract<SignUpToken, { kind: 'live' }>;
+
+type SignUpJudgment =
+    | { readonly kind: 'refused'; readonly reason: SignUpRefusal }
+    | Exclude<AddressStanding, { kind: 'account' }>;
+
+// What the ledger says of a verified link: used, then an
+// address with an account, then the standing it redeems at.
+async function judgeSignUp(
+    db: DbAdapter,
+    link: LiveSignUpLink,
+): Promise<SignUpJudgment> {
+    if (await signUpLinkIsUsed(db, link.jti)) {
+        return { kind: 'refused', reason: 'used' };
+    }
+    const standing = await addressStandingOf(db, link.email);
+    return standing.kind === 'account'
+        ? { kind: 'refused', reason: 'has-account' }
+        : standing;
+}
+
+// What one attempt lands beside the received pair, formed
+// from the standing that attempt read.
+function signUpSiblings(input: {
+    readonly standing: Exclude<SignUpJudgment, { kind: 'refused' }>,
+    readonly identityId: Id,
+    readonly organizationId: Id,
+    readonly link: LiveSignUpLink,
+    readonly email: string,
+    readonly name: string,
+    readonly organizationName: string,
+    readonly cid: Id,
+    readonly hashed: string,
+    readonly codeName: string,
+    readonly codeState: Record<string, unknown>,
+    readonly requestAt: string,
+}): readonly [ParentSibling, ...StateSibling[]] {
+    const { standing, identityId, organizationId, email } = input;
+    const seat = membershipNameOf(organizationId, identityId);
+    const person: StateSibling[] = standing.kind === 'unclaimed'
+        ? [{
+            method: 'PUT',
+            path: identityPrefixFor(identityId),
+            name: PII_DOCUMENT_NAME,
+            state: {
+                ...validateIdentityPiiEntity({
+                    name: input.name,
+                    email,
+                    phone: standing.pii.phone,
+                    bio: standing.pii.bio,
+                }),
+            },
+            condition: { kind: 'in-order', head: standing.piiHeadId },
+        }]
+        : newPersonSiblings(identityId, email, input.name);
+    return [
+        ...passwordCodeSiblings(input),
+        usedSignUpLinkSibling(input.link.jti, input.link.exp),
+        ...person,
+        {
+            method: 'PUT',
+            path: ORGANIZATIONS_PATH,
+            name: organizationId,
+            state: {
+                id: organizationId,
+                ...validateOrganizationEntity({
+                    name: input.organizationName,
+                    domain: '',
+                    next_billing: '',
+                    seats: TIER_SEATS_LIMIT,
+                    projects_limit: TIER_PROJECTS_LIMIT,
+                    ideas_limit: TIER_IDEAS_LIMIT,
+                }),
+            },
+            condition: HANDLER_GENESIS,
+        },
+        {
+            method: 'PUT',
+            path: MEMBERSHIPS_PATH,
+            name: seat,
+            state: storedMembership({
+                id: seat,
+                organization_id: organizationId,
+                identity_id: identityId,
+                type: 'admin',
+                state: 'accepted',
+                at: input.requestAt,
+            }),
+            condition: HANDLER_GENESIS,
+        },
+        {
+            method: 'PUT',
+            path: defaultOrganizationPrefix(identityId),
+            name: '',
+            state: {
+                id: identityId,
+                ...validateDefaultOrganizationBody({
+                    organization_id: organizationId,
+                }),
+            },
+            condition: HANDLER_GENESIS,
+        },
+    ];
+}
+
+// method 'sign-up': the holder of a mailed sign-up link
+// makes an account at the link's address, and an
+// organization they administer, and is answered a code as
+// the password method answers. The credential is Basic
+// <token>:<new password>; the token is a JWT, whose three
+// base64url segments hold no colon (RFC 7617 §2). The body
+// names the person and the organization.
+//
+// The gate comes first, on the request alone and before any
+// read, so no 400 it answers says anything of a link: the
+// S256 challenge, the client the code is bound to, the
+// password's length in code points, the person's name, and
+// the organization's name (shared/text-rules.ts).
+//
+// Then the token, with no read until its signature holds
+// (api/sign-up-links.ts), then the ledger: the link used,
+// then an address with an account. Every refusal is the one
+// 401, sign-in's own bytes, with its kind in the log and
+// nowhere else. The address is the verified link's, which
+// verify admits only normalized; the request never names
+// one. The password is
+// hashed once, after all of that, outside any transaction.
+//
+// Each attempt judges the link again, forms its rows, and
+// lands them in one transaction that first takes the
+// identity-creation hold and reads again who holds the
+// address. ONE statement, of nine rows for a free address
+// or eight for an unclaimed one:
+//   the received pair, asked for by the person it makes or
+//     completes;
+//   the credential, a set under a fresh cid, its verifier
+//     in its response secrets (a handler genesis);
+//   the code document, which names that credential;
+//   the used mark, named by the verified jti, a genesis, so
+//     a link redeems once even after its account's PII is
+//     removed;
+//   for a free address, the identity and its PII, each a
+//     genesis; for an unclaimed person, the PII successor,
+//     in order on the head the standing read, keeping its
+//     phone and bio;
+//   the organization's document, whose first row names the
+//     person, so it is young (isYoungOrganization);
+//   the membership, accepted, `admin`, dated the request's
+//     stamp;
+//   the default-organization document, naming the new
+//     organization, so no earlier seat moves where they
+//     land.
+// An attempt whose second read finds another holder, or
+// whose statement goes stale, lands nothing and starts
+// again: three attempts, then 409. So two redemptions of one
+// link land one mark, and the loser reads it used; two links
+// for one address are put in order by the hold, and the
+// loser reads an account; an invitation that lands first
+// made the person this completes; and a set-password link
+// of the same nameless person names them in order on the PII
+// head this latches, so whichever lands second goes stale,
+// reads the other's credential, and is refused.
+//
+// The statement's first row rings no organization, so the
+// write budget charges it to the person's sign-ins
+// (api/write-budget.ts).
+//
+// RESIDUAL, named and not closed here. An unclaimed person's
+// PII latch catches a password only where the set names
+// them, which a set-password link does for a nameless person
+// alone. A person who holds a name and no password, with no
+// seat, reaches this statement with nothing latching their
+// credentials. The product makes no such person: an
+// invitation's person is nameless until a password is set,
+// and no seed leaves an address unclaimed
+// (tests/mock-data-valid.test.ts).
+//
+// Nor does it complete an unclaimed person who already
+// holds a default-organization document: that row is a
+// genesis here, so every attempt goes stale and the answer
+// is 409, the link still live. No door makes such a person
+// today; one that seats a person with no password must make
+// this statement latch or leave that head.
+async function authorizeSignUp(
+    adapter: DbAdapter,
+    body: Record<string, unknown>,
+    seed: AuthMessagePairSeed,
+    request: Request,
+): Promise<AuthorizeResult> {
+    const unchallenged = challengeRefusal(body);
+    if (unchallenged !== null) return unchallenged;
+    const cid = generateIdentifier();
+    const codeState = codeStateOf(body, cid);
+    const basic = parseBasic(
+        requestHeaderOf(
+            request.headers,
+            REQUEST_HEADERS.authorization,
+        ),
+    );
+    const token = basic === null ? '' : basic.userId;
+    const password = basic === null ? '' : basic.password;
+    if ([...password].length < NEW_PASSWORD_MIN_LENGTH) {
+        return badRequest(NEW_PASSWORD_TOO_SHORT);
+    }
+    const name = displayNameOf(textField(body, 'name'));
+    if (name === undefined) return badRequest(PERSON_NAME_REFUSED);
+    const organizationName = displayNameOf(
+        textField(body, 'organization_name'),
+    );
+    if (organizationName === undefined) {
+        return badRequest(ORGANIZATION_NAME_REFUSED);
+    }
+    const link = await verifySignUpToken(token, seed.requestAt);
+    if (link.kind === 'refused') return signUpRefused(link.reason);
+    const { email } = link;
+    const first = await judgeSignUp(adapter, link);
+    if (first.kind === 'refused') return signUpRefused(first.reason);
+    const hashed = await hashPassword(password);
+    const code = generateSecret();
+    const codeName = await deriveAuthorizationCodeId(code);
+    const organizationId = generateIdentifier();
+    const newIdentityId = generateIdentifier();
+    const backed = backedWrite(adapter);
+    for (
+        let attempt = 0;
+        attempt < MAX_TOKEN_WRITE_ATTEMPTS;
+        attempt++
+    ) {
+        const standing = await judgeSignUp(adapter, link);
+        if (standing.kind === 'refused') {
+            return signUpRefused(standing.reason);
+        }
+        const heldBy = standing.kind === 'unclaimed'
+            ? standing.identityId
+            : undefined;
+        const identityId = heldBy ?? newIdentityId;
+        const messagePair = await formAuthMessagePair(
+            seed, body, identityId, undefined,
+            seed.operationId, seed.requestId,
+            codeAnswerFields(code),
+        );
+        const formed = await formStateWrite(grantWrite(
+            messagePair,
+            signUpSiblings({
+                standing, identityId, organizationId, link, email,
+                name, organizationName, cid, hashed,
+                codeName, codeState,
+                requestAt: seed.requestAt,
+            }),
+        ));
+        const answer = await landHoldingAddress(
+            backed, email, heldBy, formed,
+        );
+        if (answer !== 'diverged' && answer.outcome === 'land') {
+            return {
+                ok: true,
+                response: { code },
+                messagePairId: messagePair.id,
+                wire: ownWireOf(messagePair),
+            };
+        }
+    }
+    return {
+        ok: false,
+        status: HTTP_CONFLICT,
+        error: SIGN_UP_CONTENDED,
+    };
+}
+
+// Interactive front door. The password loop, the
+// set-password redemption, and the sign-up redemption are
+// real; passkey, provider-IdP,
 // and corporate-OIDC are documented 501 SEAMS — the real
 // ceremony lands with the server tier.
 export async function postAuthorize(
@@ -2408,6 +2752,10 @@ export async function postAuthorize(
             );
         case 'set-password':
             return authorizeSetPassword(
+                adapter, body, seed, request,
+            );
+        case 'sign-up':
+            return authorizeSignUp(
                 adapter, body, seed, request,
             );
         case 'passkey':

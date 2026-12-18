@@ -26,7 +26,7 @@ const SIGNING_KEY_ID = 'dev-co-located';
 
 // The HMAC secret. Mint/verify require
 // FA_JWT_HMAC_SIGNING_KEY. Never log the material.
-function hmacSigningKeyMaterial(): string {
+export function hmacSigningKeyMaterial(): string {
     const runtime = globalThis as {
         process?: {
             env?: Record<string, string | undefined>;

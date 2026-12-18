@@ -15,6 +15,7 @@ import { notificationStreamEndOf } from
     '../api/notification-hub.ts';
 import { withBuildMeta } from './build-meta.ts';
 import {
+    HTTP_ACCEPTED,
     HTTP_INTERNAL_ERROR,
     HTTP_METHOD_NOT_ALLOWED,
     HTTP_NOT_FOUND,
@@ -52,13 +53,17 @@ import {
     type ClientAddressSource,
     type ClientNetwork,
     clientNetworkOf,
+    UNNAMED_CLIENT,
 } from './client-address.ts';
 import {
     createAuthThrottle,
     isAuthenticationPath,
     isAuthThrottlePath,
     isAuthTokenPath,
+    isSignUpPath,
+    signUpLimitsOf,
     type AuthThrottle,
+    type SignUpLimits,
 } from './throttle.ts';
 
 export const REQUEST_BODY_MAX_BYTES = 1_048_576;
@@ -109,6 +114,10 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 };
 
 const LOG_ENCODER = new TextEncoder();
+
+// The /status member that names the network a caller is
+// counted under; a 429's record names the unnamed one by it.
+const COUNTED_AS = 'counted-as';
 
 // The listener hands the API a Fetch Request, which writes
 // these six in upper case however they arrive (Fetch,
@@ -414,6 +423,32 @@ export function withApiResponseDefaults(
     return response;
 }
 
+// The one 429 the listener answers, for the sign-in
+// throttle and for sign-up's day alike, so a caller cannot
+// tell which limit it met.
+function tooManyRequests(): Response {
+    return jsonResponse(
+        HTTP_TOO_MANY_REQUESTS,
+        { error: 'too many requests' },
+    );
+}
+
+// Which limit a 429 the listener answers met, for its record.
+type ListenerLimit = 'minute' | 'day';
+
+// What a listener 429's record adds to the request's: the
+// limit, and, where the caller's address could not be read,
+// the name every such caller is counted under, as /status
+// shows it. Never an address.
+function refusalFieldsOf(
+    limit: ListenerLimit,
+    client: ClientNetwork,
+): Readonly<Record<string, string>> {
+    return client.network === UNNAMED_CLIENT
+        ? { limit, [COUNTED_AS]: UNNAMED_CLIENT }
+        : { limit };
+}
+
 function jsonResponse(
     status: number,
     body: Readonly<Record<string, string>>,
@@ -450,7 +485,7 @@ function statusDocument(
         : HTTP_SERVICE_UNAVAILABLE;
     const callerStatus = {
         ...systemStatus,
-        'counted-as': client.network,
+        [COUNTED_AS]: client.network,
     };
     const response = new Response(JSON.stringify(callerStatus), {
         status,
@@ -743,6 +778,7 @@ function logRequest(
     response: Response | undefined,
     status: number,
     started: number,
+    refusal: Readonly<Record<string, string>> | undefined,
 ): void {
     const method = request.method;
     const fields: Record<string, unknown> = {
@@ -753,6 +789,7 @@ function logRequest(
         status,
         latencyMs: msSinceMonotonic(started),
         gitSha: options.commit.sha,
+        ...refusal,
     };
     const operationId = operationIdOf(request);
     if (operationId !== undefined) {
@@ -830,11 +867,14 @@ async function dispatch(
     handle: RequestHandler,
     log: RequestLog,
     throttle: AuthThrottle,
+    signUpLimits: SignUpLimits,
     askApiState: () => Promise<ComponentState>,
 ): Promise<Response> {
     const started = performance.now();
     let status = HTTP_INTERNAL_ERROR;
     let response: Response | undefined;
+    // Set where the listener answers 429 itself.
+    let refusal: Readonly<Record<string, string>> | undefined;
     try {
         // Ahead of everything: a method this server does not
         // implement as sent (RFC 9110 §15.6.2).
@@ -922,19 +962,38 @@ async function dispatch(
                 && grantType !== 'token-exchange'
                 && throttle.limited(client.network)) {
                 status = HTTP_TOO_MANY_REQUESTS;
-                response = jsonResponse(
-                    HTTP_TOO_MANY_REQUESTS,
-                    { error: 'too many requests' },
-                );
+                refusal = refusalFieldsOf('minute', client);
+                response = tooManyRequests();
                 return response;
             }
             const bytes = body.kind === 'bytes'
                 ? body.bytes
                 : undefined;
-            response = withApiResponseDefaults(await handle(
-                options.adapter,
-                apiRequest(request, bytes, apiUrl),
-            ));
+            // A method reaches here spelled as the API reads it:
+            // the gate above refused every other spelling.
+            const asksSignUp = request.method === 'POST'
+                && isSignUpPath(requestPathname);
+            if (asksSignUp && !signUpLimits.reserve(client)) {
+                status = HTTP_TOO_MANY_REQUESTS;
+                refusal = refusalFieldsOf('day', client);
+                response = tooManyRequests();
+                return response;
+            }
+            let answer: Response | undefined;
+            try {
+                answer = await handle(
+                    options.adapter,
+                    apiRequest(request, bytes, apiUrl),
+                );
+            } finally {
+                if (
+                    asksSignUp
+                    && answer?.status !== HTTP_ACCEPTED
+                ) {
+                    signUpLimits.giveBack(client);
+                }
+            }
+            response = withApiResponseDefaults(answer);
             status = response.status;
             return response;
         }
@@ -980,6 +1039,7 @@ async function dispatch(
     } finally {
         logRequest(
             options, log, request, response, status, started,
+            refusal,
         );
         if (response !== undefined) {
             logStreamEnd(options, log, request, response);
@@ -1053,6 +1113,7 @@ export function listenHttp(
     const apiStatusWaitMs = options.apiStatusWaitMs
         ?? API_STATUS_WAIT_MS;
     const throttle = createAuthThrottle(Date.now);
+    const signUpLimits = signUpLimitsOf(Date.now);
     const controller = new AbortController();
     // Deno.serve takes no request before onListen, so the
     // URL /status asks is fixed there, from the port
@@ -1085,7 +1146,7 @@ export function listenHttp(
                 onError: internalError,
             }, (request, info) => dispatch(
                 request, info, options, handle, log,
-                throttle, askApiState,
+                throttle, signUpLimits, askApiState,
             ));
         } catch (error) {
             reject(error);

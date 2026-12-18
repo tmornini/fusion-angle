@@ -59,7 +59,9 @@ export interface MailCounter {
 // `youngOrganization` are keyed by the path organization and
 // count invitations and Resends together, a day at a time;
 // `youngTotal` is keyed by one key for all young
-// organizations.
+// organizations. `signUp` is keyed by the normalized
+// address and `signUpTotal` by one key for all, a day at a
+// time.
 export interface MailCaps {
     readonly forgot: MailCounter;
     readonly invitation: MailCounter;
@@ -67,6 +69,8 @@ export interface MailCaps {
     readonly organization: MailCounter;
     readonly youngOrganization: MailCounter;
     readonly youngTotal: MailCounter;
+    readonly signUp: MailCounter;
+    readonly signUpTotal: MailCounter;
 }
 
 // Work that outlives its response. A failure is logged
@@ -97,6 +101,8 @@ export const RESEND_MAIL_LIMIT = 3;
 export const ORGANIZATION_MAIL_LIMIT = 50;
 export const YOUNG_ORGANIZATION_MAIL_LIMIT = 20;
 export const YOUNG_TOTAL_MAIL_LIMIT = 100;
+export const SIGN_UP_MAIL_LIMIT = 3;
+export const SIGN_UP_TOTAL_MAIL_LIMIT = 100;
 export const MAIL_CAP_WINDOW_MS = 60 * 60 * 1000;
 // The most keys one counter holds. A full counter evicts and
 // never refuses a new key: refusing would let a flood of new
@@ -268,6 +274,8 @@ export function mailOf(
             organization: daily(ORGANIZATION_MAIL_LIMIT),
             youngOrganization: daily(YOUNG_ORGANIZATION_MAIL_LIMIT),
             youngTotal: daily(YOUNG_TOTAL_MAIL_LIMIT),
+            signUp: daily(SIGN_UP_MAIL_LIMIT),
+            signUpTotal: daily(SIGN_UP_TOTAL_MAIL_LIMIT),
         },
         supervisor: supervisorOf(),
     };

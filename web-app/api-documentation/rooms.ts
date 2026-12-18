@@ -6500,7 +6500,15 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         answers: [
             {
                 code: '200',
-                line: 'Done. The body is the outcome.',
+                line:
+                    'Done. The body is the outcome. With method sign-up, the'
+                    + ' Basic user-id is the token of a mailed sign-up link '
+                    + 'and the password the new one; the body adds name and '
+                    + 'organization_name. One statement makes or completes t'
+                    + 'he account, makes the organization, seats the person '
+                    + 'as its organization admin, and answers a code on auth'
+                    + 'entication-info, as password does. A token exchange t'
+                    + 'hat names no organization then lands in the new one.',
             },
             {
                 code: '400',
@@ -6510,8 +6518,13 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + ' does not take. Or the method is set-password and the'
                     + ' new password is under 15 characters, or name is abse'
                     + 'nt where the person has no name, or present where the'
-                    + 'y have one. The error names which; fix it and send it'
-                    + ' again.',
+                    + 'y have one. Or the method is sign-up and the new pass'
+                    + 'word is under 15 characters, or name or organization_'
+                    + 'name is absent, empty, over 100 characters, on more t'
+                    + 'han one line, holds a formatting character, or shows '
+                    + 'nothing. The request is judged before the link, so th'
+                    + 'is says nothing of it. The error names which; fix it '
+                    + 'and send it again.',
             },
             {
                 code: '401',
@@ -6521,30 +6534,39 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                     + 'e link\'s token is unknown, used, expired, or superse'
                     + 'ded, or its person holds no address: the answer is th'
                     + 'e same for each. Check both and retry, or ask for a n'
-                    + 'ew link.',
+                    + 'ew link. Or the method is sign-up and the link\'s tok'
+                    + 'en is malformed, not this server\'s, expired, or used'
+                    + ', or its address has an account: the answer is sign-i'
+                    + 'n\'s own, the same for each. Sign in, or ask for a ne'
+                    + 'w link.',
             },
             {
                 code: '409',
                 line:
                     'The method is set-password, and another write to the sa'
                     + 'me person landed during each of its tries. Nothing wa'
-                    + 's stored, and the link still stands. Send it again.',
+                    + 's stored, and the link still stands. Send it again. O'
+                    + 'r the method is sign-up (sign-up contended), and anot'
+                    + 'her write to the same address landed during each of i'
+                    + 'ts tries. Nothing was stored, and the link still stan'
+                    + 'ds. Send it again.',
             },
             {
                 code: '429',
                 line:
-                    'Too many sign-in attempts from this address. Wait, then'
-                    + ' retry. Too much was written today by your sign-ins, '
-                    + 'or, for a service, by its organization, and nothing l'
-                    + 'anded. Retry-After counts the seconds to midnight UTC'
-                    + '.',
+                    'Too many sign-in attempts from this client network with'
+                    + 'in the minute. Wait, then retry. Too much was written'
+                    + ' today by your sign-ins, or, for a service, by its or'
+                    + 'ganization, and nothing landed. Retry-After counts th'
+                    + 'e seconds to midnight UTC.',
             },
             {
                 code: '501',
                 line:
                     'The method is passkey, provider, or oidc, which this se'
-                    + 'rver does not offer yet. Use password, or set-passwor'
-                    + 'd with the token of a mailed link.',
+                    + 'rver does not offer yet. Use password, set-password w'
+                    + 'ith the token of a mailed link, or sign-up with the t'
+                    + 'oken of a mailed sign-up link.',
             },
         ],
         related: [],
@@ -6608,7 +6630,7 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '429',
                 line:
-                    'Too many requests from this client address within the m'
+                    'Too many requests from this client network within the m'
                     + 'inute, or for this email address within the hour. Wai'
                     + 't, then retry.',
             },
@@ -6617,6 +6639,84 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/post/authentication/password-tickets.json',
+        },
+    },
+    {
+        hash: 'post/authentication/sign-ups',
+        verb: 'POST',
+        uri: '/api/authentication/sign-ups/',
+        tier: 'none',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '202',
+                line:
+                    'Accepted, whatever the address: a link to finish signin'
+                    + 'g up is mailed there, or, where the address has an ac'
+                    + 'count, a mail that says where to sign in and where to'
+                    + ' set a new password. Nothing is stored. The body is {'
+                    + '}.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not { "email": a mailbox address of at most'
+                    + ' 254 characters }, or the request carries a precondit'
+                    + 'ion. Fix it and send it again.',
+            },
+            {
+                code: '405',
+                line: 'Only POST asks for a link, as the Allow line says.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too many requests from this client network within the m'
+                    + 'inute, or for this email address within 24 hours, whe'
+                    + 'ther or not it has an account; or 10 sign-ups already'
+                    + ' accepted within 24 hours from this client network (a'
+                    + 'n IPv4 address or an IPv6 /64), or 30 from its site ('
+                    + 'an IPv6 /48). Nothing was sent. Wait, then retry.',
+            },
+            {
+                code: '503',
+                line:
+                    'Sign-up has taken every ask this server takes in 24 hou'
+                    + 'rs, whatever the address. Nothing was sent, and none '
+                    + 'of this address\'s asks was spent. Try again later.',
+            },
+        ],
+        related: [],
+        sample: {
+            kind: 'sample',
+            path: 'samples/post/authentication/sign-ups.json',
         },
     },
     {
@@ -6778,11 +6878,11 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '429',
                 line:
-                    'Too many sign-in attempts from this address. Wait, then'
-                    + ' retry. Too much was written today by your sign-ins, '
-                    + 'or, for a service, by its organization, and nothing l'
-                    + 'anded. Retry-After counts the seconds to midnight UTC'
-                    + '.',
+                    'Too many sign-in attempts from this client network with'
+                    + 'in the minute. Wait, then retry. Too much was written'
+                    + ' today by your sign-ins, or, for a service, by its or'
+                    + 'ganization, and nothing landed. Retry-After counts th'
+                    + 'e seconds to midnight UTC.',
             },
         ],
         related: [],
@@ -11698,6 +11798,26 @@ export const API_DOC_TRANSPORT: readonly ApiDocHeaderSet[] = [
     },
     {
         when: 'POST /api/authentication/password-tickets/',
+        headers: [
+            {
+                name: 'content-length',
+                state: 'required',
+                alternatives: [],
+            },
+            {
+                name: 'transfer-encoding',
+                state: 'forbidden',
+                alternatives: [],
+            },
+            {
+                name: 'cf-connecting-ip',
+                state: 'optional',
+                alternatives: [],
+            },
+        ],
+    },
+    {
+        when: 'POST /api/authentication/sign-ups/',
         headers: [
             {
                 name: 'content-length',

@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.183000Z\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.184000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"O10f9Aduvui4C62K9dSZUA\""
+            "\"1mqt9I1DB2f2IqJhCPFimg\""
           ],
           [
             "last-modified",
@@ -75,7 +75,7 @@
           ],
           [
             "location",
-            "Fw83e93tYcAwVZxGjVZ8Sw"
+            "lKrE5L9ZVENObBjERtio-w"
           ],
           [
             "operation-id",
@@ -83,7 +83,7 @@
           ],
           [
             "request-id",
-            "OXMaC2dB0-oY4wPdqMZ2jQ"
+            "O10f9Aduvui4C62K9dSZUA"
           ],
           [
             "requester-identity-id",
@@ -91,16 +91,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.189000Z"
+            "2020-01-01T00:00:02.190000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.187000Z\",\"outcome\":\"sent\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.188000Z\",\"outcome\":\"sent\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A/deliveries/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.183000Z\"}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A/deliveries/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.184000Z\"}'"
     }
   ]
 }

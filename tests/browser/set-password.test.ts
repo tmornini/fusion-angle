@@ -340,7 +340,7 @@ async () => {
             await page.click('#submit-btn');
             assertStrictEquals(
                 await page.until<string>(
-                    `${TEXT_OF('#forgot-notice')} || null`,
+                    `${TEXT_OF('#link-notice')} || null`,
                     'the notice',
                 ),
                 NOTICE,
@@ -752,7 +752,7 @@ async function askForLink(
     await page.click('#submit-btn');
     assertStrictEquals(
         await page.until<string>(
-            `${TEXT_OF('#forgot-notice')} || null`,
+            `${TEXT_OF('#link-notice')} || null`,
             'the notice',
         ),
         NOTICE,
@@ -811,14 +811,14 @@ async () => {
         await page.click('#submit-btn');
         assertStrictEquals(
             await page.until<string>(
-                `${TEXT_OF('#forgot-alert')} || null`,
+                `${TEXT_OF('#link-alert')} || null`,
                 'the throttled refusal',
             ),
             ASKED_TOO_OFTEN,
         );
         await answered(page);
         assertStrictEquals(
-            await page.evaluate<string>(TEXT_OF('#forgot-notice')),
+            await page.evaluate<string>(TEXT_OF('#link-notice')),
             '',
         );
         assertStrictEquals(
@@ -831,6 +831,47 @@ async () => {
                 + `.getAttribute('aria-invalid')`,
             ),
             null,
+        );
+    });
+});
+
+// The answer belongs to the mode that asked. A person who
+// leaves forgot password while its link is asked for is in
+// sign-in when the answer lands, and sign-in is what the
+// page shows: its own button, and no notice of a link.
+Deno.test('a link answered after leaving forgot leaves sign-in'
+    + ' as it is', async () => {
+    await withSignedOutPage('left forgot', async (page, origin) => {
+        await page.navigate(
+            registryUrl(origin.baseUrl, 'auth', 'mode=forgot'),
+        );
+        await forgotMode(page);
+        await fill(page, '#email', SECOND_EMAIL);
+        await withHeldRequests(
+            page, '*' + TICKETS_PATH,
+            (request) => request.method === 'POST',
+            async (hold) => {
+                await page.click('#submit-btn');
+                const asked = await hold.next();
+                await page.click('#toggle-mode');
+                await page.until(
+                    NOT_HIDDEN('#password-field'), 'sign-in mode',
+                );
+                await hold.release(asked);
+                await answered(page);
+            },
+        );
+        assertStrictEquals(
+            await page.evaluate<string>(TEXT_OF('#submit-btn')),
+            'Sign in',
+        );
+        assertStrictEquals(
+            await page.evaluate<string>(TEXT_OF('#link-notice')),
+            '',
+        );
+        assertStrictEquals(
+            await page.evaluate<string>(TEXT_OF('#link-alert')),
+            '',
         );
     });
 });
@@ -967,11 +1008,11 @@ Deno.test('an empty live region stays in the page and takes no'
         );
         await forgotMode(page);
         assertStrictEquals(
-            await page.evaluate<string>(EMPTY_REGION('#forgot-notice')),
+            await page.evaluate<string>(EMPTY_REGION('#link-notice')),
             'status||false|0',
         );
         assertStrictEquals(
-            await page.evaluate<string>(EMPTY_REGION('#forgot-alert')),
+            await page.evaluate<string>(EMPTY_REGION('#link-alert')),
             'alert||false|0',
         );
         const link = await mailedLink(origin, SECOND_EMAIL);

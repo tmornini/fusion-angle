@@ -9,6 +9,11 @@ import {
     iconLogo,
 } from '../app/icons.ts';
 import { putLocation } from '../app/adapters/index.ts';
+import { buildPageUrl } from '../app/navigation.ts';
+import {
+    AUTH_MODE_PARAM,
+    SIGN_UP_MODE,
+} from '../app/auth-redirect.ts';
 
 function buildHero(): SafeHtml {
     return html`
@@ -45,7 +50,9 @@ function buildHero(): SafeHtml {
                 <div class="hero-actions">
                     <a class="${
                         'btn btn-primary btn-lg'
-                    }" href="index.html">${
+                    }" href="${buildPageUrl(
+                        'auth', { [AUTH_MODE_PARAM]: SIGN_UP_MODE },
+                    )}">${
                         'Sign Up'
                     }</a>
                     <button class="${

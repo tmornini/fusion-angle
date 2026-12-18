@@ -34,6 +34,19 @@ import {
 export const PASSWORD_TICKETS_ROUTE =
     'authentication/password-tickets/';
 
+// Sign-up: anyone asks for a sign-up link for an address
+// (api/sign-up-request.ts).
+export const SIGN_UPS_ROUTE = 'authentication/sign-ups/';
+
+// The doors that take { email } from anyone, answer before
+// any read, and mail a link: forgot password and sign-up.
+// Each reads no credential, takes POST alone, and refuses a
+// body in the same words.
+export const MAILED_LINK_ROUTES: ReadonlySet<string> = new Set([
+    PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
+]);
+
 // Authenticate at the one chokepoint. Match is pure and
 // first, but authentication runs BEFORE the no-match 404 —
 // an unauthenticated caller to ANY non-exempt path
@@ -44,7 +57,8 @@ export const PASSWORD_TICKETS_ROUTE =
 // grant surface is permanently exempt — a caller cannot hold
 // a token before minting one, and neither can one who has
 // lost the password that mints it, so forgot password is
-// exempt too. Exempt-from-the-gate is NOT the same as
+// exempt too, and so is sign-up, asked before an account
+// exists. Exempt-from-the-gate is NOT the same as
 // unauthenticated — it is a single audited surface; any
 // addition here is security-sensitive. Each member is
 // throttled per client address (server/throttle.ts).
@@ -53,6 +67,7 @@ export const AUTHENTICATION_ROUTES: ReadonlySet<string> =
         'authentication/token',
         'authentication/authorize',
         PASSWORD_TICKETS_ROUTE,
+        SIGN_UPS_ROUTE,
     ]);
 
 // The gate answers this route before authentication. It is

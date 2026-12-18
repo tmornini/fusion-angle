@@ -72,7 +72,9 @@ import {
 import { QUERY_TEXT_MAX_LENGTH } from '../shared/search-match.ts';
 import {
     AUTHENTICATION_ROUTES,
+    MAILED_LINK_ROUTES,
     PASSWORD_TICKETS_ROUTE,
+    SIGN_UPS_ROUTE,
     authenticateRequest,
     fenceRequest,
     authorizeRequest,
@@ -125,6 +127,7 @@ import type { RunningCommit } from
     '../shared/system-status.ts';
 import { NO_MAIL, type Mail } from './mail.ts';
 import { receivePasswordTicketRequest } from './forgot-password.ts';
+import { receiveSignUpRequest } from './sign-up-request.ts';
 
 export {
     ApiError,
@@ -802,12 +805,12 @@ async function dispatched(
     const { route: matched, params } = match;
     const routePattern = matched.segments.join('/');
 
-    // Forgot password takes POST alone, and names it (RFC
-    // 9110 §15.5.6), right after the route match: framing,
-    // a carried Request-ID, and Operation-ID are judged
-    // before it, and nothing else is. The other doors'
-    // 405s carry no Allow.
-    if (routePattern === PASSWORD_TICKETS_ROUTE && method !== 'POST') {
+    // Forgot password and sign-up take POST alone, and name
+    // it (RFC 9110 §15.5.6), right after the route match:
+    // framing, a carried Request-ID, and Operation-ID are
+    // judged before it, and nothing else is. The other
+    // doors' 405s carry no Allow.
+    if (MAILED_LINK_ROUTES.has(routePattern) && method !== 'POST') {
         return Response.json(
             {
                 error: 'Method ' + method + ' not allowed on '
@@ -1379,6 +1382,21 @@ async function dispatched(
                             routeSegments: matched.segments,
                             pathSegments,
                             operationId: ctx.operationId,
+                            requestId: received.requestId,
+                        },
+                    );
+                }
+                // Sign-up's arm, beside forgot password's: the
+                // door answers before any read, and neither it
+                // nor its work writes a row.
+                if (routePattern === SIGN_UPS_ROUTE) {
+                    if (mail === undefined) throw new Error(NO_MAIL);
+                    return receiveSignUpRequest(
+                        effective,
+                        mail,
+                        body ?? {},
+                        {
+                            requestAt: ctx.requestAt,
                             requestId: received.requestId,
                         },
                     );
