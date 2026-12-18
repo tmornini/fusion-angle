@@ -29,7 +29,6 @@ import {
     formInvitationSeedInput,
     humanMemberPiiSeedBody,
     identityCredentialSeedBody,
-    identityPersonSeedBody,
     mockFlowRecords,
     mockProjectFlows,
     mockStateFieldValues,
@@ -2259,10 +2258,6 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['POST authentication/authorize', authorizeRecipe],
     ['POST authentication/token', refreshRecipe],
     ['POST ' + PASSWORD_TICKETS_ROUTE, forgotRecipe],
-    ['POST identities/', posting(() => ({
-        id: generateIdentifier(),
-        kind: identityPersonSeedBody()['kind'],
-    }))],
     ['PUT identities/:id', seededDocumentPut],
     // A revocation of the caller's password: the seed's
     // credential, revoked now

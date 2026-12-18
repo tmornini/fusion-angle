@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.346000Z\"}"
+          "text": "{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.343000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"dxxqU6V0egySTzAfk5qCzg\""
+            "\"L2z9XvNHZpxfupnH9mSW6g\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "g4DU-MFIXnAiuICRYNcTVg"
+            "iDLawm1p5RUpNNqhRpezDA"
           ],
           [
             "requester-identity-id",
@@ -87,7 +87,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.352000Z"
+            "2020-01-01T00:00:02.349000Z"
           ]
         ],
         "body": {
@@ -96,7 +96,7 @@
           "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"removed\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.346000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"removed\",\"at\":\"2020-01-01T00:00:02.343000Z\"}'"
     }
   ]
 }

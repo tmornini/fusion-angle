@@ -45,6 +45,7 @@ import { getWorkOrderEvents } from
 import { landMembership } from
     './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { seedBarePerson } from './identity-fixtures.ts';
 import { seedCreatedWorkOrder } from
     './work-order-fixtures.ts';
 import { asWorkOrderFlowGraph } from '../shared/flow-graph-body.ts';
@@ -389,16 +390,9 @@ Deno.test('resolveOwningOrganization: identity without a'
 + ' own-org / foreign-hidden',
 async () => {
     const db = await seededDb();
-    const token = await organizationToken();
 
     const unownedId = generateIdentifier();
-    const unownedCreate = await handleRequest(db, req(
-        'POST', '/identities/', token, {
-            id: unownedId, kind: 'person',
-        },
-    ));
-    assertStrictEquals(unownedCreate.status, 201);
-    await unownedCreate.body?.cancel();
+    await seedBarePerson(db, unownedId);
 
     assertStrictEquals(
         await resolveOwningOrganization(
@@ -408,13 +402,7 @@ async () => {
     );
 
     const ownedId = generateIdentifier();
-    const ownedCreate = await handleRequest(db, req(
-        'POST', '/identities/', token, {
-            id: ownedId, kind: 'person',
-        },
-    ));
-    assertStrictEquals(ownedCreate.status, 201);
-    await ownedCreate.body?.cancel();
+    await seedBarePerson(db, ownedId);
     await seedSeat(
         db, STARK_ORGANIZATION, ownedId, 'member', nowUtc(),
     );

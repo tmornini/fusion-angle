@@ -54,7 +54,6 @@ import {
     validateFlowUndoBody,
     validateIdeaConversionBody,
     validateIdeaDocumentBody,
-    validateIdentityCreateBody,
     validateIdentityDocumentBody,
     validateMembershipProfileEntity,
     validateCredentialRevocationBody,
@@ -110,7 +109,6 @@ import {
 } from './message-pair.ts';
 import type {
     MessagePair,
-    ParentSibling,
     ReceivedRequest,
     StateSibling,
 } from './message-pair.ts';
@@ -1677,8 +1675,7 @@ export async function postObjectiveDocumentOp(
 // The wire body a synthesized PUT identities/:id carries:
 // `kind` alone, as every identity body is. The identity
 // kind is a server-supplied fact the caller pins, never
-// read off a request body — the ONE builder the
-// identity-create route and the seed share.
+// read off a request body — the builder the seed uses.
 export function identityDocumentBodyOf(
     kind: IdentityKind,
 ): Record<string, unknown> {
@@ -2730,8 +2727,8 @@ export const KIND_FROZEN = 'the kind cannot be changed';
 // §13.2.2), as at the PII PUT: a latch the head read refuses
 // is answered as the statement answers it, and never
 // written. Nothing else writes over an identity's head: the
-// seed, the members statement, the invitation, and POST
-// identities/ each land a genesis. So the kind this read
+// seed, the members statement, and the invitation each land
+// a genesis. So the kind this read
 // sees is the kind of every head the statement can land
 // over.
 export async function putIdentityDocument(
@@ -3199,7 +3196,6 @@ export const WRITE_RESPONSE_SPECS:
             });
         },
     },
-    'identities/': { conditional: 'none' },
     // G3: identities/:id emits identityDocumentEntityOf
     // (GET derive).
     'identities/:id': documentWriteResponseSpec(IDENTITIES_WIRING),
@@ -3890,35 +3886,6 @@ export const routes: Route[] = [
                     seated.has(head.name)),
                 'stateless',
             );
-        },
-        post: async (
-            db, _p, body, _actor, messagePair, organization,
-        ) => {
-            const org = requireOrganization(organization);
-            const b = validateIdentityCreateBody(body);
-            const identity: ParentSibling = {
-                method: 'PUT',
-                path: canonicalPath(org, '/identities/'),
-                name: b.id,
-                state: {
-                    ...identityDocumentEntityOf({
-                        name: b.id,
-                        messagePairId: b.id,
-                        method: 'PUT',
-                        body: identityDocumentBodyOf(b.kind),
-                    }, org),
-                },
-                condition: {
-                    kind: 'genesis', declarer: 'handler',
-                },
-            };
-            await runStateWrite(db, {
-                kind: 'siblings',
-                received: requirePair(messagePair),
-                siblings: [identity],
-                reader: { sees: 'whole' },
-                answer: { kind: 'created', location: b.id },
-            });
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)

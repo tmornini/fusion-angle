@@ -3288,47 +3288,6 @@ export function validateFlowUndoBody(
     return { eventId, at };
 }
 
-// Identity creation. A person carries only {id, kind} — its
-// PII enters later via the separate PUT identities/:id/pii
-// (Phase 10 Task 2's intake decomposition). A service is
-// created only by the memberships statement, never here.
-// The route pins the identity kind.
-export interface IdentityCreateBody {
-    readonly id: string;
-    readonly kind: 'person';
-}
-
-const IDENTITY_CREATE_KEYS: readonly string[] = [
-    'id', 'kind',
-];
-
-// The HTTP-body gate for POST /identities: a bare person
-// identity (its PII lands later via PUT identities/:id/pii).
-// The identities store pins the kind through
-// validateIdentityEntity. Identity creation writes NO state
-// event — identities carry no lifecycle event at creation —
-// so the handler needs no actor.
-export function validateIdentityCreateBody(
-    body: Record<string, unknown>,
-): IdentityCreateBody {
-    const kind = validateEnumField(
-        body, 'kind', ['person'],
-        'identity kind', 'IdentityCreateBody',
-    );
-    const id = pickIdentifier(body, 'id');
-    if (id === '') {
-        throw new ValidationError(
-            'IdentityCreateBody.id must be non-empty',
-        );
-    }
-    assertOnlyKeys(
-        body,
-        IDENTITY_CREATE_KEYS,
-        'IdentityCreateBody',
-    );
-    return { id, kind };
-}
-
 // The instance a create names for its work order: the
 // key's absence is the unbound create.
 export type WorkOrderCreateInstance =

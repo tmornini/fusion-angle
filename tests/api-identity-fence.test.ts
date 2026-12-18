@@ -681,7 +681,7 @@ Deno.test('a member reads its own pii', async () => {
     assertStrictEquals(body.email, fx.memberBEmail);
 });
 
-Deno.test('POST identities/ is not fenced', async () => {
+Deno.test('POST identities/ is 405', async () => {
     const fx = await world();
     const id = generateIdentifier();
     const response = await handleRequest(fx.db, apiRequest({
@@ -690,6 +690,6 @@ Deno.test('POST identities/ is not fenced', async () => {
         token: await adminToken(fx.organizationB),
         body: { id, kind: 'person' },
     }));
-    assertStrictEquals(response.status, 201);
+    assertStrictEquals(response.status, 405);
     await response.body?.cancel();
 });

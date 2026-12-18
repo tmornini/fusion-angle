@@ -7,7 +7,10 @@ import { memoryDbAdapter } from '../api/db-memory.ts';
 import { inPageContext } from './in-page-facade.ts';
 import { devToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
-import { seedServiceIdentity } from './identity-fixtures.ts';
+import {
+    seedBarePerson,
+    seedServiceIdentity,
+} from './identity-fixtures.ts';
 import {
     getIdentityRoster,
 } from '../client/identities.ts';
@@ -41,8 +44,8 @@ const SERVICE = 'syWUUcdBSbBgMwBiCrgbDw';
 
 Deno.test('getIdentityRoster omits a membership-less person',
 async () => {
-    const { ctx } = await setup();
-    await ctx.POST('identities/', { id: PERSON, kind: 'person' });
+    const { db, ctx } = await setup();
+    await seedBarePerson(db, PERSON);
     const err = await assertRejects(
         () => ctx.PUT('identities/' + PERSON + '/pii', {
             name: 'Ada', email: 'ada@x.io',
@@ -107,8 +110,8 @@ async () => {
 
 Deno.test('an admin cannot erase a membership-less person',
 async () => {
-    const { ctx } = await setup();
-    await ctx.POST('identities/', { id: PERSON, kind: 'person' });
+    const { db, ctx } = await setup();
+    await seedBarePerson(db, PERSON);
     await assertRejects(
         () => ctx.PUT('identities/' + PERSON + '/pii', {
             name: 'Ada', email: 'ada@x.io',

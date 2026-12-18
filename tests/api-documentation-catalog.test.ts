@@ -325,7 +325,6 @@ Deno.test('a membership item lists 405 and no DELETE room, and'
 
 Deno.test('a POST that only creates lists 201 and not 200', () => {
     for (const uri of [
-        '/identities/',
         '/organizations/:id/flows/',
         '/organizations/:id/work-orders/',
         '/organizations/:id/objectives/',

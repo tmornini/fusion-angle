@@ -4,7 +4,7 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
-import { GET, POST } from './in-page-facade.ts';
+import { GET } from './in-page-facade.ts';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
@@ -18,7 +18,7 @@ import {
     apiRequest,
     storedPutBodyText,
 } from './http-fixtures.ts';
-import { identityDocumentEntityOf } from '../api/routes.ts';
+import { seedBarePerson } from './identity-fixtures.ts';
 import {
     deriveIdentityPii,
     deriveCredentialsFor,
@@ -82,16 +82,36 @@ async function assertForbidden(
 }
 
 Deno.test(
-    'POST identities (person) stores the identity; an admin'
-    + ' cannot read or write the membership-less id',
+    'POST identities/ is 405 and stores nothing',
+    async () => {
+        const db = await freshDb();
+        const id = generateIdentifier();
+        const before = (await db.messagePairs.getAll()).length;
+        const res = await handleRequest(db, req(
+            'POST', '/identities/', DEV_TOKEN,
+            { id, kind: 'person' },
+        ));
+        assertStrictEquals(res.status, 405);
+        assertEquals(await res.json(), {
+            error: 'Method POST not allowed on /identities/',
+        });
+        assertStrictEquals(
+            await db.messagePairs.getHeadPair('/identities/', id),
+            null,
+        );
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'an organization admin cannot read, write, or give PII to'
+    + ' a membership-less person',
     async () => {
         const db = await freshDb();
         const id = 'pnXmXrxOWayANgDLdCjuBw';
-        await POST(db, 'identities/', {
-            id,
-            kind: 'person',
-        }, DEV_TOKEN,
-            operationIdHeader());
+        await seedBarePerson(db, id);
         const stored = JSON.parse(
             await storedPutBodyText(db, '/identities/', id),
         ) as { kind: string };
@@ -109,45 +129,13 @@ Deno.test(
 );
 
 Deno.test(
-    'POST identities (person) rejects a legacy pii-bearing'
-    + ' body: PII now enters ONLY via PUT identities/:id/pii'
-    + ' (Phase 10 Task 2 retires the create-time PII facet, and'
-    + ' with it the atomic create+PII rollback this body once'
-    + ' exercised)',
-    async () => {
-        const db = await freshDb();
-        const doomed = generateIdentifier();
-        await assertRejects(
-            () => POST(db, 'identities/', {
-                id: doomed,
-                kind: 'person',
-                pii: {
-                    name: 'Doomed',
-                    email: 'doomed@example.com',
-                    phone: '', bio: '',
-                },
-            }, DEV_TOKEN,
-                operationIdHeader()),
-        );
-        // The unexpected `pii` key 400s before any facet lands.
-        await assertRejects(
-            () => GET(db, 'identities/' + doomed, DEV_TOKEN,
-                operationIdHeader()));
-        await assertRejects(
-            () => deriveIdentityPii(db, doomed));
-    },
-);
-
-Deno.test(
-    'an admin PUT identities/:id/pii on a membership-less'
-    + ' create is forbidden and leaves it PII-less',
+    'an organization admin PUT identities/:id/pii on a'
+    + ' membership-less person is forbidden and leaves it'
+    + ' PII-less',
     async () => {
         const db = await freshDb();
         const torn = generateIdentifier();
-        await POST(db, 'identities/', {
-            id: torn, kind: 'person',
-        }, DEV_TOKEN,
-            operationIdHeader());
+        await seedBarePerson(db, torn);
         await assertForbidden(
             db, 'PUT', '/identities/' + torn + '/pii', {
                 name: 'Torn',
@@ -168,17 +156,8 @@ Deno.test(
 );
 
 Deno.test(
-    'an admin may POST identities but a plain member is'
-    + ' denied',
+    'a plain member\'s POST identities/ is 403',
     async () => {
-        const adminDb = await freshDb();
-        const create = await handleRequest(adminDb, req(
-            'POST', '/identities/', DEV_TOKEN, {
-                id: 'pnXmXrxOWayANgDLdCjuBw',
-                kind: 'person',
-            }));
-        assertStrictEquals(create.status, 201);
-
         const memberDb = memoryDbAdapter();
         await memberDb.postSchemaCreation();
         await seedOrganizationMember(memberDb, MEMBER);
@@ -189,104 +168,21 @@ Deno.test(
                 kind: 'person',
             }));
         assertStrictEquals(denied.status, 403);
+        assertEquals(await denied.json(), {
+            error: 'forbidden: POST /identities/ requires a'
+                + ' role this principal lacks',
+        });
         // The denied member wrote nothing on the message plane
         // — no identities/prBESZPjJDiuXCeZLmbiVw document.
+        assertStrictEquals(
+            await memberDb.messagePairs.getHeadPair(
+                '/identities/', 'prBESZPjJDiuXCeZLmbiVw',
+            ),
+            null,
+        );
         await assertRejects(
             () => GET(memberDb, 'identities/prBESZPjJDiuXCeZLmbiVw', token,
                 operationIdHeader()),
-        );
-    },
-);
-
-Deno.test(
-    'POST identities (service) is 400 and stores nothing',
-    async () => {
-        const db = await freshDb();
-        const id = generateIdentifier();
-        const res = await handleRequest(db, req(
-            'POST', '/identities/', DEV_TOKEN,
-            { id, kind: 'service' },
-        ));
-        assertStrictEquals(res.status, 400);
-        assertEquals(await res.json(), {
-            error: 'invalid identity kind "service" on'
-                + ' IdentityCreateBody',
-        });
-        assertStrictEquals(
-            await db.messagePairs.getHeadPair('/identities/', id),
-            null,
-        );
-    },
-);
-
-Deno.test('identity creation stores identityDocumentEntityOf',
-async () => {
-    const db = await freshDb();
-    const id = generateIdentifier();
-    await POST(db, 'identities/', {
-        id,
-        kind: 'person',
-    }, DEV_TOKEN,
-        operationIdHeader());
-    const stored = JSON.parse(
-        await storedPutBodyText(db, '/identities/', id),
-    );
-    assertEquals(
-        stored,
-        identityDocumentEntityOf(
-            {
-                name: id,
-                messagePairId: id,
-                method: 'PUT',
-                body: { kind: 'person' },
-            },
-            '',
-        ),
-    );
-});
-
-Deno.test(
-    'POST identities/ answers 201 with the document\'s state'
-    + ' and its location',
-    async () => {
-        const db = await freshDb();
-        const id = generateIdentifier();
-        const res = await handleRequest(db, req(
-            'POST', '/identities/', DEV_TOKEN,
-            { id, kind: 'person' },
-        ));
-        assertStrictEquals(res.status, 201);
-        assertStrictEquals(res.headers.get('location'), id);
-        assertEquals(
-            await res.json(),
-            JSON.parse(
-                await storedPutBodyText(db, '/identities/', id),
-            ),
-        );
-    },
-);
-
-Deno.test(
-    'a resent POST identities/ is 409 and stores nothing',
-    async () => {
-        const db = await freshDb();
-        const id = generateIdentifier();
-        const body = { id, kind: 'person' };
-        const first = await handleRequest(db, req(
-            'POST', '/identities/', DEV_TOKEN, body,
-        ));
-        assertStrictEquals(first.status, 201);
-        await first.body?.cancel();
-        const before = (await db.messagePairs.getAll()).length;
-        const second = await handleRequest(db, req(
-            'POST', '/identities/', DEV_TOKEN, body,
-        ));
-        assertStrictEquals(second.status, 409);
-        assertEquals(await second.json(), {
-            error: 'Document already exists at /identities/' + id,
-        });
-        assertStrictEquals(
-            (await db.messagePairs.getAll()).length, before,
         );
     },
 );

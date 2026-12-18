@@ -3,7 +3,7 @@
   "pathIds": [
     {
       "name": ":id",
-      "value": "k98lpfivIcT3NQTK6obk2w",
+      "value": "vCnKjgJERLRgVkekhVXlnw",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -12,7 +12,7 @@
       "caller": "admin",
       "request": {
         "method": "PUT",
-        "target": "/api/identities/k98lpfivIcT3NQTK6obk2w/registration",
+        "target": "/api/identities/vCnKjgJERLRgVkekhVXlnw/registration",
         "headers": [
           [
             "authorization",
@@ -62,7 +62,7 @@
           ],
           [
             "etag",
-            "\"mVW9Il4CyIl_VfO58UbHuA\""
+            "\"g0mzeAIJ5yFBBSLYhEnHiQ\""
           ],
           [
             "last-modified",
@@ -74,7 +74,7 @@
           ],
           [
             "request-id",
-            "1S69_qbPkzc1OoKCN-JbfQ"
+            "tjCFmZ8A7s1BKkGyZXkhdg"
           ],
           [
             "requester-identity-id",
@@ -82,16 +82,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.267000Z"
+            "2020-01-01T00:00:02.264000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"k98lpfivIcT3NQTK6obk2w\",\"jwks\":\"{\\\"keys\\\":[]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
+          "text": "{\"aud\":\"/api/authentication/token\",\"grant_types\":\"client_credentials\",\"id\":\"vCnKjgJERLRgVkekhVXlnw\",\"jwks\":\"{\\\"keys\\\":[]}\",\"redirect_uris\":\"\",\"status\":\"active\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/k98lpfivIcT3NQTK6obk2w/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_types\":\"client_credentials\",\"redirect_uris\":\"\",\"jwks\":\"{\\\"keys\\\":[]}\",\"aud\":\"/api/authentication/token\",\"status\":\"active\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/vCnKjgJERLRgVkekhVXlnw/registration\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"grant_types\":\"client_credentials\",\"redirect_uris\":\"\",\"jwks\":\"{\\\"keys\\\":[]}\",\"aud\":\"/api/authentication/token\",\"status\":\"active\"}'"
     }
   ]
 }

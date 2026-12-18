@@ -72,10 +72,7 @@
   </a>
   <rect class="empty" x="69" y="189" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <rect class="empty" x="109" y="189" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
-  <a href="#post/identities" data-tier="admin">
-    <polygon class="tier-admin" fill="hsl(var(--accent))" points="154,188 160,194 154,200 148,194"/>
-    <title>POST /api/identities/ &#x2014; organization admin only</title>
-  </a>
+  <rect class="empty" x="149" y="189" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <rect class="empty" x="189" y="189" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <rect class="empty" x="229" y="189" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <text class="uri" fill="hsl(var(--foreground))" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" x="264" y="197">/api/identities/</text>

@@ -10,6 +10,7 @@ import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
+    seedBarePerson,
     seedPersonIdentity,
     seedServiceIdentity,
 } from './identity-fixtures.ts';
@@ -474,9 +475,9 @@ async () => {
 
 // Every door an organization admin reaches that could land
 // an address on a new identity, tried in turn: the members
-// statement, POST identities/ (its addressless person is
-// the orphan SP-6 retires), and the PII PUT onto that
-// orphan. Only the invitation lands one.
+// statement, POST identities/ (retired, so 405), and the
+// PII PUT onto an addressless person no organization
+// seats. Only the invitation lands one.
 Deno.test('an organization admin lands an address on a new'
     + ' identity only by invitation', async () => {
     const { db, admin } = await seeded();
@@ -491,14 +492,9 @@ Deno.test('an organization admin lands an address on a new'
         method: 'POST', path: '/identities/', token: admin,
         body: { id: orphan, kind: 'person', email },
     }));
-    assertStrictEquals(addressed.status, 400);
+    assertStrictEquals(addressed.status, 405);
     await addressed.body?.cancel();
-    const minted = await handleRequest(db, apiRequest({
-        method: 'POST', path: '/identities/', token: admin,
-        body: { id: orphan, kind: 'person' },
-    }));
-    assertStrictEquals(minted.status, 201);
-    await minted.body?.cancel();
+    await seedBarePerson(db, orphan);
     const pii = await handleRequest(db, apiRequest({
         method: 'PUT',
         path: '/identities/' + orphan + '/pii',

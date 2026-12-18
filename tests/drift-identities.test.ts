@@ -50,6 +50,7 @@ import { organizationToken } from './token-fixtures.ts';
 import { landMembership } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import {
+    seedBarePerson,
     seedIdentityCredential,
     seedIdentityPii,
     seedPersonIdentity,
@@ -327,12 +328,7 @@ Deno.test('identity-pii derive lists every slot; the route'
     }
 
     const foreignId = generateIdentifier();
-    const foreignCreated = await handleRequest(db, req(
-        'POST', '/identities/', adminToken,
-        { id: foreignId, kind: 'person' },
-    ));
-    assertStrictEquals(foreignCreated.status, 201);
-    await foreignCreated.body?.cancel();
+    await seedBarePerson(db, foreignId);
     await seedIdentityPii(db, foreignId, {
         name: 'Foreign Fence', email: 'foreign-fence@x.com',
         phone: '', bio: '',
@@ -349,12 +345,7 @@ Deno.test('identity-pii derive lists every slot; the route'
     assertStrictEquals(visibleBody.name, 'Foreign Fence');
 
     const orphanId = generateIdentifier();
-    const orphanCreated = await handleRequest(db, req(
-        'POST', '/identities/', adminToken,
-        { id: orphanId, kind: 'person' },
-    ));
-    assertStrictEquals(orphanCreated.status, 201);
-    await orphanCreated.body?.cancel();
+    await seedBarePerson(db, orphanId);
     await seedIdentityPii(db, orphanId, {
         name: 'Orphan Fence', email: 'orphan-fence@x.com',
         phone: '', bio: '',
@@ -379,12 +370,7 @@ async function callerPiiAfterNonAccepted(
     const token = await organizationToken(
         FENCE_SUBJECT, STARK_ORGANIZATION,
     );
-    const created = await handleRequest(db, req(
-        'POST', '/identities/', token,
-        { id: identityId, kind: 'person' },
-    ));
-    await created.body?.cancel();
-    assertStrictEquals(created.status, 201);
+    await seedBarePerson(db, identityId);
     await seedIdentityPii(db, identityId, {
         name: 'Fenced ' + state,
         email: state + '-fence@x.com',
@@ -449,12 +435,7 @@ async () => {
     const home = await organizationToken(
         FENCE_SUBJECT, ORGANIZATION_TWO,
     );
-    const created = await handleRequest(db, req(
-        'POST', '/identities/', caller,
-        { id: identityId, kind: 'person' },
-    ));
-    await created.body?.cancel();
-    assertStrictEquals(created.status, 201);
+    await seedBarePerson(db, identityId);
     await seedIdentityPii(db, identityId, {
         name: 'Seatless Fence',
         email: 'seatless-fence@x.com',
@@ -597,18 +578,10 @@ Deno.test('a mismatched credential is the path identity'
 + ' document: Stark serves it, the other org refuses it',
 async () => {
     const db = await seededDb();
-    const adminToken = await organizationToken(
-        'XXZruirZyAOoRpNxaDnpSA', STARK_ORGANIZATION,
-    );
     const identityA = generateIdentifier();
     const identityB = generateIdentifier();
     for (const id of [identityA, identityB]) {
-        const created = await handleRequest(db, req(
-            'POST', '/identities/', adminToken,
-            { id, kind: 'person' },
-        ));
-        assertStrictEquals(created.status, 201);
-        await created.body?.cancel();
+        await seedBarePerson(db, id);
     }
     // Different org memberships (the adjudicated scenario): A in
     // STARK, B in ORGANIZATION_TWO only — so the fence's answer
