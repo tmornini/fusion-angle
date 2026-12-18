@@ -9,6 +9,12 @@ const AUTH_THROTTLE_WINDOW_MS = 60_000;
 const IPV4_MAPPED =
     /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
 
+// Any route under authentication/, throttled or not.
+export function isAuthenticationPath(pathname: string): boolean {
+    return pathname.split('/').filter(Boolean)[0]
+        === 'authentication';
+}
+
 export function isAuthThrottlePath(pathname: string): boolean {
     const segments = pathname.split('/').filter(Boolean);
     return segments.length === 2

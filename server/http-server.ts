@@ -49,12 +49,19 @@ import {
 } from './status-page.ts';
 import {
     createAuthThrottle,
+    isAuthenticationPath,
     isAuthThrottlePath,
     isAuthTokenPath,
     type AuthThrottle,
 } from './throttle.ts';
 
 export const REQUEST_BODY_MAX_BYTES = 1_048_576;
+
+// Every authentication route's. A token or a password rides
+// a header line, never the body, so a real one is far
+// smaller; and what these routes store may be charged to no
+// one's write budget.
+export const AUTHENTICATION_BODY_MAX_BYTES = 4096;
 export const DRAIN_TIMEOUT_MS = 10_000;
 // How long close() then waits for supervised work, a mail
 // sent after its response. The two together stay inside
@@ -157,6 +164,18 @@ function stripApiMount(
         return undefined;
     }
     return pathname.slice('/api'.length);
+}
+
+// The API's URL for a request's: the same host and query, the
+// path under the mount. The path is set on a copy, never
+// resolved as a reference, so a path that begins with // is a
+// path and never a host. Undefined when not under the mount.
+function apiUrlOf(url: URL): URL | undefined {
+    const resource = stripApiMount(url.pathname);
+    if (resource === undefined) return undefined;
+    const apiUrl = new URL(url);
+    apiUrl.pathname = resource;
+    return apiUrl;
 }
 
 function headerLine(
@@ -290,12 +309,20 @@ function concatBytes(
     return bytes;
 }
 
+function bodyMaxBytesOf(apiUrl: URL | undefined): number {
+    return apiUrl !== undefined
+        && isAuthenticationPath(apiUrl.pathname)
+        ? AUTHENTICATION_BODY_MAX_BYTES
+        : REQUEST_BODY_MAX_BYTES;
+}
+
 async function readCappedBody(
     request: Request,
+    maxBytes: number,
 ): Promise<BodyRead> {
     const declared = contentLengthOf(request);
     if (declared !== undefined
-        && declared > REQUEST_BODY_MAX_BYTES) {
+        && declared > maxBytes) {
         if (request.body !== null) {
             await request.body.cancel();
         }
@@ -311,7 +338,7 @@ async function readCappedBody(
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > REQUEST_BODY_MAX_BYTES) {
+        if (size > maxBytes) {
             await reader.cancel();
             return { kind: 'too-large' };
         }
@@ -328,9 +355,8 @@ async function readCappedBody(
 function apiRequest(
     request: Request,
     body: Uint8Array<ArrayBuffer> | undefined,
-    pathOverride: string,
+    url: URL,
 ): Request {
-    const url = new URL(pathOverride, request.url);
     const method = request.method;
     const init: RequestInit = {
         method,
@@ -771,7 +797,12 @@ async function dispatch(
     let status = HTTP_INTERNAL_ERROR;
     let response: Response | undefined;
     try {
-        const body = await readCappedBody(request);
+        const url = new URL(request.url);
+        const apiUrl = apiUrlOf(url);
+        const body = await readCappedBody(
+            request,
+            bodyMaxBytesOf(apiUrl),
+        );
         if (body.kind === 'too-large') {
             status = HTTP_PAYLOAD_TOO_LARGE;
             response = jsonResponse(
@@ -780,7 +811,6 @@ async function dispatch(
             );
             return response;
         }
-        const url = new URL(request.url);
         const pathname = url.pathname;
 
         // Ahead of the API and the auth throttle:
@@ -822,12 +852,8 @@ async function dispatch(
             return response;
         }
 
-        const resourcePath = stripApiMount(pathname);
-        if (resourcePath !== undefined) {
-            const requestPathname = new URL(
-                resourcePath + url.search,
-                request.url,
-            ).pathname;
+        if (apiUrl !== undefined) {
+            const requestPathname = apiUrl.pathname;
             let grantType: string | undefined;
             if (isAuthTokenPath(requestPathname)
                 && body.kind === 'bytes') {
@@ -863,11 +889,7 @@ async function dispatch(
                 : undefined;
             response = withApiResponseDefaults(await handle(
                 options.adapter,
-                apiRequest(
-                    request,
-                    bytes,
-                    resourcePath + url.search,
-                ),
+                apiRequest(request, bytes, apiUrl),
             ));
             status = response.status;
             return response;

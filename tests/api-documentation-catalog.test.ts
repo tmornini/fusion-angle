@@ -15,6 +15,11 @@ import {
     STATUS_ROUTE,
 } from '../api/request-auth.ts';
 import { routes } from '../api/routes.ts';
+import {
+    AUTHENTICATION_BODY_MAX_BYTES,
+    REQUEST_BODY_MAX_BYTES,
+} from '../server/http-server.ts';
+import { HTTP_PAYLOAD_TOO_LARGE } from '../shared/http-errors.ts';
 import { roomHtml } from
     '../web-app/api-documentation/presenter.ts';
 import {
@@ -162,6 +167,19 @@ Deno.test('every listed code carries a line', () => {
     for (const { code, line } of API_DOC_GENERIC_ANSWERS) {
         assert(line !== '', code);
     }
+});
+
+Deno.test('the 413 line names both sizes', () => {
+    const line = GENERIC_ANSWERS.find(
+        ({ code }) => code === HTTP_PAYLOAD_TOO_LARGE,
+    )?.line;
+    assertStrictEquals(
+        line,
+        'The body is over ' + AUTHENTICATION_BODY_MAX_BYTES
+            + ' bytes at an authentication route, or over '
+            + REQUEST_BODY_MAX_BYTES + ' bytes at any other.'
+            + ' Send a smaller one.',
+    );
 });
 
 Deno.test('the catalog\'s tiers are tierOf\'s', () => {

@@ -12,6 +12,7 @@ import { memoryDbAdapter } from '../api/db-memory.ts';
 import { mailOf, type Mail } from '../api/mail.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
+    HTTP_ACCEPTED,
     HTTP_NOT_FOUND,
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
@@ -19,6 +20,7 @@ import {
     HTTP_UNAUTHORIZED,
 } from '../shared/http-errors.ts';
 import {
+    AUTHENTICATION_BODY_MAX_BYTES,
     CONTENT_SECURITY_POLICY,
     HASHED_CACHE_CONTROL,
     MAIL_DRAIN_MS,
@@ -43,6 +45,8 @@ import { withPerformanceNow } from
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { MAIL_TEST_ORIGIN } from './fixtures/mail-handler.ts';
+import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { seedPersonIdentity } from './identity-fixtures.ts';
 import {
     TEST_COMMIT,
     TEST_GIT_SHA,
@@ -262,6 +266,170 @@ async () => {
         assertStrictEquals(
             last['operationId'], undefined,
         );
+    }, TEST_COMMIT);
+});
+
+Deno.test('an authentication body over 4 KiB is 413 and is not'
+    + ' parsed', async () => {
+    let handled = 0;
+    const handle: RequestHandler = async () => {
+        handled += 1;
+        return new Response('parsed', { status: 200 });
+    };
+    const streamed = (size: number): ReadableStream<Uint8Array> =>
+        new ReadableStream({
+            start(controller) {
+                controller.enqueue(
+                    new TextEncoder().encode('x'.repeat(size)),
+                );
+                controller.close();
+            },
+        });
+    const send = (path: string, base: string, size: number) =>
+        fetchDiscardingBody(base + path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: 'x'.repeat(size),
+        });
+    const sendStreamed = (
+        path: string,
+        base: string,
+        size: number,
+    ) => fetchDiscardingBody(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: streamed(size),
+        duplex: 'half',
+    } as RequestInit);
+    // A server for each, so the sign-in throttle's five a
+    // minute never answers in place of the body's cap.
+    for (const path of [
+        '/api/authentication/token',
+        '/api/authentication/authorize',
+        '/api/authentication/password-tickets/',
+    ]) {
+        await withServer({}, handle, async (base) => {
+            for (const way of [send, sendStreamed]) {
+                handled = 0;
+                const at = await way(
+                    path, base, AUTHENTICATION_BODY_MAX_BYTES,
+                );
+                assertStrictEquals(at.status, HTTP_OK, path);
+                assertStrictEquals(handled, 1, path);
+                handled = 0;
+                const over = await way(
+                    path, base, AUTHENTICATION_BODY_MAX_BYTES + 1,
+                );
+                assertStrictEquals(
+                    over.status, HTTP_PAYLOAD_TOO_LARGE, path,
+                );
+                assertStrictEquals(handled, 0, path);
+            }
+        }, TEST_COMMIT);
+    }
+    await withServer({}, handle, async (base) => {
+        handled = 0;
+        const ideas = await send(
+            '/api/ideas', base, AUTHENTICATION_BODY_MAX_BYTES + 1,
+        );
+        assertStrictEquals(ideas.status, HTTP_OK);
+        assertStrictEquals(handled, 1);
+    }, TEST_COMMIT);
+});
+
+// A megabyte, which is under REQUEST_BODY_MAX_BYTES.
+const PADDING_BYTES = 1_000_000;
+
+// A forgot-password POST with a megabyte of padding to `path`,
+// for a known address: the status it answers, and the pairs
+// it stored, counted once the listener has closed, which waits
+// for the mail work whose write is the one that would land.
+async function paddedForgot(
+    path: string,
+): Promise<{ status: number; stored: number }> {
+    const adapter = memoryDbAdapter();
+    await adapter.postSchemaCreation();
+    const address = 'ann@example.com';
+    await seedPersonIdentity(adapter, generateIdentifier(), {
+        name: 'Ann', email: address, phone: '555-0100', bio: '',
+    });
+    const root = await Deno.makeTempDir({ prefix: 'fusion-http-' });
+    const listener = await listenHttp({
+        adapter,
+        staticRoot: root,
+        port: 0,
+        host: '127.0.0.1',
+        log: () => {},
+        commit: TEST_COMMIT,
+        mail: recordingMail(),
+    });
+    try {
+        const before = (await ownerPairsOf(adapter)).length;
+        const res = await fetchDiscardingBody(
+            'http://127.0.0.1:' + String(listener.port) + path,
+            {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    'operation-id': generateIdentifier(),
+                },
+                body: JSON.stringify({ email: address })
+                    + ' '.repeat(PADDING_BYTES),
+            },
+        );
+        await listener.close();
+        return {
+            status: res.status,
+            stored: (await ownerPairsOf(adapter)).length - before,
+        };
+    } finally {
+        await listener.close();
+        await Deno.remove(root, { recursive: true });
+    }
+}
+
+Deno.test('a padded forgotten password stores nothing',
+async () => {
+    const { status, stored } = await paddedForgot(
+        '/api/authentication/password-tickets/',
+    );
+    assertStrictEquals(status, HTTP_PAYLOAD_TOO_LARGE);
+    assertStrictEquals(stored, 0);
+});
+
+Deno.test('a padded forgotten password stores nothing at a path'
+    + ' that begins with a second slash', async () => {
+    for (const path of [
+        '/api//x/authentication/password-tickets/',
+        '/api//127.0.0.1/authentication/password-tickets/',
+        '/api/\\x/authentication/password-tickets/',
+    ]) {
+        const { status, stored } = await paddedForgot(path);
+        assert(status !== HTTP_ACCEPTED, path);
+        assertStrictEquals(stored, 0, path);
+    }
+});
+
+Deno.test('the handler\'s URL keeps the listener\'s host and the'
+    + ' query, whatever the path begins with', async () => {
+    const seen: string[] = [];
+    const handle: RequestHandler = async (_adapter, request) => {
+        seen.push(request.url);
+        return new Response('ok', { status: 200 });
+    };
+    await withServer({}, handle, async (base) => {
+        for (const path of [
+            '/api/ideas?a=1&b=2',
+            '/api//x/ideas?a=1',
+            '/api//127.0.0.1/ideas?a=1',
+        ]) {
+            await fetchDiscardingBody(base + path);
+        }
+        assertEquals(seen, [
+            base + '/ideas?a=1&b=2',
+            base + '//x/ideas?a=1',
+            base + '//127.0.0.1/ideas?a=1',
+        ]);
     }, TEST_COMMIT);
 });
 

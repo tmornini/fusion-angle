@@ -33,8 +33,10 @@ import {
     STATUS_ROUTE,
 } from '../../api/request-auth.ts';
 import { MAX_EMAIL_LENGTH } from '../../api/forgot-password.ts';
-import { REQUEST_BODY_MAX_BYTES } from
-    '../../server/http-server.ts';
+import {
+    AUTHENTICATION_BODY_MAX_BYTES,
+    REQUEST_BODY_MAX_BYTES,
+} from '../../server/http-server.ts';
 import {
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
@@ -204,7 +206,10 @@ export const GENERIC_ANSWERS: readonly AnswerRule[] = [
         + ' or with Transfer-Encoding. Send the body with its'
         + ' length.'),
     stated(HTTP_PAYLOAD_TOO_LARGE, 'The body is over '
-        + REQUEST_BODY_MAX_BYTES + ' bytes. Send a smaller one.'),
+        + AUTHENTICATION_BODY_MAX_BYTES + ' bytes at an'
+        + ' authentication route, or over '
+        + REQUEST_BODY_MAX_BYTES + ' bytes at any other. Send a'
+        + ' smaller one.'),
     stated(HTTP_INTERNAL_ERROR, 'The server failed. The error is'
         + ' "internal error", or names a database fault\'s class,'
         + ' such as a deadlock: retry, and report the Request-ID'

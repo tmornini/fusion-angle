@@ -11361,7 +11361,9 @@ export const API_DOC_GENERIC_ANSWERS: readonly ApiDocAnswer[] = [
     },
     {
         code: '413',
-        line: 'The body is over 1048576 bytes. Send a smaller one.',
+        line:
+            'The body is over 4096 bytes at an authentication route, or over'
+            + ' 1048576 bytes at any other. Send a smaller one.',
     },
     {
         code: '500',
