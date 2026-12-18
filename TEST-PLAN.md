@@ -7194,8 +7194,18 @@ FSM, unlike `flows/detail`).
   select, Bio textarea); Email stays read-only text
   and shows `—` where the person holds no address;
   Strengths card switches to a tag picker. Working
-  Styles card stays read-only.
-  Pin: tests/presenter-member-detail.test.ts
+  Styles card stays read-only. The Department select
+  opens with "(none)", where the member holds no
+  department (Jordan Rivera from AA5), and a save
+  keeps none; choosing "(none)" for a member who holds
+  one clears it, and read mode shows `—`.
+  Pin: tests/browser/membership-profile.test.ts 'a
+       seat with no department shows none and keeps
+       none' and 'choosing no department clears the one
+       held' (decide the blank option shows absence, a
+       save that touches the select writes none, and
+       choosing it stores none);
+       tests/presenter-member-detail.test.ts
        'HumanMemberDetailEditPresenter renders no State
        select' (decides the edit-mode Save action
        renders and no State field/select or "Active"
