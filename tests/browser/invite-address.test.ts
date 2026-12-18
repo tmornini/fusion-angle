@@ -56,8 +56,8 @@ const RESEND_FAILED = 'Failed to resend: internal error';
 const LIST_FAILED = 'Failed to load invitations: internal error';
 const CONTENDED = 'The invitation was not sent: it changed while'
     + ' it was being made. Send it again.';
-const INVITE_LIMIT = 'The invitation limit for this address is'
-    + ' reached for now. Try again later.';
+const INVITE_LIMIT = 'The invitation limit is reached for now.'
+    + ' Try again later.';
 // A 500 may leave the invitation standing or not: the words
 // say neither, and send the organization admin to look.
 const UNCONFIRMED = new RegExp(

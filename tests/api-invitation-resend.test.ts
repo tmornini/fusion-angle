@@ -15,12 +15,19 @@ import {
     credentialsPrefixFor,
     identityPrefixFor,
 } from '../api/derive-identity-spine.ts';
-import { deliveriesPathOf } from '../api/invitations-domain.ts';
+import {
+    deliveriesPathOf,
+    EVERY_YOUNG_ORGANIZATION,
+} from '../api/invitations-domain.ts';
 import {
     MAIL_SENDER_THREW,
     NO_MAIL,
+    ORGANIZATION_MAIL_LIMIT,
     RESEND_MAIL_LIMIT,
+    YOUNG_ORGANIZATION_MAIL_LIMIT,
+    YOUNG_TOTAL_MAIL_LIMIT,
     type Mail,
+    type MailCounter,
     type MailMessage,
     type MailOutcome,
 } from '../api/mail.ts';
@@ -80,7 +87,10 @@ import {
 } from './identity-fixtures.ts';
 import { inPageMailClient } from './in-page-facade.ts';
 import { testHashPassword } from './mock-seed.ts';
-import { seedSeat } from './root-admin-fixture.ts';
+import {
+    putOrganizationDocument,
+    seedSeat,
+} from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 
 // Resend. An organization admin asks that a pending
@@ -117,6 +127,11 @@ const EXPIRED_AT = '2026-02-02T00:00:00.000000Z';
 const TICKET_CAP_SECONDS = 14 * SECONDS_PER_DAY;
 const TOO_MANY = 'too many resends of that invitation';
 const NO_ADDRESS = 'the invitee holds no address to send to';
+const ORGANIZATION_TOO_MANY =
+    'too many invitation mails from this organization today';
+const YOUNG_UNAVAILABLE = 'new organizations cannot send'
+    + ' invitations right now, try again later';
+const YOUNG_CAP_LOGGED = 'young organizations mail cap reached';
 
 const NEW = 'new@example.com';
 const ANN = 'ann@example.com';
@@ -148,6 +163,21 @@ type World = Place & {
 
 async function placeIn(db: DbAdapter): Promise<Place> {
     const organization = generateIdentifier();
+    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
+    return {
+        organization,
+        token: await organizationToken(ADMIN, organization),
+    };
+}
+
+// An organization a sign-up made a moment ago: its
+// document's first row was asked for by its organization
+// admin, a person, and not by the system identity.
+async function youngPlaceIn(db: DbAdapter): Promise<Place> {
+    const organization = generateIdentifier();
+    await putOrganizationDocument(
+        db, organization, 'Signed up ' + organization, ADMIN, nowUtc(),
+    );
     await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
     return {
         organization,
@@ -1273,6 +1303,85 @@ Deno.test('the Resend counter answers 429 per invitation, on both'
     const other = await resent(fx.db, door, elsewhere, theirs);
     assertStrictEquals(other.status, 201);
     await other.body?.cancel();
+});
+
+Deno.test('a Resend counts against the same limits', async () => {
+    const fx = await world();
+    const young = await youngPlaceIn(fx.db);
+    const other = await youngPlaceIn(fx.db);
+    // Each limit with a door of its own, so no other counter
+    // is near its own: the organization's day, a young one's,
+    // and the young ones' shared total.
+    const limits: readonly {
+        readonly place: Place;
+        readonly counterOf: (mail: Mail) => MailCounter;
+        readonly key: string;
+        readonly limit: number;
+        readonly status: number;
+        readonly error: string;
+    }[] = [{
+        place: fx,
+        counterOf: (mail) => mail.caps.organization,
+        key: fx.organization,
+        limit: ORGANIZATION_MAIL_LIMIT,
+        status: 429,
+        error: ORGANIZATION_TOO_MANY,
+    }, {
+        place: young,
+        counterOf: (mail) => mail.caps.youngOrganization,
+        key: young.organization,
+        limit: YOUNG_ORGANIZATION_MAIL_LIMIT,
+        status: 429,
+        error: ORGANIZATION_TOO_MANY,
+    }, {
+        place: other,
+        counterOf: (mail) => mail.caps.youngTotal,
+        key: EVERY_YOUNG_ORGANIZATION,
+        limit: YOUNG_TOTAL_MAIL_LIMIT,
+        status: 503,
+        error: YOUNG_UNAVAILABLE,
+    }];
+    for (const { place, counterOf, key, limit, status, error } of limits) {
+        const door = mailHandler(alwaysSent);
+        const counter = counterOf(door.mail);
+        // The invitation is one; one more is left for a Resend.
+        const { id: name } = await invited(
+            fx.db, door, place, NEW, EXPIRES_AT,
+        );
+        for (let asked = 0; asked < limit - 2; asked += 1) {
+            assert(counter.admits(key), error + ' ' + asked);
+        }
+        const counted = await resent(fx.db, door, place, name);
+        assertStrictEquals(counted.status, 201, error);
+        await counted.body?.cancel();
+        assertStrictEquals(counter.hasRoom(key), false, error);
+        const sent = door.sender.messages.length;
+        const before = await pairCount(fx.db);
+        const request = await resendOf(fx.db, place, name);
+        const { result: refused, calls } = await captureConsole(
+            'warn', () => door.handle(fx.db, request),
+        );
+        assertStrictEquals(refused.status, status, error);
+        assertEquals(await refused.json(), { error });
+        await door.mail.supervisor.settled();
+        assertStrictEquals(await pairCount(fx.db), before, error);
+        assertStrictEquals(door.sender.messages.length, sent, error);
+        // Only the shared total's refusal is logged, with the
+        // request's id and no address.
+        const texts = textsOf(calls);
+        assertStrictEquals(calls.length, status === 503 ? 1 : 0);
+        if (status === 503) {
+            assertStrictEquals(calls[0]![0], YOUNG_CAP_LOGGED);
+            assert(texts.some(
+                (text) => text.includes(requestIdOf(refused)),
+            ));
+        }
+        assert(!texts.some((text) => text.includes(NEW)), error);
+        // The refusal spent none of the invitation's own count.
+        assertStrictEquals(
+            resendsLeft(door.mail, name), RESEND_MAIL_LIMIT - 1, error,
+        );
+    }
 });
 
 Deno.test('a handler that holds no mail answers 500 and lands'

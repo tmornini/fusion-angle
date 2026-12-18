@@ -81,8 +81,8 @@ const NO_SEARCH: MemberSearch = { kind: 'none' };
 // nothing, so it can be sent again as it stands.
 const INVITE_CONTENDED = 'The invitation was not sent: it changed'
     + ' while it was being made. Send it again.';
-const INVITE_LIMIT = 'The invitation limit for this address is'
-    + ' reached for now. Try again later.';
+const INVITE_LIMIT = 'The invitation limit is reached for now.'
+    + ' Try again later.';
 
 // The list on screen: its roster, membership, and search
 // move only when a read for them lands.

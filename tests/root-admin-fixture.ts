@@ -79,6 +79,23 @@ export async function seedOrganizationDocument(
     if (live.some((organization) => organization.id === id)) {
         return;
     }
+    await putOrganizationDocument(
+        db, id, name, SYSTEM_MEMBER_ID, nowUtc(),
+    );
+}
+
+// One PUT of an organization's document, asked for by
+// `requester` and stamped `at`, as the live route would land
+// it. Its first row says who made the organization and
+// when: the system identity for the seed's, a person for a
+// sign-up's.
+export async function putOrganizationDocument(
+    db: DbAdapter,
+    id: Id,
+    name: string,
+    requester: Id,
+    at: string,
+): Promise<void> {
     const body = organizationRow(name);
     const spec = WRITE_RESPONSE_SPECS['organizations/:id'];
     if (spec === undefined || !('conditional' in spec)) {
@@ -94,22 +111,26 @@ export async function seedOrganizationDocument(
         pathSegments: ['organizations', id],
         headerFields: [],
         body,
-        requesterIdentityId: SYSTEM_MEMBER_ID,
-        requestAt: nowUtc(),
+        requesterIdentityId: requester,
+        requestAt: at,
         organization: undefined,
         event: EVENT_FOR_NOBODY,
         responseBody: spec.successBody?.(
-            [id], body, SYSTEM_MEMBER_ID, undefined,
+            [id], body, requester, undefined,
         ),
         operationId: generateIdentifier(),
         requestId: generateIdentifier(),
     });
     // Phase Final Task 2: organizations ROW half stripped.
-    await runWrite(
-        db,
-        attemptFor([messagePair]),
-        [messagePair],
+    const answer = await runWrite(
+        db, attemptFor([messagePair]), [messagePair], at,
     );
+    if (answer.outcome !== 'land') {
+        throw new Error(
+            'an organization document did not land: '
+                + answer.outcome,
+        );
+    }
 }
 
 // The product seats no identity without its document

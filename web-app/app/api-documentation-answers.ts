@@ -967,7 +967,8 @@ function unsupportedMediaTypeOf(
 // refresh and a token exchange pass, a stream's caps
 // (api/notification-hub.ts), forgot password's own
 // counter, per address asked for, the invitation's, per
-// organization and address, and Resend's, per invitation
+// organization and address, and Resend's, per invitation,
+// each with the organization's day of invitation mail
 // (api/mail.ts).
 function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
     if (facts.streams) {
@@ -980,13 +981,15 @@ function tooManyRequestsOf(facts: Facts): AnswerRule | undefined {
     ) {
         return stated(HTTP_TOO_MANY_REQUESTS, 'Too many'
             + ' invitations to this address from this organization'
-            + ' within the hour. Nothing landed and nothing was'
-            + ' sent. Wait, then retry.');
+            + ' within the hour, or too many invitation mails from'
+            + ' this organization within the day. Nothing landed'
+            + ' and nothing was sent. Wait, then retry.');
     }
     if (facts.pattern === RESEND_PATTERN) {
         return stated(HTTP_TOO_MANY_REQUESTS, 'Too many Resends of'
-            + ' this invitation within the hour. Nothing was sent.'
-            + ' Wait, then retry.');
+            + ' this invitation within the hour, or too many'
+            + ' invitation mails from this organization within the'
+            + ' day. Nothing was sent. Wait, then retry.');
     }
     if (!facts.signIn) return undefined;
     if (facts.pattern === PASSWORD_TICKETS_ROUTE) {
@@ -1010,11 +1013,27 @@ function notImplementedOf(facts: Facts): AnswerRule | undefined {
 }
 
 // A stream opens only once the process hears the bell
-// (api/notification-hub.ts).
+// (api/notification-hub.ts). An invitation or a Resend from
+// an organization a sign-up made under thirty days ago waits
+// while all such organizations have spent their shared day
+// (api/invitations-domain.ts).
 function serviceUnavailableOf(facts: Facts): AnswerRule | undefined {
-    if (!facts.streams) return undefined;
-    return stated(HTTP_SERVICE_UNAVAILABLE, 'The process cannot hear'
-        + ' the bell now; Retry-After says when to try again.');
+    if (facts.streams) {
+        return stated(HTTP_SERVICE_UNAVAILABLE, 'The process cannot'
+            + ' hear the bell now; Retry-After says when to try'
+            + ' again.');
+    }
+    if (
+        (facts.verb === 'post'
+            && facts.pattern === INVITATIONS_COLLECTION)
+        || facts.pattern === RESEND_PATTERN
+    ) {
+        return stated(HTTP_SERVICE_UNAVAILABLE, 'New organizations'
+            + ' have sent all the invitation mail they may send'
+            + ' together today. Nothing landed and nothing was sent.'
+            + ' Try again later.');
+    }
+    return undefined;
 }
 
 // ---- provocations ----

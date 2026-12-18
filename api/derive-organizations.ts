@@ -1,8 +1,13 @@
-import type { DbAdapter } from './db.ts';
+import type { DbAdapter, Tx } from './db.ts';
 import {
     EntityNotFoundError,
 } from './db.ts';
-import type { Id, OrganizationEntity } from '../shared/types.ts';
+import {
+    MS_PER_DAY,
+    SYSTEM_MEMBER_ID,
+    type Id,
+    type OrganizationEntity,
+} from '../shared/types.ts';
 import { validateOrganizationEntity } from './validators.ts';
 import { canonicalPath } from './message-pair.ts';
 import { withoutId } from './document-family.ts';
@@ -119,4 +124,25 @@ export async function deriveOrganization(
             return organizationEntityOf(document);
         },
     );
+}
+
+export const YOUNG_ORGANIZATION_DAYS = 30;
+
+// Whether a sign-up made this organization within its first
+// YOUNG_ORGANIZATION_DAYS. Its document's first row says
+// both: who asked for it, which is the system identity for
+// each one the seed made, and when the server stamped it.
+// One with no document yet is being signed up now.
+export async function isYoungOrganization(
+    pairs: Pick<Tx, 'getDocumentHistory'>,
+    organizationId: Id,
+    at: number,
+): Promise<boolean> {
+    const [genesis] = await pairs.getDocumentHistory(
+        ORGANIZATIONS_PREFIX, organizationId,
+    );
+    return genesis === undefined
+        || (genesis.requester_identity_id !== SYSTEM_MEMBER_ID
+            && at - Date.parse(genesis.response_at)
+                < YOUNG_ORGANIZATION_DAYS * MS_PER_DAY);
 }

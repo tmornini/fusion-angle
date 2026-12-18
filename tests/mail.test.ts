@@ -8,19 +8,25 @@ import {
 import { dirname, fromFileUrl, join, relative } from '@std/path';
 import { memoryDbAdapter } from '../api/db-memory.ts';
 import {
+    fullAsk,
     FORGOT_MAIL_LIMIT,
     INVITATION_MAIL_LIMIT,
     MAIL_CAP_WINDOW_MS,
     MAIL_COUNTER_MAX_KEYS,
     MAIL_SENDER_THREW,
+    mailCounterOf,
     mailOf,
+    ORGANIZATION_MAIL_LIMIT,
     RESEND_MAIL_LIMIT,
+    YOUNG_ORGANIZATION_MAIL_LIMIT,
+    YOUNG_TOTAL_MAIL_LIMIT,
     type Mail,
     type MailCounter,
     type MailMessage,
     type MailOutcome,
     type MailSender,
 } from '../api/mail.ts';
+import { MS_PER_DAY } from '../shared/types.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import {
@@ -139,20 +145,106 @@ Deno.test('a counter admits its limit, then refuses', () => {
     );
 });
 
-Deno.test('the three counters are independent', () => {
-    const { forgot, invitation, resend } = mailAt({ at: 0 }).caps;
+Deno.test('the counters are independent', () => {
+    const {
+        forgot,
+        invitation,
+        resend,
+        organization,
+        youngOrganization,
+        youngTotal,
+    } = mailAt({ at: 0 }).caps;
+    const counters: [MailCounter, number][] = [
+        [forgot, FORGOT_MAIL_LIMIT],
+        [invitation, INVITATION_MAIL_LIMIT],
+        [resend, RESEND_MAIL_LIMIT],
+        [organization, ORGANIZATION_MAIL_LIMIT],
+        [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
+        [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+    ];
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit + 1),
+            admittedThenRefused(limit),
+        );
+    }
+});
+
+Deno.test('the daily limits', () => {
     assertEquals(
-        answersOf(forgot, 'k', FORGOT_MAIL_LIMIT + 1),
-        admittedThenRefused(FORGOT_MAIL_LIMIT),
+        [
+            ORGANIZATION_MAIL_LIMIT,
+            YOUNG_ORGANIZATION_MAIL_LIMIT,
+            YOUNG_TOTAL_MAIL_LIMIT,
+        ],
+        [50, 20, 100],
     );
+});
+
+Deno.test('a daily counter outlasts the hour', () => {
+    const clock: Clock = { at: 0 };
+    const { organization, youngOrganization, youngTotal } =
+        mailAt(clock).caps;
+    const counters: [MailCounter, number][] = [
+        [organization, ORGANIZATION_MAIL_LIMIT],
+        [youngOrganization, YOUNG_ORGANIZATION_MAIL_LIMIT],
+        [youngTotal, YOUNG_TOTAL_MAIL_LIMIT],
+    ];
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit),
+            Array<boolean>(limit).fill(true),
+        );
+    }
+    clock.at = MAIL_CAP_WINDOW_MS + 1;
+    for (const [counter] of counters) assertFalse(counter.admits('k'));
+    clock.at = MS_PER_DAY;
+    for (const [counter] of counters) assertFalse(counter.admits('k'));
+    clock.at = MS_PER_DAY + 1;
+    for (const [counter, limit] of counters) {
+        assertEquals(
+            answersOf(counter, 'k', limit + 1),
+            admittedThenRefused(limit),
+        );
+    }
+});
+
+Deno.test('hasRoom counts nothing', () => {
+    const { forgot } = mailAt({ at: 0 }).caps;
+    for (let index = 0; index < 1000; index += 1) {
+        assert(forgot.hasRoom('k'));
+    }
+    for (let spent = 0; spent < FORGOT_MAIL_LIMIT; spent += 1) {
+        assert(forgot.hasRoom('k'));
+        assert(forgot.admits('k'));
+    }
+    assertFalse(forgot.hasRoom('k'));
+    assertFalse(forgot.admits('k'));
+});
+
+Deno.test('a refused ask spends no counter', () => {
+    const clock = () => 0;
+    const first = mailCounterOf(2, MS_PER_DAY, clock);
+    const second = mailCounterOf(1, MS_PER_DAY, clock);
+    assert(second.admits('b'));
+    const asks = [
+        { counter: first, key: 'a' },
+        { counter: second, key: 'b' },
+    ];
+    assertStrictEquals(fullAsk(asks), asks[1]);
+    assertEquals(answersOf(first, 'a', 3), [true, true, false]);
+
+    const open = mailCounterOf(2, MS_PER_DAY, clock);
+    const other = mailCounterOf(2, MS_PER_DAY, clock);
     assertEquals(
-        answersOf(invitation, 'k', INVITATION_MAIL_LIMIT + 1),
-        admittedThenRefused(INVITATION_MAIL_LIMIT),
+        fullAsk([
+            { counter: open, key: 'a' },
+            { counter: other, key: 'b' },
+        ]),
+        undefined,
     );
-    assertEquals(
-        answersOf(resend, 'k', RESEND_MAIL_LIMIT + 1),
-        admittedThenRefused(RESEND_MAIL_LIMIT),
-    );
+    assertEquals(answersOf(open, 'a', 2), [true, false]);
+    assertEquals(answersOf(other, 'b', 2), [true, false]);
 });
 
 Deno.test('two mails share no counter', () => {

@@ -3,6 +3,8 @@
 // here, so no boot path imports a memory one, and a vendor's
 // names stay in its adapter under server/.
 
+import { MS_PER_DAY } from '../shared/types.ts';
+
 // What a mail is for, in our words. The adapter alone
 // knows what its vendor makes of one.
 export type MailPurpose =
@@ -39,17 +41,26 @@ export interface MailSender {
 // window. Bounded: see MAIL_COUNTER_MAX_KEYS.
 export interface MailCounter {
     admits(key: string): boolean;
+    // Whether admits(key) would say true; counts nothing.
+    hasRoom(key: string): boolean;
 }
 
 // One counter a door, so no door spends another's. Each is
 // keyed by what its door counts and nothing more: `forgot`
 // by the normalized address, `invitation` by the path
 // organization and the normalized address, `resend` by the
-// invitation's membership name.
+// invitation's membership name. `organization` and
+// `youngOrganization` are keyed by the path organization and
+// count invitations and Resends together, a day at a time;
+// `youngTotal` is keyed by one key for all young
+// organizations.
 export interface MailCaps {
     readonly forgot: MailCounter;
     readonly invitation: MailCounter;
     readonly resend: MailCounter;
+    readonly organization: MailCounter;
+    readonly youngOrganization: MailCounter;
+    readonly youngTotal: MailCounter;
 }
 
 // Work that outlives its response. A failure is logged
@@ -77,6 +88,9 @@ export interface Mail {
 export const FORGOT_MAIL_LIMIT = 3;
 export const INVITATION_MAIL_LIMIT = 5;
 export const RESEND_MAIL_LIMIT = 3;
+export const ORGANIZATION_MAIL_LIMIT = 50;
+export const YOUNG_ORGANIZATION_MAIL_LIMIT = 20;
+export const YOUNG_TOTAL_MAIL_LIMIT = 100;
 export const MAIL_CAP_WINDOW_MS = 60 * 60 * 1000;
 // The most keys one counter holds. A full counter evicts and
 // never refuses a new key: refusing would let a flood of new
@@ -92,14 +106,14 @@ export const MAIL_SENDER_THREW = 'the mail sender threw';
 function liveStamps(
     stamps: readonly number[],
     at: number,
+    windowMs: number,
 ): readonly number[] {
-    return stamps.filter(
-        (stamp) => at - stamp <= MAIL_CAP_WINDOW_MS,
-    );
+    return stamps.filter((stamp) => at - stamp <= windowMs);
 }
 
-function mailCounterOf(
+export function mailCounterOf(
     limit: number,
+    windowMs: number,
     now: () => number,
 ): MailCounter {
     // Each key's admitted stamps. An admitted key is deleted
@@ -112,7 +126,7 @@ function mailCounterOf(
     // recently admitted key.
     function makeRoom(at: number): void {
         for (const [key, stamps] of stampsByKey) {
-            const live = liveStamps(stamps, at);
+            const live = liveStamps(stamps, at, windowMs);
             if (live.length === 0) {
                 stampsByKey.delete(key);
             } else {
@@ -124,13 +138,20 @@ function mailCounterOf(
         if (!stalest.done) stampsByKey.delete(stalest.value);
     }
 
+    function liveOf(key: string, at: number): readonly number[] {
+        const held = stampsByKey.get(key);
+        return held === undefined
+            ? []
+            : liveStamps(held, at, windowMs);
+    }
+
     return {
+        hasRoom(key) {
+            return liveOf(key, now()).length < limit;
+        },
         admits(key) {
             const at = now();
-            const held = stampsByKey.get(key);
-            const live = held === undefined
-                ? []
-                : liveStamps(held, at);
+            const live = liveOf(key, at);
             if (live.length >= limit) return false;
             stampsByKey.delete(key);
             if (stampsByKey.size >= MAIL_COUNTER_MAX_KEYS) {
@@ -140,6 +161,27 @@ function mailCounterOf(
             return true;
         },
     };
+}
+
+export type MailAsk = {
+    readonly counter: MailCounter;
+    readonly key: string;
+};
+
+// One mail asked of several counters: the first with no
+// room, and nothing counted; or undefined, and every one
+// counted. It awaits nothing, so no other request's ask
+// comes between the look and the count.
+export function fullAsk(
+    asks: readonly MailAsk[],
+): MailAsk | undefined {
+    const full = asks.find(
+        ({ counter, key }) => !counter.hasRoom(key),
+    );
+    if (full === undefined) {
+        for (const { counter, key } of asks) counter.admits(key);
+    }
+    return full;
 }
 
 // All that is kept of what was thrown: an error's name,
@@ -201,13 +243,20 @@ export function mailOf(
     publicOrigin: string,
     now: () => number,
 ): Mail {
+    const hourly = (limit: number) =>
+        mailCounterOf(limit, MAIL_CAP_WINDOW_MS, now);
+    const daily = (limit: number) =>
+        mailCounterOf(limit, MS_PER_DAY, now);
     return {
         sender: guardedSender(sender),
         publicOrigin,
         caps: {
-            forgot: mailCounterOf(FORGOT_MAIL_LIMIT, now),
-            invitation: mailCounterOf(INVITATION_MAIL_LIMIT, now),
-            resend: mailCounterOf(RESEND_MAIL_LIMIT, now),
+            forgot: hourly(FORGOT_MAIL_LIMIT),
+            invitation: hourly(INVITATION_MAIL_LIMIT),
+            resend: hourly(RESEND_MAIL_LIMIT),
+            organization: daily(ORGANIZATION_MAIL_LIMIT),
+            youngOrganization: daily(YOUNG_ORGANIZATION_MAIL_LIMIT),
+            youngTotal: daily(YOUNG_TOTAL_MAIL_LIMIT),
         },
         supervisor: supervisorOf(),
     };

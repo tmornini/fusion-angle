@@ -213,7 +213,8 @@ export async function getSentInvitations(
 // 'already-member' when it refuses a person accepted here,
 // and 'contended' otherwise: the invitation moved under the
 // server's attempts, and nothing landed. A 429 is 'limited':
-// the address's invitation counter is spent for now.
+// the address's invitation counter or the organization's is
+// spent for now.
 export type InvitationOutcome =
     | {
         readonly kind: 'granted';

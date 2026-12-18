@@ -7219,8 +7219,16 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '429',
                 line:
                     'Too many invitations to this address from this organiza'
-                    + 'tion within the hour. Nothing landed and nothing was '
-                    + 'sent. Wait, then retry.',
+                    + 'tion within the hour, or too many invitation mails fr'
+                    + 'om this organization within the day. Nothing landed a'
+                    + 'nd nothing was sent. Wait, then retry.',
+            },
+            {
+                code: '503',
+                line:
+                    'New organizations have sent all the invitation mail the'
+                    + 'y may send together today. Nothing landed and nothing'
+                    + ' was sent. Try again later.',
             },
         ],
         related: [
@@ -7326,8 +7334,16 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '429',
                 line:
-                    'Too many Resends of this invitation within the hour. No'
-                    + 'thing was sent. Wait, then retry.',
+                    'Too many Resends of this invitation within the hour, or'
+                    + ' too many invitation mails from this organization wit'
+                    + 'hin the day. Nothing was sent. Wait, then retry.',
+            },
+            {
+                code: '503',
+                line:
+                    'New organizations have sent all the invitation mail the'
+                    + 'y may send together today. Nothing landed and nothing'
+                    + ' was sent. Try again later.',
             },
         ],
         related: [],

@@ -5,6 +5,7 @@ import {
     ApiError,
     HTTP_FORBIDDEN,
     HTTP_CONFLICT,
+    HTTP_SERVICE_UNAVAILABLE,
     HTTP_TOO_MANY_REQUESTS,
 } from '../shared/http-errors.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
@@ -53,7 +54,14 @@ import {
 import { membershipEventFor } from './write-events.ts';
 import type { NotificationEvent } from
     '../shared/notifications.ts';
-import { NO_MAIL, type Mail, type MailOutcome } from './mail.ts';
+import {
+    fullAsk,
+    NO_MAIL,
+    type Mail,
+    type MailAsk,
+    type MailOutcome,
+} from './mail.ts';
+import { isYoungOrganization } from './derive-organizations.ts';
 import {
     invitationMessage,
     invitationNoticeMessage,
@@ -1123,6 +1131,57 @@ const MAX_INVITATION_ATTEMPTS = 3;
 
 const INVITATION_CAP_REFUSAL = 'too many invitations to that address';
 const INVITATION_CONTENDED = 'the invitation contended; retry';
+const ORGANIZATION_CAP_REFUSAL =
+    'too many invitation mails from this organization today';
+const YOUNG_CAP_REFUSAL = 'new organizations cannot send'
+    + ' invitations right now, try again later';
+const YOUNG_CAP_LOGGED = 'young organizations mail cap reached';
+
+// The one key of the day all young organizations share.
+export const EVERY_YOUNG_ORGANIZATION = 'every young organization';
+
+// One invitation mail, asked of the door's own counter
+// (`door`, refused with `doorRefusal`) and then of the
+// organization's day: an established organization's own,
+// or a young one's and the day all young ones share. The
+// age is read first, at the request's own stamp, so the
+// ask itself awaits nothing. A refusal counts nothing; the
+// shared day's is a 503, since this organization did not
+// spend it, and is logged with no address.
+async function askInvitationMail(
+    db: DbAdapter,
+    mail: Mail,
+    door: MailAsk,
+    doorRefusal: string,
+    organizationId: Id,
+    requestAt: string,
+    requestId: string,
+): Promise<void> {
+    const { caps } = mail;
+    const young = await isYoungOrganization(
+        db.messagePairs, organizationId, Date.parse(requestAt),
+    );
+    const organizationAsks: readonly MailAsk[] = young
+        ? [
+            { counter: caps.youngOrganization, key: organizationId },
+            { counter: caps.youngTotal, key: EVERY_YOUNG_ORGANIZATION },
+        ]
+        : [{ counter: caps.organization, key: organizationId }];
+    const full = fullAsk([door, ...organizationAsks]);
+    if (full === undefined) return;
+    if (full === door) {
+        throw new ApiError(doorRefusal, HTTP_TOO_MANY_REQUESTS);
+    }
+    if (full.counter === caps.youngTotal) {
+        console.warn(YOUNG_CAP_LOGGED, { requestId });
+        throw new ApiError(
+            YOUNG_CAP_REFUSAL, HTTP_SERVICE_UNAVAILABLE,
+        );
+    }
+    throw new ApiError(
+        ORGANIZATION_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
+    );
+}
 
 // Whether a person signs in with a password today: their
 // current password credential's status is `set`, the rule
@@ -1257,9 +1316,13 @@ async function deliverInvitation(
 // is 409. A ticket rides where the person has no live
 // password, as a new one has none.
 //
-// The counter is asked once, by the first attempt that
-// reaches it, for the path organization and the address:
-// past it the answer is 429, with nothing landed.
+// The counters are asked once, by the first attempt that
+// reaches them: the address's in the path organization,
+// then the organization's day, or for a young one its own
+// day and the day all young ones share. Past the address's
+// or the organization's own the answer is 429, past the
+// shared one 503, each with nothing landed and nothing
+// counted.
 //
 // ONE statement lands, in a transaction that first takes
 // the identity-creation hold and reads again who holds the
@@ -1334,13 +1397,15 @@ export async function postOrganizationInvitation(
             await deriveCredentialHeadsFor(db, identityId),
         );
         if (!counted) {
-            if (!mail.caps.invitation.admits(
-                organizationId + ' ' + email,
-            )) {
-                throw new ApiError(
-                    INVITATION_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
-                );
-            }
+            await askInvitationMail(
+                db, mail,
+                {
+                    counter: mail.caps.invitation,
+                    key: organizationId + ' ' + email,
+                },
+                INVITATION_CAP_REFUSAL,
+                organizationId, requestAt, received.requestId,
+            );
             counted = true;
         }
         const ticket = ticketRides
@@ -1448,8 +1513,12 @@ function latchHolds(
 // path, and decide the mail: no live password, a ticket that
 // expires with the invitation or fourteen days after the
 // Resend, whichever is earlier; one, the sign-in notice. Then
-// the counter, keyed by the invitation, is asked once:
-// past it the answer is 429. Nothing before it spends it.
+// the counters are asked once: the invitation's, then the
+// organization's day, or for a young one its own day and
+// the day all young ones share. Past the invitation's or
+// the organization's own the answer is 429, past the shared
+// one 503, with nothing counted. Nothing before them spends
+// them.
 //
 // A ticket lands alone, in a statement before the send, so
 // the link mailed is live; earlier tickets stand to their
@@ -1507,11 +1576,11 @@ export async function postInvitationDelivery(
     const ticketRides = !holdsLivePassword(
         await deriveCredentialHeadsFor(db, identityId),
     );
-    if (!mail.caps.resend.admits(name)) {
-        throw new ApiError(
-            RESEND_CAP_REFUSAL, HTTP_TOO_MANY_REQUESTS,
-        );
-    }
+    await askInvitationMail(
+        db, mail, { counter: mail.caps.resend, key: name },
+        RESEND_CAP_REFUSAL,
+        organizationId, requestAt, received.requestId,
+    );
     const receivedPair = await operationPair(
         'POST', actor, requestAt, operationId, received,
         payload, name, DELIVERIES_SEGMENT,
