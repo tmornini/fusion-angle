@@ -101,6 +101,7 @@ import { seedAddress } from './seed-address.ts';
 import {
     daysFromNow,
     humanMemberPoolsByOrganization,
+    now,
     pickHumanMember,
     seedIdentifier,
 } from './seed-kit.ts';
@@ -1963,7 +1964,9 @@ export function buildMockDataInvocations():
     const scoreProjectOrganizationById = new Map(
         scoreProjects.map(p => [p.id, p.organization_id]),
     );
-    const scoreRows = buildSeedScoreRows(scoreProjects, pools);
+    const scoreRows = buildSeedScoreRows(
+        scoreProjects, pools, now,
+    );
     for (const row of scoreRows.baselines) {
         const key = seedMessagePairKey(
             'projects/:id/objective-baseline-scores/:sid',
