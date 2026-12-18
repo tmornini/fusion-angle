@@ -11,7 +11,11 @@ import {
     type HttpListener,
     type RequestHandler,
 } from '../server/http-server.ts';
-import { createAuthThrottle } from '../server/throttle.ts';
+import {
+    AUTH_THROTTLE_LIMIT,
+    AUTH_THROTTLE_WINDOW_MS,
+    createAuthThrottle,
+} from '../server/throttle.ts';
 import type { ClientAddressSource } from
     '../server/client-address.ts';
 import { fetchDiscardingBody } from
@@ -318,6 +322,82 @@ Deno.test('injected clock expires the 60s throttle window',
     assertStrictEquals(throttle.limited(client), true);
     now += 60_000;
     assertStrictEquals(throttle.limited(client), false);
+});
+
+// The throttle's own clock, which a test moves, from a
+// moment that is no edge case.
+const CREATED_AT = 1_000_000;
+const WINDOW = AUTH_THROTTLE_WINDOW_MS;
+const HALF_WINDOW = WINDOW / 2;
+
+// What `limited` answers `client`, asked `count` times.
+function answers(
+    throttle: ReturnType<typeof createAuthThrottle>,
+    client: string,
+    count: number,
+): boolean[] {
+    return Array.from({ length: count }, () => throttle.limited(client));
+}
+
+// The table is read by its size alone: a client whose window
+// has passed holds no entry, so a day of distinct addresses
+// costs no more than one window of them.
+Deno.test('the table forgets a client once its window has passed',
+() => {
+    let now = CREATED_AT;
+    const throttle = createAuthThrottle(() => now);
+    throttle.limited('203.0.113.1');
+    throttle.limited('203.0.113.2');
+    assertStrictEquals(throttle.size, 2);
+    now += WINDOW;
+    throttle.limited('203.0.113.3');
+    assertStrictEquals(throttle.size, 1);
+});
+
+// A sweep for others drops no hit the window still counts:
+// a client at its limit stays there, and one with a hit that
+// has passed keeps the four that have not.
+Deno.test('a sweep leaves a client its hits inside the window',
+() => {
+    let now = CREATED_AT;
+    const throttle = createAuthThrottle(() => now);
+    now += 1;
+    throttle.limited('203.0.113.9');
+    now += HALF_WINDOW;
+    assertEquals(
+        answers(throttle, '203.0.113.9', AUTH_THROTTLE_LIMIT - 1),
+        [false, false, false, false],
+    );
+    assertEquals(
+        answers(throttle, '203.0.113.7', AUTH_THROTTLE_LIMIT + 1),
+        [false, false, false, false, false, true],
+    );
+    now = CREATED_AT + WINDOW + 1;
+    throttle.limited('198.51.100.1');
+    assertEquals(answers(throttle, '203.0.113.7', 1), [true]);
+    assertEquals(
+        answers(throttle, '203.0.113.9', 2), [false, true],
+    );
+});
+
+// One sweep a window: a hit that passes between two sweeps
+// stays in the table until the next, so no request walks
+// the whole table but the first a window after the last
+// sweep.
+Deno.test('the table is swept at most once a window', () => {
+    let now = CREATED_AT;
+    const throttle = createAuthThrottle(() => now);
+    now = CREATED_AT + HALF_WINDOW;
+    throttle.limited('203.0.113.1');
+    now = CREATED_AT + WINDOW;
+    throttle.limited('203.0.113.2');
+    assertStrictEquals(throttle.size, 2);
+    now = CREATED_AT + WINDOW + HALF_WINDOW + 1;
+    throttle.limited('203.0.113.3');
+    assertStrictEquals(throttle.size, 3);
+    now = CREATED_AT + 2 * WINDOW;
+    throttle.limited('203.0.113.4');
+    assertStrictEquals(throttle.size, 2);
 });
 
 // The statuses of POSTs to authorize, one for each set of
