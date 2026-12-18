@@ -41,11 +41,11 @@
           ],
           [
             "content-length",
-            "1074"
+            "3924"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=092ff5bf-6342-4458-af0b-d1cb99493fbf"
+            "multipart/mixed; boundary=c928204e-f587-4c2c-8449-ad2082353cb8"
           ],
           [
             "date",
@@ -53,19 +53,19 @@
           ],
           [
             "request-id",
-            "wQfrEsjHcDAMorM5VZqy8w"
+            "cl2s3xPZRNSgSrWj0LXIVg"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "092ff5bf-6342-4458-af0b-d1cb99493fbf",
+          "boundary": "c928204e-f587-4c2c-8449-ad2082353cb8",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "592"
+                  "128"
                 ],
                 [
                   "content-type",
@@ -77,7 +77,7 @@
                 ],
                 [
                   "etag",
-                  "\"uGO-ulxD4q-Yo78WPo1Wuw\""
+                  "\"Rq4RGOpt9pavCSsyIMTGMA\""
                 ],
                 [
                   "last-modified",
@@ -85,29 +85,75 @@
                 ],
                 [
                   "operation-id",
-                  "V0vqWffBlADi2eeNb_OvrQ"
+                  "aRVe5ZD0l9lSBbnHu-11BQ"
                 ],
                 [
                   "request-id",
-                  "wQfrEsjHcDAMorM5VZqy8w"
+                  "cl2s3xPZRNSgSrWj0LXIVg"
                 ],
                 [
                   "requester-identity-id",
-                  "MQFcPtrZPIGjMCRAXtZUnA"
+                  "AAAAAAAAAAAAAAAAAAAAAA"
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.643000Z"
+                  "2020-01-01T00:00:01.650000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"id\":\"RUvEF1xhBZdYhz3igwrThA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[{\"attribute_id\":\"AXxvHyKNpNYXYKOorywqRQ\",\"value\":\"5000000\"},{\"attribute_id\":\"CPJmMPXRaBIiNdGBofUPVg\",\"value\":\"Acme Corp\"},{\"attribute_id\":\"DfkwfBiyfyCyRHvsHnDiqQ\",\"value\":\"250\"},{\"attribute_id\":\"ElVKgkCreTEHQXJZPBJDKw\",\"value\":\"Approved. Strong fit.\"},{\"attribute_id\":\"QHzHnEAmqGSgiEfkXoWMTw\",\"value\":\"Technology\"},{\"attribute_id\":\"kxbdVhmkaEzkJvghWKFzkw\",\"value\":\"+1-555-0100\"},{\"attribute_id\":\"oeqelDVElwxHYWkWRVTCYw\",\"value\":\"seed-data+onboard@fusionangle.com\"}]}"
+                "text": "{\"id\":\"qTvXNt7mOet3TLmItmJkvA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[]}"
+              }
+            },
+            {
+              "status": 200,
+              "headers": [
+                [
+                  "content-length",
+                  "128"
+                ],
+                [
+                  "content-type",
+                  "application/json"
+                ],
+                [
+                  "date",
+                  "Wed, 01 Jan 2020 00:00:02 GMT"
+                ],
+                [
+                  "etag",
+                  "\"SoO_cgHGBtgiKhoYLdWW9g\""
+                ],
+                [
+                  "last-modified",
+                  "Wed, 01 Jan 2020 00:00:01 GMT"
+                ],
+                [
+                  "operation-id",
+                  "8Xo-veEbbD5JyBwfI8OgRA"
+                ],
+                [
+                  "request-id",
+                  "cl2s3xPZRNSgSrWj0LXIVg"
+                ],
+                [
+                  "requester-identity-id",
+                  "AAAAAAAAAAAAAAAAAAAAAA"
+                ],
+                [
+                  "response-at",
+                  "2020-01-01T00:00:01.650000Z"
+                ]
+              ],
+              "body": {
+                "kind": "text",
+                "mediaType": "application/json",
+                "text": "{\"id\":\"yG8tl7PFFSJiWgUP8YM9hA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"record_type_id\":\"sJxkGGTrPegHqFbQAkXnjw\",\"values\":[]}"
               }
             }
           ],
-          "more": 0
+          "more": 4
         }
       },
       "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""

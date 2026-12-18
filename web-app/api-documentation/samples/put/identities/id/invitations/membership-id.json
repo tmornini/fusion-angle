@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"yzMgbYeqdQC1EocR_aDoiQ\""
+            "\"4v4CWS0MCd0LnxZtcK4DYA\""
           ],
           [
             "operation-id",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.234000Z\"}"
+          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.244000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"HYqIiPi5p6C01Iqk-lyZPQ\""
+            "\"MEJ6Uu6qtV3azev1srVJBg\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "c_Rd5lq7pEIdpj1sIiYzxw"
+            "hkA7E3MfXB7qBPQrnjpLxg"
           ],
           [
             "requester-identity-id",
@@ -87,7 +87,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.247000Z"
+            "2020-01-01T00:00:02.257000Z"
           ]
         ],
         "body": {
@@ -96,7 +96,7 @@
           "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.234000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.244000Z\"}'"
     }
   ]
 }

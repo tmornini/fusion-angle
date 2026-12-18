@@ -8,7 +8,7 @@
     },
     {
       "name": ":record-type-id",
-      "value": "wrCB_c40q7g34WEYlHGlrA",
+      "value": "OEE5CNd31CNA6fYIT_YObg",
       "source": "post/organizations/organization-id/record-types"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/wrCB_c40q7g34WEYlHGlrA",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/OEE5CNd31CNA6fYIT_YObg",
         "headers": [
           [
             "authorization",
@@ -25,7 +25,7 @@
           ],
           [
             "if-match",
-            "\"RRS9jL_Igej0Tl7jNK2beg\""
+            "\"Oe2pvf4q34F-z5v0RHH9Iw\""
           ],
           [
             "operation-id",
@@ -49,7 +49,7 @@
           ],
           [
             "etag",
-            "\"0OPer0KaPwdZr4N6TZV54g\""
+            "\"jlJzi_-hfsW_Ymg5IJzMkg\""
           ],
           [
             "last-modified",
@@ -61,7 +61,7 @@
           ],
           [
             "request-id",
-            "_vvFrcNm_EVxKKjtYvhp_A"
+            "dK-fjkxLUxVxX2T7tKHCYQ"
           ],
           [
             "requester-identity-id",
@@ -69,14 +69,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.743000Z"
+            "2020-01-01T00:00:01.753000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/wrCB_c40q7g34WEYlHGlrA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/OEE5CNd31CNA6fYIT_YObg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }
