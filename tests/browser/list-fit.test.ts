@@ -1,4 +1,4 @@
-import { assert } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import {
     useBrowser,
     withAdminPage,
@@ -112,6 +112,72 @@ Deno.test(
                 + `'#project-panel .list-detail-body');`
                 + ` return b.scrollHeight <= b.clientHeight; })()`,
             ));
+        });
+    },
+);
+
+// Under the list, the walk's window (TEST-PLAN I31) and one
+// taller than any of these pages' items.
+const UNDER_WIDTH = 900;
+const UNDER_HEIGHTS = [600, 800] as const;
+// Each page the walk picked on, and its card's attribute.
+const PICKED = [
+    ['flows', 'data-flow-card'],
+    ['ideas', 'data-idea-card'],
+    ['projects', 'data-project-card'],
+] as const;
+// The panel holds its item, not the loading placeholder.
+const PANEL_PAINTED = `(() => { const p = document`
+    + `.querySelector('.list-detail-panel');`
+    + ` return p.childElementCount > 0`
+    + ` && p.querySelector('.skeleton-shimmer') === null; })()`;
+// How far the panel's top rests below its scroll margin.
+const BELOW_MARGIN = `(() => { const p = document`
+    + `.querySelector('.list-detail-panel');`
+    + ` return Math.round(p.getBoundingClientRect().top`
+    + ` - parseFloat(getComputedStyle(p).scrollMarginTop));`
+    + ` })()`;
+
+Deno.test(
+    'under the list a pick rests the panel at its scroll'
+    + ' margin',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const rests: string[] = [];
+            for (const height of UNDER_HEIGHTS) {
+                for (const [key, attribute] of PICKED) {
+                    await page.setViewport(UNDER_WIDTH, height, false);
+                    await page.navigate(
+                        registryUrl(origin.baseUrl, key),
+                    );
+                    await page.ready(key);
+                    await page.until(PANEL_PAINTED, 'the first item');
+                    const second = `document.querySelectorAll(`
+                        + `'[${attribute}]')[1]`;
+                    const id = await page.evaluate<string>(
+                        `${second}.getAttribute('${attribute}')`,
+                    );
+                    const card = `[${attribute}="${id}"]`;
+                    await page.evaluate(
+                        `${second}.scrollIntoView({ block: 'center' })`,
+                    );
+                    await page.click(card);
+                    await page.until(
+                        `document.querySelector('${card}')`
+                        + `.hasAttribute('aria-current')`
+                        + ` && ${PANEL_PAINTED}`,
+                        'the picked item',
+                    );
+                    rests.push(`${key} at ${UNDER_WIDTH}x${height}: ${
+                        await page.evaluate<number>(BELOW_MARGIN)}`);
+                }
+            }
+            assertEquals(
+                rests,
+                UNDER_HEIGHTS.flatMap((height) => PICKED.map(
+                    ([key]) => `${key} at ${UNDER_WIDTH}x${height}: 0`,
+                )),
+            );
         });
     },
 );

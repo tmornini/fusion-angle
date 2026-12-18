@@ -7985,8 +7985,9 @@ next case.
 - [ ] **I31 — A panel under its list.** At 900×600, on
   Records, Flows, Ideas, and Projects in turn, the list
   sits above the open item. Scroll to a card and click
-  it. PASS: the page scrolls to the panel, its top below
-  the top bar. Focus a card and press Down. PASS: focus
+  it. PASS: the page scrolls to the panel, its top at its
+  scroll margin, just below the top bar. Focus a card
+  and press Down. PASS: focus
   moves, the open item and the address stay, and Enter
   opens the focused card. On the Workbox at 900 wide the
   box stays beside the lists, and Down opens the next
@@ -7994,6 +7995,8 @@ next case.
   same holds at every width that stacks the two.
   Pin: tests/card-picker.test.ts 'a panel that starts
        where its list does is under it';
+       tests/browser/list-fit.test.ts 'under the list a
+       pick rests the panel at its scroll margin';
        tests/browser/records.test.ts 'under the list
        picking a card scrolls to its record' and 'under
        the list the arrow keys move focus only';

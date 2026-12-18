@@ -159,8 +159,12 @@ address names, or its first where none is listed; a click
 opens another, and the panel has no close button. A filter
 or search that hides the open item keeps it open. Under
 the list the same item sits below it, and a pick scrolls
-there. Only a page with no item to open hides the panel,
-and a hidden panel leaves the list the whole row.
+its top to its scroll margin, below the page's header:
+the panel runs at least a window's height below that
+margin, so neither a short item nor its loading
+placeholder ends the page first. Only a page with no
+item to open hides the panel, and a hidden panel leaves
+the list the whole row.
 
 Pin: tests/browser/ideas.test.ts 'the ideas page opens
 the first idea beside the list', 'an address naming no
@@ -169,7 +173,9 @@ hides the open card keeps its idea open';
 tests/browser/workbox-box.test.ts 'arriving opens the
 first row and leaves the address';
 tests/browser/flows.test.ts 'with no flows the empty
-state takes the row and no panel shows'.
+state takes the row and no panel shows';
+tests/browser/list-fit.test.ts 'under the list a pick
+rests the panel at its scroll margin'.
 
 **Window fit.** Beside the list, in a window at least
 600px tall, the page fills the window: its heading and
