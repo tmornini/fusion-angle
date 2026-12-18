@@ -474,6 +474,15 @@ async () => {
                 NOT_HIDDEN('#confirm-password-error'),
                 'the mismatch refusal',
             );
+            // The corrected password's refusal is gone.
+            assertEquals(
+                await page.evaluate<unknown[]>(`[
+                    ${NOT_HIDDEN('#new-password-error')},
+                    document.querySelector('#new-password')
+                        .getAttribute('aria-invalid'),
+                ]`),
+                [false, null],
+            );
             await stays(page, 'location.href', QUIET_MS);
             assertEquals(sentTo(wire.sent, AUTHORIZE_PATH), []);
         } finally {

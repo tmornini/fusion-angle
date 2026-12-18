@@ -25,6 +25,7 @@ import {
     type Origin,
     type Page,
     startOrigin,
+    stays,
     useBrowser,
     withTimeout,
 } from './fixtures.ts';
@@ -37,6 +38,9 @@ const ORGANIZATION_NAME = 'Compiler Works';
 const PASSWORD = 'correct horse battery staple';
 const CLIENT = 'web-app';
 const VERIFIER = 'pkce-verifier-empty-organization';
+
+// How long a ready page is watched for a late fault.
+const QUIET_MS = 500;
 
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 800;
@@ -277,7 +281,18 @@ async () => {
             for (const key of WALKED) {
                 faults.on(key);
                 await opened(page, origin, key, person);
-                if (SAMPLES_ERRORS.includes(key)) continue;
+                // A page may fail a read after it is ready: it
+                // is kept a while, so a late error state,
+                // exception, or console error is its own. A
+                // page that samples errors keeps its address.
+                const samples = SAMPLES_ERRORS.includes(key);
+                await stays(
+                    page, samples ? 'location.href' : ERROR_SHOWN,
+                    QUIET_MS,
+                ).catch((e: Error) => {
+                    throw new Error(`${key}: ${e.message}`);
+                });
+                if (samples) continue;
                 const errors = await page.evaluate<number>(ERROR_SHOWN);
                 if (errors > 0) shown.push(`${key}: ${errors} errors`);
             }

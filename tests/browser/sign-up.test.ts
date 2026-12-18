@@ -39,9 +39,14 @@ import {
     withTimeout,
 } from './fixtures.ts';
 import {
+    ELEMENT_TIMEOUT_MS,
     login,
     registryUrl,
 } from '../../web-app/app/browser-drive.ts';
+import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { requestHandlerFor } from '../../api/api.ts';
+import { SIGN_UP_MAIL_LIMIT } from '../../api/mail.ts';
+import { apiRequest } from '../http-fixtures.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { MAIL_TEST_ORIGIN } from '../fixtures/mail-handler.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
@@ -91,12 +96,12 @@ const NEW_ORGANIZATION = 'Analytical Engines';
 const NEW_PASSWORD = 'correct horse battery staple';
 // A right-to-left override, which no name may hold.
 const OVERRIDE = '\u202E';
-// The address counter's allowance per address in a day.
-const SIGN_UP_MAIL_LIMIT = 3;
 // Long enough for a request the page sends to reach CDP.
 const QUIET_MS = 500;
 
 const SIGN_UPS_PATH = '/api/authentication/sign-ups/';
+// The same door, as the API's router is asked it in-process.
+const SIGN_UPS_ROUTE_PATH = '/authentication/sign-ups/';
 const AUTHORIZE_PATH = '/api/authentication/authorize';
 const TOKEN_PATH = '/api/authentication/token';
 const SIGN_UP_LINK = new RegExp(
@@ -109,6 +114,9 @@ const ORGANIZATION_SHOWN =
     `document.querySelector('#header-stats .header-stat-label')`
     + `?.textContent?.trim() || null`;
 const HAS_FORM = `!!document.querySelector('form')`;
+const ARIA_INVALID = (selector: string): string =>
+    `document.querySelector(${JSON.stringify(selector)})`
+    + `.getAttribute('aria-invalid')`;
 
 // One origin and one signed-out page, released whatever the
 // body does. Each origin counts its own asks.
@@ -165,8 +173,10 @@ function signUpLinkMailedTo(
     return new URL(found[0]);
 }
 
-// Asks the sign-up door for `email` as the page does, and
-// answers the link it mailed.
+// Asks the sign-up door for `email` as the page does, through
+// the origin's listener, and answers the link it mailed. The
+// ask is one of the five counted requests a minute an origin
+// allows (server/throttle.ts).
 async function mailedSignUpLink(
     origin: Origin,
     email: string,
@@ -188,6 +198,28 @@ async function mailedSignUpLink(
     return signUpLinkMailedTo(origin, email, before);
 }
 
+// Asks the sign-up door for `email` in-process, on the
+// origin's ledger and mail, and answers the link it mailed.
+// The ask never reaches the listener, so it spends none of
+// the origin's five counted requests a minute.
+async function signUpLinkAskedInProcess(
+    origin: Origin,
+    email: string,
+): Promise<URL> {
+    const before = origin.sender.messages.length;
+    const asked = await requestHandlerFor(TEST_COMMIT, origin.mail)(
+        origin.db, apiRequest({
+            method: 'POST',
+            path: SIGN_UPS_ROUTE_PATH,
+            body: { email },
+        }),
+    );
+    await asked.body?.cancel();
+    assertStrictEquals(asked.status, HTTP_ACCEPTED);
+    await origin.mail.supervisor.settled();
+    return signUpLinkMailedTo(origin, email, before);
+}
+
 function tokenOf(link: URL): string {
     const token = new URLSearchParams(link.hash.slice(1))
         .get('sign-up');
@@ -199,6 +231,16 @@ function tokenOf(link: URL): string {
 // on its own origin, by the link's path, query, and fragment.
 function onOrigin(origin: Origin, link: URL): string {
     return origin.baseUrl + link.pathname + link.search + link.hash;
+}
+
+// Follows a mailed link in `page` and waits for its form.
+async function openLink(
+    page: Page,
+    origin: Origin,
+    link: URL,
+): Promise<void> {
+    await page.navigate(onOrigin(origin, link));
+    await page.waitFor('#new-password');
 }
 
 type Account = {
@@ -259,6 +301,16 @@ async function signUpMode(page: Page): Promise<void> {
     );
 }
 
+// A link or redirect has brought the page to sign-up mode.
+async function reachedSignUpMode(page: Page): Promise<void> {
+    await page.until(
+        `location.pathname === '/auth/index.html'`
+        + ` && location.search === '?mode=sign-up'`,
+        'the sign-in page in sign-up mode',
+    );
+    await signUpMode(page);
+}
+
 // The sign-in page's sign-up mode asks, and says the notice.
 async function askOnPage(
     page: Page,
@@ -310,12 +362,7 @@ Deno.test('a stranger signs up from the landing page', async () => {
         await page.navigate(origin.baseUrl + '/landing/index.html');
         await page.waitFor('a[href*="mode=sign-up"]');
         await page.click('a[href*="mode=sign-up"]');
-        await page.until(
-            `location.pathname === '/auth/index.html'`
-            + ` && location.search === '?mode=sign-up'`,
-            'the sign-in page in sign-up mode',
-        );
-        await signUpMode(page);
+        await reachedSignUpMode(page);
         // The address alone is asked for.
         assertEquals(
             await page.evaluate<string[]>(
@@ -344,8 +391,7 @@ Deno.test('a stranger signs up from the landing page', async () => {
         const link = signUpLinkMailedTo(origin, NEW_EMAIL, 0);
         assertStrictEquals(link.origin, MAIL_TEST_ORIGIN);
 
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         assertStrictEquals(
             await page.evaluate<string>(TEXT_OF('h2')),
             'Finish signing up',
@@ -430,44 +476,25 @@ const BARE_SIGN_UP_FRAGMENTS = [
     '#sign-up=abc',
 ];
 
-Deno.test('a used, a damaged, and a bare link each refuse and'
-    + ' offer both ways on', async () => {
+// Four counted requests of the origin's five a minute: the
+// ask, the redemption and its code grant, and the used
+// link's redemption. The bare links send none.
+Deno.test('a used and a bare link each refuse and offer both ways'
+    + ' on', async () => {
     await withSignedOutPage('refused links', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
         const token = tokenOf(link);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await finish(page, ADA);
         await onDashboard(page);
 
         // Used: the server refuses it.
         await withAnotherPage(async (again) => {
-            await again.navigate(onOrigin(origin, link));
-            await again.waitFor('#new-password');
+            await openLink(again, origin, link);
             await finish(again, ADA);
             await refusedAsSignUp(again);
             await again.click('#ask-again');
-            await again.until(
-                `location.pathname === '/auth/index.html'`
-                + ` && location.search === '?mode=sign-up'`,
-                'the sign-in page in sign-up mode',
-            );
-            await signUpMode(again);
-        });
-
-        // Damaged in its signature: whole in shape, so the
-        // form shows, and the server refuses it.
-        const [header, claims, signature] = token.split('.');
-        const flipped = signature!.startsWith('A') ? 'B' : 'A';
-        const damaged = new URL(link);
-        damaged.hash = 'sign-up=' + [
-            header, claims, flipped + signature!.slice(1),
-        ].join('.');
-        await withAnotherPage(async (again) => {
-            await again.navigate(onOrigin(origin, damaged));
-            await again.waitFor('#new-password');
-            await finish(again, ADA);
-            await refusedAsSignUp(again);
+            await reachedSignUpMode(again);
         });
 
         // Cut short, or bare: refused as the page opens.
@@ -500,6 +527,25 @@ Deno.test('a used, a damaged, and a bare link each refuse and'
     });
 });
 
+// Damaged in its signature: whole in shape, so the form
+// shows, and the server refuses it. Two counted requests: the
+// ask and the redemption.
+Deno.test('a link damaged in its signature refuses and offers both'
+    + ' ways on', async () => {
+    await withSignedOutPage('damaged link', async (page, origin) => {
+        const link = await mailedSignUpLink(origin, NEW_EMAIL);
+        const [header, claims, signature] = tokenOf(link).split('.');
+        const flipped = signature!.startsWith('A') ? 'B' : 'A';
+        const damaged = new URL(link);
+        damaged.hash = 'sign-up=' + [
+            header, claims, flipped + signature!.slice(1),
+        ].join('.');
+        await openLink(page, origin, damaged);
+        await finish(page, ADA);
+        await refusedAsSignUp(page);
+    });
+});
+
 // A set-password link that is not whole is refused in its own
 // words, its one way on focused.
 Deno.test('a broken set-password link is refused with its way on'
@@ -524,51 +570,90 @@ Deno.test('a broken set-password link is refused with its way on'
     });
 });
 
+// Why Chrome did not restore a page from its back-forward
+// cache. This harness never restores one: a tab opened over
+// CDP keeps its browsing instance (BrowsingInstanceNotSwapped).
+// A person's browser can, and would bring back the form as it
+// was left, filled in or holding a live token. What forbids it
+// there is the product's no-store on HTML, so a Back test pins
+// that Chrome names it.
+const NO_STORE = 'MainResourceHasCacheControlNoStore';
+
+function recordNotRestored(page: Page): {
+    reasons(): Promise<string[]>;
+    off(): void;
+} {
+    let reasons: string[] | null = null;
+    const off = page.session.client.on(
+        'Page.backForwardCacheNotUsed',
+        (params, sessionId) => {
+            if (sessionId !== page.session.sessionId) return;
+            const { notRestoredExplanations } = params as {
+                readonly notRestoredExplanations: ReadonlyArray<{
+                    readonly reason: string;
+                }>;
+            };
+            reasons = notRestoredExplanations.map(
+                (explanation) => explanation.reason,
+            );
+        },
+    );
+    return {
+        reasons: () => pollUntil(
+            'why Back did not restore', ELEMENT_TIMEOUT_MS,
+            () => Promise.resolve(reasons),
+        ),
+        off,
+    };
+}
+
+// Back to the link's page, which loads again: the refusal in
+// sign-up's words, and no-store named as what kept the page
+// out of the back-forward cache.
+async function backToRefusal(page: Page): Promise<void> {
+    const notRestored = recordNotRestored(page);
+    try {
+        await page.evaluate('history.back()');
+        await page.until(
+            `location.pathname === '/auth/set-password.html'`,
+            'the link page again',
+        );
+        await refusedAsSignUp(page);
+        const reasons = await notRestored.reasons();
+        assert(reasons.includes(NO_STORE), reasons.join(', '));
+    } finally {
+        notRestored.off();
+    }
+}
+
 Deno.test('the back button after signing up shows no form',
 async () => {
     await withSignedOutPage('back after', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
         await page.navigate(origin.baseUrl + '/landing/index.html');
         await page.ready('landing');
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await finish(page, ADA);
         await onDashboard(page);
-        await page.evaluate('history.back()');
-        await page.until(
-            `location.pathname === '/auth/set-password.html'`,
-            'the link page again',
-        );
-        await refusedAsSignUp(page);
+        await backToRefusal(page);
     });
 });
 
-Deno.test('a reload or Back on an opened sign-up link refuses it'
-    + ' in sign-up words, and the link still works', async () => {
-    await withSignedOutPage('reload and back', async (page, origin) => {
+// A reload is the paste test's opening ('a sign-up link pasted
+// into its refused tab opens again'). Here Back reaches the
+// opened link's page, which refuses it; the mailed link,
+// followed again in that tab, changes only the fragment and
+// still opens.
+Deno.test('Back to an opened sign-up link refuses it in sign-up'
+    + ' words, and the link opens again in that tab', async () => {
+    await withSignedOutPage('back before', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
-        await page.session.send('Page.reload');
-        await refusedAsSignUp(page);
-
-        // A mailed link opens a document of its own; from the
-        // refusal's address it would only change the fragment.
-        await blank(page);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await page.navigate(origin.baseUrl + '/landing/index.html');
         await page.ready('landing');
-        await page.evaluate('history.back()');
-        await page.until(
-            `location.pathname === '/auth/set-password.html'`,
-            'the link page again',
-        );
-        await refusedAsSignUp(page);
+        await backToRefusal(page);
 
-        await blank(page);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await finish(page, ADA);
         await landedAs(page, ADA);
     });
@@ -578,8 +663,7 @@ Deno.test('the form refuses a blank name, a blank organization,'
     + ' and mismatched passwords', async () => {
     await withSignedOutPage('refused before', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         const wire = recordRequests(page);
         try {
             await finish(
@@ -621,6 +705,25 @@ Deno.test('the form refuses a blank name, a blank organization,'
                 ),
                 false,
             );
+
+            // Good names and mismatched passwords: the mismatch
+            // alone is refused, and the names' refusals are gone.
+            await finish(page, ADA, ADA.password + '!');
+            await page.until(
+                `${TEXT_OF('#confirm-password-error')} === `
+                + JSON.stringify(MISMATCH),
+                'the mismatch refusal',
+            );
+            assertEquals(
+                await page.evaluate<unknown[]>(`[
+                    ${NOT_HIDDEN('#name-error')},
+                    ${NOT_HIDDEN('#organization-name-error')},
+                    ${ARIA_INVALID('#name')},
+                    ${ARIA_INVALID('#organization-name')},
+                    ${HAS_FORM},
+                ]`),
+                [false, false, null, null, true],
+            );
             await stays(page, 'location.href', QUIET_MS);
             assertEquals(sentTo(wire.sent, AUTHORIZE_PATH), []);
         } finally {
@@ -635,8 +738,7 @@ Deno.test('a name the door refuses marks and focuses its field',
 async () => {
     await withSignedOutPage('door names', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await withHeldRequests(
             page, '*' + AUTHORIZE_PATH,
             (request) => request.method === 'POST',
@@ -672,27 +774,39 @@ async () => {
                     );
                     assertStrictEquals(
                         await page.evaluate<string | null>(
-                            `document.querySelector('#${field}')`
-                            + `.getAttribute('aria-invalid')`,
+                            ARIA_INVALID('#' + field),
                         ),
                         'true',
                     );
                 }
+                // The name refused first was sent again and is
+                // refused no more: each submit clears what the
+                // one before it said.
+                assertEquals(
+                    await page.evaluate<unknown[]>(`[
+                        ${NOT_HIDDEN('#name-error')},
+                        ${ARIA_INVALID('#name')},
+                    ]`),
+                    [false, null],
+                );
             },
         );
     });
 });
 
 // Authorize answered, so the account exists and the link is
-// spent; the code grant after it never came back. The page
-// says the account is made and sends the person to sign in.
-Deno.test('an answer that never arrives after the account is made'
-    + ' sends the person to sign in', async () => {
+// spent; the code grant after it fails at the network. The
+// page says the account is made and sends the person to sign
+// in. Four counted requests of the origin's five a minute:
+// the ask, the redemption, and the later sign-in's two. The
+// held code grant is failed at the network, so it never
+// reaches the origin.
+Deno.test('a sign-in that fails after the account is made sends'
+    + ' the person to sign in', async () => {
     await withSignedOutPage('unfinished', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
         const token = tokenOf(link);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await withHeldRequests(
             page, '*' + TOKEN_PATH,
             (request) => request.method === 'POST'
@@ -739,17 +853,21 @@ Deno.test('an answer that never arrives after the account is made'
 });
 
 // The design leaves the browser's session to the redemption,
-// as a second sign-in replaces the first.
+// as a second sign-in replaces the first. Four counted
+// requests of the origin's five a minute: the sign-in's two,
+// and the redemption and its code grant. The link is asked
+// for in-process.
 Deno.test('a signed-in visitor can sign up as someone else',
 async () => {
     await withAdminPage(browser.get(), async (page, origin) => {
         assertStrictEquals(
-            await page.until<string>(MEMBER_NAME, 'the admin'),
+            await page.until<string>(
+                MEMBER_NAME, 'the organization admin',
+            ),
             'Tony Stark',
         );
-        const link = await mailedSignUpLink(origin, NEW_EMAIL);
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        const link = await signUpLinkAskedInProcess(origin, NEW_EMAIL);
+        await openLink(page, origin, link);
         await finish(page, ADA);
         await landedAs(page, ADA);
         await page.navigate(registryUrl(origin.baseUrl, 'members'));
@@ -807,8 +925,7 @@ Deno.test('the token is nowhere the page can be read', async () => {
         const wire = recordRequests(page);
         const logged = recordConsole(page);
         try {
-            await page.navigate(onOrigin(origin, link));
-            await page.waitFor('#new-password');
+            await openLink(page, origin, link);
             const put = await page.evaluate<AddressPut[]>(
                 'window.faAddressesPut',
             );
@@ -892,16 +1009,14 @@ async () => {
             'Page.addScriptToEvaluateOnNewDocument',
             { source: ADDRESSES_PUT },
         );
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await page.session.send('Page.reload');
         await refusedAsSignUp(page);
         const wire = recordRequests(page);
         try {
             // The same link, into the same tab: only the
             // fragment changes, so no document loads.
-            await page.navigate(onOrigin(origin, link));
-            await page.waitFor('#new-password');
+            await openLink(page, origin, link);
             assertStrictEquals(
                 await page.evaluate<string>(TEXT_OF('h2')),
                 'Finish signing up',
@@ -952,18 +1067,22 @@ const FILLED: ReadonlyArray<readonly [string, string]> = [
     ['#confirm-password', ADA.password],
 ];
 
+// Two counted requests of the origin's five a minute: the
+// redemption and its code grant. The three links are asked
+// for in-process.
 Deno.test('a second link pasted over an open form redeems the'
     + ' second alone', async () => {
     await withSignedOutPage('second link', async (page, origin) => {
-        const first = await mailedSignUpLink(origin, NEW_EMAIL);
-        const second = await mailedSignUpLink(origin, OTHER_EMAIL);
-        const third = await mailedSignUpLink(origin, THIRD_EMAIL);
+        const first = await signUpLinkAskedInProcess(origin, NEW_EMAIL);
+        const second =
+            await signUpLinkAskedInProcess(origin, OTHER_EMAIL);
+        const third =
+            await signUpLinkAskedInProcess(origin, THIRD_EMAIL);
         await page.session.send(
             'Page.addScriptToEvaluateOnNewDocument',
             { source: ADDRESSES_PUT },
         );
-        await page.navigate(onOrigin(origin, first));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, first);
         for (const [selector, value] of FILLED) {
             await fill(page, selector, value);
         }
@@ -1088,6 +1207,9 @@ async () => {
 
 // The first link is spent and its account made: signing in
 // is what its answer buys, whatever the page shows since.
+// Four counted requests of the origin's five a minute: the
+// two asks, the first link's redemption and its code grant.
+// The second link is never redeemed.
 Deno.test('a made account for a link pasted over still signs in',
 async () => {
     await withSignedOutPage('made under', async (page, origin) => {
@@ -1140,8 +1262,7 @@ async () => {
     await withSignedOutPage('no token', async (page, origin) => {
         const link = await mailedSignUpLink(origin, NEW_EMAIL);
         const at = origin.baseUrl + link.pathname + link.search;
-        await page.navigate(onOrigin(origin, link));
-        await page.waitFor('#new-password');
+        await openLink(page, origin, link);
         await fill(page, '#name', NEW_NAME);
         await tokenlessKeepsShown(page, at);
         assertStrictEquals(await page.evaluate<boolean>(HAS_FORM), true);
@@ -1181,6 +1302,9 @@ async function saidTooOften(page: Page): Promise<void> {
     );
 }
 
+// Four counted requests of the origin's five a minute: the
+// three asks the mail allows and the one it refuses. The held
+// ask is answered by the test, so it never reaches the origin.
 Deno.test('sign-up says so when an address is asked for too often',
 async () => {
     await withSignedOutPage('too often', async (page, origin) => {
