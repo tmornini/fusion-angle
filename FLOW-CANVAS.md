@@ -210,6 +210,19 @@ and presentation share one vocabulary. `isCreate` and
 values. Work-order node id versus the claim alphabet
 lives in ARCHITECTURE.md `## Work orders`.
 
+A flow is born with these two alone, Create up and to the
+left of Archive (`buildStartAndCompleteNodes`,
+`client/flow-defaults.ts`), and with Auto Fit off, so its
+first view is zoom 1 on the origin. The pair's box is
+centered on the origin, as Auto Layout centers every flow,
+so that view is centered on it. No camera rule is a born
+flow's own.
+
+Pin: tests/flow-designer-open.test.ts 'a born flow opens
+on the center of its two states';
+tests/browser/flow-canvas-box.test.ts 'a new flow shows
+both its states whole at 1280x800'.
+
 ## Members and attributes
 
 Regular nodes (not start/end) carry a

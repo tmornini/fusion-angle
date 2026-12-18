@@ -144,6 +144,7 @@ async function withIdentityKind(
         return {
             ...row,
             identity_kind: kinds.get(row.identity_id),
+            identity_pii: slot === undefined ? 'absent' : 'held',
             ...(slot !== undefined && slot.name !== ''
                 ? { invitee_name: slot.name }
                 : {}),

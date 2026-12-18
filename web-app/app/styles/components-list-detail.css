@@ -5,6 +5,8 @@
     beside its panel. */
 .list-detail {
     --list-detail-header: var(--height-top-header);
+    --list-detail-scroll-margin:
+        calc(var(--list-detail-header) + var(--space-2));
     --list-detail-list-track: min(26rem, 40%);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -23,8 +25,15 @@
     the page's header. */
 .list-detail-list,
 .list-detail-panel {
-    scroll-margin-top:
-        calc(var(--list-detail-header) + var(--space-2));
+    scroll-margin-top: var(--list-detail-scroll-margin);
+}
+
+/* The page runs a window's height below a panel's margin,
+    so a pick's scroll rests its top there: a short item, or
+    the placeholder it loads behind, would end the page
+    first and leave the panel lower. */
+.list-detail-panel {
+    min-height: calc(100vh - var(--list-detail-scroll-margin));
 }
 
 /* The panel is the item's width: an item page's reading
@@ -198,7 +207,8 @@
 /* Beside the list: the list's track, then the panel's. The
     panel stays under the top header and scrolls on its own
     when its item is taller than the window, so the heading
-    sticks to the panel's own top. A media query cannot read
+    sticks to the panel's own top. No pick scrolls to it, so
+    it takes no floor. A media query cannot read
     a custom property, so these rules stand under each
     breakpoint a page may choose. */
 @media (min-width: 1024px) {
@@ -211,6 +221,7 @@
         position: sticky;
         top: calc(var(--height-top-header) + var(--space-8));
         align-self: start;
+        min-height: auto;
         max-height: calc(
             100vh - var(--height-top-header) - 2 * var(--space-8)
         );
@@ -233,6 +244,7 @@
         position: sticky;
         top: calc(var(--height-top-header) + var(--space-8));
         align-self: start;
+        min-height: auto;
         max-height: calc(
             100vh - var(--height-top-header) - 2 * var(--space-8)
         );

@@ -97,6 +97,7 @@ function buildMembershipMessage(
         state: 'accepted',
         at: '2026-01-01T00:00:00.000000Z',
         identity_kind: 'person',
+        identity_pii: pii === 'deleted' ? 'absent' : 'held',
         ...joined,
     });
 }

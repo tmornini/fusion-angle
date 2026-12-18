@@ -424,6 +424,52 @@ Deno.test('a record is archived from the panel', async () => {
     });
 });
 
+const PRESSED_CHIPS = `[...document.querySelectorAll(`
+    + `'#status-badges [aria-pressed="true"]')]`
+    + `.map(b => b.dataset.state).join()`;
+const LISTED_CARDS = `[...document.querySelectorAll(`
+    + `'[data-record-card]')]`
+    + `.map(c => c.dataset.recordCard).join()`;
+
+async function untilChips(
+    page: Page, pressed: string, cards: readonly string[],
+): Promise<void> {
+    await page.until(
+        `${PRESSED_CHIPS} === ${JSON.stringify(pressed)}`
+        + ` && ${LISTED_CARDS} === ${
+            JSON.stringify(cards.join())
+        }`,
+        `pressed [${pressed}] listing ${cards.join()}`,
+    );
+}
+
+Deno.test(
+    'the Active and Archived chips each switch on their own'
+    + ' (R15)',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const archived = await secondRecord(origin);
+            const ctx = inPageContext(origin.db, await adminToken());
+            await postRecordStateChange(
+                ctx, await getRecord(ctx, archived), 'archived',
+            );
+            await openRecords(page, origin);
+            const active = '#status-badges [data-state="active"]';
+            const shelved = '#status-badges [data-state="archived"]';
+            const both = [SEED_RECORD_TYPE_ID, archived];
+            await untilChips(page, '', both);
+            await page.click(active);
+            await untilChips(page, 'active', [SEED_RECORD_TYPE_ID]);
+            await page.click(shelved);
+            await untilChips(page, 'active,archived', both);
+            await page.click(active);
+            await untilChips(page, 'archived', [archived]);
+            await page.click(shelved);
+            await untilChips(page, '', both);
+        });
+    },
+);
+
 const CARD_ORDER = `[...document.querySelectorAll(`
     + `'[data-record-card]')]`
     + `.map(c => c.dataset.recordCard).join()`;

@@ -821,6 +821,7 @@ Deno.test('that link with a name, then sign-in, then Accept,'
             state: 'accepted',
             at: acceptedAt,
             identity_kind: 'person',
+            identity_pii: 'held',
             invitee_name: 'Ann Lee',
             invitee_email: NEW,
         }],

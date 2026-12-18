@@ -16,7 +16,8 @@ Deno.test('buildStateFilterBadges renders present groups in order',
     () => {
         const items = [{ g: 'x' }, { g: 'y' }, { g: 'x' }];
         const out = buildStateFilterBadges(
-            items, i => i.g, ['y', 'x'], null, badge,
+            items, i => i.g, ['y', 'x'], { kind: 'all' },
+            badge,
         ).toString();
         assertMatch(out, /data-g="y"[\s\S]*data-g="x"/);
     });
@@ -24,11 +25,24 @@ Deno.test('buildStateFilterBadges renders present groups in order',
 Deno.test('buildStateFilterBadges marks the active group', () => {
     const items = [{ g: 'x' }, { g: 'y' }];
     const out = buildStateFilterBadges(
-        items, i => i.g, ['x', 'y'], 'y', badge,
+        items, i => i.g, ['x', 'y'],
+        { kind: 'filtered', statuses: ['y'] }, badge,
     ).toString();
     assertMatch(out, /data-g="x" data-a="false"/);
     assertMatch(out, /data-g="y" data-a="true"/);
 });
+
+Deno.test('buildStateFilterBadges marks every pressed group',
+    () => {
+        const items = [{ g: 'x' }, { g: 'y' }, { g: 'z' }];
+        const out = buildStateFilterBadges(
+            items, i => i.g, ['x', 'y', 'z'],
+            { kind: 'filtered', statuses: ['x', 'z'] }, badge,
+        ).toString();
+        assertMatch(out, /data-g="x" data-a="true"/);
+        assertMatch(out, /data-g="y" data-a="false"/);
+        assertMatch(out, /data-g="z" data-a="true"/);
+    });
 
 Deno.test('buildStateFilterBadges omits groups outside order',
     () => {
@@ -36,7 +50,8 @@ Deno.test('buildStateFilterBadges omits groups outside order',
             { g: 'x' }, { g: 'promoted' }, { g: 'y' },
         ];
         const out = buildStateFilterBadges(
-            items, i => i.g, ['x', 'y'], null, badge,
+            items, i => i.g, ['x', 'y'], { kind: 'all' },
+            badge,
         ).toString();
         assertMatch(out, /data-g="x"/);
         assertMatch(out, /data-g="y"/);
@@ -48,12 +63,25 @@ Deno.test('filteredSortedList filters, sorts, then renders', () => {
         { n: 2, s: 'b' }];
     const out = filteredSortedList(
         items,
-        { kind: 'filtered', status: 'b' },
+        { kind: 'filtered', statuses: ['b'] },
         (i, status) => i.s === status,
         arr => [...arr].sort((a, b) => a.n - b.n),
         i => html`<i>${String(i.n)}</i>`,
     ).toString();
     assertStrictEquals(out, '<i>2</i><i>3</i>');
+});
+
+Deno.test('filteredSortedList keeps every pressed status', () => {
+    const items = [{ n: 3, s: 'c' }, { n: 1, s: 'a' },
+        { n: 2, s: 'b' }];
+    const out = filteredSortedList(
+        items,
+        { kind: 'filtered', statuses: ['a', 'c'] },
+        (i, status) => i.s === status,
+        arr => [...arr].sort((a, b) => a.n - b.n),
+        i => html`<i>${String(i.n)}</i>`,
+    ).toString();
+    assertStrictEquals(out, '<i>1</i><i>3</i>');
 });
 
 Deno.test('filteredSortedList renders all when the filter is all',

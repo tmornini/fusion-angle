@@ -7,7 +7,6 @@ import type {
     ServiceEntity,
 } from '../shared/types.ts';
 import {
-    HumanMember,
     SystemMember,
     FormerMember,
     SYSTEM_MEMBER_ID,
@@ -17,7 +16,7 @@ import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import {
     acceptedMemberships,
-    buildHumanMemberMap,
+    getSeatedHumanMembers,
     isHumanSeat,
     requireOrganization,
 } from './members.ts';
@@ -25,7 +24,6 @@ import {
     buildAIAgentMap,
 } from './ai-members.ts';
 import { buildServiceMembers } from './service-members.ts';
-import { getMemberPii } from './identities.ts';
 
 function getSystemMembers(): SystemMember[] {
     return [
@@ -64,44 +62,18 @@ export async function getMembers(
                     + '/services/',
             ).then(parts => parts.map((m) => m.body().toValue())),
     ]);
-    const humans = buildHumanMemberMap(
-        memberships.filter(isHumanSeat),
+    const humans = await getSeatedHumanMembers(
+        ctx, memberships.filter(isHumanSeat),
     );
     const ais = buildAIAgentMap(agents, memberships);
     const serviceMembers = buildServiceMembers(
         services, memberships,
     );
-    return fillHumanMemberPii(ctx, [
+    return [
         ...humans.values(),
         ...ais.values(),
         ...serviceMembers,
-    ]);
-}
-
-// Live PII fill. getMembers runs this so every roster
-// (designer, workbox, ideas) shows the name unless
-// /pii is actually deleted.
-export async function fillHumanMemberPii(
-    ctx: RequestContext,
-    members: readonly Member[],
-): Promise<Member[]> {
-    return Promise.all(members.map(async member => {
-        if (member.kind !== 'human') {
-            return member;
-        }
-        const pii = await getMemberPii(
-            ctx, member.idForLink(),
-        );
-        return new HumanMember(
-            {
-                id: member.idForLink(),
-                type: 'human',
-            },
-            member.profile(),
-            pii,
-            member.membership,
-        );
-    }));
+    ];
 }
 
 // Removed memberships for this organization, resolved

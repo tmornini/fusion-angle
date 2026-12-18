@@ -438,6 +438,23 @@ function paintStats(
         'abort', unsubscribeResize,
     );
 
+    // The card's own height, by which CSS holds it inside
+    // the canvas area: told on each change, a card shown
+    // or filled with another state's stats, after layout
+    // and before the frame paints.
+    const card = $required('#flow-stats-card', host);
+    const unsubscribeCardResize = subscribeResize(
+        card,
+        () => {
+            card.style.setProperty(
+                '--card-h', String(card.offsetHeight),
+            );
+        },
+    );
+    signal.addEventListener(
+        'abort', unsubscribeCardResize,
+    );
+
     host.addEventListener(
         'mouseover',
         (e) => {

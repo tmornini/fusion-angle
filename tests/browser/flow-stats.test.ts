@@ -39,7 +39,7 @@ import { organizationToken } from '../token-fixtures.ts';
 import {
     SECOND_EMAIL, VIEWPORT, adminToken, stays, useBrowser,
     withAdminPage, withHeldRequests, type Origin, type Page,
-    type Point,
+    type Point, type Rect,
 } from './fixtures.ts';
 import {
     CANVAS, ONBOARDING, STATS_CANVAS, STATS_WRAP, WRAP, WRAPPING,
@@ -77,6 +77,12 @@ const GRID_VIEWS = `JSON.stringify([...document.querySelectorAll(
 const PATH_LABEL = `document.querySelector(`
     + `'.flow-stats-stepper-label').textContent`;
 const ON_PATH_2 = `${PATH_LABEL}.startsWith('Path 2 of')`;
+const CARD = '#flow-stats-card';
+const CANVAS_AREA = '.flow-stats-canvas-area';
+// Two frames, so the frame that shows a card and its
+// size's observer have both run.
+const TWO_FRAMES = 'new Promise((done) => requestAnimationFrame('
+    + '() => requestAnimationFrame(() => done(true))))';
 
 // Where each state sits and how each edge runs, by id.
 type Placement = {
@@ -205,6 +211,50 @@ async () => {
             + `?.getAttribute('data-node-id') ?? null`,
         ), review.id);
         await stays(page, CARD_SHOWN, CARD_HOLD_MS);
+    });
+});
+
+function assertInside(
+    inner: Rect, outer: Rect, label: string,
+): void {
+    assert(
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height
+                <= outer.y + outer.height,
+        `${label}: ${JSON.stringify(inner)} runs past`
+            + ` ${JSON.stringify(outer)}`,
+    );
+}
+
+// The canvas area clips what runs past it, and it lies in
+// the window: a card is read whole only inside both.
+Deno.test('every state\'s hover card lies whole in the window',
+async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const flowId = await flowIdNamed(origin, ONBOARDING);
+        await openStats(page, origin, flowId);
+        const area = await page.rect(CANVAS_AREA);
+        const windowBox: Rect = { x: 0, y: 0, ...VIEWPORT };
+        const { nodes } = (await flowGraph(origin, flowId)).graph;
+        for (const node of nodes) {
+            await page.hover(AWAY);
+            await page.until(`!(${CARD_SHOWN})`, 'card hidden');
+            const r = await page.rect(statsNode(node.id));
+            await page.hover({
+                x: Math.round(r.x + r.width / 2),
+                y: Math.round(r.y + r.height / 2),
+            });
+            await page.until(CARD_SHOWN, `${node.name}'s card`);
+            await page.evaluate(TWO_FRAMES);
+            const card = await page.rect(CARD);
+            assertInside(
+                card, windowBox, `${node.name}'s card, the window`,
+            );
+            assertInside(
+                card, area, `${node.name}'s card, the canvas`,
+            );
+        }
     });
 });
 

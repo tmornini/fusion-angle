@@ -9,10 +9,14 @@ import {
     generateIdentifier,
 } from '../shared/identifier.ts';
 
-const DEFAULT_START_X = -300;
-const DEFAULT_START_Y = 0;
-const DEFAULT_COMPLETE_X = 300;
-const DEFAULT_COMPLETE_Y = 200;
+// A born flow's two states, each 160 by 64, sit on a
+// diagonal whose box, -380..380 by -132..132, is centered
+// on the origin: where a flow with Auto Fit off first
+// looks, and where Auto Layout centers every flow.
+const DEFAULT_START_X = -380;
+const DEFAULT_START_Y = -132;
+const DEFAULT_COMPLETE_X = 220;
+const DEFAULT_COMPLETE_Y = 68;
 
 export function buildStartAndCompleteNodes(): {
     start: GraphNode;

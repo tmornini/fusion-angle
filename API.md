@@ -112,6 +112,12 @@ every request (`incomingContext`), then `dispatched`:
    `GET identities/` is the accepted-membership
    roster: it lists co-members of the claim
    organization, AI and service members included.
+   It and `GET identities/:id` serve each identity
+   with `pii`, `'held'` or `'absent'`, derived from
+   its PII slot when served and never stored: a
+   removed slot, or one never written, is `'absent'`,
+   so a reader asks `GET identities/:id/pii` only of
+   held PII.
 7. **Body parse** for PUT/POST/PATCH, then **the
    conditional** (`preconditionRefusal`): its
    presence and form, per route and verb, with no
@@ -885,7 +891,10 @@ A read of the organization nest (`memberships/`,
 serves the stored body plus `identity_kind`, `'person'`
 or `'service'`, derived from the seat's identity
 document in the transaction that read the seat and
-never stored, plus from live PII `invitee_email` when
+never stored, plus `identity_pii`, `'held'` where the
+seat's identity holds live PII and `'absent'` where its
+PII was removed or never written, plus from live PII
+`invitee_email` when
 the slot holds an address and `invitee_name` when the
 name is not empty and the row is `accepted` or
 `removed` (a removed PII omits both). Each row is judged

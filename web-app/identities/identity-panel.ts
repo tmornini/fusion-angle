@@ -14,7 +14,6 @@ import {
 } from '../app/dialog.ts';
 import {
     getIdentity,
-    getMemberPii,
     getServiceFacet,
     deleteIdentityPii,
     getClientRegistration,
@@ -70,11 +69,8 @@ async function loadIdentity(
     identityId: string,
 ): Promise<LoadedIdentity> {
     const ctx = sessionContext();
-    // Wave 1: identity + PII (all identities).
-    const [identity, pii] = await Promise.all([
-        getIdentity(ctx, identityId),
-        getMemberPii(ctx, identityId),
-    ]);
+    // Wave 1: identity, then its PII where held.
+    const { identity, pii } = await getIdentity(ctx, identityId);
     // Wave 2: service facets only when kind is service.
     if (!identity.isService()) {
         return {

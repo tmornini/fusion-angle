@@ -412,9 +412,29 @@ export async function seatProfileOf(
     return profile;
 }
 
+// The reader an identity read serves with: each identity's
+// PII presence, 'held' where its slot is live and 'absent'
+// where it was removed or never written.
+export async function identityJoinReader(
+    db: DbAdapter,
+    parts: readonly HttpMessage<{ id: string }>[],
+): Promise<Reader> {
+    const ids = new Set(
+        parts.map((part) => part.body().toValue().id),
+    );
+    const pii = await deriveIdentityPiiOf(db, ids);
+    return {
+        sees: 'joined',
+        joined: new Map([...ids].map((id) => [
+            id, { pii: pii.has(id) ? 'held' : 'absent' },
+        ])),
+    };
+}
+
 // The reader a membership read on the organization nest
 // serves with: each seat's identity kind from the identity
-// ledger, the live PII address when the slot holds one, and
+// ledger, its PII presence, the live PII address when the
+// slot holds one, and
 // for a seat of the memberships view (accepted, removed)
 // the live name too; an invitation (pending, declined,
 // revoked) joins no name (spec decision 7). A pending one
@@ -445,10 +465,11 @@ export async function membershipJoinReader(
                 'no identity document for ' + identity_id,
             );
         }
+        const slot = pii.get(identity_id);
         const extra: Record<string, unknown> = {
             identity_kind: kind,
+            identity_pii: slot === undefined ? 'absent' : 'held',
         };
-        const slot = pii.get(identity_id);
         if (slot !== undefined) {
             if (
                 slot.name !== ''

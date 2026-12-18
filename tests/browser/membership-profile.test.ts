@@ -14,6 +14,7 @@ import type {
     IdentityPiiEntity,
     MembershipProfileEntity,
 } from '../../shared/types.ts';
+import { DISPLAY_ABSENT } from '../../web-app/app/format.ts';
 import { DELETE, GET } from '../in-page-facade.ts';
 import { operationIdHeader } from '../operation-id-header.ts';
 import { organizationToken } from '../token-fixtures.ts';
@@ -205,6 +206,116 @@ Deno.test(
                 await saveTitle(SECOND_TITLE);
                 assertEquals(
                     await stored(), createdProfile(SECOND_TITLE),
+                );
+            },
+        );
+    },
+);
+
+// The department select's chosen option, as the form shows it.
+const FORM_DEPARTMENT = `(() => {
+    const select = document.querySelector('#member-department');
+    return {
+        value: select.value,
+        shown: select.selectedOptions[0]?.textContent.trim(),
+    };
+})()`;
+const NO_DEPARTMENT = { value: '', shown: '(none)' };
+// The read-mode Department field's value.
+const PAGE_DEPARTMENT = `[...document.querySelectorAll(`
+    + `'.member-cards-slot p.label')]`
+    + `.find(p => p.textContent.trim() === 'Department')`
+    + `?.nextElementSibling?.textContent.trim()`;
+
+Deno.test(
+    'a seat with no department shows none and keeps none',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const token = await organizationToken(
+                    ADMIN_MEMBER_ID, STARK_ORGANIZATION,
+                );
+                await DELETE(
+                    origin.db,
+                    profilePath(STARK_ORGANIZATION),
+                    token,
+                    operationIdHeader(),
+                );
+                await openAdmin(page, origin);
+                await page.evaluate(`document.querySelector(`
+                    + `'#member-edit-btn').click()`);
+                await page.waitFor('#member-department');
+                assertEquals(
+                    await page.evaluate(FORM_DEPARTMENT),
+                    NO_DEPARTMENT,
+                );
+                // The select changes, as a picker closed on
+                // what it shows does, and the title is typed.
+                await page.evaluate(`(() => {
+                    document.querySelector('#member-department')
+                        .dispatchEvent(new Event(
+                            'change', { bubbles: true }));
+                    const title =
+                        document.querySelector('#member-title');
+                    title.value = ${JSON.stringify(FIRST_TITLE)};
+                    title.dispatchEvent(new Event(
+                        'input', { bubbles: true }));
+                    document.querySelector('#member-save-btn')
+                        .click();
+                })()`);
+                await page.until(
+                    `document.querySelector(`
+                    + `'#member-title') === null`,
+                    'read mode',
+                );
+                assertEquals(
+                    await profileAt(origin, STARK_ORGANIZATION),
+                    createdProfile(FIRST_TITLE),
+                );
+            },
+        );
+    },
+);
+
+Deno.test(
+    'choosing no department clears the one held',
+    async () => {
+        await withAdminPage(
+            browser.get(),
+            async (page, origin) => {
+                const before = await profileAt(
+                    origin, STARK_ORGANIZATION,
+                );
+                assertNotEquals(before.department, '');
+                await openAdmin(page, origin);
+                await page.evaluate(`document.querySelector(`
+                    + `'#member-edit-btn').click()`);
+                await page.waitFor('#member-department');
+                await page.evaluate(`(() => {
+                    const select =
+                        document.querySelector('#member-department');
+                    const none = [...select.options].find(
+                        o => o.textContent.trim() === '(none)');
+                    if (none === undefined) {
+                        throw new Error('no (none) option');
+                    }
+                    none.selected = true;
+                    select.dispatchEvent(new Event(
+                        'change', { bubbles: true }));
+                    document.querySelector('#member-save-btn')
+                        .click();
+                })()`);
+                await page.until(
+                    `document.querySelector(`
+                    + `'#member-department') === null`
+                    + ` && (${PAGE_DEPARTMENT}) === `
+                    + JSON.stringify(DISPLAY_ABSENT),
+                    'read mode showing no department',
+                );
+                assertEquals(
+                    await profileAt(origin, STARK_ORGANIZATION),
+                    { ...before, department: '' },
                 );
             },
         );

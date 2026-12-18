@@ -210,6 +210,8 @@ function buildEditableField(
         </div>`;
 }
 
+// A profile holds no department as ''; the blank option
+// shows that, and choosing it clears one held.
 function buildEditableDepartment(
     value: string,
 ): SafeHtml {
@@ -222,7 +224,9 @@ function buildEditableDepartment(
             <select class="input"
                 id="member-department"
                 data-member-field="department"
-            >${DEPARTMENTS.map(d =>
+            ><option value="" ${trusted(
+                value === '' ? 'selected' : '',
+            )}>(none)</option>${DEPARTMENTS.map(d =>
                 html`<option
                     value="${d}"
                     ${trusted(

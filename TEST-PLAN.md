@@ -1408,7 +1408,8 @@ Flows tab; open the tab a case reads.
   flow's Create+Archive graph to drive, and minting it
   here is free (the walk's database is discarded at J).
   PASS: navigates to the flow designer page. The SVG
-  canvas shows two nodes: "Create" (start, top-left
+  canvas shows two nodes, each whole inside it, ports
+  included: "Create" (start, top-left
   with green border) and "Archive" (end, bottom-right
   with red 3-px border) connected by no edges. Toolbar
   shows Undo, Redo, Zoom −/+, and Delete (trash
@@ -1420,9 +1421,15 @@ Flows tab; open the tab a case reads.
        the default graph' (decides the freshly created
        flow's graph has exactly 2 nodes and 0 edges,
        with one `isCreate` node named "Create" and one
-       `isArchive` node named "Archive"); exploratory —
-       the live dialog, the border colors, and the
-       toolbar/header chrome
+       `isArchive` node named "Archive");
+       tests/flow-designer-open.test.ts 'a born flow
+       opens on the center of its two states' (decides
+       the first view centers the pair at any canvas
+       size); tests/browser/flow-canvas-box.test.ts 'a
+       new flow shows both its states whole at
+       1280x800' (decides neither state nor its port is
+       clipped there); exploratory — the border colors
+       and the toolbar/header chrome
 - [ ] **AA27** Drag the port circle on the start node
   into empty canvas past 20 pixels. PASS: during the
   drag a ghost "New State" card follows the cursor
@@ -2897,9 +2904,9 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        mix
 - [ ] **D26** Click a status badge. PASS: list filters to show only ideas with that status, badge is highlighted (`aria-pressed="true"`), others are dimmed (`data-dimmed="true"`); badges carry label + icon only (no per-badge count).
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides the filter
-       state a badge click sets);
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides the
+       filter state a badge click sets);
        tests/presenter-idea.test.ts
        'IdeaListPresenter.renderList in a filtered
        view keeps only matching ideas and omits the
@@ -2916,10 +2923,10 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        exploratory — the live click and repaint
 - [ ] **D27** Click the same badge again. PASS: filter clears, all ideas shown, all badges at full opacity.
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides a second
-       click on the same status clears back to the
-       all filter); tests/presenter-idea.test.ts
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides a
+       second click on the only pressed status clears
+       back to the all filter); tests/presenter-idea.test.ts
        'IdeaListPresenter.renderList renders one card
        per idea in position order with a grip in the
        all view' (decides every idea shows once
@@ -2930,13 +2937,16 @@ version, whoever saves it — tests/adapters-ideas.test.ts
        `data-dimmed="false"` — D27's full-opacity
        clause); exploratory — the live full-opacity
        styling
-- [ ] **D28** Click a different badge. PASS: filter switches to the new status.
+- [ ] **D28** With one badge pressed, click a different badge. PASS: both badges are pressed (`aria-pressed="true"`) and the list shows the ideas of either status. Click the first badge again. PASS: only the second stays pressed, and only its ideas show. Each badge is a switch of its own.
   Pin: tests/presenter-idea.test.ts
-       'applyIdeaFilterToggle sets, replaces, and
-       clears the status filter' (decides a click on
-       a different status replaces, rather than
-       toggles off, the filter); exploratory — the
-       live badge-highlight switch
+       'applyIdeaFilterToggle presses, adds, and
+       releases each status on its own' (decides a
+       click on a different status presses it beside
+       the first, and a click on a pressed one
+       releases it alone); tests/list-choreography.test.ts
+       'filteredSortedList keeps every pressed status'
+       (decides the list shows either status);
+       exploratory — the live badge-highlight switch
 
 ### Idea Panel — Approval Actions
 
@@ -6149,7 +6159,9 @@ FSM, unlike `flows/detail`).
   applicable). For a branch node, `next` shows the per-edge
   split. The card has NO inputs and NO Save button.
   Mouse-out → card hides. Review's card subtitle names
-  the two reviewers.
+  the two reviewers. At 1280×800 each card lies whole
+  inside the canvas and the window, its last line read
+  even for a state low in the view.
   Pin: tests/presenter-flow-stats.test.ts 'rich card
        renders all stat blocks for a regular node';
        tests/presenter-flow-stats.test.ts 'top producer
@@ -6158,7 +6170,11 @@ FSM, unlike `flows/detail`).
        node keeps its card open' (decides the card shows
        and stays open while the pointer rests on the
        node, and that the node, not the card, takes the
-       hit); exploratory — the mouse-out hide, and the
+       hit); tests/browser/flow-stats.test.ts 'every
+       state's hover card lies whole in the window'
+       (decides each state's card on the flagship lies
+       inside the canvas and the window at 1280×800);
+       exploratory — the mouse-out hide, and the
        card's lack of inputs and a Save button
 - [ ] **FS5** Click a node → the card pins (stays open on
   mouse-out). Click empty canvas → unpins. Click another
@@ -6341,8 +6357,9 @@ FSM, unlike `flows/detail`).
 
 > **Session role.** G11–G14 and V* Invite cases run as
 > an **org admin** (Tony Stark after mock seed). The
-> Members list fills names via `fillHumanMemberPii` —
-> nested `GET identities/:id/pii` (self or admin) — and
+> Members list fills names via `getSeatedHumanMembers` —
+> nested `GET identities/:id/pii` (self or organization admin) for
+> each seat whose read joins `identity_pii: 'held'` — and
 > reads each seat's title and department from the
 > `profile` the roster joins for an organization admin
 > alone; a member's roster carries none. A
@@ -7194,8 +7211,18 @@ FSM, unlike `flows/detail`).
   select, Bio textarea); Email stays read-only text
   and shows `—` where the person holds no address;
   Strengths card switches to a tag picker. Working
-  Styles card stays read-only.
-  Pin: tests/presenter-member-detail.test.ts
+  Styles card stays read-only. The Department select
+  opens with "(none)", where the member holds no
+  department (Jordan Rivera from AA5), and a save
+  keeps none; choosing "(none)" for a member who holds
+  one clears it, and read mode shows `—`.
+  Pin: tests/browser/membership-profile.test.ts 'a
+       seat with no department shows none and keeps
+       none' and 'choosing no department clears the one
+       held' (decide the blank option shows absence, a
+       save that touches the select writes none, and
+       choosing it stores none);
+       tests/presenter-member-detail.test.ts
        'HumanMemberDetailEditPresenter renders no State
        select' (decides the edit-mode Save action
        renders and no State field/select or "Active"
@@ -7426,7 +7453,13 @@ FSM, unlike `flows/detail`).
   every `member_id` reference intact). The surviving pair at the document is
   the bodyless DELETE tombstone (head). The removed name
   remains in superseded pairs in the owner-only ledger;
-  derived reads and login show none. Cancel/Escape
+  derived reads and login show none. Then load
+  Identities, Members, Ideas, and Workbox, open Jessica
+  Park on Identities and on Members, and open the
+  command palette: no request on any of them answers
+  410, since each read that names her says her PII is
+  `absent` (`pii` on an identity, `identity_pii` on a
+  seat) and no page asks for it. Cancel/Escape
   (`data-dialog-cancel="confirm-remove"`) leaves the PII
   unchanged. Source: `web-app/identities/identity-panel.ts`
   (`performRemove` → `deleteIdentityPii`). Drive the
@@ -7435,6 +7468,14 @@ FSM, unlike `flows/detail`).
   Pin: tests/api-identities.test.ts 'deleting pii on
        the subtree leaves the identity' (decides the PII
        read answers 410 while the identity survives);
+       tests/api-pii-tombstone.test.ts 'a removed PII
+       reads absent on its identity and its seat, and
+       held PII reads held' (decides the joined
+       presence); tests/browser/removed-pii.test.ts 'no
+       page load asks for PII that was removed (G46)'
+       and 'the palette asks for no PII that was removed
+       (G46)' (decide no page sends the read that answers
+       410);
        tests/api-pii-tombstone.test.ts 'PUT-DELETE leaves
        a bodyless DELETE head and an absent derive'
        (decides the tombstone head);
@@ -7962,8 +8003,9 @@ next case.
 - [ ] **I31 — A panel under its list.** At 900×600, on
   Records, Flows, Ideas, and Projects in turn, the list
   sits above the open item. Scroll to a card and click
-  it. PASS: the page scrolls to the panel, its top below
-  the top bar. Focus a card and press Down. PASS: focus
+  it. PASS: the page scrolls to the panel, its top at its
+  scroll margin, just below the top bar. Focus a card
+  and press Down. PASS: focus
   moves, the open item and the address stay, and Enter
   opens the focused card. On the Workbox at 900 wide the
   box stays beside the lists, and Down opens the next
@@ -7971,6 +8013,8 @@ next case.
   same holds at every width that stacks the two.
   Pin: tests/card-picker.test.ts 'a panel that starts
        where its list does is under it';
+       tests/browser/list-fit.test.ts 'under the list a
+       pick rests the panel at its scroll margin';
        tests/browser/records.test.ts 'under the list
        picking a card scrolls to its record' and 'under
        the list the arrow keys move focus only';
@@ -8993,8 +9037,13 @@ that reads a section opens its tab.
   reads Archived, and the Archive button is gone. On
   `records/` the card reads Archived, an Archived
   chip appears beside Active, and toggling the
-  Active chip hides the card. There are no numeric
-  counts on the chips.
+  Active chip hides the card. Each chip is a switch
+  of its own: pressing Archived beside Active lists
+  both cards with both chips pressed, pressing
+  Active again leaves Archived alone pressed and the
+  card alone listed, and releasing Archived lists
+  every record with no chip pressed. There are no
+  numeric counts on the chips.
   Pin: tests/presenter-record-detail.test.ts 'an
        archived record hides Archive and reads
        Archived'; tests/adapters-records.test.ts
@@ -9002,9 +9051,11 @@ that reads a section opens its tab.
        without changing non-lifecycle entity fields
        on GET'; tests/browser/records.test.ts 'a record
        is archived from the panel' (the toast, the badge,
-       and the button gone); exploratory — the records/
-       card and chip rendering, and the chip's live
-       toggle
+       and the button gone); tests/browser/records.test.ts
+       'the Active and Archived chips each switch on
+       their own (R15)' (the chips' presses and the
+       cards each leaves listed); exploratory — the
+       records/ card and chip rendering
 - [ ] **R16** Open Customer Profile. PASS: the
   Instances tab lists at least one
   instance (id + readable values) and a "New instance"

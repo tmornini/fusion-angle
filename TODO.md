@@ -3598,7 +3598,7 @@ measurement, and internal work.
 - Roster map mints `{ deleted: true }` before the PII
   fill. `buildHumanMemberMap` plants a tombstone on
   every seat (`client/members.ts:127`);
-  `getHumanMemberMap` then overwrites it: a sentinel
+  `getSeatedHumanMembers` then overwrites it: a sentinel
   standing in for absence. A fill that throws leaves seats looking
   erased. Oracle: `buildHumanMemberMap` carries no
   PII placeholder; a row is filled or absent

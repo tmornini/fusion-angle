@@ -606,9 +606,11 @@ export function profileJoinFor(
 
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
-// sorts members by, and the live PII address when the slot
-// holds one. A seat of the memberships view (accepted,
-// removed) joins its person's live name too. An invitation
+// sorts members by, whether the identity's PII is held,
+// so a reader never asks for PII that is absent, and the
+// live PII address when the slot holds one. A seat of the
+// memberships view (accepted, removed) joins its person's
+// live name too. An invitation
 // (pending, declined, revoked) joins no name: a new address
 // has none, so a name on an invitation would tell the
 // organization admin that the address already had an
@@ -638,10 +640,11 @@ function identityKindJoin(
                         + membership.identity_id,
                 );
             }
+            const slot = pii.get(membership.identity_id);
             const extra: Record<string, unknown> = {
                 identity_kind: kind,
+                identity_pii: slot === undefined ? 'absent' : 'held',
             };
-            const slot = pii.get(membership.identity_id);
             if (slot !== undefined) {
                 if (
                     slot.name !== ''

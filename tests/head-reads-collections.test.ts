@@ -20,6 +20,7 @@ import {
     apiRequest,
     assertPartIsDocumentGet,
     assertPartsAreHeads,
+    identityJoinReader,
     membershipJoinReader,
     partsOf,
 } from './http-fixtures.ts';
@@ -57,7 +58,6 @@ import { captureConsole } from './fixtures/console-capture.ts';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 
 const STREAM: readonly [string, (id: string) => string][] = [
-    ['/identities/', (id) => '/identities/' + id],
     ...['ideas', 'projects', 'work-orders', 'objectives', 'ai-agents'].map(
         (family) => [
             '/organizations/' + STARK + '/' + family + '/',
@@ -89,6 +89,25 @@ for (const [collection, documentOf] of STREAM) {
         );
     });
 }
+
+Deno.test('/identities/ serves its heads as parts, each joined'
+    + ' with its PII presence', async () => {
+    const db = await seededMockDb();
+    const token = await organizationToken();
+    const got = await handleRequest(db, apiRequest({
+        method: 'GET', path: '/identities/', token,
+    }));
+    assertStrictEquals(got.status, 200);
+    const parts = await partsOf<{ id: string }>(got);
+    await assertPartsAreHeads(
+        db, parts, await identityJoinReader(db, parts),
+    );
+    const first = parts[0]!;
+    await assertPartIsDocumentGet(
+        db, token, first,
+        '/identities/' + first.body().toValue().id,
+    );
+});
 
 Deno.test('an empty collection answers 204', async () => {
     const db = memoryDbAdapter();

@@ -266,6 +266,7 @@ import {
 import {
     credentialsPrefixFor,
     deriveIdentityKind,
+    deriveIdentityPiiOf,
     providersPrefixFor,
     tokenRevocationsPrefixFor,
     piiEntityOf,
@@ -3948,6 +3949,22 @@ const openNotificationStream: StreamHandler = async (
     });
 };
 
+// Each identity's PII presence, derived from its slot when
+// served: a reader that holds 'absent' never asks for PII
+// the API would answer 410 or 404.
+async function identityPiiJoin(
+    db: DbAdapter,
+    identityIds: ReadonlySet<Id>,
+): Promise<Reader> {
+    const live = await deriveIdentityPiiOf(db, identityIds);
+    return {
+        sees: 'joined',
+        joined: new Map([...identityIds].map((id) => [
+            id, { pii: live.has(id) ? 'held' : 'absent' },
+        ])),
+    };
+}
+
 export const routes: Route[] = [
     route('identities/', {
         // Accepted seats of the fenced organization,
@@ -3970,19 +3987,30 @@ export const routes: Route[] = [
                     membershipOfHead(head).identity_id,
                 );
             }
-            return wholeCollectionSelection(
-                heads.filter((head) =>
-                    seated.has(head.name)),
-                'stateless',
-            );
+            const listed = heads.filter((head) =>
+                seated.has(head.name));
+            return {
+                ...wholeCollectionSelection(listed, 'stateless'),
+                reader: await identityPiiJoin(
+                    db, new Set(listed.map((head) => head.name)),
+                ),
+            };
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)
-    // and serves the stored head. PUT is putIdentityDocument,
-    // which refuses a change of kind before
-    // postIdentityDocumentOp writes. Verbs stay {get, put}.
+    // and serves the stored head, joined with its PII's
+    // presence. PUT is putIdentityDocument, which refuses a
+    // change of kind before postIdentityDocumentOp writes.
+    // Verbs stay {get, put}.
     route('identities/:id', {
-        select: documentSelect(IDENTITIES_WIRING),
+        select: async (db, p, ...rest) => ({
+            ...await documentSelect(IDENTITIES_WIRING)(
+                db, p, ...rest,
+            ),
+            reader: await identityPiiJoin(
+                db, new Set([param(p, 0)]),
+            ),
+        }),
         put: (db, p, body, actor, messagePair) =>
             putIdentityDocument(
                 db, param(p, 0), body, actor, messagePair,

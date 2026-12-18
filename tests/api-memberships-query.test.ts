@@ -451,6 +451,7 @@ Deno.test('a part is the GET\'s joined part', async () => {
             at: AT,
             state: 'accepted',
             identity_kind: 'person',
+            identity_pii: 'held',
             invitee_name: 'Zebulon Quartermaine',
             invitee_email: 'zebulon@example.com',
         },
