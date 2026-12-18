@@ -15,6 +15,7 @@ const FROM = 'mail@fusionangle.test';
 
 const FIRST: MailMessage = {
     to: 'ann@example.com',
+    purpose: 'password-reset',
     subject: 'Set your password',
     text: 'Open this link:\n\n'
         + 'https://fusionangle.test/auth/set-password.html'
@@ -23,16 +24,18 @@ const FIRST: MailMessage = {
 
 const SECOND: MailMessage = {
     to: 'bo@example.com',
+    purpose: 'invitation',
     subject: 'You are invited',
     text: 'No final newline',
 };
 
-// The four parts as a file holds them: three lines, a
-// blank line, and the text byte for byte.
+// The five parts as a file holds them: four lines, the
+// purpose last, a blank line, and the text byte for byte.
 function fileTextOf(message: MailMessage): string {
     return 'From: ' + FROM + '\n'
         + 'To: ' + message.to + '\n'
         + 'Subject: ' + message.subject + '\n'
+        + 'Purpose: ' + message.purpose + '\n'
         + '\n'
         + message.text;
 }
@@ -43,7 +46,7 @@ function namesIn(directory: string): string[] {
     );
 }
 
-Deno.test('one message writes one file holding its four parts',
+Deno.test('one message writes one file holding its five parts',
 async () => {
     const outbox = scratch();
     const outcome = await outboxMailSender(outbox, FROM)

@@ -22,6 +22,16 @@ export const MAIL_VENDOR_UNKNOWN =
     + ' know: it must be ' + ACCEPTED_TRANSPORTS;
 export const MAIL_API_KEY_REFUSED =
     'FA_MAIL_API_KEY is refused with an outbox transport';
+// An outbox sends on no stream, so a stream beside one is
+// refused as the key is.
+export const MAIL_STREAM_SIGN_UP_REFUSED =
+    'FA_MAIL_STREAM_SIGN_UP is refused with an outbox transport';
+export const MAIL_STREAM_INVITATION_REFUSED =
+    'FA_MAIL_STREAM_INVITATION is refused with an outbox'
+    + ' transport';
+export const MAIL_STREAM_PASSWORD_RESET_REFUSED =
+    'FA_MAIL_STREAM_PASSWORD_RESET is refused with an outbox'
+    + ' transport';
 // requiredEnvBy's words for a name it never reads: boot
 // passes them as it passes every missing name.
 export const MAIL_API_KEY_MISSING =

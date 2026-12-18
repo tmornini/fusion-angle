@@ -43,6 +43,7 @@ export function forgotPasswordMessage(
         FORGOT_TICKET_LIFETIME_SECONDS / SECONDS_PER_MINUTE;
     return {
         to,
+        purpose: 'password-reset',
         subject: 'Set your Fusion Angle password',
         text: 'Someone asked for a link to set the password of'
             + ' the Fusion Angle account at this address.\n'
@@ -76,6 +77,7 @@ export function invitationMessage(
 ): MailMessage {
     return {
         to,
+        purpose: 'invitation',
         subject: INVITATION_SUBJECT,
         text: INVITATION_OPENING
             + '\n'
@@ -99,6 +101,7 @@ export function invitationNoticeMessage(
 ): MailMessage {
     return {
         to,
+        purpose: 'invitation',
         subject: INVITATION_SUBJECT,
         text: INVITATION_OPENING
             + '\n'

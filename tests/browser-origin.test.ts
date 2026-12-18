@@ -4,6 +4,7 @@ import {
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
+import type { MailMessage } from '../api/mail.ts';
 import { buildMembers } from '../api/mock-data/members.ts';
 import { STARK_ORGANIZATION } from
     '../api/mock-data/seed-constants.ts';
@@ -177,8 +178,9 @@ Deno.test('every origin records its own mail', async () => {
     });
     try {
         Deno.env.set('FA_STATIC_ROOT', staticRoot);
-        const message = {
+        const message: MailMessage = {
             to: 'ann@example.com',
+            purpose: 'password-reset',
             subject: 'A subject',
             text: 'A text.',
         };

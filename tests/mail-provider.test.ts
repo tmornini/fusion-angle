@@ -7,8 +7,14 @@ import {
 import type {
     MailMessage,
     MailOutcome,
+    MailPurpose,
     MailSender,
 } from '../api/mail.ts';
+import {
+    forgotPasswordMessage,
+    invitationMessage,
+    invitationNoticeMessage,
+} from '../api/mail-messages.ts';
 import {
     MAIL_ATTEMPT_TIMEOUT_MS,
     MAIL_ATTEMPTS,
@@ -33,9 +39,17 @@ const FROM = 'mail@fusionangle.test';
 const TO = 'person@example.test';
 const MESSAGE: MailMessage = {
     to: TO,
+    purpose: 'password-reset',
     subject: 'Set your password',
     text: 'Open https://fusionangle.test/set-password/'
         + '#ticket=live-secret to set it.',
+};
+// A stream for each purpose, each named apart, so a body
+// shows which purpose chose it.
+const STREAMS: Readonly<Record<MailPurpose, string>> = {
+    'sign-up': 'a',
+    'invitation': 'b',
+    'password-reset': 'c',
 };
 // An attempt's bound here: long enough for a loopback
 // answer, short enough that a held one aborts at once.
@@ -160,6 +174,7 @@ function senderAt(origin: string, sleeps: number[]): MailSender {
     return providerMailSender({
         apiKey: KEY,
         from: FROM,
+        streams: STREAMS,
         endpoint: origin + new URL(MAIL_ENDPOINT).pathname,
         attempts: MAIL_ATTEMPTS,
         attemptTimeoutMs: TEST_ATTEMPT_TIMEOUT_MS,
@@ -268,6 +283,7 @@ const BODY = {
     To: TO,
     Subject: MESSAGE.subject,
     TextBody: MESSAGE.text,
+    MessageStream: STREAMS[MESSAGE.purpose],
 };
 
 const accepted = (): Response => Response.json({
@@ -343,6 +359,68 @@ async () => {
                 .map(([name]) => name);
             assertEquals(carriers, [KEY_HEADER]);
             assertFalse(request.body.includes(KEY));
+        },
+    );
+});
+
+// What each request named as its stream, in order.
+function streamsOf(seen: readonly Seen[]): unknown[] {
+    return seen.map((request) => {
+        const body = JSON.parse(request.body) as
+            Record<string, unknown>;
+        return body['MessageStream'];
+    });
+}
+
+// Postmark pauses one stream at a time, so each purpose
+// leaves on the stream configured for it and on no other.
+Deno.test('each purpose leaves on its configured stream',
+async () => {
+    const purposes: readonly MailPurpose[] = [
+        'sign-up', 'invitation', 'password-reset',
+    ];
+    await withStub(
+        answering(purposes.map(() => accepted)),
+        async (origin, seen) => {
+            const sender = senderAt(origin, []);
+            for (const purpose of purposes) {
+                assertEquals(
+                    await sender.postMailMessage(
+                        { ...MESSAGE, purpose },
+                    ),
+                    { kind: 'sent' },
+                );
+            }
+            assertEquals(streamsOf(seen), ['a', 'b', 'c']);
+        },
+    );
+});
+
+// Postmark's default stream, which cannot be deleted, is
+// sent nothing: every mail the product forms names one of
+// the configured streams.
+Deno.test('no request leaves without a stream', async () => {
+    const link = 'https://fusionangle.test/auth/';
+    const messages = [
+        forgotPasswordMessage(TO, link),
+        invitationMessage(TO, link),
+        invitationNoticeMessage(TO, link),
+    ];
+    await withStub(
+        answering(messages.map(() => accepted)),
+        async (origin, seen) => {
+            const sender = senderAt(origin, []);
+            for (const message of messages) {
+                await sender.postMailMessage(message);
+            }
+            assertStrictEquals(seen.length, messages.length);
+            const configured = Object.values(STREAMS);
+            for (const stream of streamsOf(seen)) {
+                assert(
+                    configured.some((name) => name === stream),
+                    'a request on ' + JSON.stringify(stream),
+                );
+            }
         },
     );
 });

@@ -75,7 +75,12 @@ const LINK = MAIL_TEST_ORIGIN + '/auth/set-password.html#token='
     + TOKEN;
 
 function messageTo(to: string): MailMessage {
-    return { to, subject: 'Set your password', text: LINK };
+    return {
+        to,
+        purpose: 'password-reset',
+        subject: 'Set your password',
+        text: LINK,
+    };
 }
 
 // What a defective sender might say as it throws.

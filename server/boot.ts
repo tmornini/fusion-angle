@@ -15,7 +15,7 @@ import {
     PostgresBell,
     type SqlClient,
 } from '../api/postgres-client.ts';
-import { mailOf, type Mail } from '../api/mail.ts';
+import { mailOf, type Mail, type MailPurpose } from '../api/mail.ts';
 import { ACCESS_TTL_SECONDS } from '../api/token-lifetimes.ts';
 import { DRAIN_TIMEOUT_MS, listenHttp } from './http-server.ts';
 import {
@@ -193,6 +193,25 @@ async function mailFor(env: MailEnv): Promise<Mail> {
     return mailOf(sender, env.publicOrigin, Date.now);
 }
 
+// What the listening line says of the mail env: the
+// transport's kind, and under a provider the stream of each
+// purpose, which is no secret, and which two swapped would
+// misroute where boot cannot see and the operator can.
+export function listeningMailFieldsOf(env: MailEnv):
+    | { readonly mailTransport: 'outbox' }
+    | {
+        readonly mailTransport: 'provider';
+        readonly mailStreams: Readonly<Record<MailPurpose, string>>;
+    } {
+    if (env.transport.kind === 'outbox') {
+        return { mailTransport: env.transport.kind };
+    }
+    return {
+        mailTransport: env.transport.kind,
+        mailStreams: env.transport.streams,
+    };
+}
+
 // The env is read by main, so every refusal of it comes
 // before the pool opens.
 export async function boot(
@@ -306,9 +325,10 @@ export async function main(
 }
 
 // Every line from here on names the build. The listening
-// line names the mail transport's kind, and no line holds
-// anything else of the mail env: FA_MAIL_API_KEY is a
-// secret, and an outbox's path leads to live links.
+// line names the mail transport's kind and a provider's
+// streams, and no line holds anything else of the mail env:
+// FA_MAIL_API_KEY is a secret, and an outbox's path leads
+// to live links.
 async function runServe(
     siteRoot: URL,
     read: EnvReader,
@@ -336,7 +356,7 @@ async function runServe(
                     running.notifications.streamsPerProcess,
                 heartbeatSeconds:
                     running.notifications.heartbeatSeconds,
-                mailTransport: mailEnv.transport.kind,
+                ...listeningMailFieldsOf(mailEnv),
             }) + '\n',
         ));
         installSigterm(() => running.close());

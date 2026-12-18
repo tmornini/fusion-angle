@@ -21,6 +21,11 @@ Usage: ./bin/serve dir/ port
                        the one directory it may write
     FA_MAIL_API_KEY    Postmark's key; with an outbox,
                        unset or empty
+    FA_MAIL_STREAM_SIGN_UP, FA_MAIL_STREAM_INVITATION,
+    FA_MAIL_STREAM_PASSWORD_RESET
+                       the Postmark stream each purpose
+                       leaves on; with an outbox, unset
+                       or empty
     FA_MAIL_FROM       the sending address
     FA_PUBLIC_ORIGIN   the origin mailed links name:
                        https://<host>, or http:// on a

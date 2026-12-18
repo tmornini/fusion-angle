@@ -36,6 +36,9 @@ import {
     type TicketVerdict,
 } from '../api/password-tickets.ts';
 import {
+    forgotPasswordMessage,
+    invitationMessage,
+    invitationNoticeMessage,
     setPasswordLinkOf,
     signInLinkOf,
 } from '../api/mail-messages.ts';
@@ -487,6 +490,22 @@ Deno.test('the link carries the token in the fragment', () => {
     assertStrictEquals(
         setPasswordLinkOf('https://fusionangle.com', 't', false),
         'https://fusionangle.com/auth/set-password.html#token=t',
+    );
+});
+
+// Each mail says what it is for, which chooses the stream
+// it leaves on: a reset never shares a stream an
+// invitation's pause would stop.
+Deno.test('each mail states its purpose', () => {
+    const to = 'ann@example.com';
+    const link = signInLinkOf('https://fusionangle.com');
+    assertEquals(
+        [
+            forgotPasswordMessage(to, link),
+            invitationMessage(to, link),
+            invitationNoticeMessage(to, link),
+        ].map((message) => message.purpose),
+        ['password-reset', 'invitation', 'invitation'],
     );
 });
 

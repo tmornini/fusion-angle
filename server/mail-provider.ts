@@ -10,6 +10,7 @@
 import type {
     MailMessage,
     MailOutcome,
+    MailPurpose,
     MailSender,
 } from '../api/mail.ts';
 import {
@@ -42,14 +43,20 @@ type Verdict = 'sent' | 'refused' | 'retry';
 // The one header the key rides, as its whole value.
 const KEY_HEADER = 'X-Postmark-Server-Token';
 
-// MessageStream is left out: it defaults to the
-// transactional stream.
-function bodyOf(from: string, message: MailMessage): unknown {
+// Every request names its purpose's stream, so Postmark's
+// default stream, which cannot be deleted, is sent nothing,
+// and one stream paused stops one purpose alone.
+function bodyOf(
+    from: string,
+    streams: Readonly<Record<MailPurpose, string>>,
+    message: MailMessage,
+): unknown {
     return {
         From: from,
         To: message.to,
         Subject: message.subject,
         TextBody: message.text,
+        MessageStream: streams[message.purpose],
     };
 }
 
@@ -153,10 +160,12 @@ function backoffOf(retry: number, capMs: number): number {
 // the vendor, the status or the fault, and the attempt
 // count; none holds the address, the text, the key, or
 // Postmark's words. A redirect is never followed, since
-// the key would follow it.
+// the key would follow it. Each message leaves on the
+// stream `streams` names for its purpose.
 export function providerMailSender(input: {
     readonly apiKey: string;
     readonly from: string;
+    readonly streams: Readonly<Record<MailPurpose, string>>;
     readonly endpoint: string;
     readonly attempts: number;
     readonly attemptTimeoutMs: number;
@@ -177,7 +186,9 @@ export function providerMailSender(input: {
                     'User-Agent': MAIL_USER_AGENT,
                     [KEY_HEADER]: input.apiKey,
                 }),
-                body: JSON.stringify(bodyOf(input.from, message)),
+                body: JSON.stringify(
+                    bodyOf(input.from, input.streams, message),
+                ),
                 redirect: 'manual',
             };
             let last = '';

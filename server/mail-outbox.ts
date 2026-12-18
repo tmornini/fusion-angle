@@ -31,12 +31,15 @@ function fileTextOf(from: string, message: MailMessage): string {
     return 'From: ' + from + '\n'
         + 'To: ' + message.to + '\n'
         + 'Subject: ' + message.subject + '\n'
+        + 'Purpose: ' + message.purpose + '\n'
         + '\n'
         + message.text;
 }
 
 // One file per message, <identifier>.txt, mode 0o644:
-// From, To, and Subject lines, a blank line, the text.
+// From, To, Subject, and Purpose lines, a blank line, the
+// text. The purpose is ours, so a test at any layer reads
+// which stream a provider would have sent it on.
 // A write failing after boot's probe (a full disk) is
 // 'unreachable', its reason the error's name, never its
 // message, which may hold the path.

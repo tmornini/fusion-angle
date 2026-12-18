@@ -3,11 +3,17 @@
 // here, so no boot path imports a memory one, and a vendor's
 // names stay in its adapter under server/.
 
+// What a mail is for, in our words. The adapter alone
+// knows what its vendor makes of one.
+export type MailPurpose =
+    'sign-up' | 'invitation' | 'password-reset';
+
 // Plain text, written in our code. `to` is an address and
 // `text` holds a link that is a live secret until it is used
 // or expires, so a message is never logged, whole or in part.
 export type MailMessage = {
     readonly to: string;
+    readonly purpose: MailPurpose;
     readonly subject: string;
     readonly text: string;
 };

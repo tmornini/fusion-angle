@@ -1,11 +1,11 @@
-// Boot's mail env: four names, each required or refused by
+// Boot's mail env: seven names, each required or refused by
 // rule and none defaulted, so no build serves with a mail
 // setting that silently does nothing. FA_MAIL_API_KEY is a
 // secret: it is read here and kept in the value this
 // returns, and no refusal and no log repeats it.
 
 import { isAbsolute, join } from '@std/path';
-import type { MailSender } from '../api/mail.ts';
+import type { MailPurpose, MailSender } from '../api/mail.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { isMailbox } from '../shared/mailbox.ts';
 import type { EnvReader } from './boot.ts';
@@ -28,6 +28,9 @@ import {
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_INVITATION_REFUSED,
+    MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
@@ -44,6 +47,9 @@ export {
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_INVITATION_REFUSED,
+    MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
@@ -54,13 +60,38 @@ export {
 
 export type MailTransport =
     | { readonly kind: 'outbox'; readonly directory: string }
-    | { readonly kind: 'provider'; readonly apiKey: string };
+    | {
+        readonly kind: 'provider';
+        readonly apiKey: string;
+        readonly streams: Readonly<Record<MailPurpose, string>>;
+    };
 
 export interface MailEnv {
     readonly transport: MailTransport;
     readonly from: string;
     readonly publicOrigin: string;
 }
+
+// The variable that names each purpose's stream.
+const MAIL_STREAM_VARIABLES: Readonly<Record<MailPurpose, string>> = {
+    'sign-up': 'FA_MAIL_STREAM_SIGN_UP',
+    'invitation': 'FA_MAIL_STREAM_INVITATION',
+    'password-reset': 'FA_MAIL_STREAM_PASSWORD_RESET',
+};
+
+// Each stream variable and its refusal beside an outbox,
+// which sends on none.
+const MAIL_STREAM_REFUSALS: readonly (readonly [string, string])[] = [
+    [MAIL_STREAM_VARIABLES['sign-up'], MAIL_STREAM_SIGN_UP_REFUSED],
+    [
+        MAIL_STREAM_VARIABLES['invitation'],
+        MAIL_STREAM_INVITATION_REFUSED,
+    ],
+    [
+        MAIL_STREAM_VARIABLES['password-reset'],
+        MAIL_STREAM_PASSWORD_RESET_REFUSED,
+    ],
+];
 
 const PROVIDER = 'provider';
 const PROVIDER_PREFIX = 'provider:';
@@ -96,7 +127,8 @@ function keepsItsFiles(found: Deno.FileInfo): boolean {
 
 // A provider names the vendor the adapter knows, judged
 // before its key, and the key is required with it, in a
-// form its header holds whole; the key is refused with an
+// form its header holds whole, and a stream for each
+// purpose; the key and each stream are refused with an
 // outbox, so a production env pointed at a disk by mistake
 // fails loudly. The outbox directory is kept as it was
 // given, never canonicalized: boot proves it by writing
@@ -105,6 +137,7 @@ function keepsItsFiles(found: Deno.FileInfo): boolean {
 function mailTransportOf(
     transport: string,
     apiKey: string | undefined,
+    streams: EnvReader,
 ): MailTransport {
     const keyGiven = apiKey !== undefined && apiKey !== '';
     if (transport === PROVIDER || transport === PROVIDER_PREFIX) {
@@ -119,7 +152,17 @@ function mailTransportOf(
         if (!isMailApiKeyHeaderable(apiKey)) {
             throw new Error(MAIL_API_KEY_MALFORMED);
         }
-        return { kind: 'provider', apiKey };
+        const streamOf = (purpose: MailPurpose): string =>
+            requiredEnvBy(MAIL_STREAM_VARIABLES[purpose], streams);
+        return {
+            kind: 'provider',
+            apiKey,
+            streams: {
+                'sign-up': streamOf('sign-up'),
+                'invitation': streamOf('invitation'),
+                'password-reset': streamOf('password-reset'),
+            },
+        };
     }
     if (!transport.startsWith(OUTBOX_PREFIX)) {
         throw new Error(MAIL_TRANSPORT_MALFORMED);
@@ -129,6 +172,12 @@ function mailTransportOf(
         throw new Error(MAIL_TRANSPORT_MALFORMED);
     }
     if (keyGiven) throw new Error(MAIL_API_KEY_REFUSED);
+    for (const [name, refused] of MAIL_STREAM_REFUSALS) {
+        const stream = streams(name);
+        if (stream !== undefined && stream !== '') {
+            throw new Error(refused);
+        }
+    }
     return { kind: 'outbox', directory };
 }
 
@@ -149,15 +198,22 @@ function publicOriginOf(value: string): string {
     return value;
 }
 
-// Every name read, none defaulted. FA_MAIL_API_KEY is
-// read under every transport: absent is required with
-// provider; present is refused with outbox:.
+// Every name read once, none defaulted. FA_MAIL_API_KEY
+// and the streams are read under every transport: absent
+// is required with provider; present is refused with
+// outbox:.
 export function readMailEnv(read: EnvReader): MailEnv {
     const transport = requiredEnvBy('FA_MAIL_TRANSPORT', read);
     const apiKey = read('FA_MAIL_API_KEY');
+    // Each read once, under every transport.
+    const streams: Readonly<Record<string, string | undefined>> =
+        Object.fromEntries(Object.values(MAIL_STREAM_VARIABLES)
+            .map((name) => [name, read(name)]));
     const from = requiredEnvBy('FA_MAIL_FROM', read);
     const publicOrigin = requiredEnvBy('FA_PUBLIC_ORIGIN', read);
-    const mailTransport = mailTransportOf(transport, apiKey);
+    const mailTransport = mailTransportOf(
+        transport, apiKey, (name) => streams[name],
+    );
     // A mailbox (shared/mailbox.ts), which the outbox writes
     // as one line. The raw value is tested, never trimmed
     // into acceptance.
@@ -227,7 +283,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 // The sender for a transport: a provider's is the adapter
-// at Postmark's endpoint, as FA_MAIL_FROM.
+// at Postmark's endpoint, as FA_MAIL_FROM, on its streams.
 export function mailSenderFor(env: MailEnv): MailSender {
     if (env.transport.kind === 'outbox') {
         return outboxMailSender(env.transport.directory, env.from);
@@ -235,6 +291,7 @@ export function mailSenderFor(env: MailEnv): MailSender {
     return providerMailSender({
         apiKey: env.transport.apiKey,
         from: env.from,
+        streams: env.transport.streams,
         endpoint: MAIL_ENDPOINT,
         attempts: MAIL_ATTEMPTS,
         attemptTimeoutMs: MAIL_ATTEMPT_TIMEOUT_MS,

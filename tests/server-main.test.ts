@@ -8,13 +8,16 @@ import {
     MAIL_API_KEY_MISSING,
     MAIL_API_KEY_REFUSED,
     MAIL_FROM_MALFORMED,
+    MAIL_STREAM_SIGN_UP_REFUSED,
     MAIL_TRANSPORT_MALFORMED,
     MAIL_VENDOR_MISSING,
     MAIL_VENDOR_UNKNOWN,
     OUTBOX_NOT_PRIVATE,
     OUTBOX_NOT_WRITABLE,
     PUBLIC_ORIGIN_MALFORMED,
+    readMailEnv,
 } from '../server/mail-env.ts';
+import { listeningMailFieldsOf } from '../server/boot.ts';
 import { USAGE, dispatch } from '../server/main.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 import { scratchDirectories } from
@@ -487,6 +490,13 @@ async () => {
 // A key no line may repeat.
 const MAIL_KEY = 'mail-key-that-reaches-no-log';
 
+// A stream for each purpose, by the variable that names it.
+const MAIL_STREAMS = {
+    FA_MAIL_STREAM_SIGN_UP: 'sign-up',
+    FA_MAIL_STREAM_INVITATION: 'invitation',
+    FA_MAIL_STREAM_PASSWORD_RESET: 'password-reset',
+};
+
 // Each mail refusal boot can meet before it proves its
 // outbox, by the one name that brings it on.
 const MAIL_REFUSALS: readonly (readonly [
@@ -501,6 +511,21 @@ const MAIL_REFUSALS: readonly (readonly [
         'a key given with an outbox',
         { FA_MAIL_API_KEY: MAIL_KEY },
         MAIL_API_KEY_REFUSED,
+    ],
+    [
+        'a stream given with an outbox',
+        { FA_MAIL_STREAM_SIGN_UP: 'sign-up' },
+        MAIL_STREAM_SIGN_UP_REFUSED,
+    ],
+    [
+        'a provider with no stream for a purpose',
+        {
+            ...MAIL_STREAMS,
+            FA_MAIL_TRANSPORT: 'provider:postmark',
+            FA_MAIL_API_KEY: MAIL_KEY,
+            FA_MAIL_STREAM_SIGN_UP: '',
+        },
+        'missing required env FA_MAIL_STREAM_SIGN_UP',
     ],
     [
         'a sender that is no address',
@@ -583,15 +608,16 @@ async () => {
     assertNotMatch(run.stderr, new RegExp(MAIL_KEY_TAIL));
 });
 
-// Postmark, with its key, passes the mail env; past it, the
-// boot fails at the connection. No line holds the key, and
-// no outbox is made.
+// Postmark, with its key and its streams, passes the mail
+// env; past it, the boot fails at the connection. No line
+// holds the key, and no outbox is made.
 Deno.test('serve takes provider:postmark with a key', async () => {
     const ground = Deno.realPathSync(scratch());
     const run = recordsOf(await serveOver(
         ground,
         builtProgram(headLog(TEST_GIT_SHA, 'Build')),
         {
+            ...MAIL_STREAMS,
             FA_GIT_SHA: TEST_GIT_SHA,
             FA_MAIL_TRANSPORT: 'provider:postmark',
             FA_MAIL_API_KEY: MAIL_KEY,
@@ -605,6 +631,44 @@ Deno.test('serve takes provider:postmark with a key', async () => {
     assertNotMatch(run.stderr, new RegExp(MAIL_KEY));
     assertNotMatch(run.stderr, new RegExp(LEAKY_SECRET));
     assertEquals(namesIn(ground), []);
+});
+
+// The listening line names each purpose's stream under a
+// provider, where two values swapped are the operator's to
+// see, and holds no key. An outbox has no streams, so its
+// line names the transport alone.
+Deno.test('the listening line names the streams of a provider',
+() => {
+    const mail = {
+        FA_MAIL_FROM: 'serve@localhost',
+        FA_PUBLIC_ORIGIN: 'http://localhost:8099',
+    };
+    const provider: Readonly<Record<string, string>> = {
+        ...mail,
+        ...MAIL_STREAMS,
+        FA_MAIL_TRANSPORT: 'provider:postmark',
+        FA_MAIL_API_KEY: MAIL_KEY,
+    };
+    const fields = listeningMailFieldsOf(
+        readMailEnv((name) => provider[name]),
+    );
+    assertEquals(fields, {
+        mailTransport: 'provider',
+        mailStreams: {
+            'sign-up': 'sign-up',
+            'invitation': 'invitation',
+            'password-reset': 'password-reset',
+        },
+    });
+    assertNotMatch(JSON.stringify(fields), new RegExp(MAIL_KEY));
+    const outbox: Readonly<Record<string, string>> = {
+        ...mail,
+        FA_MAIL_TRANSPORT: 'outbox:/srv/fa-outbox',
+    };
+    assertEquals(
+        listeningMailFieldsOf(readMailEnv((name) => outbox[name])),
+        { mailTransport: 'outbox' },
+    );
 });
 
 // Postmark is the one vendor: each name the adapter once
