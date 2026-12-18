@@ -43,6 +43,12 @@ export interface MailCounter {
     admits(key: string): boolean;
     // Whether admits(key) would say true; counts nothing.
     hasRoom(key: string): boolean;
+    // Takes back the newest count `key` holds, so a place
+    // held for an ask that came to nothing is free again; the
+    // older stamps stay, and expire as they would have. Where
+    // the key holds none, never counted, expired, or evicted,
+    // it does nothing.
+    giveBack(key: string): void;
 }
 
 // One counter a door, so no door spends another's. Each is
@@ -159,6 +165,11 @@ export function mailCounterOf(
             }
             stampsByKey.set(key, [...live, at]);
             return true;
+        },
+        giveBack(key) {
+            const live = liveOf(key, now());
+            if (live.length === 0) return;
+            stampsByKey.set(key, live.slice(0, -1));
         },
     };
 }
