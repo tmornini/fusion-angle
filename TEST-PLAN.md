@@ -1408,7 +1408,8 @@ Flows tab; open the tab a case reads.
   flow's Create+Archive graph to drive, and minting it
   here is free (the walk's database is discarded at J).
   PASS: navigates to the flow designer page. The SVG
-  canvas shows two nodes: "Create" (start, top-left
+  canvas shows two nodes, each whole inside it, ports
+  included: "Create" (start, top-left
   with green border) and "Archive" (end, bottom-right
   with red 3-px border) connected by no edges. Toolbar
   shows Undo, Redo, Zoom −/+, and Delete (trash
@@ -1420,9 +1421,15 @@ Flows tab; open the tab a case reads.
        the default graph' (decides the freshly created
        flow's graph has exactly 2 nodes and 0 edges,
        with one `isCreate` node named "Create" and one
-       `isArchive` node named "Archive"); exploratory —
-       the live dialog, the border colors, and the
-       toolbar/header chrome
+       `isArchive` node named "Archive");
+       tests/flow-designer-open.test.ts 'a born flow
+       opens on the center of its two states' (decides
+       the first view centers the pair at any canvas
+       size); tests/browser/flow-canvas-box.test.ts 'a
+       new flow shows both its states whole at
+       1280x800' (decides neither state nor its port is
+       clipped there); exploratory — the border colors
+       and the toolbar/header chrome
 - [ ] **AA27** Drag the port circle on the start node
   into empty canvas past 20 pixels. PASS: during the
   drag a ghost "New State" card follows the cursor

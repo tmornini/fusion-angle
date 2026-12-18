@@ -23,6 +23,7 @@ import { inPageContext } from './in-page-facade.ts';
 import {
     putFlow,
     enqueueFlowSave,
+    postFlowCreation,
 } from '../client/flow-mutations.ts';
 import {
     getRenderableFlowGraph,
@@ -51,6 +52,8 @@ import {
 } from '../web-app/app/client.ts';
 import { performUndo } from
     '../web-app/app/flow-operations.ts';
+import { nodeBoundsBox } from
+    '../web-app/app/flow-interactions.ts';
 import { withLocalStorageAsync } from
     './fixtures/local-storage.ts';
 import { createArchiveDelta } from
@@ -323,6 +326,40 @@ Deno.test(
             left.nodes.map(n => [
                 n.name, n.positionX, n.positionY,
             ]),
+        );
+    }),
+);
+
+// A born flow has Auto Fit off, so its first view is the
+// one every such flow opens on. Auto Layout centers the
+// states it places in that view; a born flow's two states
+// sit there too, at any canvas size.
+Deno.test(
+    'a born flow opens on the center of its two states',
+    () => withLocalStorageAsync(NULL_STORAGE, async () => {
+        const db = await freshDb();
+        putClient(inPageClient(db));
+        getClient().putSessionToken(DEV_TOKEN);
+        const ctx = inPageContext(db, DEV_TOKEN);
+        const flowId = generateIdentifier();
+        await postFlowCreation(ctx, {
+            flowId,
+            linkId: generateIdentifier(),
+            projectId: 'qfhFObbtDfxUZwEGxySBoQ',
+            name: 'Born',
+        });
+        const opened = await bootDesigner(ctx, flowId);
+        assertStrictEquals(opened.isAutoFit, false);
+        const box = nodeBoundsBox(opened.nodes.map(n => ({
+            x: n.positionX, y: n.positionY,
+        })))!;
+        const view = opened.interaction.viewBox;
+        assertEquals(
+            {
+                x: (box.minX + box.maxX) / 2,
+                y: (box.minY + box.maxY) / 2,
+            },
+            { x: view.x + view.w / 2, y: view.y + view.h / 2 },
         );
     }),
 );

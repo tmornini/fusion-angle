@@ -1,12 +1,16 @@
 import {
     assert, assertEquals, assertStrictEquals,
 } from '@std/assert';
-import { useBrowser, withAdminPage, VIEWPORT } from './fixtures.ts';
 import {
-    LAYOUT_TEST, ONBOARDING, STATS_WRAP, WRAP, flowGraph,
-    nodeSelector, openFlow, openStats,
+    fill, useBrowser, withAdminPage, VIEWPORT,
+} from './fixtures.ts';
+import {
+    CANVAS, LAYOUT_TEST, NODE, ONBOARDING, STATS_WRAP, WRAP,
+    flowGraph, nodeSelector, openFlow, openStats,
 } from './canvas.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { registryUrl } from
+    '../../web-app/app/browser-drive.ts';
 
 const browser = useBrowser();
 
@@ -430,6 +434,71 @@ Deno.test(
                 assertStrictEquals(
                     seen.back, ICON_BUTTON_PX, `Back at ${width}`,
                 );
+            }
+        });
+    },
+);
+
+// A seeded approved Stark project, so it offers Create flow.
+const CUSTOMER_SEGMENTATION = 'wqGTTFdYUGnmBxWCppmkOQ';
+
+// How far inside the canvas each drawn state lies from each
+// edge, its connection port included. Negative is clipped.
+type Insets = {
+    name: string;
+    left: number; top: number; right: number; bottom: number;
+};
+const NODE_INSETS = `JSON.stringify((() => {
+    const canvas = document.querySelector('${CANVAS}')
+        .getBoundingClientRect();
+    return [...document.querySelectorAll('${NODE}')].map((node) => {
+        const box = node.getBoundingClientRect();
+        return {
+            name: node.querySelector('text').textContent,
+            left: box.left - canvas.left,
+            top: box.top - canvas.top,
+            right: canvas.right - box.right,
+            bottom: canvas.bottom - box.bottom,
+        };
+    });
+})())`;
+
+Deno.test(
+    'a new flow shows both its states whole at 1280x800',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await page.setViewport(
+                VIEWPORT.width, VIEWPORT.height, false,
+            );
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'projects',
+                'id=' + CUSTOMER_SEGMENTATION,
+            ));
+            await page.ready('projects');
+            await page.waitFor('[data-tab="project-flows"]');
+            await page.click('[data-tab="project-flows"]');
+            await page.click('[data-dialog-open="new-flow"]');
+            await page.waitFor('#new-flow-dialog[open]');
+            await fill(page, '#new-flow-name', 'Born Whole');
+            await page.click('#new-flow-submit');
+            await page.ready('flow-detail');
+            await page.waitFor(NODE);
+            const insets = JSON.parse(
+                await page.evaluate<string>(NODE_INSETS),
+            ) as Insets[];
+            assertStrictEquals(insets.length, 2, 'born states');
+            for (const inset of insets) {
+                for (
+                    const edge of [
+                        'left', 'top', 'right', 'bottom',
+                    ] as const
+                ) {
+                    assert(
+                        inset[edge] >= 0,
+                        `${inset.name} is clipped`
+                        + ` ${-inset[edge]} px at the ${edge}`,
+                    );
+                }
             }
         });
     },
