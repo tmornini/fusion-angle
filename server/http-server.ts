@@ -18,6 +18,7 @@ import {
     HTTP_INTERNAL_ERROR,
     HTTP_METHOD_NOT_ALLOWED,
     HTTP_NOT_FOUND,
+    HTTP_NOT_IMPLEMENTED,
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
     HTTP_SERVICE_UNAVAILABLE,
@@ -108,6 +109,28 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 };
 
 const LOG_ENCODER = new TextEncoder();
+
+// The listener hands the API a Fetch Request, which writes
+// these six in upper case however they arrive (Fetch,
+// "normalize a method") and refuses these three in any case
+// (Fetch, "forbidden method").
+const FETCH_UPPER_CASED_METHODS: ReadonlySet<string> = new Set([
+    'DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT',
+]);
+const FETCH_FORBIDDEN_METHODS: ReadonlySet<string> = new Set([
+    'CONNECT', 'TRACE', 'TRACK',
+]);
+
+// Whether the API would read `method` as it arrived. A
+// method is case-sensitive (RFC 9110 §9.1), so `post` is not
+// POST, and a Fetch Request would make it so; and a Request
+// cannot carry a forbidden method at all. The parser has
+// already refused a method that is not a token.
+function readAsSent(method: string): boolean {
+    const upper = method.toUpperCase();
+    if (FETCH_FORBIDDEN_METHODS.has(upper)) return false;
+    return !FETCH_UPPER_CASED_METHODS.has(upper) || upper === method;
+}
 
 export type RequestHandler = (
     adapter: DbAdapter,
@@ -813,6 +836,16 @@ async function dispatch(
     let status = HTTP_INTERNAL_ERROR;
     let response: Response | undefined;
     try {
+        // Ahead of everything: a method this server does not
+        // implement as sent (RFC 9110 §15.6.2).
+        if (!readAsSent(request.method)) {
+            status = HTTP_NOT_IMPLEMENTED;
+            response = jsonResponse(
+                HTTP_NOT_IMPLEMENTED,
+                { error: 'method not implemented' },
+            );
+            return response;
+        }
         const url = new URL(request.url);
         const apiUrl = apiUrlOf(url);
         const client = clientNetworkOf(

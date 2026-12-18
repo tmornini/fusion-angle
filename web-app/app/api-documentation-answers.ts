@@ -215,6 +215,10 @@ export const GENERIC_ANSWERS: readonly AnswerRule[] = [
         + ' "internal error", or names a database fault\'s class,'
         + ' such as a deadlock: retry, and report the Request-ID'
         + ' if it persists.'),
+    stated(HTTP_NOT_IMPLEMENTED, 'The method is DELETE, GET,'
+        + ' HEAD, OPTIONS, POST, or PUT not in upper case, or is'
+        + ' CONNECT, TRACE, or TRACK in any case. Send a method'
+        + ' the route takes, in upper case.'),
     stated(HTTP_GATEWAY_TIMEOUT, 'The database did not answer in'
         + ' time. Retry later.'),
 ];

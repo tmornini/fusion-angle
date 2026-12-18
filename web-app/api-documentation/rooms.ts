@@ -11770,6 +11770,13 @@ export const API_DOC_GENERIC_ANSWERS: readonly ApiDocAnswer[] = [
             + 'the Request-ID if it persists.',
     },
     {
+        code: '501',
+        line:
+            'The method is DELETE, GET, HEAD, OPTIONS, POST, or PUT not in u'
+            + 'pper case, or is CONNECT, TRACE, or TRACK in any case. Send a'
+            + ' method the route takes, in upper case.',
+    },
+    {
         code: '504',
         line: 'The database did not answer in time. Retry later.',
     },

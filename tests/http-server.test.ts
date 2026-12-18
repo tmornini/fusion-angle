@@ -13,7 +13,10 @@ import { mailOf, type Mail } from '../api/mail.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import {
     HTTP_ACCEPTED,
+    HTTP_BAD_REQUEST,
+    HTTP_INTERNAL_ERROR,
     HTTP_NOT_FOUND,
+    HTTP_NOT_IMPLEMENTED,
     HTTP_OK,
     HTTP_PAYLOAD_TOO_LARGE,
     HTTP_SERVICE_UNAVAILABLE,
@@ -31,6 +34,7 @@ import {
     type HttpListener,
     type RequestHandler,
 } from '../server/http-server.ts';
+import { AUTH_THROTTLE_LIMIT } from '../server/throttle.ts';
 import type {
     ComponentState,
     RunningCommit,
@@ -41,7 +45,7 @@ import {
 } from '../api/request-header-names.ts';
 import { fetchDiscardingBody } from
     './fixtures/fetch-discarding-body.ts';
-import { rawRequest } from
+import { rawExchange, type RawAnswer } from
     './fixtures/raw-request.ts';
 import { withPerformanceNow } from
     './fixtures/performance-now.ts';
@@ -88,6 +92,19 @@ async function gzipBytes(
         );
     return new Uint8Array(
         await new Response(source).arrayBuffer(),
+    );
+}
+
+// Deno fetch decompresses gzip and injects Accept-Encoding
+// gzip,br, so a pin of sidecar bytes has to speak HTTP/1.1.
+function rawRequest(
+    url: string,
+    method: string,
+    headers: Record<string, string>,
+): Promise<RawAnswer> {
+    const { origin, pathname } = new URL(url);
+    return rawExchange(
+        origin, method, pathname, headers, new Uint8Array(),
     );
 }
 
@@ -1609,4 +1626,240 @@ Deno.test('close gives up after MAIL_DRAIN_MS', async () => {
         await closing;
         await Deno.remove(root, { recursive: true });
     }
+});
+
+// Methods Fetch's Request writes in upper case however they
+// arrive, each spelled otherwise: the API would read another
+// method than the one sent.
+const RESPELLED_METHODS = [
+    'post', 'Post', 'pOsT', 'get', 'Head', 'delete', 'options',
+    'put',
+];
+// Methods Fetch's Request refuses in any case. CONNECT in
+// upper case has a test of its own: Deno's parser takes it
+// only with a target in authority form.
+const FORBIDDEN_METHODS = [
+    'TRACE', 'trace', 'TRACK', 'connect', 'Connect',
+];
+// Spelled as the API reads them, PATCH and FOO among them,
+// which Fetch neither respells nor refuses.
+const PASSED_METHODS = [
+    'GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH',
+    'FOO', 'patch',
+];
+// An /api/ path, a static file, and the listener's /status.
+const METHOD_PATHS = ['/api/ideas', '/a.txt', '/status'];
+const METHOD_FILES = { 'a.txt': 'hi' };
+
+// A request of `method` to `path`, its body `body`.
+function methodAsk(
+    base: string,
+    method: string,
+    path: string,
+    body: string,
+): Promise<RawAnswer> {
+    const bytes = new TextEncoder().encode(body);
+    return rawExchange(
+        base,
+        method,
+        path,
+        { 'Content-Length': String(bytes.byteLength) },
+        bytes,
+    );
+}
+
+// A handler that answers 200 and counts what reached it.
+function countingHandler(): {
+    readonly handle: RequestHandler;
+    handled(): number;
+} {
+    let handled = 0;
+    return {
+        handle: async () => {
+            handled += 1;
+            return new Response('{}', { status: HTTP_OK });
+        },
+        handled: () => handled,
+    };
+}
+
+// RFC 9110 §9.1: a method is case-sensitive, and one a
+// server does not implement is 501. The listener hands the
+// API a Fetch Request, which would respell or refuse these,
+// so it refuses them first, wherever they are sent.
+Deno.test('a method the API cannot read as sent is 501',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle, async (base) => {
+        for (const method of RESPELLED_METHODS) {
+            for (const path of METHOD_PATHS) {
+                for (const body of ['', '{}']) {
+                    const res = await methodAsk(
+                        base, method, path, body,
+                    );
+                    assertStrictEquals(
+                        res.status, HTTP_NOT_IMPLEMENTED,
+                        method + ' ' + path + ' ' + body,
+                    );
+                }
+            }
+        }
+        for (const method of FORBIDDEN_METHODS) {
+            for (const path of METHOD_PATHS) {
+                const res = await methodAsk(base, method, path, '');
+                assertStrictEquals(
+                    res.status, HTTP_NOT_IMPLEMENTED,
+                    method + ' ' + path,
+                );
+            }
+        }
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
+});
+
+// The 501 is the listener's own, in its house form, and its
+// record names the method as it arrived.
+Deno.test('the 501 says the method is not implemented',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle,
+    async (base, logs) => {
+        const res = await methodAsk(
+            base, 'pOsT', '/api/ideas', '{}',
+        );
+        assertStrictEquals(res.status, HTTP_NOT_IMPLEMENTED);
+        assertStrictEquals(
+            res.header('content-type'),
+            'application/json; charset=utf-8',
+        );
+        assertStrictEquals(res.header('cache-control'), NO_STORE);
+        assertEquals(
+            JSON.parse(new TextDecoder().decode(res.body)),
+            { error: 'method not implemented' },
+        );
+        assertStrictEquals(logs.length, 1);
+        const last = logs.at(-1);
+        assertEquals(
+            [last?.['method'], last?.['path'], last?.['status']],
+            ['pOsT', '/api/ideas', HTTP_NOT_IMPLEMENTED],
+        );
+        // Refused before its body is read: read first, a body
+        // past the cap would be 413.
+        const padded = await methodAsk(
+            base, 'post', '/api/authentication/authorize',
+            'x'.repeat(AUTHENTICATION_BODY_MAX_BYTES + 1),
+        );
+        assertStrictEquals(padded.status, HTTP_NOT_IMPLEMENTED);
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
+});
+
+// A method spelled as the API reads it is answered by its
+// route: a file to GET and HEAD, the API reached by any
+// method, PATCH and FOO too; and no method at all is answered
+// 500.
+Deno.test('a method spelled as the API reads it is answered by its'
+    + ' route',
+async () => {
+    const door = countingHandler();
+    await withServer(METHOD_FILES, door.handle, async (base) => {
+        const got = await methodAsk(base, 'GET', '/a.txt', '');
+        assertEquals(
+            [got.status, new TextDecoder().decode(got.body)],
+            [HTTP_OK, 'hi'],
+        );
+        const head = await methodAsk(base, 'HEAD', '/a.txt', '');
+        assertEquals(
+            [head.status, head.body.byteLength], [HTTP_OK, 0],
+        );
+        for (const method of PASSED_METHODS) {
+            const res = await methodAsk(
+                base, method, '/api/ideas', '',
+            );
+            assertStrictEquals(res.status, HTTP_OK, method);
+        }
+        assertStrictEquals(door.handled(), PASSED_METHODS.length);
+        for (
+            const method of [
+                ...PASSED_METHODS, ...RESPELLED_METHODS,
+                ...FORBIDDEN_METHODS,
+            ]
+        ) {
+            for (const path of METHOD_PATHS) {
+                for (const body of ['', '{}']) {
+                    const res = await methodAsk(
+                        base, method, path, body,
+                    );
+                    assert(
+                        res.status !== HTTP_INTERNAL_ERROR,
+                        method + ' ' + path + ' ' + body,
+                    );
+                }
+            }
+        }
+    }, TEST_COMMIT);
+    await withServer({}, undefined, async (base) => {
+        for (const method of ['PATCH', 'FOO']) {
+            const res = await methodAsk(
+                base, method, '/api/ideas', '',
+            );
+            assertEquals(
+                [
+                    res.status,
+                    JSON.parse(new TextDecoder().decode(res.body)),
+                ],
+                [
+                    HTTP_BAD_REQUEST,
+                    { error: 'Operation-ID is required' },
+                ],
+                method,
+            );
+        }
+    }, TEST_COMMIT);
+});
+
+// A refused method never reaches the sign-in throttle: a
+// client's five a minute are all there after it.
+Deno.test('a refused method spends nothing of the sign-in minute',
+async () => {
+    const door = countingHandler();
+    await withServer({}, door.handle, async (base) => {
+        const path = '/api/authentication/authorize';
+        for (let i = 0; i <= AUTH_THROTTLE_LIMIT; i++) {
+            const res = await methodAsk(base, 'post', path, '');
+            assertStrictEquals(res.status, HTTP_NOT_IMPLEMENTED);
+        }
+        for (let i = 0; i < AUTH_THROTTLE_LIMIT; i++) {
+            const res = await methodAsk(base, 'POST', path, '');
+            assertStrictEquals(res.status, HTTP_OK);
+        }
+        assertStrictEquals(door.handled(), AUTH_THROTTLE_LIMIT);
+    }, TEST_COMMIT);
+});
+
+// CONNECT names an authority. With a path as its target
+// Deno's parser refuses it 400 before the listener sees it;
+// with an authority it reaches the listener, which refuses it
+// 501, as it refuses every method Fetch forbids.
+Deno.test('CONNECT is refused by the parser or the listener',
+async () => {
+    const door = countingHandler();
+    await withServer({}, door.handle, async (base, logs) => {
+        const pathForm = await methodAsk(
+            base, 'CONNECT', '/api/ideas', '',
+        );
+        assertStrictEquals(pathForm.status, HTTP_BAD_REQUEST);
+        assertStrictEquals(logs.length, 0);
+        const authorityForm = await methodAsk(
+            base, 'CONNECT', '127.0.0.1:443', '',
+        );
+        assertStrictEquals(
+            authorityForm.status, HTTP_NOT_IMPLEMENTED,
+        );
+        assertEquals(
+            logs.map((record) => [record['method'], record['status']]),
+            [['CONNECT', HTTP_NOT_IMPLEMENTED]],
+        );
+        assertStrictEquals(door.handled(), 0);
+    }, TEST_COMMIT);
 });
