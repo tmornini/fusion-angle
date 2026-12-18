@@ -257,6 +257,9 @@ type GaugeStatus = 'success' | 'warning' | 'error';
 interface GoalVerdict {
     readonly status: GaugeStatus;
     readonly words: string;
+    // The words up to the baseline: "56% over"; on track,
+    // the whole "on baseline".
+    readonly lead: string;
 }
 
 function goalVerdict(
@@ -270,10 +273,8 @@ function goalVerdict(
         ? Math.sign(gap)
         : gap / Math.abs(baseline);
     if (Math.abs(share) <= ON_TRACK_SHARE) {
-        return {
-            status: 'warning',
-            words: 'on ' + baselineWord,
-        };
+        const words = 'on ' + baselineWord;
+        return { status: 'warning', words, lead: words };
     }
     const side = gap < 0 ? 'under' : 'over';
     const pct = baseline === 0
@@ -282,9 +283,11 @@ function goalVerdict(
     const improved = better === 'lower'
         ? gap < 0
         : gap > 0;
+    const lead = pct + side;
     return {
         status: improved ? 'success' : 'error',
-        words: pct + side + ' ' + baselineWord,
+        words: lead + ' ' + baselineWord,
+        lead,
     };
 }
 
@@ -536,6 +539,11 @@ export function buildGoalRow(
     const verdict = goalVerdict(
         actual, baseline, 'higher', 'baseline',
     );
+    // A row names the score it weighs, so its verdict never
+    // reads as the Impact card's. The verdict shown stops at
+    // its side, "score 56% over", to fit its column; the
+    // muted line under it, "baseline score +50", ends the
+    // sentence. The label says it whole.
     const shown = formatSigned(Math.round(actual));
     const base = formatSigned(Math.round(baseline));
     const arrow = VERDICT_ARROW[verdict.status][
@@ -549,7 +557,7 @@ export function buildGoalRow(
                 role="img"
                 aria-label="${
                     shown + ', baseline ' + base
-                    + ' · ' + verdict.words
+                    + ' · score ' + verdict.words
                 }">
             ${buildGoalZones(
                 baseline, 'higher', scale, elementId,
@@ -564,7 +572,7 @@ export function buildGoalRow(
             <span class="score-row-words">
                 <span class="score-row-verdict"
                     data-status="${verdict.status}">${
-                    arrow + ' ' + verdict.words
+                    arrow + ' score ' + verdict.lead
                 }</span>
                 <span class="text-muted">${
                     'baseline score ' + base

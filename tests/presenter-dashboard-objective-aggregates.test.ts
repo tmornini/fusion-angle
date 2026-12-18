@@ -169,8 +169,8 @@ Deno.test(
         );
         assertMatch(
             html,
-            /data-status="error">↓ 22% under baseline</,
-            'the words say how far under',
+            /data-status="error">↓ score 22% under</,
+            'the words name the score and say how far under',
         );
         assert(
             html.includes('baseline score +32'),

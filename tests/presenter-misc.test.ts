@@ -1011,3 +1011,38 @@ Deno.test(
         assertMatch(out, /data-status="success"/);
     },
 );
+
+// The Impact card and an Objectives row weigh a value
+// against its baseline the same way, so the row names the
+// score it weighs and neither verdict reads as the other.
+Deno.test(
+    'a score row names its score, never the Impact'
+    + ' card\'s words',
+    () => {
+        const card = new GaugePresenter(
+            makeBipolarGauge(50, 78),
+        ).render().toString();
+        const row = buildGoalRow(78, 50, 'named');
+        const onTrack = buildGoalRow(52, 50, 'on-track');
+        assertMatch(
+            card, /Baseline \+50 · 56% over baseline</,
+        );
+        // The muted line ends the verdict's sentence.
+        assertMatch(
+            row.words.toString(),
+            new RegExp(
+                'data-status="success">↑ score 56% over</span>'
+                + '\\s*<span class="text-muted">baseline score \\+50<',
+            ),
+        );
+        assertMatch(
+            row.gauge.toString(),
+            /aria-label="\+78, baseline \+50 · score 56% over baseline"/,
+        );
+        assertMatch(
+            onTrack.words.toString(),
+            /data-status="warning">→ score on baseline</,
+        );
+        assertNotMatch(card, /score/);
+    },
+);

@@ -119,7 +119,7 @@ Deno.test(
             /class="gauge-goal gauge-goal-row"\s+data-status="error"/,
         );
         assert(beta.includes('id="goal-bad-drill-p-b"'));
-        assert(beta.includes('↓ 22% under baseline'));
+        assert(beta.includes('↓ score 22% under</span>'));
         assert(beta.includes('data-direction="up"'));
         assert(beta.includes('data-direction="down"'));
         assert(beta.includes('data-empty="false"'));
