@@ -141,30 +141,46 @@ export function isHumanSeat(
     return seat.body().toValue().identity_kind === 'person';
 }
 
+// The human seats as members, in grant order, each with its
+// PII: read where the seat's read says it is held, and
+// absent, never asked for, where it says it is not. Every
+// roster (members, designer, workbox, ideas) names its
+// people through this.
+export async function getSeatedHumanMembers(
+    ctx: RequestContext,
+    seats: readonly HttpMessage<MembershipReadEntity>[],
+): Promise<Map<MemberId, HumanMember>> {
+    const pii = new Map(await Promise.all(seats.map(
+        async (seat) => {
+            const { identity_id: id, identity_pii: presence } =
+                seat.body().toValue();
+            return [
+                id, await getMemberPii(ctx, id, presence),
+            ] as const;
+        },
+    )));
+    return new Map([...buildHumanMemberMap(seats)].map(
+        ([id, member]) => [
+            id,
+            new HumanMember(
+                seatedHumanParent(id),
+                member.profile(),
+                pii.get(id)!,
+                member.membership,
+            ),
+        ],
+    ));
+}
+
 export async function getHumanMemberMap(
     ctx: RequestContext,
 ): Promise<Map<MemberId, HumanMember>> {
     const memberships = await ctx.GETCollection<
         MembershipReadEntity
     >(acceptedMemberships(ctx));
-    const map = buildHumanMemberMap(
-        memberships.filter(isHumanSeat),
+    return getSeatedHumanMembers(
+        ctx, memberships.filter(isHumanSeat),
     );
-    const filled = await Promise.all(
-        [...map.entries()].map(async ([id, member]) => {
-            const pii = await getMemberPii(ctx, id);
-            return [
-                id,
-                new HumanMember(
-                    seatedHumanParent(id),
-                    member.profile(),
-                    pii,
-                    member.membership,
-                ),
-            ] as const;
-        }),
-    );
-    return new Map(filled);
 }
 
 export async function getCurrentHumanMember(
@@ -252,7 +268,7 @@ export async function getHumanMember(
     }
     const [held, pii] = await Promise.all([
         getMembershipProfile(ctx, id),
-        getMemberPii(ctx, id),
+        getMemberPii(ctx, id, body.identity_pii),
     ]);
     return {
         member: new HumanMember(

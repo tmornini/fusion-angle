@@ -30,7 +30,7 @@
           ],
           [
             "content-length",
-            "4924"
+            "5062"
           ],
           [
             "content-type",
@@ -54,7 +54,7 @@
               "headers": [
                 [
                   "content-length",
-                  "47"
+                  "60"
                 ],
                 [
                   "content-type",
@@ -92,7 +92,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"kind\":\"person\"}"
+                "text": "{\"id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"kind\":\"person\",\"pii\":\"held\"}"
               }
             },
             {
@@ -100,7 +100,7 @@
               "headers": [
                 [
                   "content-length",
-                  "47"
+                  "60"
                 ],
                 [
                   "content-type",
@@ -138,7 +138,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"id\":\"CJrglMsNBxOWWfbihHQSeg\",\"kind\":\"person\"}"
+                "text": "{\"id\":\"CJrglMsNBxOWWfbihHQSeg\",\"kind\":\"person\",\"pii\":\"held\"}"
               }
             }
           ],

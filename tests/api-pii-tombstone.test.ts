@@ -10,10 +10,10 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
-import { DEV_TOKEN } from './token-fixtures.ts';
+import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
 import {
     apiRequest, pairIdOf, storedPutBodyText,
-    framedRequest,
+    framedRequest, partBodiesOf,
 } from './http-fixtures.ts';
 import { basicAuthorization } from
     '../api/authentication.ts';
@@ -33,7 +33,9 @@ import {
     seedIdentityCredential,
     seedIdentityPii,
 } from './identity-fixtures.ts';
-import { testHashPassword } from './mock-seed.ts';
+import { seededMockDb, testHashPassword } from './mock-seed.ts';
+import { STARK_ORGANIZATION } from
+    '../api/mock-data/seed-constants.ts';
 import { sha256Bytes } from '../shared/digest.ts';
 import { bytesToBase64Url } from '../shared/base64url.ts';
 
@@ -428,4 +430,54 @@ Deno.test('stored PUT body equals piiEntityOf', async () => {
     ));
     assertStrictEquals(got.status, 200);
     assertEquals(stored, await got.json());
+});
+
+// ── A removed PII reads absent where its person is read ──
+
+// The seed's Jessica Park, a Stark co-member of SELF.
+const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
+
+Deno.test('a removed PII reads absent on its identity and its'
++ ' seat, and held PII reads held', async () => {
+    const db = await seededMockDb();
+    const token = await organizationToken();
+    const removed = await handleRequest(db, req(
+        'DELETE', '/identities/' + JESSICA_PARK + '/pii', token,
+    ));
+    assertStrictEquals(removed.status, 204);
+    const gone = await handleRequest(db, req(
+        'GET', '/identities/' + JESSICA_PARK + '/pii', token,
+    ));
+    assertStrictEquals(gone.status, 410);
+    await gone.body?.cancel();
+    const presence = async (id: string) => {
+        const got = await handleRequest(db, req(
+            'GET', '/identities/' + id, token,
+        ));
+        assertStrictEquals(got.status, 200);
+        return (await got.json()).pii;
+    };
+    assertStrictEquals(await presence(JESSICA_PARK), 'absent');
+    assertStrictEquals(await presence(SELF), 'held');
+    const identities = await partBodiesOf<{
+        id: string; pii: string;
+    }>(await handleRequest(db, req('GET', '/identities/', token)));
+    const listed = new Map(
+        identities.map((row) => [row.id, row.pii]),
+    );
+    assertStrictEquals(listed.get(JESSICA_PARK), 'absent');
+    assertStrictEquals(listed.get(SELF), 'held');
+    const seats = await partBodiesOf<{
+        identity_id: string; identity_pii: string;
+    }>(await handleRequest(db, req(
+        'GET',
+        '/organizations/' + STARK_ORGANIZATION
+            + '/memberships/?state=accepted',
+        token,
+    )));
+    const seated = new Map(
+        seats.map((row) => [row.identity_id, row.identity_pii]),
+    );
+    assertStrictEquals(seated.get(JESSICA_PARK), 'absent');
+    assertStrictEquals(seated.get(SELF), 'held');
 });

@@ -36,7 +36,7 @@
           ],
           [
             "content-length",
-            "47"
+            "60"
           ],
           [
             "content-type",
@@ -74,7 +74,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\"}"
+          "text": "{\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\",\"pii\":\"held\"}"
         }
       },
       "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""

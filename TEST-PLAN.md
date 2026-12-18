@@ -6354,8 +6354,9 @@ FSM, unlike `flows/detail`).
 
 > **Session role.** G11–G14 and V* Invite cases run as
 > an **org admin** (Tony Stark after mock seed). The
-> Members list fills names via `fillHumanMemberPii` —
-> nested `GET identities/:id/pii` (self or admin) — and
+> Members list fills names via `getSeatedHumanMembers` —
+> nested `GET identities/:id/pii` (self or organization admin) for
+> each seat whose read joins `identity_pii: 'held'` — and
 > reads each seat's title and department from the
 > `profile` the roster joins for an organization admin
 > alone; a member's roster carries none. A
@@ -7449,7 +7450,13 @@ FSM, unlike `flows/detail`).
   every `member_id` reference intact). The surviving pair at the document is
   the bodyless DELETE tombstone (head). The removed name
   remains in superseded pairs in the owner-only ledger;
-  derived reads and login show none. Cancel/Escape
+  derived reads and login show none. Then load
+  Identities, Members, Ideas, and Workbox, open Jessica
+  Park on Identities and on Members, and open the
+  command palette: no request on any of them answers
+  410, since each read that names her says her PII is
+  `absent` (`pii` on an identity, `identity_pii` on a
+  seat) and no page asks for it. Cancel/Escape
   (`data-dialog-cancel="confirm-remove"`) leaves the PII
   unchanged. Source: `web-app/identities/identity-panel.ts`
   (`performRemove` → `deleteIdentityPii`). Drive the
@@ -7458,6 +7465,14 @@ FSM, unlike `flows/detail`).
   Pin: tests/api-identities.test.ts 'deleting pii on
        the subtree leaves the identity' (decides the PII
        read answers 410 while the identity survives);
+       tests/api-pii-tombstone.test.ts 'a removed PII
+       reads absent on its identity and its seat, and
+       held PII reads held' (decides the joined
+       presence); tests/browser/removed-pii.test.ts 'no
+       page load asks for PII that was removed (G46)'
+       and 'the palette asks for no PII that was removed
+       (G46)' (decide no page sends the read that answers
+       410);
        tests/api-pii-tombstone.test.ts 'PUT-DELETE leaves
        a bodyless DELETE head and an absent derive'
        (decides the tombstone head);

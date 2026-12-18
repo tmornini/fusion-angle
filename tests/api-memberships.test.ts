@@ -490,6 +490,7 @@ Deno.test('an admin pending PUT on a declined head'
         {
             ...expected(invitee.id, 'declined', declineAt),
             identity_kind: 'person',
+            identity_pii: 'held',
             invitee_email: invitee.email,
         },
     );
@@ -1630,6 +1631,7 @@ Deno.test('a member reads accepted and removed, and a'
                 '2026-04-01T00:00:01.000000Z',
             ),
             identity_kind: 'person',
+            identity_pii: 'held',
             invitee_email: pending.email,
             latest_delivery: await soleDeliveryOf(db, pendingName),
         },
@@ -1681,6 +1683,7 @@ Deno.test('re-invite after decline is one pending document'
         {
             ...expected(invitee.id, 'pending', at),
             identity_kind: 'person',
+            identity_pii: 'held',
             invitee_email: invitee.email,
             latest_delivery: latest,
         },

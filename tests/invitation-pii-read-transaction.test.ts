@@ -298,6 +298,7 @@ function assertJoined(reader: Reader): void {
     if (reader.sees !== 'joined') return;
     assertEquals(reader.joined.get(NAME), {
         identity_kind: 'person',
+        identity_pii: 'held',
         invitee_name: 'Sarah',
         invitee_email: 'sarah@x.com',
         profile: PROFILE,
@@ -446,7 +447,8 @@ function assertDelivered(reader: Reader, name: string): void {
     assert(joined !== undefined);
     assert(!('invitee_name' in joined));
     assertEquals(Object.keys(joined).sort(), [
-        'identity_kind', 'invitee_email', 'latest_delivery',
+        'identity_kind', 'identity_pii', 'invitee_email',
+        'latest_delivery',
     ]);
 }
 

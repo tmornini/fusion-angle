@@ -1079,9 +1079,13 @@ grants the role. The members roster is accepted
 memberships (not a members collection, not identities).
 A membership read serves the stored body plus a derived
 `identity_kind`, `person` or `service`, and a member is
-human if and only if it is `person`. Live PII joins
-`invitee_email` when the slot holds an address, and
-`invitee_name`, when not empty, only on an `accepted` or
+human if and only if it is `person`. It also joins
+`identity_pii`, `held` or `absent`, as an identity read
+joins `pii`, so a page reads `identities/:id/pii` only
+where PII is held and never asks for removed PII, whose
+read answers 410. Live PII joins `invitee_email` when
+the slot holds an address, and `invitee_name`, when not
+empty, only on an `accepted` or
 `removed` row; removed PII omits both. A `pending`,
 `declined`, or `revoked` row joins no name, on the
 invitations view and the item GET alike, each row judged

@@ -614,6 +614,7 @@ Deno.test('buildHumanMemberMap takes the seats in grant order',
             state: 'accepted',
             at,
             identity_kind: 'person',
+            identity_pii: 'held',
         });
     const map = buildHumanMemberMap([
         membership(later, '2026-01-02T00:00:00.000000Z'),

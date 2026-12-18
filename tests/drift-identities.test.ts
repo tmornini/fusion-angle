@@ -34,6 +34,7 @@ import {
     organizationMembershipHeads,
 } from '../api/memberships.ts';
 import {
+    deriveIdentityPiiOf,
     deriveIdentityPiiRows,
     deriveIdentityPii,
     deriveCredentialsFor,
@@ -60,6 +61,7 @@ import { seededMockDb } from './mock-seed.ts';
 import {
     apiRequest,
     assertPartsAreHeads,
+    identityJoinReader,
     messageOfResponse,
     partsOf,
 } from './http-fixtures.ts';
@@ -216,7 +218,9 @@ async () => {
     );
     assertStrictEquals(res.status, 200);
     const parts = await partsOf<{ id: Id; kind: string }>(res);
-    await assertPartsAreHeads(db, parts, { sees: 'whole' });
+    await assertPartsAreHeads(
+        db, parts, await identityJoinReader(db, parts),
+    );
     const heads = await organizationMembershipHeads(
         db, STARK_ORGANIZATION, {
             kind: 'state', state: 'accepted',
@@ -225,9 +229,17 @@ async () => {
     const seated = new Set(heads.map(
         (head) => membershipOfHead(head).identity_id,
     ));
+    // A read serves each identity with its PII's presence.
+    const live = await deriveIdentityPiiOf(
+        db, new Set(derived.map((row) => row.id)),
+    );
+    const served = <T extends { id: Id }>(row: T) => ({
+        ...row, pii: live.has(row.id) ? 'held' : 'absent',
+    });
     assertEquals(
         sortById(parts.map((part) => part.body().toValue())),
-        sortById(derived.filter((row) => seated.has(row.id))),
+        sortById(derived.filter((row) => seated.has(row.id))
+            .map(served)),
     );
 
     for (const identity of derived) {
@@ -241,7 +253,7 @@ async () => {
         );
         if (seated.has(identity.id)) {
             assertStrictEquals(leaf.status, 200);
-            assertEquals(await leaf.json(), one);
+            assertEquals(await leaf.json(), served(one));
         } else {
             assertStrictEquals(leaf.status, 403);
             assertEquals(await leaf.json(), {

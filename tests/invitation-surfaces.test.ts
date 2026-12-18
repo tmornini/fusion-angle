@@ -238,6 +238,7 @@ function invitationRow(
         id: place.organization + ':<identity>',
         identity_id: '<identity>',
         identity_kind: 'person',
+        identity_pii: 'held',
         invitee_email: '<email>',
         ...(state === 'pending'
             ? {
@@ -468,6 +469,7 @@ Deno.test('the memberships view still joins the name, and a'
         id: name,
         identity_id: fx.ann,
         identity_kind: 'person',
+        identity_pii: 'held',
         invitee_email: ANN,
         invitee_name: ANN_NAME,
         organization_id: fx.organization,
@@ -648,13 +650,13 @@ Deno.test('the address joined is the live one, and an invitee'
     const name = membershipNameOf(fx.organization, fx.ann);
     const events = await deliveriesOf(fx.db, name);
     assertStrictEquals(events.length, 1);
-    const row = (address: Record<string, unknown>) => ({
+    const row = (joined: Record<string, unknown>) => ({
         at: AT,
         expires_at: EXPIRES_AT,
         id: name,
         identity_id: fx.ann,
         identity_kind: 'person',
-        ...address,
+        ...joined,
         latest_delivery: events[0],
         organization_id: fx.organization,
         state: 'pending',
@@ -669,17 +671,18 @@ Deno.test('the address joined is the live one, and an invitee'
         ), new Map()));
         return [...listed, item];
     };
-    assertEquals(await served(), [
-        row({ invitee_email: ANN }), row({ invitee_email: ANN }),
-    ]);
+    const held = (email: string) =>
+        row({ identity_pii: 'held', invitee_email: email });
+    assertEquals(await served(), [held(ANN), held(ANN)]);
     const changed = 'ann.lee@example.org';
     await piiReplaced(fx.db, fx.ann, piiOf(ANN_NAME, changed));
-    assertEquals(await served(), [
-        row({ invitee_email: changed }),
-        row({ invitee_email: changed }),
-    ]);
+    assertEquals(await served(), [held(changed), held(changed)]);
+    // A live slot without an address is held all the same;
+    // only a removed one is absent.
     await piiReplaced(fx.db, fx.ann, piiOf(ANN_NAME, ''));
-    assertEquals(await served(), [row({}), row({})]);
+    const bare = row({ identity_pii: 'held' });
+    assertEquals(await served(), [bare, bare]);
     await piiReplaced(fx.db, fx.ann, 'removed');
-    assertEquals(await served(), [row({}), row({})]);
+    const absent = row({ identity_pii: 'absent' });
+    assertEquals(await served(), [absent, absent]);
 });

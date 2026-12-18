@@ -4,9 +4,10 @@ import {
     type ClientRegistrationEntity,
     type ClientStatus,
     type Id,
-    type IdentityEntity,
     type IdentityPiiEntity,
+    type IdentityReadEntity,
     type MemberPii,
+    type PiiPresence,
 } from '../shared/types.ts';
 import {
     RequestError,
@@ -33,14 +34,26 @@ export function subscribeIdentityChanges(
     return identityChanges.subscribe(fn);
 }
 
+// One identity and its PII facet, as the identity detail
+// shows it.
+export type IdentityDetail = {
+    readonly identity: Identity;
+    readonly pii: MemberPii;
+};
+
+// The PII is read only when the identity's read says it is
+// held.
 export async function getIdentity(
     ctx: RequestContext,
     id: Id,
-): Promise<Identity> {
-    const entity = (await ctx.GET<IdentityEntity>(
+): Promise<IdentityDetail> {
+    const entity = (await ctx.GET<IdentityReadEntity>(
         `identities/${id}`,
     )).body().toValue();
-    return new Identity(entity);
+    return {
+        identity: new Identity(entity),
+        pii: await getMemberPii(ctx, id, entity.pii),
+    };
 }
 
 // The display name for a person identity whose PII is absent —
@@ -94,15 +107,16 @@ function serviceFacet(
 }
 
 // GET identities, then fill each person via nested
-// GET identities/:id/pii. Service rows stay unnamed
+// GET identities/:id/pii where its row says the PII is
+// held. Service rows stay unnamed
 // (serviceFacet(undefined)); an AI member has a service
 // identity, so it reads as a row too.
 export async function getIdentityRoster(
     ctx: RequestContext,
 ): Promise<IdentityRosterRow[]> {
-    const identities = (await ctx.GETCollection<IdentityEntity>(
-        'identities/',
-    )).map((m) => m.body().toValue());
+    const identities = (await ctx.GETCollection<
+        IdentityReadEntity
+    >('identities/')).map((m) => m.body().toValue());
     return Promise.all(identities.map(async identity =>
         identity.kind === 'service'
             ? {
@@ -113,17 +127,23 @@ export async function getIdentityRoster(
             : {
                 kind: 'person',
                 id: identity.id,
-                pii: await getMemberPii(ctx, identity.id),
+                pii: await getMemberPii(
+                    ctx, identity.id, identity.pii,
+                ),
             }));
 }
 
-// Nested facet only. 404 (absent), 410 (deleted), and 403
-// (not self, not admin) all surface as deleted —
-// the CALLER, not this adapter, decides the display.
+// Nested facet only. PII a read said is absent is never
+// asked for. Of held PII, 404 (absent), 410 (removed since
+// that read), and 403 (not self, not an organization
+// admin) all surface as deleted — the CALLER, not this
+// adapter, decides the display.
 export async function getMemberPii(
     ctx: RequestContext,
     id: Id,
+    presence: PiiPresence,
 ): Promise<MemberPii> {
+    if (presence === 'absent') return { deleted: true };
     try {
         const message = await ctx.GET<IdentityPiiEntity>(
             `identities/${id}/pii`,

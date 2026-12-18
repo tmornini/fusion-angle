@@ -483,6 +483,19 @@ export type IdentityEntityFields = { kind: IdentityKind };
 export type IdentityEntity =
     IdentityEntityFields & { id: Id };
 
+// Whether an identity's PII slot holds a live document, as
+// a read derives it from the slot's head when it serves:
+// a removed slot, or one never written, is 'absent'. A
+// reader asks for the PII only when it is 'held'.
+export type PiiPresence = 'held' | 'absent';
+
+// An identity as its reads serve it: the stored document
+// and its PII's presence, derived when served and never
+// stored.
+export type IdentityReadEntity = IdentityEntity & {
+    pii: PiiPresence;
+};
+
 // The person-PII facet, keyed by the shared identity id. A
 // separately-erasable row: erasing PII splices THIS row;
 // the identity, the member, and every member_id reference
@@ -1412,9 +1425,10 @@ export type InvitationInviterEntity = {
 };
 
 // A membership as the organization nest serves it: the
-// stored body and its identity's kind, derived when served
-// and never stored. A member is human if and only if that
-// kind is 'person'. A seat (accepted, removed) joins its
+// stored body, its identity's kind, and its identity's PII
+// presence, derived when served and never stored. A member
+// is human if and only if that kind is 'person'. A seat
+// (accepted, removed) joins its
 // person's live name and address; an invitation (pending,
 // declined, revoked) joins the address alone, and a
 // pending one its latest delivery, when one landed. An
@@ -1423,6 +1437,7 @@ export type InvitationInviterEntity = {
 // seat has one; every other read omits it.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
+    identity_pii: PiiPresence;
     invitee_name?: string;
     invitee_email?: string;
     profile?: Omit<MembershipProfileEntity, 'id'>;
