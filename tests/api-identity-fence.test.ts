@@ -1,18 +1,31 @@
 import {
+    assert,
     assertEquals,
+    assertExists,
+    assertNotEquals,
     assertStrictEquals,
 } from '@std/assert';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import { handleRequest } from '../api/api.ts';
+import {
+    handleRequest,
+    MEMBER_DETAIL_WRITES,
+} from '../api/api.ts';
+import { matchRoute, routes } from '../api/routes.ts';
+import { routePatternOf } from '../api/route-surface.ts';
+import { pathSegmentsOf } from '../api/path-segments.ts';
+import { wholeAnswerOf } from './fixtures/whole-answer.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
 import { canonicalPath } from '../api/message-pair.ts';
 import { credentialsPrefixFor } from
     '../api/derive-identity-spine.ts';
-import { organizationToken } from './token-fixtures.ts';
+import {
+    claimToken,
+    organizationToken,
+} from './token-fixtures.ts';
 import { seedOrganizationDocument } from
     './test-fixtures.ts';
 import {
@@ -41,6 +54,7 @@ const SELF_TREE =
 const SERVICE_KIND =
     'client registration requires a'
     + " kind-'service' identity";
+const INVITEE_ONLY = 'forbidden: only the invitee may accept';
 const REGISTRATION = {
     grant_types: 'client_credentials',
     redirect_uris: '',
@@ -67,10 +81,22 @@ function outside(method: string, path: string): string {
         + ' organization';
 }
 
+function seatedElsewhere(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' names an identity seated in another'
+        + ' organization, which it alone may change';
+}
+
 async function pairCount(
     db: MemoryDbAdapter,
 ): Promise<number> {
     return (await db.messagePairs.getAll()).length;
+}
+
+// The whole ledger, which an erasure changes without
+// changing its count.
+async function ledger(db: MemoryDbAdapter): Promise<string> {
+    return JSON.stringify(await db.messagePairs.getAll());
 }
 
 async function adminToken(org: string): Promise<string> {
@@ -81,6 +107,15 @@ async function memberToken(
     id: string, org: string,
 ): Promise<string> {
     return organizationToken(id, org);
+}
+
+function adminAToken(fx: World): Promise<string> {
+    return claimToken({
+        sub: fx.adminA,
+        organization: fx.organizationA,
+        organizations: [fx.organizationA],
+        roles: ['admin:' + fx.organizationA],
+    });
 }
 
 async function world(): Promise<World> {
@@ -143,6 +178,32 @@ async function call(
     }
     const parsed = JSON.parse(text) as { error?: string };
     return { status, error: parsed.error ?? '' };
+}
+
+// An answer whole: its status and its body, parsed when it
+// is JSON.
+type Answer = { readonly status: number; readonly body: unknown };
+
+async function answer(
+    db: MemoryDbAdapter,
+    method: string,
+    path: string,
+    token: string,
+    body?: unknown,
+): Promise<Answer> {
+    return answerOf(await handleRequest(
+        db, apiRequest({ method, path, token, body }),
+    ));
+}
+
+async function answerOf(response: Response): Promise<Answer> {
+    const text = await response.text();
+    const type = response.headers.get('content-type');
+    const json = type !== null && type.includes('json');
+    return {
+        status: response.status,
+        body: json ? JSON.parse(text) : text,
+    };
 }
 
 Deno.test('an organization admin cannot revoke a password'
@@ -347,43 +408,50 @@ type Hop = {
     readonly label: string;
     readonly method: string;
     readonly pathOf: (id: string) => string;
-    readonly body?: Record<string, unknown>;
+    readonly bodyOf?: (id: string) => Record<string, unknown>;
+    // An invitation's answer names the head it changes.
+    readonly latched?: true;
     readonly coMember: number;
     readonly coMemberError?: string;
 };
 
-Deno.test('an admin names only co-members on identity'
-    + ' routes', async () => {
-    const fx = await world();
-    const token = await adminToken(fx.organizationB);
-    const cred = generateIdentifier();
-    const rid = generateIdentifier();
-    const jti = generateIdentifier();
-    const rotate = generateIdentifier();
-    const revoke = generateIdentifier();
-    const provider = generateIdentifier();
-    const chain = generateIdentifier();
-    const etag = generateIdentifier();
-    const seatA = membershipNameOf(fx.organizationA, fx.memberA);
-    const seatB = membershipNameOf(fx.organizationB, fx.memberB);
-    const pii = {
-        name: 'Member B',
-        email: fx.memberBEmail,
-        phone: '',
-        bio: '',
+// The ids the hops name below an identity.
+type HopIds = {
+    readonly cred: string;
+    readonly rid: string;
+    readonly jti: string;
+    readonly rotate: string;
+    readonly revoke: string;
+    readonly provider: string;
+    readonly chain: string;
+    readonly etag: string;
+};
+
+function hopIds(): HopIds {
+    return {
+        cred: generateIdentifier(),
+        rid: generateIdentifier(),
+        jti: generateIdentifier(),
+        rotate: generateIdentifier(),
+        revoke: generateIdentifier(),
+        provider: generateIdentifier(),
+        chain: generateIdentifier(),
+        etag: generateIdentifier(),
     };
-    const tokenBody = {
-        action: 'issued',
-        chain_id: chain,
-        at: AT,
-    };
-    const providerBody = {
-        provider: 'local',
-        provider_subject: 'subject',
-        action: 'linked',
-        at: AT,
-    };
-    const hops: readonly Hop[] = [
+}
+
+// A request on each route and verb under identities/:id of
+// memberA or memberB, with a body that lands, and what B's
+// organization admin is answered for memberB. The erasure
+// is last, since it ends the PII the hops before it read.
+function identityHops(fx: World, ids: HopIds): readonly Hop[] {
+    const ownSeat = (id: string): string =>
+        id === fx.memberA
+            ? membershipNameOf(fx.organizationA, fx.memberA)
+            : membershipNameOf(fx.organizationB, id);
+    const ownEmail = (id: string): string =>
+        id === fx.memberA ? fx.memberAEmail : fx.memberBEmail;
+    return [
         {
             label: 'GET identity',
             method: 'GET',
@@ -394,7 +462,7 @@ Deno.test('an admin names only co-members on identity'
             label: 'PUT identity',
             method: 'PUT',
             pathOf: (id) => '/identities/' + id,
-            body: { kind: 'person' },
+            bodyOf: () => ({ kind: 'person' }),
             coMember: 200,
         },
         {
@@ -407,7 +475,12 @@ Deno.test('an admin names only co-members on identity'
             label: 'PUT pii',
             method: 'PUT',
             pathOf: (id) => '/identities/' + id + '/pii',
-            body: pii,
+            bodyOf: (id) => ({
+                name: 'Renamed',
+                email: ownEmail(id),
+                phone: '',
+                bio: '',
+            }),
             coMember: 200,
         },
         {
@@ -421,13 +494,14 @@ Deno.test('an admin names only co-members on identity'
             label: 'PUT credential',
             method: 'PUT',
             pathOf: (id) =>
-                '/identities/' + id + '/credentials/' + cred,
-            body: {
-                identity_id: fx.memberB,
+                '/identities/' + id + '/credentials/'
+                + ids.cred,
+            bodyOf: (id) => ({
+                identity_id: id,
                 kind: 'password',
                 status: 'revoked',
                 at: AT,
-            },
+            }),
             coMember: 201,
         },
         {
@@ -443,17 +517,24 @@ Deno.test('an admin names only co-members on identity'
             method: 'PUT',
             pathOf: (id) =>
                 '/identities/' + id + '/registration',
-            body: REGISTRATION,
+            bodyOf: () => REGISTRATION,
             coMember: 400,
             coMemberError: SERVICE_KIND,
+        },
+        {
+            label: 'DELETE registration',
+            method: 'DELETE',
+            pathOf: (id) =>
+                '/identities/' + id + '/registration',
+            coMember: 404,
         },
         {
             label: 'PUT token revocation',
             method: 'PUT',
             pathOf: (id) =>
                 '/identities/' + id
-                + '/token-revocations/' + rid,
-            body: { at: AT },
+                + '/token-revocations/' + ids.rid,
+            bodyOf: () => ({ at: AT }),
             coMember: 201,
         },
         {
@@ -467,8 +548,12 @@ Deno.test('an admin names only co-members on identity'
             label: 'PUT token',
             method: 'PUT',
             pathOf: (id) =>
-                '/identities/' + id + '/tokens/' + jti,
-            body: tokenBody,
+                '/identities/' + id + '/tokens/' + ids.jti,
+            bodyOf: () => ({
+                action: 'issued',
+                chain_id: ids.chain,
+                at: AT,
+            }),
             coMember: 201,
         },
         {
@@ -476,8 +561,8 @@ Deno.test('an admin names only co-members on identity'
             method: 'POST',
             pathOf: (id) =>
                 '/identities/' + id + '/tokens/'
-                + rotate + '/rotation',
-            body: {},
+                + ids.rotate + '/rotation',
+            bodyOf: () => ({}),
             coMember: 409,
         },
         {
@@ -485,8 +570,8 @@ Deno.test('an admin names only co-members on identity'
             method: 'POST',
             pathOf: (id) =>
                 '/identities/' + id + '/tokens/'
-                + revoke + '/revocation',
-            body: {},
+                + ids.revoke + '/revocation',
+            bodyOf: () => ({}),
             coMember: 404,
         },
         {
@@ -501,8 +586,13 @@ Deno.test('an admin names only co-members on identity'
             method: 'PUT',
             pathOf: (id) =>
                 '/identities/' + id + '/providers/'
-                + provider,
-            body: providerBody,
+                + ids.provider,
+            bodyOf: () => ({
+                provider: 'local',
+                provider_subject: 'subject',
+                action: 'linked',
+                at: AT,
+            }),
             coMember: 201,
         },
         {
@@ -520,7 +610,9 @@ Deno.test('an admin names only co-members on identity'
             pathOf: (id) =>
                 '/identities/' + id
                 + '/default-organization',
-            body: { organization_id: fx.organizationB },
+            bodyOf: () => ({
+                organization_id: fx.organizationB,
+            }),
             coMember: 403,
             coMemberError: SELF_TREE,
         },
@@ -543,8 +635,19 @@ Deno.test('an admin names only co-members on identity'
             method: 'GET',
             pathOf: (id) =>
                 '/identities/' + id + '/invitations/'
-                + (id === fx.memberA ? seatA : seatB),
+                + ownSeat(id),
             coMember: 403,
+        },
+        {
+            label: 'PUT invitation',
+            method: 'PUT',
+            pathOf: (id) =>
+                '/identities/' + id + '/invitations/'
+                + ownSeat(id),
+            bodyOf: () => ({ state: 'accepted', at: AT }),
+            latched: true,
+            coMember: 403,
+            coMemberError: INVITEE_ONLY,
         },
         {
             label: 'GET identity versions',
@@ -557,7 +660,7 @@ Deno.test('an admin names only co-members on identity'
             label: 'GET identity version',
             method: 'GET',
             pathOf: (id) =>
-                '/identities/' + id + '/versions/' + etag,
+                '/identities/' + id + '/versions/' + ids.etag,
             coMember: 404,
         },
         {
@@ -565,8 +668,7 @@ Deno.test('an admin names only co-members on identity'
             method: 'GET',
             pathOf: (id) =>
                 '/identities/' + id + '/invitations/'
-                + (id === fx.memberA ? seatA : seatB)
-                + '/versions/',
+                + ownSeat(id) + '/versions/',
             coMember: 403,
         },
         {
@@ -574,44 +676,542 @@ Deno.test('an admin names only co-members on identity'
             method: 'GET',
             pathOf: (id) =>
                 '/identities/' + id + '/invitations/'
-                + (id === fx.memberA ? seatA : seatB)
-                + '/versions/' + etag,
+                + ownSeat(id) + '/versions/' + ids.etag,
             coMember: 403,
         },
+        {
+            label: 'DELETE pii',
+            method: 'DELETE',
+            pathOf: (id) => '/identities/' + id + '/pii',
+            coMember: 204,
+        },
     ];
-    for (const hop of hops) {
+}
+
+async function hopResponse(
+    db: MemoryDbAdapter,
+    hop: Hop,
+    id: string,
+    token: string,
+): Promise<Response> {
+    const request = apiRequest({
+        method: hop.method,
+        path: hop.pathOf(id),
+        token,
+        body: hop.bodyOf?.(id),
+    });
+    return handleRequest(
+        db,
+        hop.latched === true
+            ? await invitationLatched(db, request)
+            : request,
+    );
+}
+
+async function hopAnswer(
+    db: MemoryDbAdapter,
+    hop: Hop,
+    id: string,
+    token: string,
+): Promise<Answer> {
+    return answerOf(await hopResponse(db, hop, id, token));
+}
+
+Deno.test('an admin names only co-members on identity'
+    + ' routes', async () => {
+    const fx = await world();
+    const token = await adminToken(fx.organizationB);
+    for (const hop of identityHops(fx, hopIds())) {
         const foreignPath = hop.pathOf(fx.memberA);
         const before = await pairCount(fx.db);
-        const foreign = await call(
-            fx.db, hop.method, foreignPath, token,
-            hop.body,
+        const foreign = await hopAnswer(
+            fx.db, hop, fx.memberA, token,
         );
-        assertStrictEquals(
-            foreign.status, 403, hop.label + ' foreign',
-        );
-        assertStrictEquals(
-            foreign.error,
-            outside(hop.method, foreignPath),
-            hop.label,
+        assertEquals(
+            foreign,
+            {
+                status: 403,
+                body: { error: outside(hop.method, foreignPath) },
+            },
+            hop.label + ' foreign',
         );
         assertStrictEquals(
             await pairCount(fx.db), before,
             hop.label + ' stored',
         );
-        const homePath = hop.pathOf(fx.memberB);
-        const home = await call(
-            fx.db, hop.method, homePath, token, hop.body,
+        const home = await hopAnswer(
+            fx.db, hop, fx.memberB, token,
         );
         assertStrictEquals(
             home.status, hop.coMember,
             hop.label + ' co-member',
         );
         if (hop.coMemberError !== undefined) {
-            assertStrictEquals(
-                home.error, hop.coMemberError, hop.label,
+            assertEquals(
+                home.body, { error: hop.coMemberError },
+                hop.label,
             );
         }
     }
+});
+
+// Each write `routes` offers under identities/:id, as
+// `<METHOD> <pattern>`, the shape of MEMBER_DETAIL_WRITES.
+function identityWrites(): readonly string[] {
+    const verbs = [
+        ['put', 'PUT'],
+        ['patch', 'PATCH'],
+        ['delete', 'DELETE'],
+        ['post', 'POST'],
+    ] as const;
+    return routes
+        .filter((row) =>
+            row.segments[0] === 'identities'
+            && row.segments[1] === ':id')
+        .flatMap((row) => verbs
+            .filter(([handler]) => row[handler] !== undefined)
+            .map(([, method]) =>
+                method + ' ' + routePatternOf(row)));
+}
+
+function writeOf(hop: Hop, id: string): string | undefined {
+    const match = matchRoute(
+        routes, pathSegmentsOf(hop.pathOf(id)),
+    );
+    return match === null
+        ? undefined
+        : hop.method + ' ' + routePatternOf(match.route);
+}
+
+// The hop that makes each write, in the table's order. A
+// write the table lacks fails by name.
+function writeHops(
+    hops: readonly Hop[],
+    id: string,
+): readonly { readonly write: string; readonly hop: Hop }[] {
+    const writes = identityWrites();
+    assert(writes.length > 0, 'routes offer no identity write');
+    for (const write of writes) {
+        assertExists(
+            hops.find((hop) => writeOf(hop, id) === write),
+            'the hop table makes no ' + write,
+        );
+    }
+    return hops.flatMap((hop) => {
+        const write = writeOf(hop, id);
+        return write !== undefined && writes.includes(write)
+            ? [{ write, hop }]
+            : [];
+    });
+}
+
+// A live session of memberA's, which her organization admin
+// writes while she is seated in A alone.
+async function seedLiveJti(fx: World, jti: string): Promise<void> {
+    const seeded = await answer(
+        fx.db, 'PUT',
+        '/identities/' + fx.memberA + '/tokens/' + jti,
+        await adminAToken(fx),
+        { action: 'issued', chain_id: generateIdentifier(), at: AT },
+    );
+    assertStrictEquals(seeded.status, 201, 'seed ' + jti);
+}
+
+type Standing =
+    | 'never'
+    | 'accepted'
+    | 'pending'
+    | 'declined'
+    | 'revoked'
+    | 'removed';
+
+// B's organization admin moves memberA's invitation to B.
+async function moveInB(
+    fx: World,
+    path: string,
+    token: string,
+    state: string,
+): Promise<void> {
+    const moved = await handleRequest(
+        fx.db, await invitationLatched(
+            fx.db, apiRequest({
+                method: 'PUT', path, token,
+                body: { state, at: AT },
+            }),
+        ),
+    );
+    assertStrictEquals(moved.status, 200, state);
+    await moved.body?.cancel();
+}
+
+async function inviteToB(fx: World): Promise<void> {
+    const mailed = mailHandler(alwaysSent);
+    const invited = await mailed.handle(fx.db, apiRequest({
+        method: 'POST',
+        path: '/organizations/' + fx.organizationB
+            + '/invitations/',
+        token: await adminToken(fx.organizationB),
+        body: {
+            email: fx.memberAEmail,
+            at: AT,
+            expiresAt: '2099-12-31T00:00:00.000000Z',
+        },
+    }));
+    assertStrictEquals(invited.status, 201, 'invite');
+    await invited.body?.cancel();
+    await mailed.mail.supervisor.settled();
+}
+
+// memberA, seated in A with two live sessions, and the
+// standing in B that `standing` names.
+async function memberAWorld(
+    standing: Standing,
+): Promise<{ readonly fx: World; readonly ids: HopIds }> {
+    const fx = await world();
+    const ids = hopIds();
+    await seedLiveJti(fx, ids.rotate);
+    await seedLiveJti(fx, ids.revoke);
+    const name = membershipNameOf(fx.organizationB, fx.memberA);
+    const adminPath = '/organizations/' + fx.organizationB
+        + '/invitations/' + name;
+    const admin = await adminToken(fx.organizationB);
+    if (standing === 'accepted' || standing === 'removed') {
+        await seedSeat(
+            fx.db, fx.organizationB, fx.memberA, 'member', AT,
+        );
+    }
+    if (
+        standing === 'pending' || standing === 'declined'
+        || standing === 'revoked'
+    ) {
+        await inviteToB(fx);
+    }
+    if (standing === 'declined') {
+        await moveInB(
+            fx,
+            '/identities/' + fx.memberA + '/invitations/' + name,
+            await memberToken(fx.memberA, fx.organizationA),
+            'declined',
+        );
+    }
+    if (standing === 'revoked') {
+        await moveInB(fx, adminPath, admin, 'revoked');
+    }
+    if (standing === 'removed') {
+        await moveInB(fx, adminPath, admin, 'removed');
+    }
+    return { fx, ids };
+}
+
+type WriteAnswer = Answer & {
+    readonly write: string;
+    readonly admin: string;
+    readonly stored: number;
+    readonly changed: boolean;
+};
+
+async function writeAs(
+    fx: World,
+    admin: string,
+    token: string,
+    write: string,
+    hop: Hop,
+): Promise<WriteAnswer> {
+    const count = await pairCount(fx.db);
+    const held = await ledger(fx.db);
+    const got = await hopAnswer(fx.db, hop, fx.memberA, token);
+    return {
+        write, admin, ...got,
+        stored: await pairCount(fx.db) - count,
+        changed: await ledger(fx.db) !== held,
+    };
+}
+
+Deno.test('an organization admin writes no other document'
+    + ' of a shared member', async () => {
+    const { fx, ids } = await memberAWorld('accepted');
+    const admins = [
+        ['A', await adminAToken(fx)],
+        ['B', await adminToken(fx.organizationB)],
+    ] as const;
+    for (const write of MEMBER_DETAIL_WRITES) {
+        assert(
+            identityWrites().includes(write),
+            write + ' is no route',
+        );
+    }
+    const refused = writeHops(identityHops(fx, ids), fx.memberA)
+        .filter(({ write }) => !MEMBER_DETAIL_WRITES.has(write));
+    assert(refused.length > 0, 'nothing is refused');
+    const answers: WriteAnswer[] = [];
+    const expected: WriteAnswer[] = [];
+    for (const { write, hop } of refused) {
+        for (const [admin, token] of admins) {
+            answers.push(
+                await writeAs(fx, admin, token, write, hop),
+            );
+            expected.push({
+                write, admin,
+                status: 403,
+                body: {
+                    error: seatedElsewhere(
+                        hop.method, hop.pathOf(fx.memberA),
+                    ),
+                },
+                stored: 0,
+                changed: false,
+            });
+        }
+    }
+    assertEquals(answers, expected);
+});
+
+Deno.test('an organization admin makes each member detail'
+    + ' write of a shared member', async () => {
+    for (const admin of ['A', 'B']) {
+        for (const write of MEMBER_DETAIL_WRITES) {
+            const { fx, ids } = await memberAWorld('accepted');
+            const token = admin === 'A'
+                ? await adminAToken(fx)
+                : await adminToken(fx.organizationB);
+            const found = writeHops(
+                identityHops(fx, ids), fx.memberA,
+            ).find((row) => row.write === write);
+            assertExists(found, write);
+            const made = await writeAs(
+                fx, admin, token, write, found.hop,
+            );
+            assert(
+                made.status >= 200 && made.status < 300,
+                write + ' by ' + admin + ': '
+                    + JSON.stringify(made),
+            );
+            assert(made.changed, write + ' changed nothing');
+        }
+    }
+});
+
+Deno.test("an organization admin edits a shared member's"
+    + ' details', async () => {
+    const { fx } = await memberAWorld('accepted');
+    const path = '/identities/' + fx.memberA + '/pii';
+    const tokenA = await adminAToken(fx);
+    const tokenB = await adminToken(fx.organizationB);
+    const turns = [
+        ['A', tokenA, tokenB],
+        ['B', tokenB, tokenA],
+    ] as const;
+    for (const [admin, writer, reader] of turns) {
+        const details = {
+            name: 'Named by ' + admin,
+            phone: '555-010' + admin,
+            bio: 'Written by ' + admin,
+        };
+        const put = await answer(fx.db, 'PUT', path, writer, {
+            ...details, email: fx.memberAEmail,
+        });
+        assertStrictEquals(put.status, 200, admin);
+        const read = await answer(fx.db, 'GET', path, reader);
+        assertStrictEquals(read.status, 200, admin);
+        const held = read.body as Record<string, unknown>;
+        assertEquals(
+            {
+                name: held['name'],
+                phone: held['phone'],
+                bio: held['bio'],
+                email: held['email'],
+            },
+            { ...details, email: fx.memberAEmail },
+        );
+        const before = await pairCount(fx.db);
+        const moved = await answer(fx.db, 'PUT', path, writer, {
+            ...details, email: 'elsewhere@b.test',
+        });
+        assertEquals(moved, {
+            status: 409,
+            body: { error: 'the address cannot be changed here' },
+        });
+        assertStrictEquals(await pairCount(fx.db), before);
+    }
+});
+
+Deno.test('she still writes them herself', async () => {
+    const { fx } = await memberAWorld('accepted');
+    const own = await memberToken(fx.memberA, fx.organizationA);
+    const pii = await answer(
+        fx.db, 'PUT', '/identities/' + fx.memberA + '/pii', own,
+        {
+            name: 'Her own name', email: fx.memberAEmail,
+            phone: '', bio: '',
+        },
+    );
+    assertStrictEquals(pii.status, 200);
+    const signOut = await answer(
+        fx.db, 'PUT',
+        '/identities/' + fx.memberA + '/token-revocations/'
+            + generateIdentifier(),
+        own, { at: AT },
+    );
+    assertStrictEquals(signOut.status, 201);
+});
+
+Deno.test('reads do not change', async () => {
+    const { fx } = await memberAWorld('accepted');
+    for (
+        const token of [
+            await adminAToken(fx),
+            await adminToken(fx.organizationB),
+        ]
+    ) {
+        const pii = await answer(
+            fx.db, 'GET', '/identities/' + fx.memberA + '/pii',
+            token,
+        );
+        assertStrictEquals(pii.status, 200);
+        assertStrictEquals(
+            (pii.body as { email: string }).email,
+            fx.memberAEmail,
+        );
+        const tokens = await handleRequest(fx.db, apiRequest({
+            method: 'GET',
+            path: '/identities/' + fx.memberA + '/tokens/',
+            token,
+        }));
+        assertStrictEquals(tokens.status, 200);
+        assertStrictEquals(
+            (await partBodiesOf(tokens)).length, 2,
+        );
+    }
+});
+
+// None of the operator's three open choices (signing a
+// member out everywhere, revoking their password, erasing
+// their PII) opens these: each hands one organization a way
+// to sign in as a person, or to end their session, in
+// another.
+Deno.test('a shared member\'s tokens and providers stay'
+    + ' closed', () => {
+    for (
+        const write of [
+            'PUT identities/:id/tokens/:jti',
+            'POST identities/:id/tokens/:jti/rotation',
+            'PUT identities/:id/providers/:eid',
+        ]
+    ) {
+        assert(identityWrites().includes(write), write);
+        assert(!MEMBER_DETAIL_WRITES.has(write), write);
+    }
+});
+
+Deno.test('a member learns nothing of where else a co-member'
+    + ' is seated', async () => {
+    const { fx, ids } = await memberAWorld('accepted');
+    const alone = generateIdentifier();
+    await seedPersonIdentity(fx.db, alone, {
+        name: 'Seated Once', email: 'seated-once@b.test',
+        phone: '', bio: '',
+    });
+    await seedSeat(fx.db, fx.organizationB, alone, 'member', AT);
+    const member = await memberToken(
+        fx.memberB, fx.organizationB,
+    );
+    const hops = identityHops(fx, ids);
+    // The identity and organization ids, each named by one
+    // stand-in as long as an id, so two paths compare.
+    const identity = 'I'.repeat(fx.memberA.length);
+    const organization = 'O'.repeat(fx.organizationA.length);
+    const named = new Map([
+        [fx.memberA, identity],
+        [alone, identity],
+        [fx.organizationA, organization],
+        [fx.organizationB, organization],
+    ]);
+    const refused = writeHops(hops, fx.memberA)
+        .filter(({ write }) => !MEMBER_DETAIL_WRITES.has(write));
+    assert(refused.length > 0, 'nothing is refused');
+    for (const { write, hop } of refused) {
+        const held = await ledger(fx.db);
+        const shared = await wholeAnswerOf(
+            await hopResponse(fx.db, hop, fx.memberA, member),
+            named,
+        );
+        const once = await wholeAnswerOf(
+            await hopResponse(fx.db, hop, alone, member),
+            named,
+        );
+        assertEquals(shared, once, write);
+        assert(
+            shared.status >= 400,
+            write + ' landed: ' + JSON.stringify(shared),
+        );
+        assertStrictEquals(
+            await ledger(fx.db), held, write + ' stored',
+        );
+    }
+});
+
+Deno.test('a pending invitation is no seat', async () => {
+    // What A's organization admin is answered for each write
+    // of memberA's, in a world where B never invited her.
+    async function writesOfAdminA(
+        standing: Standing,
+    ): Promise<readonly WriteAnswer[]> {
+        const { fx, ids } = await memberAWorld(standing);
+        const token = await adminAToken(fx);
+        const answers: WriteAnswer[] = [];
+        for (
+            const { write, hop } of writeHops(
+                identityHops(fx, ids), fx.memberA,
+            )
+        ) {
+            const made = await writeAs(fx, 'A', token, write, hop);
+            assertNotEquals(
+                made.body,
+                {
+                    error: seatedElsewhere(
+                        hop.method, hop.pathOf(fx.memberA),
+                    ),
+                },
+                standing + ' ' + write,
+            );
+            answers.push(made);
+        }
+        return answers;
+    }
+    const statuses = (answers: readonly WriteAnswer[]) =>
+        answers.map(({ write, status, stored, changed }) =>
+            ({ write, status, stored, changed }));
+    const alone = statuses(await writesOfAdminA('never'));
+    for (
+        const standing of [
+            'pending', 'declined', 'revoked', 'removed',
+        ] as const
+    ) {
+        assertEquals(
+            statuses(await writesOfAdminA(standing)), alone,
+            standing,
+        );
+    }
+});
+
+Deno.test("a service seated once is still its organization"
+    + " admin's", async () => {
+    const fx = await world();
+    const service = generateIdentifier();
+    await seedServiceIdentity(fx.db, service);
+    await seedSeat(
+        fx.db, fx.organizationA, service, 'member', AT,
+    );
+    const path = '/identities/' + service + '/registration';
+    const token = await adminAToken(fx);
+    const put = await answer(
+        fx.db, 'PUT', path, token, REGISTRATION,
+    );
+    assertStrictEquals(put.status, 201);
+    const before = await pairCount(fx.db);
+    const removed = await answer(fx.db, 'DELETE', path, token);
+    assertStrictEquals(removed.status, 204);
+    assert(await pairCount(fx.db) > before, 'stored nothing');
 });
 
 Deno.test('the identity nest is self-only', async () => {

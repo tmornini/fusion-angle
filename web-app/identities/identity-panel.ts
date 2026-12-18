@@ -39,6 +39,10 @@ import {
 import {
     IdentityDetailPresenter,
 } from '../app/presenters/index.ts';
+import {
+    HTTP_FORBIDDEN,
+    RequestError,
+} from '../../shared/http-errors.ts';
 
 // The panel the identities page opens an identity in, and
 // the container the open identity paints into.
@@ -323,6 +327,17 @@ async function onClick(e: MouseEvent): Promise<void> {
     }
 }
 
+// What the page says when a removal fails. Each 403 means
+// the removal is not this caller's, and the person can
+// always make their own.
+export function removeFailedWords(err: unknown): string {
+    return err instanceof RequestError
+        && err.status === HTTP_FORBIDDEN
+        ? 'You cannot remove this person\'s personal'
+            + ' information; they can.'
+        : 'Failed to remove PII';
+}
+
 async function performRemove(): Promise<void> {
     if (!currentId || !pageContainer || !lastLoaded) return;
     try {
@@ -334,7 +349,7 @@ async function performRemove(): Promise<void> {
             'deleteIdentityPii failed',
             'identities', err,
         );
-        showToast('Failed to remove PII', 'error');
+        showToast(removeFailedWords(err), 'error');
         // The next try names the newest head.
         rings?.ring();
         return;

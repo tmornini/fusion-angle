@@ -19,7 +19,7 @@ import {
 } from '../api/access-token.ts';
 import { nowEpochSeconds, nowUtc } from '../shared/types.ts';
 import { SESSION_TTL_SECONDS } from '../api/token-lifetimes.ts';
-import { devToken, FIXTURE_CREDENTIAL } from './token-fixtures.ts';
+import { claimToken, FIXTURE_CREDENTIAL } from './token-fixtures.ts';
 import { seedFixtureCredential } from './identity-fixtures.ts';
 import { seedRootAdmin } from './root-admin-fixture.ts';
 import { seedSeat } from './root-admin-fixture.ts';
@@ -43,6 +43,16 @@ const JAR_B_JTI = generateIdentifier();
 // fresh valid pair by the token-exchange or refresh grants —
 // 'sign out everywhere' is enforced at the gate AND on every
 // mint path, not just on direct gate traffic.
+
+// USER_1 is seated in ORGANIZATION_A alone, so its
+// organization admin writes her token documents.
+function adminOfA(): Promise<string> {
+    return claimToken({
+        organization: ORGANIZATION_A,
+        organizations: [ORGANIZATION_A],
+        roles: ['admin:' + ORGANIZATION_A],
+    });
+}
 
 async function tokenFor(sub: string): Promise<string> {
     const now = Math.floor(Date.now() / 1000) - 10;
@@ -132,7 +142,8 @@ async function seedMembershipPair(
 // revocation invisible to deriveTokenRevocationsFor once the
 // coarse gate reads it, silently admitting a signed-out
 // session. Nested PUT is admin-or-self (ROUTE_POLICY +
-// Region B); the writer is seedRootAdmin's 'XXZruirZyAOoRpNxaDnpSA'.
+// Region B); the writer is ORGANIZATION_A's organization
+// admin (adminOfA).
 async function seedTokenRevocationPair(
     db: MemoryDbAdapter,
     id: string,
@@ -143,7 +154,7 @@ async function seedTokenRevocationPair(
         db,
         'identities/' + identityId + '/token-revocations/' + id,
         { identity_id: identityId, at },
-        await devToken(),
+        await adminOfA(),
         operationIdHeader());
 }
 
@@ -154,10 +165,6 @@ async function memberDb(): Promise<MemoryDbAdapter> {
     await seedOrganizationDocument(db, ORGANIZATION_A, 'Acme');
     await seedMembershipPair(
         db, generateIdentifier(), ORGANIZATION_A, USER_1,
-        '2020-01-01T00:00:00.000000Z',
-    );
-    await seedSeat(
-        db, 'AjdvjuECVZEgZoFajaIEkg', USER_1, 'member',
         '2020-01-01T00:00:00.000000Z',
     );
     // The credential USER_1's tokens name, so only a
@@ -180,8 +187,8 @@ async function revokedDb(): Promise<MemoryDbAdapter> {
 // A live issued jti of USER_1's in the ledger, in `chainId`'s
 // refresh chain. Seeded via the PUT route (not a raw store
 // write, Phase 13 Task 9: the row plane no longer receives
-// writes at all) — memberDb already grants
-// 'XXZruirZyAOoRpNxaDnpSA' admin, the role this route needs.
+// writes at all) — by ORGANIZATION_A's organization admin,
+// the role this route needs.
 async function seedLiveJti(
     db: MemoryDbAdapter,
     jti: string,
@@ -191,7 +198,7 @@ async function seedLiveJti(
         jti, identity_id: USER_1,
         action: 'issued', chain_id: chainId,
         at: LIVE_JTI_ISSUED_AT,
-    }, await devToken(),
+    }, await adminOfA(),
         operationIdHeader());
 }
 
@@ -271,10 +278,6 @@ Deno.test(
             db, generateIdentifier(), ORGANIZATION_A,
             USER_1, '2020-01-01T00:00:00.000000Z',
         );
-        await seedSeat(
-            db, 'AjdvjuECVZEgZoFajaIEkg', USER_1, 'member',
-            '2020-01-01T00:00:00.000000Z',
-        );
         const actorJti = generateIdentifier();
         const iat = Math.floor(Date.now() / 1000) - 10;
         const subject = await tokenFor(USER_1);
@@ -293,7 +296,7 @@ Deno.test(
             action: 'revoked',
             chain_id: generateIdentifier(),
             at: nowUtc(),
-        }, await devToken(),
+        }, await adminOfA(),
             operationIdHeader());
         const res = await postToken(db, {
             grant_type: 'token-exchange',

@@ -69,7 +69,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '404',
@@ -146,7 +148,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '404',
@@ -6766,7 +6771,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '404',
@@ -6848,7 +6855,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '409',
@@ -7839,7 +7848,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '409',
@@ -7950,7 +7962,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
@@ -8036,7 +8051,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '412',
@@ -8118,7 +8135,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity other than yours: only the i'
-                    + 'nvitee reads or answers an invitation.',
+                    + 'nvitee reads or answers an invitation. An organizatio'
+                    + 'n admin is refused too when the identity is seated in'
+                    + ' another organization as well: no other identity may '
+                    + 'change this.',
             },
             {
                 code: '404',
@@ -8330,7 +8350,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
@@ -8416,7 +8439,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',
@@ -8502,7 +8528,9 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'The path names an identity other than yours that your r'
                     + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    + '. An organization admin is refused too when the ident'
+                    + 'ity is seated in another organization as well: no oth'
+                    + 'er identity may change this.',
             },
             {
                 code: '412',
@@ -8582,7 +8610,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names an identity outside your organization. O'
-                    + 'r your role is below organization admin.',
+                    + 'r your role is below organization admin. An organizat'
+                    + 'ion admin is refused too when the identity is seated '
+                    + 'in another organization as well: no other identity ma'
+                    + 'y change this.',
             },
             {
                 code: '412',

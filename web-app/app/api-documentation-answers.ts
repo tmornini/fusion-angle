@@ -24,6 +24,7 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
+import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
@@ -564,6 +565,20 @@ function unauthorizedOf(facts: Facts): AnswerRule | undefined {
         + ' again.');
 }
 
+// A write under identities/:id that MEMBER_DETAIL_WRITES
+// does not hold: the identity's own once it is seated in
+// another organization too.
+function seatedElsewhereOf(facts: Facts): string {
+    return facts.verb !== 'get' && facts.verb !== 'query'
+        && !MEMBER_DETAIL_WRITES.has(
+            facts.verb.toUpperCase() + ' ' + facts.pattern,
+        )
+        ? ' An organization admin is refused too when the'
+            + ' identity is seated in another organization as'
+            + ' well: no other identity may change this.'
+        : '';
+}
+
 // D18: a path the caller does not own, and the role a route
 // asks for.
 function forbiddenOf(facts: Facts): AnswerRule | undefined {
@@ -583,13 +598,14 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             + ' for that organization first.' + role);
     }
     if (facts.nest === IDENTITIES && facts.owned) {
+        const seated = seatedElsewhereOf(facts);
         if (
             facts.tier === 'member'
             && facts.row.segments.includes(MEMBERSHIP_ID)
         ) {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours: only the invitee'
-                + ' reads or answers an invitation.');
+                + ' reads or answers an invitation.' + seated);
         }
         if (facts.streams) {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
@@ -599,10 +615,11 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
         if (facts.tier === 'member') {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours that your role may not'
-                + ' act for, or one outside your organization.');
+                + ' act for, or one outside your organization.'
+                + seated);
         }
         return stated(HTTP_FORBIDDEN, 'The path names an identity'
-            + ' outside your organization.' + role);
+            + ' outside your organization.' + role + seated);
     }
     if (facts.tier === 'admin') {
         return stated(HTTP_FORBIDDEN, 'Your role is below'

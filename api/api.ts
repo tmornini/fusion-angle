@@ -103,7 +103,10 @@ import {
 } from '../shared/identifier.ts';
 import { parsedMembershipName } from
     '../shared/membership-name.ts';
-import { membershipOf } from './memberships.ts';
+import {
+    membershipOf,
+    membershipsOfIdentity,
+} from './memberships.ts';
 import {
     membershipNameRefusal,
     type ViewQuery,
@@ -425,6 +428,16 @@ const SELF_ONLY_TOKEN_ROUTES: ReadonlySet<string> = new Set([
     'PUT identities/:id/token-revocations/:rid',
     'POST identities/:id/tokens/:jti/rotation',
     'POST identities/:id/tokens/:jti/revocation',
+]);
+
+// The writes an organization admin makes for a member who
+// is also seated in another organization: the name, phone,
+// and bio, which every organization admin edits. The
+// address in that body is frozen for
+// every caller (`ADDRESS_FROZEN`). A route absent here is
+// that identity's own.
+export const MEMBER_DETAIL_WRITES: ReadonlySet<string> = new Set([
+    'PUT identities/:id/pii',
 ]);
 
 function finish(
@@ -831,6 +844,35 @@ async function dispatched(
                             + ' organization',
                     },
                     { status: HTTP_FORBIDDEN },
+                );
+            }
+            // An identity seated in another organization
+            // too is its own, but for MEMBER_DETAIL_WRITES.
+            // Pending, declined, revoked, and removed seats
+            // do not count. This binds an organization admin
+            // alone: a member's write is refused without a
+            // read of other seats, so its answer tells nothing
+            // of seats elsewhere. This does not close a seat
+            // accepted between this read and the write, nor
+            // undo what an organization admin wrote while
+            // the identity was seated with them alone.
+            if (
+                callerIsAdmin
+                && isWriteMethod(method)
+                && !MEMBER_DETAIL_WRITES.has(
+                    method + ' ' + routePattern,
+                )
+                && (await membershipsOfIdentity(
+                    adapter, pathIdentity,
+                )).some((seat) =>
+                    seat.organization_id !== organization)
+            ) {
+                return errorJson(
+                    'forbidden: ' + method + ' ' + pathname
+                        + ' names an identity seated in'
+                        + ' another organization, which it'
+                        + ' alone may change',
+                    HTTP_FORBIDDEN,
                 );
             }
         }
