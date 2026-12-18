@@ -524,24 +524,33 @@ export function assertStorableAddress(email: string): void {
     }
 }
 
-// A write gate's judgment of a name, already trimmed, that a
-// new document takes: the rule (shared/display-name.ts).
-export function assertNewName(name: string, refusal: string): void {
-    if (displayNameOf(name) === undefined) {
+// A rule of shared/display-name.ts: the text a door stores,
+// or undefined when the rule refuses it.
+type TextRule = (text: string) => string | undefined;
+
+// A write gate's judgment of text, already trimmed, that a
+// new document takes: a name, a phone, or a bio, by its rule.
+export function assertNewText(
+    text: string,
+    rule: TextRule,
+    refusal: string,
+): void {
+    if (rule(text) === undefined) {
         throw new ValidationError(refusal);
     }
 }
 
-// The same judgment of a name that replaces the one its
-// document holds. A held name may predate the rule, and a
-// write that keeps it lands, so it blocks no other field of
-// its document; any other name, '' among them, is judged.
-export function assertStorableName(
-    name: string,
+// The same judgment of text that replaces what its document
+// holds. Held text may predate the rule, and a write that
+// keeps it lands, so it blocks no other field of its
+// document; any other text, '' among them, is judged.
+export function assertStorableText(
+    text: string,
     held: string,
+    rule: TextRule,
     refusal: string,
 ): void {
-    if (name !== held) assertNewName(name, refusal);
+    if (text !== held) assertNewText(text, rule, refusal);
 }
 
 const IDENTITY_PII_BODY_KEYS: readonly string[] = [
@@ -554,12 +563,13 @@ export function validateIdentityPiiEntity(
     assertOnlyKeys(
         body, IDENTITY_PII_BODY_KEYS, 'IdentityPiiEntity',
     );
-    // A name is stored trimmed, as the address is normalized.
+    // The name, phone, and bio are stored trimmed, as the
+    // address is normalized.
     return {
         name: pickString(body, 'name').trim(),
         email: normalizedEmail(pickString(body, 'email')),
-        phone: pickString(body, 'phone'),
-        bio: pickString(body, 'bio'),
+        phone: pickString(body, 'phone').trim(),
+        bio: pickString(body, 'bio').trim(),
     };
 }
 
@@ -1868,7 +1878,9 @@ export function validateMembershipCreateBody(
         const ai = validateAiAgentDocumentBody(
             aiRaw as Record<string, unknown>,
         ).entity;
-        assertNewName(ai.name, AI_MEMBER_NAME_REFUSED);
+        assertNewText(
+            ai.name, displayNameOf, AI_MEMBER_NAME_REFUSED,
+        );
         return { kind, id, membership, ai };
     }
     assertOnlyKeys(
@@ -1893,7 +1905,9 @@ export function validateMembershipCreateBody(
     const service = validateServiceDocumentBody(
         serviceRaw as Record<string, unknown>,
     ).entity;
-    assertNewName(service.name, SERVICE_MEMBER_NAME_REFUSED);
+    assertNewText(
+        service.name, displayNameOf, SERVICE_MEMBER_NAME_REFUSED,
+    );
     return { kind, id, membership, service };
 }
 

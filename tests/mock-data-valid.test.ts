@@ -82,7 +82,11 @@ import {
 import { seededMockDb } from './mock-seed.ts';
 import { deriveIdentityPiiRows } from
     '../api/derive-identity-spine.ts';
-import { displayNameOf } from '../shared/display-name.ts';
+import {
+    bioOf,
+    displayNameOf,
+    phoneOf,
+} from '../shared/display-name.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { getWorkOrderEvents } from
     './fixtures/work-order-events.ts';
@@ -493,6 +497,19 @@ async () => {
     assert(counted > 0, 'no seeded AI or service member');
     for (const name of names) {
         assertStrictEquals(displayNameOf(name), name, name);
+    }
+});
+
+// The seed writes a person's phone and bio below the gate as
+// well, so every seeded one is pinned to the rule here.
+Deno.test('every seeded phone and bio is one its rule accepts',
+async () => {
+    const rows = await deriveIdentityPiiRows(await seededDb());
+    assert(rows.some((pii) => pii.phone !== ''), 'no seeded phone');
+    assert(rows.some((pii) => pii.bio !== ''), 'no seeded bio');
+    for (const { phone, bio } of rows) {
+        assertStrictEquals(phoneOf(phone), phone, phone);
+        assertStrictEquals(bioOf(bio), bio, bio);
     }
 });
 

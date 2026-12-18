@@ -5,7 +5,11 @@ import {
 import { refusalWordOf } from '../web-app/app/error-helpers.ts';
 import { HumanMember } from '../shared/types.ts';
 import { RequestError } from '../shared/http-errors.ts';
-import { PERSON_NAME_REFUSED } from '../shared/display-name.ts';
+import {
+    BIO_REFUSED,
+    PERSON_NAME_REFUSED,
+    PHONE_REFUSED,
+} from '../shared/display-name.ts';
 import { makeHumanMember } from './member-fixtures.ts';
 import { responseMessage } from './fixtures/response-message.ts';
 import type { HttpMessage } from
@@ -163,6 +167,28 @@ for (const [name, err, words] of CONTACT_WORDS) {
         );
     });
 }
+
+// A phone or a bio the rule refuses is named, with the rule
+// it broke, as the person reads it.
+Deno.test('a refused phone and a refused bio each say why', () => {
+    const refusal = (reason: string) => new RequestError(
+        reason + ' (/x)', 400, responseMessage({ error: reason }),
+    );
+    assertStrictEquals(
+        contactFailedWords(PHONE, refusal(PHONE_REFUSED)),
+        'Not saved: phone. A phone number is at most 40'
+            + ' characters on one line, with no formatting'
+            + ' characters.',
+    );
+    assertStrictEquals(
+        contactFailedWords(
+            { profile: ['title'], contact: ['bio'] },
+            refusal(BIO_REFUSED),
+        ),
+        'Saved: title. Not saved: bio. A bio is at most 2,000'
+            + ' characters, with no formatting characters.',
+    );
+});
 
 // The one reader of a refusal's words, the set-password
 // page's too: what the answer says, and never a throw.

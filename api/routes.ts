@@ -82,13 +82,18 @@ import {
     pickBoolean,
     pickNumber,
     assertStorableAddress,
-    assertStorableName,
+    assertStorableText,
     validateOrganizationEntity,
 } from './validators.ts';
 import {
     AI_MEMBER_NAME_REFUSED,
+    BIO_REFUSED,
+    bioOf,
+    displayNameOf,
     ORGANIZATION_NAME_REFUSED,
     PERSON_NAME_REFUSED,
+    PHONE_REFUSED,
+    phoneOf,
     SERVICE_MEMBER_NAME_REFUSED,
 } from '../shared/display-name.ts';
 import {
@@ -2620,15 +2625,14 @@ export async function postActualScoreDocumentOp(
 export const ADDRESS_FROZEN =
     'the address cannot be changed here';
 
-// The address and the name a PII slot holds: '' each when
-// its head is absent or a DELETE, else the head PUT's,
-// normalized.
+// What a PII slot holds: '' each when its head is absent or
+// a DELETE, else the head PUT's, normalized.
 function livePiiOf(
     id: Id,
     head: VisiblePair | null,
-): Pick<IdentityPiiEntity, 'email' | 'name'> {
+): Omit<IdentityPiiEntity, 'id'> {
     if (head === null || head.method === 'DELETE') {
-        return { email: '', name: '' };
+        return { name: '', email: '', phone: '', bio: '' };
     }
     return piiEntityOf(id, headDocumentOf(head));
 }
@@ -2645,11 +2649,12 @@ function livePiiOf(
 // Whatever lands in between, a PUT can land only the
 // address that read saw, or '' where it saw none. An
 // address that is no mailbox is 400 before any read, so
-// that answer says nothing of what is stored. A name is
-// judged last, against the one the slot holds; the gate
-// admits only the slot's self or an organization admin,
-// who may read it. '' is no name: a slot that holds it may
-// keep it, and no slot that holds a name is emptied.
+// that answer says nothing of what is stored. The name, the
+// phone, and the bio are judged last, each against what the
+// slot holds; the gate admits only the slot's self or an
+// organization admin, who may read it. '' is no name: a
+// slot that holds it may keep it, and no slot that holds a
+// name is emptied.
 export async function putIdentityPii(
     db: DbAdapter,
     id: Id,
@@ -2678,7 +2683,13 @@ export async function putIdentityPii(
     if (entity.email !== live.email) {
         throw new ApiError(ADDRESS_FROZEN, HTTP_CONFLICT);
     }
-    assertStorableName(entity.name, live.name, PERSON_NAME_REFUSED);
+    assertStorableText(
+        entity.name, live.name, displayNameOf, PERSON_NAME_REFUSED,
+    );
+    assertStorableText(
+        entity.phone, live.phone, phoneOf, PHONE_REFUSED,
+    );
+    assertStorableText(entity.bio, live.bio, bioOf, BIO_REFUSED);
     return postIdentityPiiDocumentOp(
         db, id, body, actor, messagePair,
     );
@@ -2788,7 +2799,7 @@ export async function putIdentityDocument(
 
 // An AI or service member's PUT: the family's miss first,
 // then a changed name is judged against the one the head
-// holds (assertStorableName).
+// holds (assertStorableText).
 function memberDocumentEdit(
     wiring: DocumentFamilyWiring,
     refusal: string,
@@ -2806,9 +2817,10 @@ function memberDocumentEdit(
             entityIdParam(wiring, params),
         );
         if (head !== null) {
-            assertStorableName(
+            assertStorableText(
                 pickString(withoutId(body), 'name').trim(),
                 pickString(headDocumentOf(head).body, 'name').trim(),
+                displayNameOf,
                 refusal,
             );
         }
@@ -3890,9 +3902,10 @@ async function putLiveOrganizationDocumentOp(
     messagePair: MessagePair | undefined,
 ) {
     const live = await deriveOrganization(db, param(p, 0));
-    assertStorableName(
+    assertStorableText(
         validateOrganizationEntity(withoutId(body)).name,
         live.name,
+        displayNameOf,
         ORGANIZATION_NAME_REFUSED,
     );
     return postOrganizationDocumentOp(
