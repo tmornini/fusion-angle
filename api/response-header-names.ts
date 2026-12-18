@@ -25,3 +25,7 @@ export const RESPONSE_HEADERS = {
     // This answer's own id, minted by the server.
     requestId: REQUEST_ID_HEADER,
 } as const;
+
+// Set here alone, so it stays out of RESPONSE_HEADERS: no
+// replayed sample holds a 429 or a 503.
+export const RETRY_AFTER_HEADER = 'retry-after';
