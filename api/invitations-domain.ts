@@ -118,6 +118,7 @@ import {
     type ViewQuery,
 } from './membership-gate.ts';
 import {
+    DELIVERIES_SEGMENT,
     lastAdminRefusal,
     membershipOfHead,
     membershipTransition,
@@ -1232,8 +1233,6 @@ function newPersonSiblings(
         },
     ];
 }
-
-export const DELIVERIES_SEGMENT = 'deliveries';
 
 // '/invitations/<membership-name>/deliveries/': where an
 // invitation's delivery events rest, one document a send.

@@ -32,6 +32,8 @@ import {
 
 export const MEMBERSHIPS_PATH = BODY_INDEXED_PATH;
 
+export const DELIVERIES_SEGMENT = 'deliveries';
+
 const MEMBERSHIP_BODY_KEYS: readonly string[] = [
     'id',
     'organization_id',
