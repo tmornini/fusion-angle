@@ -124,7 +124,12 @@ notification limits already set as well,
 `FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
 `FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
 `FA_NOTIFICATION_HEARTBEAT_SECONDS`; none has a default,
-and `compose.yaml` sets each for its `server`.
+and `compose.yaml` sets each for its `server`. It needs
+`FA_CLIENT_ADDRESS` already set too, where a caller's
+address is read: `socket` on a port clients reach
+directly, and `header:cf-connecting-ip` only behind
+Cloudflare. It has no default; `compose.yaml` sets it to
+`socket` for its `server`, and so does `./bin/develop`.
 
 `./bin/develop PORT --postgres mock-data|bootstrap`
 is the edit session. It `deno run`s the server
@@ -656,7 +661,22 @@ when asked.
   sender and the `Mail` built on it, with its test
   origin, for a test that reaches a mail door; await
   `mail.supervisor.settled()` before reading the sender
-  or the ledger), and `whole-answer.ts` (an answer as a
+  or the ledger), `display-names.ts` (the names every
+  name door's test reads, written with escapes so a
+  reader sees what each holds: `NAMES_ACCEPTED`, which
+  the one rule keeps, and `NAMES_REFUSED`, which it
+  refuses), `replay-pins-key-probe.ts` (a program that
+  installs the API documentation's replay pins under an
+  operator's signing key and prints `replaced` when they
+  set a throwaway key of 64 hex characters in its place,
+  `kept` otherwise, and never a key, for the pin that the
+  generator sets its own), `raw-request.ts` (one HTTP/1.1
+  request written by hand on a socket, for a pin of what
+  `fetch` will not send as given: a method in any case or
+  form, a request target in authority form, or bytes
+  without `fetch`'s own Accept-Encoding and
+  decompression; its read bounded by a deadline), and
+  `whole-answer.ts` (an answer as a
   caller receives it, its status, every header in order,
   and its body, a collection's parts each such an answer,
   with the values that name one transmission or one pair,
@@ -725,7 +745,11 @@ precondition answers 428 (RFC 6585 §3); and a deleted
 document — a DELETE head, or a state-`deleted` head in a
 lifecycle family — answers 410 Gone (RFC 9110 §15.5.11) on a read,
 after the fence; a retired instance also refuses its
-writes with 410.
+writes with 410; and a method the API cannot read as
+sent, DELETE, GET, HEAD, OPTIONS, POST, or PUT not in
+upper case, or CONNECT, TRACE, or TRACK in any case,
+answers 501 from the listener before anything else
+(RFC 9110 §9.1, §15.6.2).
 
 ### node:crypto scrypt
 
@@ -735,7 +759,7 @@ the import, not the algorithm: credentials written since the
 scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
 verification must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
-(`api/authentication.ts:2001`). `shared/password-hash.ts`
+(`api/authentication.ts:2054`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
 new passwords without touching the old ones.
 
@@ -755,9 +779,9 @@ the narrower `process\.` pattern silently clears, leaving a
 one-line false all-clear. The remaining nineteen are the
 English word: sixteen in comments and three in strings, the
 page keyword string `'flow, process,'` at
-`web-app/app/page-registry.ts:149` and two refusals that name
-the process, at `api/notification-hub.ts:75` and
-`web-app/app/api-documentation-answers.ts:993`.
+`web-app/app/page-registry.ts:148` and two refusals that name
+the process, at `api/notification-hub.ts:73` and
+`web-app/app/api-documentation-answers.ts:1137`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`
@@ -914,7 +938,13 @@ and the mail names `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
 required with a `provider:postmark` transport and is the
 one secret among them. Never log them, nor the
 compose passwords and URLs `bin/compose-lib` mints. The
-`listening` line names the transport's kind alone.
+`listening` line names the transport's kind, and under a
+provider the three streams as `mailStreams`:
+`FA_MAIL_STREAM_SIGN_UP`, `FA_MAIL_STREAM_INVITATION`,
+and `FA_MAIL_STREAM_PASSWORD_RESET` are each required
+with `provider:postmark`, refused beside an outbox, and
+no secret. `compose.yaml` and `bin/compose-lib` set none
+of the three, since both run an outbox.
 `FA_GIT_SHA` is required too — 40 lowercase hex, never
 defaulted — and logged on purpose as `gitSha`: it names
 a commit and is no secret. Neither is any of the three
@@ -924,7 +954,9 @@ notification limits `serve` reads,
 `FA_NOTIFICATION_HEARTBEAT_SECONDS`: each is required,
 never defaulted, and logged on purpose in the
 `listening` record, where the operator sees what an
-environment supplied.
+environment supplied. Nor is `FA_CLIENT_ADDRESS`: it is
+required, never defaulted, and logged on purpose as
+`clientAddress`.
 The product never creates a login and never handles a
 database password.
 

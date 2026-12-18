@@ -69,6 +69,13 @@ provider and refused at boot, when non-empty, beside an
 outbox; `FA_MAIL_FROM`, the sender's address, and so
 the sending domain; and `FA_PUBLIC_ORIGIN`, the origin
 every mailed link names, never the request's `Host`.
+Boot refuses an `FA_JWT_HMAC_SIGNING_KEY` under 32
+bytes of UTF-8 (`SIGNING_KEY_MIN_BYTES`,
+`server/postgres-gate.ts`) with `FA_JWT_HMAC_SIGNING_KEY
+must be at least 32 bytes`: RFC 7518 §3.2 asks an HS256
+key to be as long as its hash, and every sign-up link
+hands a stranger a token signed under a key derived from
+it (HKDF, `api/sign-up-links.ts`) to guess against.
 Boot refuses a `provider` that names no vendor
 (`MAIL_VENDOR_MISSING`) and a vendor the adapter does
 not know (`MAIL_VENDOR_UNKNOWN`), and each transport
@@ -77,9 +84,29 @@ and `outbox:`. It refuses a key its header cannot
 hold whole
 (`MAIL_API_KEY_MALFORMED`, naming no part of it): past
 the whitespace `Headers` trims from its ends, that
-header is printable ASCII, so no send throws on it. The
-`listening` line names the transport's kind and no
-other mail value.
+header is printable ASCII, so no send throws on it.
+Three more name the Postmark stream each purpose of a
+mail (`MailPurpose`, `api/mail.ts`) leaves on:
+`FA_MAIL_STREAM_SIGN_UP`, the sign-up link and the
+notice that an address already has an account;
+`FA_MAIL_STREAM_INVITATION`, an invitation and its
+Resends; and `FA_MAIL_STREAM_PASSWORD_RESET`, forgot
+password's link. They follow the key's rules: required
+with a provider, so an absent or empty one is `missing
+required env` naming it, and refused, when non-empty,
+beside an outbox (`MAIL_STREAM_SIGN_UP_REFUSED` and its
+two siblings, `server/mail-refusals.ts`). Only the
+provider adapter turns a purpose into Postmark's
+`MessageStream`, and every request names one, so
+Postmark's default stream, which cannot be deleted, is
+sent nothing, and one paused stream stops one purpose
+alone. A stream Postmark does not have refuses each mail
+sent on it, which boot cannot see, so all three exist at
+Postmark before a deploy names them. The `listening`
+line names the transport's kind and, under a provider,
+the three streams as `mailStreams`, which are no secret
+and which two swapped would misroute where only the
+operator sees; it names no other mail value.
 `serve` also requires the three notification limits,
 `FA_NOTIFICATION_STREAMS_PER_IDENTITY`,
 `FA_NOTIFICATION_STREAMS_PER_PROCESS`, and
@@ -98,9 +125,55 @@ from the stream carries the heartbeat's seconds as
 `Retry-After`, and the page waits at most 300 s
 for one, so a heartbeat above 300 makes the page
 ask again sooner than the server said.
-Optional `FA_TRUSTED_PROXY_HOPS`. Body over 1 MiB is 413
+`serve` requires `FA_CLIENT_ADDRESS`, where a caller's
+address is read (`clientAddressSourceOf`,
+`server/client-address.ts`): `socket`, the connection's
+peer, on a port clients reach directly (a local stack,
+`./bin/develop`, a test), or `header:cf-connecting-ip`,
+the header Cloudflare writes over whatever a client sent,
+in production, and only while every route to the service
+passes through Cloudflare: on any other route the client
+writes it. It has no default, since either would be
+wrong somewhere and silent: `socket` behind the edge
+makes every visitor one client, and the header on an
+open port lets anyone choose their own count. Boot
+refuses an absent one with `missing required env`, and
+any other value with `FA_CLIENT_ADDRESS must be socket
+or header:cf-connecting-ip`, so no one can name a header
+a client controls. It is no secret, and the `listening`
+record logs it as `clientAddress`. `Forwarded` and
+`X-Forwarded-For` are never read. `clientNetworkOf`
+turns the address into the two names a client is
+counted under: an IPv4 address, or one written in IPv6
+(`::ffff:203.0.113.7`), is its own `network` and `site`;
+an IPv6 address's `network` is its /64 and its `site`
+its /48; and an address that is absent, malformed, sent
+twice, or carries a port, a zone, or brackets is
+`unnamed` for both, one name for every such caller, so
+hiding an address gains nothing. The sign-in throttle
+counts by `network` alone, sign-up's day by both
+(`## KNOWN seams`). The site's `/status`, asked for JSON,
+adds `counted-as`, the `network` this caller is counted
+under, from the reading the throttle takes; it is
+answered before any count, so asking locks nobody out.
+`/api/status` names no caller.
+Body over 1 MiB is 413
 (`server/http-server.ts`
-`REQUEST_BODY_MAX_BYTES`). `serve` neither
+`REQUEST_BODY_MAX_BYTES`), and a body under
+`/api/authentication/` over 4 KiB is 413 too
+(`AUTHENTICATION_BODY_MAX_BYTES`, 4096 bytes), refused
+by the listener before the API sees it: a token or a
+password rides a header line and never the body, so a
+real body is far smaller, and what those doors store
+may be charged to no one's write budget. Ahead of every
+other refusal, the listener answers 501 `method not
+implemented` to a method the API could not read as it
+arrived (`readAsSent`): DELETE, GET, HEAD, OPTIONS,
+POST, or PUT not in upper case, which the Fetch
+`Request` it hands the API would upper-case, though a
+method is case-sensitive (RFC 9110 §9.1), and CONNECT,
+TRACE, or TRACK in any case, which a `Request` cannot
+carry. `serve` neither
 seeds nor applies DDL and takes no further
 argv; `seed` and `wipe` are the other two
 verbs of the same binary (wrappers:
@@ -171,6 +244,11 @@ provider serves:
 - Use a key scoped to this product: Postmark has no
   send-only token, so its key is the Server API token
   of a Postmark server of this product's own.
+- Create the three transactional streams the stream
+  variables name, `sign-up`, `invitation`, and
+  `password-reset` in production, on the one Postmark
+  server, and save the three variables in the web
+  service.
 - Take Postmark's data processing agreement: every
   mailed address goes to Postmark.
 - Know Postmark's retention, since its copy of each
@@ -180,6 +258,60 @@ provider serves:
   with an add-on).
   TODO.md's "Physical PII erasure — waits on its
   trigger" carries this copy.
+
+The release check. Before the deploy, the operator saves
+`FA_CLIENT_ADDRESS=header:cf-connecting-ip` and the three
+stream variables in the web service, and the three
+streams they name exist at Postmark. A missing variable
+stops the new build at boot, by name, before it serves
+anyone. After the deploy:
+
+1. Ask `/status` on the public host three ways:
+
+   ```bash
+   ask() { curl -s -H 'Accept: application/json' "$@" \
+       https://fusionangle.com/status; echo; }
+   ask                                        # here
+   ask -H 'X-Forwarded-For: 203.0.113.9' \
+       -H 'Forwarded: for=203.0.113.9' \
+       -H 'True-Client-IP: 203.0.113.9'       # forged
+   ask -H 'CF-Connecting-IP: 203.0.113.9'     # refused
+   ```
+
+   It passes when the first answer's `counted-as` names
+   the caller's own address (an IPv6 one as its /64) and
+   not `unnamed`; the second names the same; the third is
+   the edge's `error code: 1000`, its refusal of a request
+   that carries that header; and the first, run from
+   another network such as a phone's, names a different
+   one.
+2. Ask Render's own address for the site directly, past
+   Cloudflare (`curl --resolve`), and confirm it does not
+   serve it: where it does, a client that reaches it
+   writes its own `CF-Connecting-IP`, and
+   `header:cf-connecting-ip` is safe only while every
+   route to the service passes through Cloudflare.
+3. Within minutes of the deploy, send one mail of each
+   purpose to an address of the operator's own. A stream
+   Postmark lacks refuses each mail as it is sent, which boot
+   cannot see, and no answer changes: sign-up and forgot
+   password answer 202 either way, and an invitation still
+   lands. The log shows each as
+   `sent`, and Postmark shows each in its stream.
+4. Remove `FA_TRUSTED_PROXY_HOPS` from the web service,
+   if it is set: nothing reads it. Leave it until no
+   return to an earlier build is planned.
+
+Until the check passes, every visitor may be one client:
+were the header absent, each caller would be `unnamed`,
+so the whole site would share five sign-ins a minute and
+ten sign-ups a day, and only `/status` and the 429
+records' `counted-as` would say so. When they say so, no
+setting repairs it: `FA_CLIENT_ADDRESS` names no header
+but `cf-connecting-ip`, and `socket` behind the edge makes
+every visitor one client too. The operator deploys the
+previous build, which reads `FA_TRUSTED_PROXY_HOPS` (step
+4), while the route through the edge is fixed.
 
 `./bin/deploy` is the operator path. Compose
 keeps `:?required`; `./bin/deploy` mints before
@@ -717,7 +849,26 @@ organization (message-plane
 `/identities/:id/default-organization` document) if that
 organization is an accepted membership, else PRIMARY
 (earliest remaining join `at`, organization id on tie),
-else 403 — there is no global default.
+else 403 — there is no global default. A token exchange
+that names no organization is scoped there too, and one
+for a subject with no seat is 403 `subject is a member of
+no organization`, minting nothing (`grantTokenExchange`,
+`api/authentication.ts`). So the server alone says where
+a person lands: the browser names an organization only
+when its saved choice, or in recovery the request's own,
+is still a seat, and otherwise names none and reads its
+organization from the token
+(`postActiveOrganizationExchange`,
+`client/organization-session.ts`). A seat's `at` is
+its writer's, and never moves back: in
+`membershipTransition` (`api/memberships.ts`), which
+every move passes, a move dated before the head it
+follows lands with the head's date, and a retype keeps
+the date its seat began with, so no organization admin
+can make their seat a person's earliest. An earlier date
+is carried forward, not refused: two honest clocks
+differ, and a seat accepted with a date far ahead must
+still be removable.
 
 Roles are claims (`admin:O` / `member:O` baked from the
 accepted membership's `type` at mint). The gate projects
@@ -742,7 +893,19 @@ reaches the fence-exempt identity routes until its own
 bearer").
 Sign out sends logout-everywhere: one stamp for the
 identity, which ends its sessions in every cookie jar,
-each at its own next refresh.
+each at its own next refresh. The stamp's `at` is its
+writer's clock, and every token minted up to it is
+refused. It counts no later than its pair landed, by
+the ledger's clock, plus
+`SIGN_OUT_CLOCK_ALLOWANCE_SECONDS`, 5
+(`deriveTokenRevocationsFor`,
+`api/derive-identity-spine.ts`), so a stamp dated ahead
+refuses the identity's new tokens for at most five
+seconds after it lands. The gate does not refuse a
+stamp dated ahead, since the page's own Sign out sends
+the browser's clock, and a browser a few minutes fast
+would lose it. The GET serves the stamp as written;
+only the gate reads the bound.
 
 A session names the password credential it was born
 from. The access token and the refresh token each carry
@@ -752,7 +915,7 @@ exchange sets it from the code document's
 `credential_id`, which authorize wrote (`codeStateOf`):
 the credential sign-in verified, the one sign-in landed
 where it rehashed an older verifier, or the one a
-set-password redemption landed. Refresh and
+set-password or sign-up redemption landed. Refresh and
 token-exchange copy it from the verified token they are
 presented. No caller can write it, and no token
 document holds it. The refresh and exchange doors judge
@@ -775,8 +938,9 @@ never answered; a code refused so is the code door's
 one 401 (`invalid_grant`). So a set-password
 redemption and a sign-in that rehashes an older
 verifier each end the person's other sessions, and an
-organization admin's revocation of a credential ends
-every one, each at its next refresh or exchange; a code
+organization admin's revocation of the credential of a
+member seated with them alone ends every one, each at
+its next refresh or exchange; a code
 held from before any of them mints nothing. A
 redemption writes no token document to do it, and reads
 none. A gated page whose boot meets either refusal, at
@@ -803,20 +967,29 @@ reaches no other organization's documents. The
 **operator** is whoever holds `FA_POSTGRES_OWNER_URL` and
 `FA_JWT_HMAC_SIGNING_KEY` and runs `./bin/deploy`, the seed,
 and the wipe. The operator is not an identity, holds
-no token, and never acts over HTTP. Organizations come
-only from the operator's seed; no request creates one.
-A person identity comes from the seed or from an
-invitation: an organization admin's invitation to an
+no token, and never acts over HTTP. An organization
+comes from the operator's seed or from a sign-up: the
+redemption of a mailed sign-up link creates one
+organization, with no domain and no billing date, and
+seats its person there as its organization admin
+(`authorizeSignUp`, `api/authentication.ts`). No other
+request creates one. A person identity comes from the
+seed, from an invitation, or from a sign-up: an
+organization admin's invitation, or a redemption, for an
 address that no identity's live PII holds creates that
-person, under the global identity-creation hold
-(`## Identity and memberships`). An AI or a service
-identity comes from the memberships statement.
-`POST identities/`
-with a person body still mints an identity no view
-lists, which TODO.md's "A person identity is created
-only by its person, or by an invitation granted to its
-address, which its person names at first sign-in"
-retires. The identity fence admits an organization admin
+person, and a redemption for an address an invitation's
+person holds, one who has never had a password and
+holds no accepted seat, completes that person instead,
+keeping their pending invitations. Each takes the global
+identity-creation hold and reads the address's holder
+again under it (`landHoldingAddress`,
+`api/invitations-domain.ts`; `## Identity and
+memberships`). A redemption also writes its person's
+default organization, naming the new one, so they land
+there even where an older seat is earlier. An AI or a service
+identity comes from the memberships statement. No
+request creates an identity alone: `identities/` takes
+no POST (API.md, step 6). The identity fence admits an organization admin
 to co-members alone, so an invited person who holds no
 accepted seat is outside it, and the PII of one who
 never signed in is no caller's to remove: TODO.md's "No
@@ -844,7 +1017,51 @@ admits the request. Absent, orphan, and foreign answer
 the same 403, body `forbidden: <METHOD> <path> names an
 identity outside this organization`. Self stays self.
 The organization admin's `/` rows stay and reach only
-co-members and the claim organization. Path
+co-members and the claim organization.
+
+A shared member's account is their own. Once the path
+identity holds an accepted seat in an organization other
+than the claim organization, an organization admin may
+make one write under its `identities/:id`: `PUT
+identities/:id/pii`, the name, phone, and bio, which the
+operator ruled every organization admin edits for every
+member, a member seated elsewhere too
+(`MEMBER_DETAIL_WRITES`, `api/api.ts`). The address in
+that body is frozen for every caller, so no edit moves
+where a person's mail goes. Every other write there is
+the identity's own, and the organization admin's is 403
+`forbidden: <METHOD> <path> names an identity seated in
+another organization, which it alone may change`, in the
+fence, before the body is read: a token document, a
+provider link, a session's rotation or revocation, a
+sign-out stamp, a credential, the PII's DELETE, the
+identity, its registration, its default organization,
+and an invitation's answer. Without the rule the
+organization admin of one of a person's two
+organizations could mark as issued again a refresh token
+that rotation spent or a revocation killed, and mint as
+the person in the other organization; store a way of
+signing in as them; spend their refresh token; end their
+sessions everywhere; leave them no password; or end
+their account in every organization by removing their
+PII. Pending, declined, revoked, and removed seats do not
+count, and reads do not change. While the identity is
+seated in the claim organization alone, an organization
+admin there makes every write. The check binds an
+organization admin alone and asks that first: a plain
+member's write is refused as it always was, without a
+read of other seats, so its answer is the same for a
+shared identity and an unshared one and tells nothing of
+seats elsewhere. A write route added later under
+`identities/:id` is closed to the organization admin of
+a shared identity until it joins `MEMBER_DETAIL_WRITES`.
+The check reads and the write follows, so a seat
+accepted between them is not seen, and it does not undo
+what an organization admin wrote while the identity was
+seated with them alone (TODO.md). Who may sign a shared
+member out everywhere, revoke their password, or erase
+their personal information is the operator's to open,
+each one line in `MEMBER_DETAIL_WRITES`. Path
 `:organization-id` on an org-nested route must equal the
 claim org else 403. A membership name's organization
 half must equal the path's (403). Its identity half
@@ -968,9 +1185,12 @@ so a double submit is served the first one's invitation
 on every path; three such attempts answer 409
 `the invitation contended; retry`. The invitation counter,
 five an hour per organization and address
-(`INVITATION_MAIL_LIMIT`, `api/mail.ts`), answers 429
-before the statement. A pending invitation sent again
-stores nothing, mails nothing, and answers its head.
+(`INVITATION_MAIL_LIMIT`, `api/mail.ts`), and the
+organization's count of 24 hours (`## KNOWN seams`)
+answer 429 before the statement, or 503 where the count
+all young organizations share is spent. A pending
+invitation sent again stores nothing, mails nothing, and
+answers its head.
 After the commit the invitee is mailed: a set-password
 link where a ticket rode, which asks for a name where
 the stored one is blank, else a notice with the sign-in
@@ -1006,10 +1226,14 @@ latches the invitation, so a revoke that lands between
 that read and the event leaves one event on a revoked
 invitation and, where a ticket rode, one live ticket,
 which sets the invitee's own password from their own
-mailbox: no takeover.
+mailbox: no takeover. An invited person who has not set a
+password recovers a lost invitation by the organization
+admin's Resend, or by signing up with the address, which
+completes them; forgot password mails them nothing.
 
 Every gate that takes an address trims and lowercases it
-with `normalizedEmail` (`api/validators.ts`): the identity
+with `normalizedEmail` (`shared/mailbox.ts`, beside
+`isMailbox`): the identity
 PII entity, which the PII PUT and the invitation's new
 person both form; the invitation POST
 (`invitationFields`); and the sign-in username
@@ -1062,10 +1286,12 @@ DELETEd, or written empty, admits the empty address
 alone. Every refusal is one 409, `the address cannot be
 changed here`, for every caller. The name, phone, and
 bio stay editable. A person's PII can still be DELETEd,
-by an organization admin for any co-member (the route
-sits under the `/` rows of `ROUTE_POLICY`, and
-`authorizeIdentityPii` admits an organization admin
-for another identity), and a DELETE ends that person's
+by the person, or by an organization admin for a
+co-member seated in their organization alone (the route
+sits under the `/` rows of `ROUTE_POLICY`,
+`authorizeIdentityPii` admits an organization admin for
+another identity, and the identity fence refuses one
+seated elsewhere too), and a DELETE ends that person's
 sign-in, which finds a person by the address a live PII
 slot holds, until TODO.md's "A verified change of a
 person's address" ships. The Members detail page shows
@@ -1085,20 +1311,47 @@ every organization. A PUT that restates the kind
 answers as before, and a person's profile stays
 editable. Every other write of an identity document is
 a genesis: the seed, the members statement, the
-invitation's new person, and `POST identities/`.
+invitation's new person, and the sign-up redemption's.
 
 Forgot password is `POST authentication/password-tickets/`
 (`api/forgot-password.ts`), bearer-exempt and throttled
-as the other two doors are. A well-formed request is
+as the other three doors are. A well-formed request is
 answered 202 `{}` before anything is read; its work runs
 after, supervised, and lands a ticket and mails its link
-only where the address names a person with a live
-address. The work's one log line is `password ticket
-request`, holding the request id and an outcome
-(`no-match`, `not-landed`, `sent`, `refused`, or
-`unreachable`). No log line holds an address, a token,
+only where the address names a person with an account at
+a live address: a password credential of any status or an
+accepted seat (`personHasAccount`, `api/sign-up-links.ts`,
+the account of `addressStandingOf`). An address no one
+holds, a service's, and an invited person's who has set
+no password each land nothing and are mailed nothing. The
+work's one log line is `password ticket request`, holding
+the request id and an outcome (`no-match`, `not-landed`,
+`sent`, `refused`, or `unreachable`). No log line holds an address, a token,
 or a link: the link exists in one place, the message
 handed to the sender.
+
+Sign-up is `POST authentication/sign-ups/`
+(`api/sign-up-request.ts`), beside forgot password:
+bearer-exempt, throttled, POST alone, and the same body,
+`{ email }`, refused in the same words. A well-formed
+ask is answered 202 `{}` before anything is read, the
+same for every address, and its work runs after,
+supervised: it reads what the address is to sign-up
+(`addressStandingOf`, `api/sign-up-links.ts`) and sends
+one mail on the `sign-up` stream. An address that has
+an account gets a notice with the sign-in and
+forgot-password links and no token; any other gets a
+sign-up link, `/auth/set-password.html#sign-up=<token>`,
+good for 24 hours. Neither writes a row. The work's one
+log line is `sign-up request`, holding the request id,
+which mail went (`link` or `notice`), and the sender's
+outcome. No log line holds the address, the token, or
+the link. The link's token is signed with a key derived
+from `FA_JWT_HMAC_SIGNING_KEY` that signs nothing else,
+names a normalized mailbox, and is minted only for one
+(`isSignUpAddress`, `shared/sign-up-token-decode.ts`).
+Its redemption is the authorize method `sign-up`
+(API.md).
 
 A write through a view lands at `/invitations/`. The
 identity nest is self-only access to that same
@@ -1468,9 +1721,16 @@ dialog drawn in the panel, or a control moved and not
 saved, holds the paint alone, so a confirm names the
 newest head. A write refused with 412, where `reportFault`
 tells it, says "this changed since you opened it"; the
-ideas and organization saves toast only their own failure,
-and the member form's save says in words of its own which
-half landed (`web-app/app/human-save-words.ts`). A channel
+ideas save toasts only its own failure, and the member
+form's save says in words of its own which half landed
+(`web-app/app/human-save-words.ts`). The member form and
+the organization save say a 400's or a 429's reason as
+the server words it (`refusalSentenceOf`,
+`web-app/app/error-helpers.ts`), so a name the rule
+refuses and a day's writes spent each read as their own
+sentence, the second "Too much was written today, try
+again tomorrow."; any other answer reads as before. A
+channel
 has two inputs: this tab's own
 write, through `notify()`, which paints whether or not a
 stream is up, and the ring, which carries every write the
@@ -1491,24 +1751,152 @@ hears a write only through its own stream.
   its pair to them: its fenced request secrets hold the
   `Authorization: Basic` line, which is the spent token
   and the new password, and its fenced request body
-  holds the person's name. The token and the password
+  holds the person's name. A sign-up redemption adds
+  its pair the same way: its request secrets hold the
+  spent sign-up token, which names the address, beside
+  the new password, and its request body the person's and
+  the organization's names. The token and the password
   rest in no other column —
   `tests/api-shadow-ledger-auth.test.ts`,
   `tests/pg-fence.test.ts`,
   `tests/api-set-password.test.ts` ('no column fa_api
   reads holds the token, and no served answer carries a
-  verifier')
+  verifier'), `tests/api-sign-up.test.ts` ('no visible
+  column and no log line holds the token or the
+  password')
 - Single mint process — `server/boot.ts`
   (one process, not enforced)
-- Throttle is a global cap if `FA_TRUSTED_PROXY_HOPS`
-  is wrong; refresh/exchange unlimited. Forgot password
-  (`authentication/password-tickets/`) shares the
-  authorize limit per client address, and the mail adds
+- What is written in a UTC day is budgeted, in memory
+  (`api/write-budget.ts`). `servedDbAdapter`
+  (`api/db-backed.ts`) wraps the storage backend at
+  `executeLedger`, which every write passes, so everything
+  a server serves is counted, and the seed and the wipe,
+  which take a plain adapter, never are. A statement is
+  charged the rows it inserts and the bytes they keep,
+  both messages and their secrets, to each of its counts:
+  an organization's, `ORGANIZATION_WRITE_BUDGET`, 100,000
+  rows or 256 MiB, or `SMALL_WRITE_BUDGET`, 10,000 rows
+  or 32 MiB, while it is young, a sign-up having made it
+  less than `YOUNG_ORGANIZATION_DAYS`, 30, ago
+  (`isYoungOrganization`; the seed's never are), which
+  `organizationAccount` reads at its first charge of the
+  day and keeps for that day; and the requester's own,
+  `SMALL_WRITE_BUDGET`, one for its writes in every
+  organization and one for its sign-ins. A person's
+  statement that rings an organization is charged to that
+  organization and to the person's writes; one that rings
+  none, as a sign-in, a refresh, or an exchange does, to
+  the person's sign-ins, so spending one does not refuse
+  the other. A service is charged to the organization it
+  was made in, a removed service too, and to its own
+  writes or sign-ins, with no exemption for the roster.
+  The system identity, which authors what an anonymous
+  door writes, is charged nothing, since a budget there
+  would turn that door off for everybody. Every row is
+  charged before its insert, and what did not insert is
+  given back. A request's first statement alone can be
+  refused, and only by a count already spent; a later one
+  is charged and lands, so a request never stops halfway.
+  The refusal is 429 `too much was written today, try
+  again tomorrow` with `Retry-After`, the seconds to
+  midnight UTC, logged as `write budget spent` with the
+  count's key and what it spent. An organization past its
+  own budget still acts on its people: a statement whose
+  every row is a membership, a document under
+  `/identities/`, or a password ticket is charged and not
+  refused by the organization's count, so its
+  organization admin can remove the member who spent it,
+  and the requester's own count still binds them. What
+  happens once is charged and never refused: a ticket
+  spent, a formed revocation of the requester's own
+  tokens, a delivery record, and a ticket minted alone.
+  A reset by mail empties a spent sign-in count, once a
+  UTC day for each identity. The counts are two numbers
+  each, emptied at midnight UTC, and an organization's
+  age and whether an identity is a service are read once
+  a day. What the budget leaves open:
+
+  | Residual | What it costs |
+  |---|---|
+  | a restart | forgets the day's counts, so the bound in a day is each budget times one more than the restarts |
+  | a deploy | the old and new instances overlap while Render deploys, each with counts of its own; about 60 s, a figure nothing in this repository measures |
+  | forgot password | charged to no one: three asks an hour for an account's address (`FORGOT_MAIL_LIMIT`), each storing up to about 68 KiB of headers and address by the design's measure (`docs/superpowers/specs/stranger-sign-up-design.md`, Residuals), which no test pins |
+  | a person's own account | rows under `/identities/` and the roster are bounded by the person's count, not the organization's |
+  | the reset by mail | empties a spent sign-in count once a day, so a sign-in count can be spent twice |
+  | a session's holder | spends its owner's counts, their writes and their sign-ins, which refuses the owner's writes, or their sign-in, until midnight UTC or a restart |
+  | a repeat of a landed write | is 429 once its count is spent, where it would have answered 200 and stored nothing |
+  | Resends | pass an organization admin's spent count, up to the mail caps, since the delivery record and the ticket are never refused |
+
+  — `tests/write-budget.test.ts` ('a spent budget
+  refuses the next statement before it runs, by rows',
+  'Retry-After is the seconds to midnight UTC, and the
+  next day admits', 'sign-ins have a count of their
+  own', 'a member who spends a young organization\'s
+  day can still be removed', 'a thief cannot stop the
+  reset by mail')
+- Every caller whose address cannot be read is one
+  client, `unnamed` (`clientNetworkOf`,
+  `server/client-address.ts`): were the edge to stop
+  writing `CF-Connecting-IP`, the whole site would share
+  one sign-in throttle and one sign-up day, which only
+  `/status` and a listener 429's record (`counted-as`)
+  show. Refresh and exchange are not throttled; what
+  they store is bounded by the write budget's sign-in
+  count (above). Forgot
+  password (`authentication/password-tickets/`) shares
+  the authorize limit per client network, and the mail adds
   three caps an hour, which are forgot password's, the
   invitation's, and the resend's (`FORGOT_MAIL_LIMIT`,
   `INVITATION_MAIL_LIMIT`, `RESEND_MAIL_LIMIT`,
-  `api/mail.ts`). Each cap is per process, and each
-  counter holds at most `MAIL_COUNTER_MAX_KEYS` keys. A full counter
+  `api/mail.ts`). An organization's invitation mail,
+  Resends included, has a count of 24 hours besides:
+  fifty (`ORGANIZATION_MAIL_LIMIT`), or twenty for a
+  young organization (`YOUNG_ORGANIZATION_MAIL_LIMIT`),
+  one a sign-up made less than `YOUNG_ORGANIZATION_DAYS`,
+  30, ago, which its document's first row says, by its
+  requester and the server's stamp
+  (`isYoungOrganization`,
+  `api/derive-organizations.ts`); and all young
+  organizations share a hundred
+  (`YOUNG_TOTAL_MAIL_LIMIT`), whose spending answers 503
+  and logs `young organizations mail cap reached` with no
+  address. Plus tags make separate accounts, so without
+  the shared count the day's hundred sign-ups
+  (`SIGN_UP_TOTAL_MAIL_LIMIT`) could mail twenty strangers
+  each, 2,000 in all. Five sign-ups can spend the hundred and
+  stop every young organization's invitations for a day;
+  established organizations, sign-up, and resets go on
+  (TODO.md, "Lower the price of the young organizations'
+  shared mail count"). An invitation's counts for one
+  address are by the hour: five from one organization and
+  three Resends of one invitation, so an organization may
+  aim its whole day at one address: eight mails an hour,
+  and a young organization's twenty inside three hours.
+  Sign-up
+  (`authentication/sign-ups/`) shares the authorize
+  limit as well, and has two counts of 24 hours: three
+  asks for an address (`SIGN_UP_MAIL_LIMIT`), past which
+  it is 429, and a hundred for every address together
+  (`SIGN_UP_TOTAL_MAIL_LIMIT`), whose spending answers
+  503 `sign-up is unavailable, try again later` and logs
+  `sign-up mail cap reached` with the request id alone.
+  The door asks both at once, so a refusal spends
+  neither. Before the API sees an ask, the listener
+  reserves it in two counts of 24 hours of its own
+  (`signUpLimitsOf`, `server/throttle.ts`): ten for a
+  client's `network` (`SIGN_UP_CLIENT_LIMIT`) and thirty
+  for its `site` (`SIGN_UP_SITE_LIMIT`), so an IPv6 /48
+  spread over its /64s asks thirty at most. Both are
+  reserved in one step, so asks in flight together never
+  pass a limit, and both are given back unless the
+  answer is 202, so a refused ask spends nothing. The
+  listener answers the day's refusal as it answers the
+  minute's, 429 `too many requests`, so a caller cannot
+  tell which limit it met; the request's record names it,
+  `limit` `minute` or `day`, and adds `counted-as`
+  `unnamed` where the caller's address could not be
+  read. Each cap is per process, and a restart
+  empties every count. Each counter holds at most `MAIL_COUNTER_MAX_KEYS` keys. A full counter
   asked for a new key drops every expired stamp and, if
   no key emptied, the key admitted least recently, so an
   evicted key counts from none again: a flood of
@@ -1518,8 +1906,9 @@ hears a write only through its own stream.
   turns a door off for other keys; the mail goes to the
   address's holder alone —
   `tests/http-throttle.test.ts` ('forgot password shares
-  the authorize limit'), `tests/mail.test.ts` ('a full
-  counter evicts its stalest key')
+  the authorize limit', 'a request with no header shares
+  one count'), `tests/mail.test.ts` ('a full counter
+  evicts its stalest key')
 - Removed PII persists as superseded pairs in the
   owner-only ledger; `fa_api` reads none of them. A PUT
   that races a DELETE of the same PII can land only the
@@ -1575,9 +1964,9 @@ hears a write only through its own stream.
   at its next refresh or exchange. An access token
   minted before still passes the bearer gate until it
   expires (15 min), though it can no longer be
-  exchanged. An organization admin's revocation of a
-  person's password credential ends that person's
-  sessions so, in every cookie jar, and a sign-in that
+  exchanged. An organization admin's revocation of the
+  password credential of a person seated with them alone
+  ends that person's sessions so, in every cookie jar, and a sign-in that
   rehashes a `$pbkdf2-sha256$` verifier ends that
   identity's other sessions, once —
   `tests/api-set-password.test.ts` ('an organization
@@ -1602,7 +1991,10 @@ hears a write only through its own stream.
   refresh lifetime, do not reach it. What ends it is
   the logout-everywhere stamp, the credential it names
   replaced or revoked, or fifteen minutes with no
-  exchange —
+  exchange. What the renewals store is bounded: each is
+  charged to the person's sign-in count of the write
+  budget (above), so storage stops at 10,000 rows or 32
+  MiB a UTC day, and the renewal after that is 429 —
   `tests/api-set-password.test.ts` ('an access token
   still renews by exchange after its chain is revoked'),
   `tests/api-token-exchange-revocation.test.ts`
@@ -1648,15 +2040,21 @@ hears a write only through its own stream.
   forgot-password send cut short leaves the ticket
   landed and no mail sent, so the person asks again; an
   invitation's leaves no delivery event, which reads as
-  not delivered —
+  not delivered; a sign-up's leaves nothing, and the ask
+  stays counted —
   `tests/http-server.test.ts` ('close gives up after
   MAIL_DRAIN_MS')
 - Forgot password answers before any read, and its work
   runs after the answer on the one event loop, so work
-  that matched a person (a mint, a write, a send) finishes
-  later than work that matched none. The answer itself,
-  bytes and timing, does not depend on the address —
+  that matched an account (a mint, a write, a send)
+  finishes later than work that matched none. The answer itself,
+  bytes and timing, does not depend on the address.
+  Sign-up's door is the same, and its work's steps differ
+  by what the address is (TODO.md, "The sign-up door's
+  mail work shares the event loop") —
   `tests/api-forgot-password.test.ts` ('the answer is
+  formed before any read'),
+  `tests/api-sign-up-request.test.ts` ('the answer is
   formed before any read')
 - A set-password redemption refused at its first verdict
   pays no password hash, where a failed sign-in pays one
@@ -1666,7 +2064,22 @@ hears a write only through its own stream.
   same 401, whole —
   `tests/api-set-password.test.ts` ('every refused ticket
   answers sign-in\'s 401, whole, stores nothing, and
-  logs its kind')
+  logs its kind'). A refused sign-up link pays no hash
+  either, and takes one of three paths: a token refused
+  with no read, a used link after one, or an address with
+  an account after the reads of its standing —
+  `tests/api-sign-up.test.ts` ('every refused link
+  answers sign-in\'s 401, whole, and stores nothing
+  (free)', and the same '(unclaimed)')
+- Two addresses that look alike, or that differ only in
+  how Unicode composes them (NFC and NFD), are two
+  addresses, and so two accounts, at sign-up as at
+  sign-in: `normalizedEmail` (`shared/mailbox.ts`) trims
+  and lowercases and does nothing else. The operator
+  ruled that this stays. The trim and the lowercase are
+  pinned — `tests/api-sign-up-request.test.ts` ('a case
+  and space variant is mailed at the normalized
+  address')
 - A set-password link's fragment stays in the address bar
   and its history entry until the page's module strips it,
   and boot's session probe, the anonymous refresh at the
@@ -1674,8 +2087,17 @@ hears a write only through its own stream.
   no network, stops boot before the module runs, so the
   fragment stays until the page is left. It is never
   sent, since no request carries a fragment (RFC 3986
-  §3.5), and never logged — `scopeBootIfCredentialed`,
-  `web-app/app/app-boot.ts`; `init`,
+  §3.5), and never logged. A sign-up link's token
+  (`#sign-up=<token>`) waits the same way; the module
+  then leaves `#sign-up` alone in its place, so a reload
+  or Back reads as a spent sign-up link and shows its
+  refusal. A mailed link pasted into a tab that already
+  shows this page changes the fragment alone; the page
+  then opens that link as if it had loaded with it, the
+  token leaving the address bar first, and a fragment
+  change that carries no token changes nothing —
+  `scopeBootIfCredentialed`,
+  `web-app/app/app-boot.ts`; `init` and `withoutToken`,
   `web-app/auth/set-password.ts`
 
 [AUDIT-PLAN.md](AUDIT-PLAN.md) re-confirms each seam is still

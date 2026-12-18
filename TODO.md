@@ -353,21 +353,17 @@ processes" as a dependency.
   is a second writer). One request clock, read once
   at arrival and carried in the context: the edge
   stamps `performance.now()` at accept
-  (`server/http-server.ts:770`) while the api reads its
+  (`server/http-server.ts:873`) while the api reads its
   own after the body and mints `requestAt` there
   (`api/request-context.ts:88-105`); latency must be
   their difference, not a second clock. Every answer names
   its request: the edge's 413 and the throttle's 429
   are bare `jsonResponse`s with no `request-id`
-  (`server/http-server.ts:776-780`, `:854-858`), as is
+  (`server/http-server.ts:903-907`, `:429-433`), as is
   the 500 for a throw that escapes `handleRequest`,
   whose bare `catch` drops the error itself
-  (`server/http-server.ts:910-913`). An alert when
+  (`server/http-server.ts:1035-1038`). An alert when
   `/status` is not 200 or the error rate rises.
-  `FA_TRUSTED_PROXY_HOPS` set to Render's real hop
-  count. Closes KNOWN seam "Throttle is a global cap
-  if `FA_TRUSTED_PROXY_HOPS` is wrong; refresh/exchange
-  unlimited" (`tests/http-throttle.test.ts`).
   Rank: 1L · I · C3
 
 ## Critical functionality path
@@ -418,13 +414,14 @@ Each entry carries its oracle.
   and `POST organizations/:organization-id/record-types/`
   (`PRECONDITION_STATES.optional`). That POST's If-Match
   turns on its body: a create refuses it (400,
-  `api/routes.ts:4826`), and an edit demands it (428,
-  `api/routes.ts:980`). `forwarded` and `x-forwarded-for`
-  stay optional by nature: a proxy sets them, and the
-  server reads them only on the two sign-in paths that
-  `server/throttle.ts:12` names. They and `content-length`
-  are `transport` declarations
-  (`api/request-header-names.ts:44-47`), outside the
+  `api/routes.ts:4889`), and an edit demands it (428,
+  `api/routes.ts:1010`). `cf-connecting-ip` stays
+  optional by nature: the platform's edge sets it, and
+  the listener counts a client by it only where
+  `FA_CLIENT_ADDRESS` is `header:cf-connecting-ip`
+  (`server/client-address.ts`).
+  It and `content-length` are `transport` declarations
+  (`api/request-header-names.ts:43`, `:47`), outside the
   oracle. Oracle: no `endpoint` declaration answers
   `optional` for any request kind.
   Rank: 1 · I · C2
@@ -613,18 +610,21 @@ Each entry carries its oracle.
   `nowUtc()` (`client/identity-token-revocations.ts:17`),
   the gate checks it only as a timestamp
   (`validateIdentityTokenRevocationEntity`,
-  `api/validators.ts:656-671`), and every access token
+  `api/validators.ts:620-636`), and every access token
   with `iat <= revokedThrough` is refused
-  (`tokenRevocationReason`, `api/authentication.ts:815`;
+  (`tokenRevocationReason`, `api/authentication.ts:862`;
   `revokedThroughSeconds`, `api/access-token.ts:230`).
-  A device clock behind the server's leaves the token a
-  logout meant to end alive; one ahead refuses the
-  identity's next tokens until it catches up.
+  A device clock behind the server's leaves alive the
+  tokens issued in that gap; the cap in
+  `deriveTokenRevocationsFor`
+  (`api/derive-identity-spine.ts`) only narrows a stamp,
+  so it does not touch that. A stamp from a clock ahead
+  refuses new tokens for at most
+  `SIGN_OUT_CLOCK_ALLOWANCE_SECONDS` after it lands.
   Primary-organization resolution is the other decision
   a client-minted stamp drives
   (`docs/superpowers/specs/2026-09-25-state-by-put-design.md:361-362`).
-  The pair's own `response_at` is the one clock, as the
-  instant a token is issued already reads it. Oracle: a
+  The pair's own `response_at` is the one clock. Oracle: a
   revocation stamped by a skewed client still refuses
   every token issued before the server received it, and
   none issued after.
@@ -686,8 +686,9 @@ Each entry carries its oracle.
   Rank: 1L · II · C1
 - The wire token PUT re-arms a spent refresh jti.
   `PUT identities/:id/tokens/:jti`
-  (`api/routes.ts:4172`, the organization admin's tier,
-  fenced to co-members) takes any token state, so an
+  (`api/routes.ts:4239`, the organization admin's tier,
+  fenced to co-members seated in their organization
+  alone) takes any token state, so an
   organization admin's session can land
   `{ action: 'issued', chain_id, at }` over a spent or
   revoked jti,
@@ -758,6 +759,21 @@ Each entry carries its oracle.
   `FA_JWT_HMAC_SIGNING_KEY` with the wipe ends it.
   Oracle: an exchange subject whose `exp - iat` exceeds
   the access lifetime is refused, with no ledger read
+  Rank: 1L · II · C1
+- A spent refresh token an organization admin revived
+  earlier still refreshes, if someone kept it. No page
+  and no client verb writes a token document, but the
+  wire does: an organization admin may write one for a
+  member seated in their organization alone ("The wire
+  token PUT re-arms a spent refresh jti"). The identity
+  fence closes that write once the member holds an
+  accepted seat elsewhere too (`MEMBER_DETAIL_WRITES`,
+  `api/api.ts`), and closes nothing already written: a
+  token revived before the member joined elsewhere
+  refreshes, as that member, in every organization they
+  belong to. Oracle: a refresh token whose jti a caller
+  other than its identity marked issued again is refused
+  at its refresh.
   Rank: 1L · II · C1
 - XSS can use the refresh cookie from the page. The
   cookie is HttpOnly, SameSite=Strict, Path=
@@ -1023,7 +1039,7 @@ Each entry carries its oracle.
   `client/http-facade.ts:576-581`, through
   `exchangeOnce` into `exchange`, `:336-359`); a 429 —
   the throttle sends no `Retry-After`
-  (`server/http-server.ts:854-858`) and every verb but
+  (`server/http-server.ts:429-433`) and every verb but
   the stream throws it like any failure; a 502, 503, or
   504 to any verb but the stream; and an error
   body that is not JSON — `answered` reads every
@@ -1376,10 +1392,10 @@ measurement, and internal work.
   Rank: 2 · I · C1
 - A whitespace-only name passes the members page check
   (`web-app/members/index.ts:750` and `:794` test the
-  untrimmed value, then trim), and `validateServiceDocumentBody`
-  and `validateAiAgentDocumentBody` accept `''`
-  (`asString`, `shared/json-assert.ts:54`). Oracle: both
-  gates refuse an empty name, and the page checks the
+  untrimmed value, then trim), so the page sends it and
+  the server refuses it with the name rule's 400
+  (`AI_MEMBER_NAME_REFUSED`, `SERVICE_MEMBER_NAME_REFUSED`,
+  `shared/text-rules.ts`). Oracle: the page checks the
   trimmed values.
   Rank: 2 · I · C1
 - Create a new record instance at its first Save.
@@ -1474,6 +1490,49 @@ measurement, and internal work.
   while a refresh is in flight starts no second read
   beside it, and one read follows the first
   Rank: 2 · I · C1
+- A forgotten password's request is charged to no one.
+  Its body is bounded (`AUTHENTICATION_BODY_MAX_BYTES`,
+  `server/http-server.ts`), and its headers and address
+  only by the server's own limit on headers, so an ask
+  for an account's address stores what ARCHITECTURE.md
+  `## KNOWN seams` says, in the write budget's table,
+  three times an hour for each such address; an ask for
+  any other address, an invited person's who has set no
+  password among them, stores nothing. Refusing long
+  headers there (431, RFC
+  6585 §5) is the next step if it is ever used. Oracle:
+  a forgot-password ask whose headers pass a bound is
+  431 and stores nothing.
+  Rank: 2 · I · C1
+- Forgot password mails an account's address three
+  times an hour and has no count by the day
+  (`FORGOT_MAIL_LIMIT`, `api/mail.ts`), so anyone who
+  knows the address can have it sent 72 reset mails a
+  day. A client's own accounts, ten sign-ups a day
+  (`SIGN_UP_CLIENT_LIMIT`, `server/throttle.ts`), can
+  each be sent 72 and report them as unwanted, on the
+  `password-reset` stream every account's reset shares,
+  with no stranger mailed. A count by the day for an
+  address would cap the volume; it would not stop a
+  complaint. Oracle: a forgot ask for an address mailed
+  its day's count is refused and mails nothing.
+  Rank: 2 · I · C1
+- A tab in a bio is refused. `bioOf`
+  (`shared/text-rules.ts`) judges each line for
+  formatting characters, and a tab is a control
+  character, so a bio pasted with one is 400 `a bio is
+  at most 2,000 characters, with no formatting
+  characters`, which does not say why. Oracle: a PII PUT
+  whose bio holds a tab lands it as sent.
+  Rank: 2 · I · C1
+- An idea converted on a Pacific evening starts
+  tomorrow. `isoDateOnly` (`web-app/ideas/convert.ts`)
+  stamps the project's `start_date` and
+  `target_end_date` with `toISOString().slice(0, 10)`,
+  the UTC date. Oracle: a conversion at 18:00 in
+  `Pacific/Honolulu` starts on that day's local date, a
+  test under `tests/tz/`.
+  Rank: 2 · I · C1
 - A subscriber guards no read in flight. A ring starts
   a read of every page's list whatever is already in
   flight (`refresh`, `web-app/ideas/index.ts`; the
@@ -1509,6 +1568,67 @@ measurement, and internal work.
   another member that rings, release the response that
   predates it: the newcomer paints within a named time
   Rank: 2 · I · C2
+- The write budget is not one for everybody. Each
+  person writes up to 96 MiB a day of their own: 32 MiB
+  in their writes and 32 MiB in their sign-ins, which a
+  reset by mail empties once a day when spent
+  (`SMALL_WRITE_BUDGET`, `accountsOf`, `Day.forgive`,
+  `api/write-budget.ts`). A young organization's 32 MiB
+  refuses its people's other writes but not their rows
+  of the roster or under `/identities/`, so it adds only
+  what its services write: a service's statement is
+  charged to its organization and to its own count, and
+  the organization's refuses all its services together.
+  Ten sign-ups from one client, and the hundred people
+  the young organizations may invite in a day
+  (`YOUNG_TOTAL_MAIL_LIMIT`), each setting a password
+  from a mailbox that client reads, could write about
+  10.6 GiB that day in counted rows: 96 MiB for each of
+  110 people and 32 MiB for each of ten organizations.
+  That is a floor: the anonymous doors' rows are charged
+  to no one, and a restart forgets the day's counts. The
+  people's counts empty again each day. The log shows each one that
+  meets its budget (`write budget spent`). Oracle: what
+  one client can write in a day is bounded, whatever
+  organizations it makes and whomever they invite.
+  Rank: 2 · I · C2
+- A budget can be spent for someone. One member can
+  spend a young organization's day. A stolen session can
+  spend its owner's, which also refuses their sign-in
+  until midnight UTC or a restart (ARCHITECTURE.md's
+  write budget seam). Oracle: a member's or a session's
+  writes cannot refuse another's for the rest of the
+  day.
+  Rank: 2 · I · C2
+- Sign-up's day total is cheap to spend. `signUpTotal`,
+  a hundred asks a day for every address together
+  (`SIGN_UP_TOTAL_MAIL_LIMIT`, `api/mail.ts`), costs ten
+  IPv4 addresses or four IPv6 /48s about a minute to
+  spend (`SIGN_UP_CLIENT_LIMIT`, `SIGN_UP_SITE_LIMIT`,
+  `server/throttle.ts`), and the door then answers 503
+  to everyone for a day. Raising the total lets one
+  mailbox take more mail; the remedy the review named is
+  a rate rule at the edge for that one path. Oracle: one
+  client network or one site cannot spend more than a
+  stated share of the day's total.
+  Rank: 2 · I · C2
+- The minute throttle has no site key.
+  `AUTH_THROTTLE_LIMIT` counts by `network` alone
+  (`server/throttle.ts`), so every /64 of one IPv6 /48
+  is a client of its own, each with five a minute, where
+  sign-up's day counts the /48 as well
+  (`SIGN_UP_SITE_LIMIT`). Oracle: the /64s of one /48
+  share a bound at the throttled doors.
+  Rank: 2 · II · C1
+- Format characters pass `isMailbox`. Its shape
+  (`shared/mailbox.ts`) refuses whitespace and control
+  characters and admits format characters (Unicode
+  `Cf`), a zero-width joiner and a bidirectional
+  override among them, which the name rule refuses
+  (`shared/text-rules.ts`). Oracle: a decision, written
+  here, on whether a mailbox admits a format character,
+  and a test that pins it either way.
+  Rank: 2 · II · C1
 - The per-process stream cap is shared by every tenant.
   `FA_NOTIFICATION_STREAMS_PER_PROCESS` counts every
   organization's streams together
@@ -1519,6 +1639,18 @@ measurement, and internal work.
   with 429 and, after three, the stopped toast. Oracle:
   one organization's streams at the cap leave another
   organization's open answered 200
+  Rank: 2 · II · C2
+- A shared person's PII names its last writer. A read
+  of `identities/:id/pii` serves `requester-identity-id`,
+  the identity that wrote its head, and every
+  organization admin edits a member's name, phone, and
+  bio, a member seated elsewhere too
+  (`MEMBER_DETAIL_WRITES`, `api/api.ts`). So a read by
+  one of a person's organizations can name an
+  organization admin of the other, an identity it shares
+  no organization with. Oracle: a read of a shared
+  person's PII names no identity outside the reader's
+  organization.
   Rank: 2 · II · C2
 - Delete a pending invitation after `expires_at`. The
   stall is visible: the sent list hides an expired
@@ -1538,6 +1670,61 @@ measurement, and internal work.
   pending invitation has expired lands a pending one
   that is live, and mails it.
   Rank: 2 · I · C1
+- Plus tags and dots. `ada+1@` and `ada+2@`, and Gmail's
+  dotted spellings, are separate addresses here and one
+  mailbox there. One mailbox can therefore hold many
+  accounts, and receive three sign-up mails a day for
+  each spelling (`SIGN_UP_MAIL_LIMIT`, `api/mail.ts`):
+  up to ten from one client network
+  (`SIGN_UP_CLIENT_LIMIT`, `server/throttle.ts`), and
+  from many networks up to the day's total of a hundred
+  (`SIGN_UP_TOTAL_MAIL_LIMIT`). Folding them is each
+  provider's private rule, so guessing it would merge
+  people who are not the same. Open: what bounds the
+  mail one mailbox receives without folding.
+  Rank: 2 · II · C2
+- An invitation stores an address nobody has proved.
+  Sign-up does not, but an organization admin's
+  invitation writes a person with that address
+  (`postOrganizationInvitation`,
+  `api/invitations-domain.ts`), and the ledger keeps it,
+  past the PII's removal (SCHEMA.md `## PII removal is a
+  tombstone`). Oracle: an invitation to an address no
+  identity holds stores no person until the address's
+  holder proves it.
+  Rank: 2 · II · C2
+- Invitation timing. An invitation to a new address
+  writes three more rows than one to a known person, so
+  a patient organization admin could time the difference
+  (`docs/superpowers/specs/first-sign-in-design.md`,
+  "Two residuals"). Any stranger can be that
+  organization admin, since a sign-up makes one. Oracle:
+  an invitation's answer takes the same time whether or
+  not its address names a person.
+  Rank: 2 · II · C2
+- A page on another origin can spend a visitor's sign-in
+  minute. Its form can POST to an authentication door,
+  and each such request is refused 400 for want of
+  `Operation-ID`, but the listener counts it first
+  (`isAuthThrottlePath`, `server/throttle.ts`), so a
+  page that sends five locks the visitor's network out
+  of sign-in for a minute. Oracle: a request the API
+  refuses at its gate spends no place in the minute.
+  Rank: 2 · II · C2
+- The sign-up door's mail work shares the event loop. It
+  runs after the 202 beside other requests, and its
+  steps differ by what the address is
+  (`signUpMailOutcome`, `api/sign-up-request.ts`): a
+  link is minted and signed, a notice is not. On a real
+  database the 202 does not separate the cases; a burst
+  of three asks beside other requests does, faintly
+  (about 34 bursts a case, by one review's probe, pinned
+  by no test), and an address allows one
+  burst a day (`SIGN_UP_MAIL_LIMIT`). Forgot password's
+  door tells more (ARCHITECTURE.md `## KNOWN seams`).
+  Oracle: the work's steps are the same whatever the
+  address.
+  Rank: 2 · II · C2
 - Idea-create toasts an incomplete submit; convert
   still sets `btn.disabled` — two forms, one
   directory, opposite validation voices
@@ -1603,6 +1790,14 @@ measurement, and internal work.
   head each of the three doors writes holds the same
   keys, and `GET identities/:id/pii` answers an `id` for
   a person an invitation minted
+  Rank: 2 · III · C1
+- A phone or a bio of invisible characters alone is
+  accepted. `phoneOf` and `bioOf`
+  (`shared/text-rules.ts`) refuse formatting characters
+  but, unlike `displayNameOf`, ask for no visible one,
+  so a phone of one braille blank (U+2800) stores and
+  shows as empty. Oracle: a phone or a bio that is not
+  empty and holds no visible character is 400.
   Rank: 2 · III · C1
 - A double-click's second press under an open panel
   re-fits the camera under Auto Fit. The panel callback
@@ -1757,14 +1952,16 @@ measurement, and internal work.
   is one key per browser profile; boot prefers it
   over the signing-in identity's stored default when
   that identity is a member there
-  (`resolveActiveOrganization`,
-  `client/organization-session.ts:66-80`;
-  `web-app/app/app-boot.ts:177-185`), and sign-out
+  (`postActiveOrganizationExchange`,
+  `client/organization-session.ts`;
+  `web-app/app/app-boot.ts:163-167`), and sign-out
   leaves it, so after a Wayne member signs out, Tony
   Stark (default Stark) lands in Wayne (walk 2 V6 and
   G48). A key naming an organization the
-  identity is not in is already discarded (the 403
-  retry, `app-boot.ts:265-273`). Store the identity id
+  identity is not in is already passed over: the
+  exchange then names none, and a refresh that names it
+  is asked again without it on a 403 (the 403 retry,
+  `app-boot.ts:278-290`). Store the identity id
   beside the organization id (or name the key per
   identity) and ignore a choice another identity
   saved. Oracle: a red Layer 1 pin, 'a persisted
@@ -1934,6 +2131,27 @@ measurement, and internal work.
   frees one, and a tab stopped by any other failure
   still names reload
   Rank: 2 · V · C1
+- Pages whose fixed words mis-word a write-budget 429.
+  `web-app/members/index.ts`,
+  `web-app/organization/index.ts`,
+  `web-app/ideas/convert.ts`, `web-app/auth/index.ts`,
+  and `web-app/auth/set-password.ts` answer a 429 in
+  words of their own, and the "Failed to …" toasts
+  (`reportFault`, `web-app/app/error-helpers.ts`) set
+  the refusal after the gesture's name, where the member
+  form and the organization save say its reason
+  (`refusalSentenceOf`). Oracle: each of those pages,
+  given 429 `too much was written today, try again
+  tomorrow`, says that the day's writes are spent.
+  Rank: 2 · V · C1
+- `reportFault` toasts show the API URL. A
+  `RequestError`'s message is the answer's `error` and
+  then the request's URL in parentheses (`answered`,
+  `client/http-facade.ts`), and the toast `reportFault`
+  shows (`web-app/app/error-helpers.ts`) holds that
+  message whole. Oracle: a toast for a refused request
+  names no URL.
+  Rank: 2 · V · C1
 - DELETE cascade. No one policy says what a delete does
   to the documents that name the deleted one. Four
   references refuse the delete today (the last
@@ -1961,17 +2179,26 @@ measurement, and internal work.
   identities and then reads each one's PII history in
   turn: 1 + N sequential reads. It runs twice per
   attempt, the second time inside the transaction under
-  the global identity-creation hold, which every
-  invitation waits on; on the memory backend that
-  transaction also stalls every other operation.
-  Measured on the memory backend, one scan: 100
-  identities 1.3 ms, 1,000 identities 43.5 ms, 5,000
-  identities 593.5 ms. Trigger: a ledger of 1,000
+  the global identity-creation hold
+  (`landHoldingAddress`), which every invitation and
+  every sign-up redemption waits on; on the memory
+  backend that transaction also stalls every other
+  operation. Measured on the memory backend, one scan:
+  100 identities 1.3 ms, 1,000 identities 43.5 ms,
+  5,000 identities 593.5 ms. On a local Postgres, timed
+  once by hand and pinned by no test, the hold is held
+  about 0.31 ms an identity: 14 ms at 27 identities, 300
+  ms at 1,000, 775 ms at 2,500, so about 100,000
+  identities would reach the 30 s statement
+  timeout (`STATEMENT_TIMEOUT_MS`,
+  `server/postgres-gate.ts`). Sign-up adds a public
+  door into that queue. Trigger: a ledger of 1,000
   identities, or an invitation's p95 over one second,
-  whichever comes first. Smallest fix: one batched read
-  of the PII heads, or an index of live addresses.
-  Oracle: the reads an invitation makes to find the
-  holder do not grow with the identity count.
+  whichever comes first. Smallest fix: find who holds
+  an address in one statement, a batched read of the
+  PII heads or an index of live addresses. Oracle: the
+  hold's time does not grow with the number of
+  identities.
   Rank: 2 · XII · C1
 - Cachability — the static server serves hashed names
   under `HASHED_CACHE_CONTROL` and gzip sidecars, and
@@ -2064,6 +2291,15 @@ measurement, and internal work.
   returns and a small `drainMs`, `close()` resolves, the
   process lives, and the pool is ended
   Rank: 2L · I · C1
+- Set a maximum length for a new password. Set-password
+  and sign-up refuse a password under 15 characters
+  (`NEW_PASSWORD_MIN_LENGTH`, `shared/password-hash.ts`)
+  and bound none above, and sign-in bounds none, so a
+  password as long as the server's 64 KiB of headers is
+  hashed with scrypt at each attempt. Oracle: a password
+  over a stated bound is 400 before any hash, at
+  set-password, sign-up, and sign-in.
+  Rank: 2L · I · C1
 - The page never notices a stream that goes silent
   without ending. The heartbeat tells the keeper only
   that its stream is established, and the keeper does
@@ -2077,28 +2313,42 @@ measurement, and internal work.
   multiple of the interval is ended by the keeper and
   reopened
   Rank: 2L · I · C2
-- Cap mail per organization, and handle bounces. The
-  mail's caps count per address asked for
-  (`FORGOT_MAIL_LIMIT`), per organization and address
-  (`INVITATION_MAIL_LIMIT`), and per invitation
-  (`RESEND_MAIL_LIMIT`), each per process
-  (`api/mail.ts`), so an organization admin can mail
-  every address they type, five times an hour each, and
-  no bounce is heard: an address the provider later
-  reports undeliverable stays invitable, and the sending
-  domain's reputation, which every tenant's mail
-  shares, carries what one tenant sends. A cap per
-  organization bounds the volume; bounce handling, by
+- Handle bounces. No bounce is heard: an address the
+  provider later reports undeliverable stays invitable,
+  and the sending domain's reputation, which every
+  tenant's mail shares, carries what one tenant sends.
+  The mail's counts (`api/mail.ts`) bound the volume and
+  do not rule out a pause: Postmark requires a bounce
+  rate under 10% and a spam complaint rate under 0.1%,
+  and a hundred bounces in a day stay under 10% only if
+  more than 900 other mails leave. Bounce handling, by
   Postmark's webhook or by polling, is unbuilt; its
   vendor, the operator's open decision in the first
   sign-in design
   (`docs/superpowers/specs/first-sign-in-design.md`,
-  "The operator's decisions", item 1), is now Postmark,
-  the one the provider adapter speaks. Oracle: an
-  organization past its hourly cap answers 429 for a
-  new address, and a bounce the provider reports lands
-  a delivery event the sent list shows.
+  "The operator's decisions", item 1), is Postmark, the
+  one the provider adapter speaks. Oracle: a bounce the
+  provider reports lands a delivery event the sent list
+  shows.
   Rank: 2L · I · C2
+- A used sign-up link can live again after a wipe. The
+  wipe erases the used mark
+  (`/authentication/sign-up-links/<jti>`, SCHEMA.md `##
+  Secrets`), and the link's signature still holds if
+  `FA_JWT_HMAC_SIGNING_KEY` was not changed with it, as
+  AGENTS.md's "Operator seed and wipe" already requires.
+  Oracle: a sign-up link minted before a wipe does not
+  redeem after it, under the same key.
+  Rank: 2L · II · C1
+- Refuse `client_credentials` and refresh for a client
+  with no seat. `grantClientCredentials`
+  (`api/authentication.ts`) mints for a service whatever
+  seats it holds (`subjectClaims`), so a service every
+  organization removed still signs in, holding no
+  organization. Oracle: `client_credentials` and a
+  refresh for a client with no accepted seat are 400
+  `client holds no seat` and mint nothing.
+  Rank: 2L · II · C1
 - Billing (`web-app/billing/`)
   Rank: 3 · I · C3
 - No route removes the PII of an invitee who never
@@ -2117,6 +2367,58 @@ measurement, and internal work.
   by the organization admin who invited them or by the
   operator, and after its removal no `fa_api` read
   holds the address.
+  Rank: 3 · II · C1
+- A provider link written while its person was one
+  organization's alone stays. Only a caller holding
+  `admin` may PUT `identities/:id/providers/:eid`
+  (`ROUTE_POLICY`, `api/authorization.ts`; the member
+  tier has no row for it), and the route has no DELETE.
+  An organization admin may write one for a member
+  seated in their organization alone, and the identity
+  fence closes that write once the member holds an
+  accepted seat elsewhere too (`MEMBER_DETAIL_WRITES`,
+  `api/api.ts`). So, while the person is seated
+  elsewhere too, a link written before can be rewritten
+  only by its person, and only while their token names
+  an organization they administer; a person who is a
+  plain member everywhere cannot touch it, and no one
+  can delete it. Nothing reads one today. Oracle: the
+  provider sign-in that first reads a link honors only
+  one its own identity wrote.
+  Rank: 3 · II · C1
+- Who may act for a shared member is the operator's to
+  open. An organization admin of either of a person's
+  two organizations edits their name, phone, and bio
+  (`PUT identities/:id/pii`), and no other write of
+  theirs: the identity fence refuses the rest with 403
+  (`MEMBER_DETAIL_WRITES`, `api/api.ts`). Three
+  questions stay the operator's, each answered no today
+  and each a yes in one line of that set: (a) may an
+  organization admin sign a shared member out
+  everywhere (`'PUT
+  identities/:id/token-revocations/:rid'` and `'POST
+  identities/:id/tokens/:jti/revocation'`); (b) revoke
+  their password (`'PUT
+  identities/:id/credentials/:cid'`); (c) erase their
+  personal information (`'DELETE identities/:id/pii'`).
+  A yes lets any stranger whose invitation a person once
+  accepted do it at their employer's too; a no leaves an
+  organization admin who fears a shared member's account
+  is stolen only the member's removal, which ends its
+  reach into their organization at the next mint,
+  refresh, or exchange, or within fifteen minutes.
+  Oracle: the operator's answer to each question stands
+  in `MEMBER_DETAIL_WRITES` and in
+  `tests/api-identity-fence.test.ts`.
+  Rank: 3 · II · C1
+- Let an organization admin delete the registration of a
+  service they removed. A removed service holds no
+  accepted seat in their organization, so the identity
+  fence refuses their `DELETE
+  identities/:id/registration` 403 (`api/api.ts`), and
+  its key stays registered. Oracle: an organization
+  admin who removed a service deletes its registration,
+  and its next `client_credentials` sign-in is refused.
   Rank: 3 · II · C1
 - An RFC 7009 revocation endpoint for OAuth clients.
   Revocation today is
@@ -2197,6 +2499,63 @@ measurement, and internal work.
   the change is refused after it; and a person whose
   PII was DELETEd signs in again after redeeming one.
   Rank: 3 · II · C2
+- The last organization holds a shared person alone.
+  The identity fence counts accepted seats alone
+  (`membershipsOfIdentity`, `api/memberships.ts`), so
+  once one of a person's two organizations removes them,
+  the other's organization admin alone holds them, and
+  may erase their personal information (`DELETE
+  identities/:id/pii`), which ends their account in
+  every organization, with no address to write back.
+  Oracle: a person once seated in two organizations
+  keeps their account against the organization admin of
+  either, or the operator rules otherwise and this entry
+  leaves.
+  Rank: 3 · II · C2
+- A member cannot leave an organization. A member's own
+  move of their seat to `removed` is 409: that move is
+  the organization admin's alone
+  (`MEMBERSHIP_TRANSITIONS`, `api/memberships.ts`). Its
+  organization admin reads their address, name, phone,
+  and bio, and writes the last three, for as long as it
+  keeps them, and seats a removed member again
+  (`removed` → `accepted`) without asking, which bars
+  the organization admin of their other organization
+  from the writes the identity fence keeps for the
+  member alone. Oracle: a member's own PUT of their
+  accepted seat to `removed` lands, and a removed member
+  is seated again only by an invitation they accept.
+  Rank: 3 · II · C2
+- Lower the price of the young organizations' shared
+  mail count. Five sign-ups can spend the hundred
+  invitation mails all young organizations share in 24
+  hours (`YOUNG_TOTAL_MAIL_LIMIT`, `api/mail.ts`) and
+  stop every young organization's invitations for a
+  day; established organizations, sign-up, and resets go
+  on, and the operator sees `young organizations mail
+  cap reached` in the log. Two remedies were weighed and
+  left. A count for each day's new organizations is
+  declined: a flood would stop only its own day's, but
+  thirty days of sign-ups would hold thirty counts,
+  about 3,000 mails a day, the growth the shared count
+  exists to stop. Young organizations' invitations on
+  the `sign-up` stream are declined for now: a pause
+  would then spare established ones, but the operator
+  named the streams by purpose, and one purpose would
+  leave on two. Oracle: one sign-up's organizations
+  spending their invitations leave another young
+  organization able to invite, and invitation mail
+  stays at most a hundred a day for all young
+  organizations together.
+  Rank: 3 · II · C2
+- The operator cannot suspend an organization. The
+  budgets slow an abuser and the log names them. Nothing
+  stops them, and an organization older than 30 days
+  (`YOUNG_ORGANIZATION_DAYS`,
+  `api/derive-organizations.ts`) leaves the young ones'
+  shared total. Oracle: an organization the operator
+  suspends answers no write and sends no mail.
+  Rank: 3 · II · C2
 - Physical PII erasure — waits on its trigger:
   the ledger fence
   (`docs/superpowers/specs/ledger-fence-design.md`)
@@ -2265,23 +2624,6 @@ measurement, and internal work.
   (`api/authentication.ts:2365-2408`;
   `tests/api-authentication-authorize.test.ts:262`)
   Rank: 3 · II · C3
-- SP-6 sign-up. A stranger creates an organization,
-  which today only the operator's seed does. The
-  sign-in page's sign-up branch is a stub, whose
-  comment reads "Real sign-up (identity + credential
-  creation) is SP-6" (`web-app/auth/index.ts`). SP-6
-  reuses the password ticket (`api/password-tickets.ts`)
-  and the mail seam (`api/mail.ts`) to verify a
-  stranger's address before it creates anything.
-  Rank: 3 · II · C3
-- A person identity is created only by its person, or
-  by an invitation granted to its address, which its
-  person names at first sign-in. Retire
-  `POST identities/`'s `kind: 'person'` with SP-6;
-  SP-6 decides the route and the status. Until then an
-  organization admin's `POST identities/` with a person
-  body mints an orphan no view lists.
-  Rank: 2 · II · C1
 - Restore an archived idea. Archive in the Ideas
   page's panel is one-way: `ideaIsVisible`
   (`shared/types.ts:1759`) drops `archived` from the
@@ -2334,6 +2676,16 @@ measurement, and internal work.
   Oracle: a generated OpenAPI file validates against
   the OpenAPI schema and names every catalog route.
   Rank: 3 · III · C3
+- A character counter for phone and bio. The member
+  panel bounds neither field as it is typed
+  (`web-app/members/member-panel.ts`), so a person
+  learns the 40 and the 2,000 (`PHONE_MAX_LENGTH`,
+  `BIO_MAX_LENGTH`) from a refused save, and a
+  `maxlength` would not do: it counts UTF-16 code units,
+  where the rule counts code points. Oracle: the panel
+  shows each field's count against its bound, in code
+  points, as it is typed.
+  Rank: 3 · V · C1
 - Attribute drag-reorder (TEST-PLAN R8)
   Rank: 3 · V · C2
 - Versions routes for the identity's singleton documents —
@@ -2354,15 +2706,15 @@ measurement, and internal work.
   item its tag serves, and a deleted head is 410; the
   identity test drops its below-gate write.
   Rank: 3 · VI · C2
-- A person identity's genesis also creates that
-  person's personal organization, an organization like
-  any other, with an accepted `admin` membership, in
-  the same statement: SP-6's, and the invitation's that
-  creates a person for a new address
-  (`postOrganizationInvitation`). Open: the
-  default organization, since PRIMARY takes the
-  earliest join and the personal organization would be
-  every person's earliest.
+- An invitation that creates a person for a new
+  address (`postOrganizationInvitation`) also creates
+  that person's personal organization, an organization
+  like any other, with an accepted `admin` membership,
+  in the same statement, as a sign-up's redemption
+  does (`authorizeSignUp`). Open: the default
+  organization, since PRIMARY takes the earliest join
+  and the personal organization would be every invited
+  person's earliest.
   Rank: 3 · VIII · C2
 - Top-bar search over every entity the caller is
   authorized for. It searches ideas, projects, members,
@@ -2373,6 +2725,14 @@ measurement, and internal work.
   `organizationSearch` (`api/organization-search.ts`)
   and matches only on what its own GET serves the
   caller.
+  Rank: 3 · IX · C2
+- An account with no organization. A person who set a
+  password from an invitation and then declined it has
+  an account (`addressStandingOf`,
+  `api/sign-up-links.ts`), so sign-up tells them they
+  have one. A second organization for an existing person
+  is a non-goal of sign-up, and so is this first one.
+  Oracle: such a person can make an organization.
   Rank: 3 · IX · C2
 - A DOM-free server universe — `deno.json` is the only
   project and its `lib` includes `dom`, so a `document`
@@ -2890,6 +3250,45 @@ measurement, and internal work.
   exemption names GET, and a PUT on the stream from an
   identity with no seat answers the fence's 403
   Rank: 4 · II · C1
+- A sign-up for a named person with no password and no
+  seat latches nothing of their credentials. An
+  unclaimed person's PII latch (`authorizeSignUp`,
+  `api/authentication.ts`) catches a password only where
+  the set names them, which a set-password link does for
+  a nameless person alone. The product makes no such
+  person: an invitation's person is nameless until a
+  password is set, and no seed leaves an address
+  unclaimed (`tests/mock-data-valid.test.ts`). Trigger:
+  a door that names a person before their password.
+  Oracle: a redemption and a password set for such a
+  person, raced, leave one password.
+  Rank: 4 · II · C1
+- A sign-up for an unclaimed person who holds a
+  default-organization document answers 409 for ever.
+  The redemption writes that document as a genesis
+  (`signUpSiblings`, `api/authentication.ts`), so every
+  attempt goes stale and the answer is `sign-up
+  contended`, the link still live. No door makes such a
+  person. Trigger: a door that seats a person with no
+  password. Oracle: that redemption lands, its document
+  in order on the head it read.
+  Rank: 4 · II · C1
+- A person with only a provider link reads to sign-up as
+  unclaimed. `addressStandingOf`
+  (`api/sign-up-links.ts`) reads password credentials,
+  accepted seats, and the kind, and no provider link, so
+  a sign-up completes such a person as if an invitation
+  had made them. Nothing reads a provider link yet.
+  Trigger: provider sign-in ships. Oracle: a person
+  holding a provider link reads as an account.
+  Rank: 4 · II · C1
+- An error's `name` is logged as given. `errorClassOf`
+  (`api/db.ts`) logs a thrown error's `name`, which
+  whatever threw it, a library included, may set to any
+  text, so a log line can carry text a caller chose.
+  Oracle: a logged error class is one of a known set, or
+  one fixed word for any other.
+  Rank: 4 · II · C1
 - Declare and prove handler role narrowing. Each rule
   that narrows a tier (self only; invitee or
   organization admin) is declared beside its route, a
@@ -3058,12 +3457,12 @@ measurement, and internal work.
   (`api/api.ts:510-515`, `:578-595`). It sends one
   caller and varies one header at a time, so it cannot
   see the order between two refusals. It drives neither
-  the proxy rows (`forwarded`, `x-forwarded-for`) nor
-  the `site` rows, and it cannot tell `optional` from
-  `unused`. The route-existence hazard and the order of
-  refusals need pins of their own before this unit
-  moves anything. Oracle: no refusal over a header's
-  presence decides from anything but the declaration.
+  the edge row (`cf-connecting-ip`) nor the `site` rows,
+  and it cannot tell `optional` from `unused`. The
+  route-existence hazard and the order of refusals need
+  pins of their own before this unit moves anything.
+  Oracle: no refusal over a header's presence decides
+  from anything but the declaration.
   Rank: 4 · III · C2
 - Seed through the API. The seed writes beneath the
   gate: it forms each pair itself and runs its ops on
@@ -3319,6 +3718,12 @@ measurement, and internal work.
   refuse a missing pair, and the addends sum to
   `EXPECTED_MESSAGE_PAIR_COUNT`.
   Rank: 4 · IV · C1
+- `MailCounter.giveBack` removes the newest stamp its
+  key holds (`api/mail.ts`). Where another, later ask of
+  the key was the one counted, a place frees early, by
+  at most one handler's time. Oracle: a reservation
+  given back removes the stamp it took.
+  Rank: 4 · IV · C1
 - Test-only list oracles. `documentCollectionGetHandler` and
   `documentGetHandler` (`api/document-family.ts`) and the
   `GetHandler` type (`api/routes.ts`) serve no route; sixteen
@@ -3507,6 +3912,27 @@ measurement, and internal work.
   object, and its two callers (`:896`, `:1606`) name
   every field
   Rank: 4 · V · C1
+- Move `addUtcSeconds` beside `nowUtc`. It sits in
+  `shared/work-order-claims.ts`, and most of its callers
+  are no work order's (`api/password-tickets.ts`,
+  `api/forgot-password.ts`,
+  `api/derive-identity-spine.ts`,
+  `client/invitations.ts`), where `nowUtc` lives in
+  `shared/types.ts`. Oracle: the module that exports
+  `nowUtc` exports `addUtcSeconds`, and no import of it
+  names `work-order-claims.ts`.
+  Rank: 4 · V · C1
+- A statement timeout answers 504 and logs no cause.
+  Postgres's 57014 is one of `TIMEOUT_CODES`
+  (`api/errors-postgres.ts`), mapped to 504 with the
+  driver's timeouts and lost connections
+  (`mapPostgresError`), and what is logged of the answer
+  is its status and latency, so the operator cannot tell
+  a statement cancelled at 30 s (`STATEMENT_TIMEOUT_MS`,
+  `server/postgres-gate.ts`) from a dropped connection.
+  Oracle: a 504's log line names the code that caused
+  it.
+  Rank: 4 · V · C1
 - Stale-history comment cleanup as one pass — comments
   still describe a past state as present. Sampled:
   `web-app/app/measure-cli.ts` names a Node harness;
@@ -3642,9 +4068,11 @@ measurement, and internal work.
     password." (B9) — Layer 2;
     `tests/browser/sign-in.test.ts` checks only
     `error.length > 0`
-  - The Sign Up mode toggle's title, field, and button
-    changes, and the "Sign-up is coming soon" toast with
-    no navigation (B10, B11) — Layer 1, the same export
+  - The Sign Up mode's title, subtitle, hidden Password
+    field, prompt, and "Send link" button, and its
+    refusal of an address that is not a mailbox (B10,
+    B11) — Layer 1, by exporting `MODE_WORDS` and
+    `validateMailbox` from `web-app/auth/index.ts`
   - The email refusal coming back when a filled Sign In
     form has its email cleared and is submitted (B12) —
     Layer 2; the submit handler is inline in
@@ -3652,7 +4080,8 @@ measurement, and internal work.
     `tests/browser/set-password.test.ts` submits a blank
     address in forgot mode alone
   - The auth form resetting on each switch between Sign In
-    and Sign Up, its values and both refusals gone (B13) —
+    and Sign Up, its values, both refusals, the notice,
+    and the alert gone (B13) —
     Layer 2; `enterMode` is inline in
     `web-app/auth/index.ts`
   - The footer's "Privacy Policy." (B14) — Layer 1, one
@@ -3937,9 +4366,8 @@ measurement, and internal work.
     is exported but untested) and the "Here now" WIP
     count agreeing with the Workbox's count for the same
     node (Layer 1 or 2, over one fixture) (FS9)
-  - The Organization stat grid's "Next Billing" cell, and
-    the Projects and Ideas stat CELLS specifically (G9) —
-    Layer 1,
+  - The Organization stat grid's Projects and Ideas stat
+    CELLS specifically (G9) — Layer 1,
     `tests/presenter-projects-organization.test.ts`; the
     cited test decides Active People and a usage bar, and
     Projects and Ideas each render twice
@@ -4235,6 +4663,16 @@ measurement, and internal work.
   its browser test red; and no tracked file outside
   `docs/` cites a deleted case.
   Rank: 4 · V · C3
+- `revokeTokenChain` (`api/authentication.ts`) appends
+  the whole chain again on every call. Its plan
+  (`planRevocationAttempt`; `revocationAppends`,
+  `shared/identity-tokens.ts`) forms a `revoked` event
+  for every jti in the chain, revoked or not, so a
+  second revocation of one chain lands every row again,
+  each charged to the write budget. Oracle: revoking a
+  chain already revoked stores nothing, as a replayed
+  refresh stores nothing (`planRotation`).
+  Rank: 4 · VII · C1
 - A pure-TypeScript scrypt would retire the last
   product-process `node:` import
   (`server/scrypt-hash.ts`). Measured at

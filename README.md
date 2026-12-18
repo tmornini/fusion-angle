@@ -41,7 +41,10 @@ sign-in credentials once on stdout from
 Deno + Postgres, pages and API on one origin,
 `FA_JWT_HMAC_SIGNING_KEY` and the mail names
 `FA_MAIL_TRANSPORT`, `FA_MAIL_FROM`, and
-`FA_PUBLIC_ORIGIN` from the environment). See
+`FA_PUBLIC_ORIGIN`, with `FA_MAIL_API_KEY`,
+`FA_MAIL_STREAM_SIGN_UP`, `FA_MAIL_STREAM_INVITATION`,
+and `FA_MAIL_STREAM_PASSWORD_RESET` under Postmark, from
+the environment). See
 [ARCHITECTURE.md](ARCHITECTURE.md)
 `## One origin, one ZIP`.
 

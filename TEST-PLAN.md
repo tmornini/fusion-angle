@@ -1785,7 +1785,7 @@ Flows tab; open the tab a case reads.
 
 > Note: the demo auto-login is RETIRED. Gated pages require the sign-in the origin's reveal provides. Cases below that "navigate to `dashboard`" assume a valid sign-in.
 
-- [ ] **B4** Page loads in **Sign In** mode by default. PASS: title is "Welcome back", submit button reads "Sign in" with an SVG arrow icon (matching the Sign Up button's "Create account" affordance per B10).
+- [ ] **B4** Page loads in **Sign In** mode by default. PASS: title is "Welcome back", submit button reads "Sign in" with an SVG arrow icon (as Sign Up mode's "Send link" does, B10).
   Pin: exploratory — the default rendered title,
        button text, and icon
 - [ ] **B5** On desktop (≥1024px), two-column branding
@@ -1814,17 +1814,21 @@ Flows tab; open the tab a case reads.
        the literal "Invalid email or password." text);
        exploratory — the spinner and the exact
        rejection text
-- [ ] **B10** Click the "Sign up" button (positioned next to the static "Don't have an account?" label — the label is not itself the toggle; the adjacent button is). PASS: switches to Sign Up mode — title changes to "Get started", "Company name (optional)" field appears, submit reads "Create account" with an SVG arrow icon (not a literal "→" character).
-  Pin: exploratory — the live mode toggle
-- [ ] **B11** Fill valid email + password (≥6 chars) in Sign Up mode, click the "Create account" submit control (SVG arrow icon, not a literal "→"). PASS: toast "Sign-up is coming soon — sign in with a seeded account." appears, the form flips to **Sign In** mode (title "Welcome back"), and NO navigation occurs — the demo no longer mock-establishes a session (real sign-up is SP-6 — see `TODO.md`; minting a bare mock with no refresh token would bounce on reload and could admit anyone to the seeded admin's data).
-  Pin: exploratory — the live toast, mode flip, and
-       absence of navigation
+- [ ] **B10** Click the "Sign up" button (positioned next to the static "Don't have an account?" label — the label is not itself the toggle; the adjacent button is). PASS: switches to Sign Up mode — title changes to "Get started", the subtitle reads "Enter your email to get a link that creates your account.", the Password field is hidden, no other field appears, the prompt reads "Already have an account?" beside a "Sign in" toggle, and submit reads "Send link" with an SVG arrow icon (not a literal "→" character). `auth/index.html?mode=sign-up`, where the landing page's "Sign Up" goes, opens in this mode.
+  Pin: tests/auth-panel.test.ts 'sign-up mode holds no
+       stub' (decides no company field and no "coming
+       soon" words); exploratory — the live mode toggle
+       and its words
+- [ ] **B11** In Sign Up mode, submit an address that is not a mailbox (`notanemail`). PASS: "Please enter a valid email address" on Email, and no request is sent. B38 submits a real one.
+  Pin: exploratory — the live refusal;
+       `validateMailbox` in `web-app/auth/index.ts` is
+       unexported and carries no CLI test
 
 ### Auth Validation Edge Cases
 
 - [ ] **B12** In Sign In mode, enter valid email, valid password, then clear email and submit. PASS: email error reappears.
   Pin: exploratory — the live re-validation
-- [ ] **B13** Toggle between Sign In and Sign Up modes multiple times. PASS: form resets cleanly each time, no layout glitches.
+- [ ] **B13** Toggle between Sign In and Sign Up modes multiple times. PASS: form resets cleanly each time — the typed values, both refusals, the notice, and the alert are gone — the Password field shows in Sign In mode alone, and no layout glitches.
   Pin: exploratory — the live form reset and layout
 - [ ] **B14** Footer shows "By continuing, you agree to our Terms of Service and Privacy Policy." PASS: text is visible.
   Pin: exploratory — the rendered footer text
@@ -2036,9 +2040,9 @@ Flows tab; open the tab a case reads.
 
 ### Forgot password and set-password (`auth/index.html?mode=forgot`, `auth/set-password.html`)
 
-> Note: the origin's mail lands in the outbox directory the origin prints as `Outbox:` — one `<id>.txt` file per message, holding `From`, `To`, `Subject`, a blank line, and the text, whose link names `FA_PUBLIC_ORIGIN`. Start B30 signed out, in one browser; B33 ends signed in as `seed-data+tony.stark@fusionangle.com`, B34 runs on in that browser, and B36 and B37 sign in and out as they say. The edge refuses a client address's sixth request within a minute to `authentication/authorize`, `authentication/password-tickets/`, and the token door's code exchange (a refresh and an exchange are not counted), and every browser on one machine is one client address: a case that says to wait a minute waits for that.
+> Note: the origin's mail lands in the outbox directory the origin prints as `Outbox:` — one `<id>.txt` file per message, holding `From`, `To`, `Subject`, and `Purpose` lines, a blank line, and the text, whose link names `FA_PUBLIC_ORIGIN`. `Purpose` is `sign-up`, `invitation`, or `password-reset`, the stream a provider would send it on. Start B30 signed out, in one browser; B33 ends signed in as `seed-data+tony.stark@fusionangle.com`, B34 runs on in that browser, and B36 and B37 sign in and out as they say. The edge refuses a client address's sixth request within a minute to `authentication/authorize`, `authentication/password-tickets/`, `authentication/sign-ups/`, and the token door's code exchange (a refresh and an exchange are not counted), and every browser on one machine is one client address: a case that says to wait a minute waits for that.
 
-- [ ] **B30** Open `auth/index.html`, type `seed-data+tony.stark@fusionangle.com` in Email, and click "Forgot password?". PASS: the page switches to forgot mode with the address still typed — title "Forgot your password?", the subtitle "Enter your email to get a link that sets a new one.", and a submit button reading "Send link". Submit. PASS: the one notice "If an account uses that address, a link to set a password is on its way." appears, and one new file lands in the outbox whose `To` is that address and whose text holds a link of the form `<origin>/auth/set-password.html#token=<43 characters>`.
+- [ ] **B30** Open `auth/index.html`, type `seed-data+tony.stark@fusionangle.com` in Email, and click "Forgot password?". PASS: the page switches to forgot mode with the address still typed — title "Forgot your password?", the subtitle "Enter your email to get a link that sets a new one.", and a submit button reading "Send link". Submit. PASS: the one notice "If an account uses that address, a link to set a password is on its way. If you were invited and have not yet set a password, ask your organization admin to send the invitation again." appears, and one new file lands in the outbox whose `To` is that address and whose text holds a link of the form `<origin>/auth/set-password.html#token=<43 characters>`.
   Pin: tests/browser/set-password.test.ts 'forgot,
        the link, a new password, the dashboard';
        tests/browser/set-password.test.ts 'an address typed
@@ -2087,6 +2091,51 @@ Flows tab; open the tab a case reads.
 - [ ] **B37** Wait a minute after B36. This case also sends five counted requests before its PASS, and two more after a wait. In the first browser, signed out by B36, sign in as `seed-data+tony.stark@fusionangle.com` with the password B36 set. Still signed in, ask for a link for David Kim's address, `seed-data+david.kim@fusionangle.com` (a seeded Wayne-only member no later case signs in as, so his seeded password may stop working), open it in that same browser, and set a password. PASS: it lands on `dashboard/index.html` signed in as David Kim, whom the sidebar names, not as demo. Then wait a minute and sign in as the demo admin, `seed-data+tony.stark@fusionangle.com`, with the password B36 set, before section C.
   Pin: tests/browser/set-password.test.ts 'a link opened
        while signed in as another replaces that session'
+
+### Sign-up (`auth/index.html?mode=sign-up`, `auth/set-password.html#sign-up=`)
+
+> Note: the B30 note holds here; an address may ask three times in 24 hours, and a client address ten. Run B38 to B40 on a fresh seed, in a private window, so the first browser stays signed in as `seed-data+tony.stark@fusionangle.com` for section C.
+
+- [ ] **B38** Wait a minute after B37 (this case sends three counted requests: the ask, the redemption, and its code exchange). In a private window, open `landing/index.html` and click "Sign Up". PASS: `auth/index.html?mode=sign-up` opens in Sign Up mode (B10). Submit `sign-up.walk@example.com`. PASS: the one notice "Check your email. We have sent a message to that address with what to do next." appears with no navigation, and one new outbox file lands whose `To` is that address, `Purpose` `sign-up`, `Subject` "Finish signing up for Fusion Angle", and whose text holds a link of the form `<origin>/auth/set-password.html#sign-up=<token>`, to be opened within 24 hours. Open it. PASS: the page reads "Finish signing up", shows the address read-only, and asks for "Your name", "Organization name", and a new password twice; the address bar keeps `#sign-up` and no token. Submit a name, an organization name, and a matching password of 15 or more characters, under "Create account". PASS: it lands on `dashboard/index.html`, signed in as that name, in an organization of that name, whose Organization page shows the name alone and "—" for Next Billing (G9).
+  Pin: tests/browser/sign-up.test.ts 'a stranger signs
+       up from the landing page';
+       tests/browser/sign-up.test.ts 'the token is nowhere
+       the page can be read';
+       tests/browser/empty-organization.test.ts 'a new
+       organization shows its four empty fixes';
+       tests/landing-hero.test.ts 'landing hero signs up
+       then signs in'; tests/client-sign-up.test.ts
+       'asking for a link posts the address alone';
+       tests/api-sign-up-request.test.ts 'each address
+       gets exactly one mail of its kind';
+       tests/set-password-link.test.ts 'a sign-up link
+       reads its token and address';
+       tests/set-password-link.test.ts 'a sign-up link
+       leaves only its key in the address';
+       tests/set-password-link.test.ts 'each link kind
+       titles its own form';
+       tests/client-sign-up.test.ts 'finishing sends the
+       token and password on the credential line';
+       tests/api-sign-up.test.ts 'the link makes the
+       account and signs it in (free)'; exploratory — the
+       outbox file
+- [ ] **B39** In the private window, sign out, open `auth/index.html?mode=sign-up`, and submit `seed-data+tony.stark@fusionangle.com`. PASS: the same notice as B38, word for word. One new outbox file lands whose `To` is that address, `Purpose` `sign-up`, and `Subject` "You already have a Fusion Angle account", whose text holds `<origin>/auth/` and `<origin>/auth/?mode=forgot` and no token. The page cannot tell the two apart.
+  Pin: tests/browser/sign-up.test.ts 'a registered
+       address sees the same page and gets the other
+       mail'; tests/api-sign-up-request.test.ts 'the
+       answer is the same whatever the address';
+       tests/api-sign-up-request.test.ts 'each address
+       gets exactly one mail of its kind'; exploratory —
+       the outbox file
+- [ ] **B40** In the private window, open the B38 link again and submit a name, an organization name, and a matching password of 15 or more characters. PASS: the form gives way to "This link is no longer valid." with a "Sign in." link to `auth/index.html`, which holds the focus, then "Ask for a new one." to `auth/index.html?mode=sign-up`; no account or organization is made. Then open `auth/set-password.html#sign-up`. PASS: the same refusal at once, with no form.
+  Pin: tests/browser/sign-up.test.ts 'a used, a
+       damaged, and a bare link each refuse and offer both
+       ways on'; tests/api-sign-up.test.ts 'every refused
+       link answers sign-in's 401, whole, and stores
+       nothing (free)'; tests/set-password-link.test.ts 'a spent
+       sign-up link offers sign in, then ask again';
+       tests/set-password-link.test.ts 'a sign-up key
+       without its token is a spent sign-up'
 
 ---
 
@@ -6216,9 +6265,12 @@ FSM, unlike `flows/detail`).
   page wears the standard sidebar + top-bar layout. Shows
   the page header "Organization" with an Edit button, then
   an Overview strip holding the org identity (read-only
-  Organization Name and Domain) beside four stat cells
-  (Active People, Projects, Ideas, Next Billing — no health
-  badge). At 1024px and wider the Objectives box then sits
+  Organization Name and Domain, joined by "·"; an
+  organization with no domain shows its name alone)
+  beside four stat cells (Active People, Projects, Ideas,
+  Next Billing — no health badge). Next Billing shows the
+  date, or "—" for an organization with none, as one made
+  by sign-up has. At 1024px and wider the Objectives box then sits
   in a left column beside the Usage Overview card and the
   Sent invitations card, and the two columns end on the
   same line; narrower, the three stack in that order.
@@ -6253,11 +6305,15 @@ FSM, unlike `flows/detail`).
        render twice — a stat cell AND a usage-bar label —
        so this same assertion is satisfied by the usage
        bars alone and decides nothing about the
-       Projects/Ideas stat CELLS specifically); exploratory
-       — the sidebar + top-bar layout, the Objectives box
-       placement, the Projects/Ideas stat cells distinct
-       from their usage-bar labels, and the Next Billing
-       cell (no test asserts it)
+       Projects/Ideas stat CELLS specifically);
+       tests/presenter-projects-organization.test.ts 'no
+       domain shows the name alone';
+       tests/presenter-projects-organization.test.ts 'no
+       billing date shows the dash' (decides the Next
+       Billing cell's date and its dash); exploratory —
+       the sidebar + top-bar layout, the Objectives box
+       placement, and the Projects/Ideas stat cells
+       distinct from their usage-bar labels
 - [ ] **G10** In the page header, click Edit.
   PASS: page header swaps Edit for Save/Cancel; the
   Overview card's identity region switches the read-only
@@ -6616,8 +6672,8 @@ FSM, unlike `flows/detail`).
   invitation counter, past five invitations of one
   address from Stark within the hour (a pending one sent
   again counts none), is 429, a warning toast "The
-  invitation limit for this address is reached for now.
-  Try again later." and no error toast; any other 409
+  invitation limit is reached for now. Try again
+  later." and no error toast; any other 409
   (`the invitation contended; retry`) is a warning toast
   "The invitation was not sent: it changed while it was
   being made. Send it again.", the address kept in the
@@ -7625,10 +7681,9 @@ FSM, unlike `flows/detail`).
        AI member, like a human or a service, lists only
        under its own organization);
        tests/adapters-organization-session-exchange.test.ts
-       'resolveActiveOrganization prefers a reachable
-       persisted choice' (decides the persisted-choice-
-       wins mechanism behind the reload-persistence
-       clause); tests/browser/organization-in-page-url.test.ts
+       'a saved choice that is a seat is where a session
+       lands' (decides the persisted-choice-wins mechanism
+       behind the reload-persistence clause); tests/browser/organization-in-page-url.test.ts
        'an organization switch from the header surfaces no
        fault' (decides that picking Wayne in the header's
        select on Stark's Ideas lands on Wayne's Dashboard
@@ -7663,11 +7718,11 @@ FSM, unlike `flows/detail`).
        tests/identity-detail-default-organization.test.ts
        'identity detail reads and commits the default';
        tests/adapters-organization-session-exchange.test.ts
-       'resolveActiveOrganization prefers a reachable
-       persisted choice';
+       'a saved choice that is a seat is where a session
+       lands';
        tests/adapters-organization-session-exchange.test.ts
-       'resolveActiveOrganization prefers a reachable
-       identity default'; exploratory — the toast and the
+       'with no saved choice, a session lands in the chosen
+       default'; exploratory — the toast and the
        login landing in Wayne
 - [ ] **G49 — Search identities.** Type a name, an email,
   or "service" in "Search identities…". PASS: the list
