@@ -79,7 +79,11 @@ function buildChatMessage(
 }
 
 // Edit and Delete on the messages I wrote, and on every
-// message when I am an organization admin.
+// message when I am an organization admin. Both wait while
+// a write is in flight, and while an edit is open on another
+// row: an open edit is typed input, which no other row's
+// button drops, and it holds the chat's reads, so a row
+// deleted beside it would stay shown.
 function buildChatControls(
     message: ChatMessage,
     view: ChatView,
@@ -87,7 +91,9 @@ function buildChatControls(
     if (message.writerId !== view.me && !view.isAdmin) {
         return html``;
     }
-    const disabledAttr = view.busy ? trusted('disabled') : html``;
+    const disabledAttr = view.busy || view.editing !== null
+        ? trusted('disabled')
+        : html``;
     return html`<div class="flex justify-end gap-3 mt-2">
         <button type="button"
             class="btn btn-ghost btn-xs"

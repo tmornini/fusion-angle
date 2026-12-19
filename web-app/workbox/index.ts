@@ -84,6 +84,7 @@ import {
     nextWorkOrder,
 } from '../app/workbox-next.ts';
 import { WorkOrderBox, type Mover } from './work-order-box.ts';
+import { WorkOrderChat } from './work-order-chat.ts';
 import { claimantOf } from '../app/workbox-claimant.ts';
 import {
     creationRefusalMessage,
@@ -113,13 +114,14 @@ type InboxView =
     | { readonly kind: 'failed' };
 
 // The page's three regions — the pills, the lists, and the
-// box that holds the open work order — the box itself, and
-// the picker that hears the lists.
+// box that holds the open work order — the box itself, the
+// chat under it, and the picker that hears the lists.
 type WorkboxPage = {
     readonly pills: HTMLElement;
     readonly lists: HTMLElement;
     readonly box: HTMLElement;
     readonly workOrderBox: WorkOrderBox;
+    readonly chat: WorkOrderChat;
     readonly picker: CardPicker;
 };
 
@@ -158,7 +160,8 @@ export async function init(
     const boxEl = $('#work-order-box', document);
     if (!pillsEl || !listsEl || !boxEl) return;
     const boxContentEl = $('#work-order-box-content', boxEl);
-    if (!boxContentEl) return;
+    const chatEl = $('#work-order-chat', document);
+    if (!boxContentEl || !chatEl) return;
     const searchEl = $input('#workbox-search', document);
     if (!searchEl) return;
     searchEl.maxLength = QUERY_TEXT_MAX_LENGTH;
@@ -191,6 +194,9 @@ export async function init(
             sentOnId = id;
         },
     }, signal);
+    // The chat follows the box: onWorkOrderOpened hands it
+    // each open and close.
+    const chat = new WorkOrderChat(chatEl, memberId, signal);
     const picker = new CardPicker({
         list: listsEl,
         panel: boxEl,
@@ -207,6 +213,7 @@ export async function init(
         lists: listsEl,
         box: boxEl,
         workOrderBox,
+        chat,
         picker,
     };
     // Work orders are placed by their flows, not by hand: a
@@ -792,6 +799,7 @@ function onWorkOrderOpened(
             : addressWithout(getHref(), 'id'),
     );
     page.picker.markOpen();
+    page.chat.follow(id);
     if (by === 'person' && page.picker.panelIsUnder()) {
         (id === null ? page.lists : page.box)
             .scrollIntoView({ block: 'start' });

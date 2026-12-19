@@ -266,35 +266,91 @@ Deno.test('an edit keeps its text\'s leading line feed', () => {
     );
 });
 
+// Whether a row's button carrying the attribute is disabled.
+function disabledIn(row: string, attribute: string): boolean {
+    return new RegExp(`<button[^>]*${attribute}[^>]*disabled`)
+        .test(row);
+}
+
 Deno.test('busy disables Edit, Delete, and Save; locked, Save', () => {
     const open = sent(LISA, 'Open for edit.');
     const other = sent(LISA, 'Shown.');
     const paint = (
-        locked: boolean, busy: boolean,
+        editing: { readonly locked: boolean } | null,
+        busy: boolean,
     ): string => buildChatMessages({
         messages: [open, other],
         members: MEMBERS,
         me: LISA,
         isAdmin: false,
-        editing: { id: open.id, text: 'Draft', locked },
+        editing: editing === null ? null : {
+            id: open.id, text: 'Draft', locked: editing.locked,
+        },
         busy,
     }).toString();
-    const disabled = (row: string, attribute: string): boolean =>
-        new RegExp(`<button[^>]*${attribute}[^>]*disabled`)
-            .test(row);
-    const idle = paint(false, false);
-    assert(!disabled(rowOf(idle, open.id), 'data-chat-save'));
-    assert(!disabled(rowOf(idle, other.id), EDIT_OPEN));
-    assert(!disabled(rowOf(idle, other.id), DELETE_OPEN));
-    assert(disabled(
-        rowOf(paint(true, false), open.id), 'data-chat-save',
+    // With no edit open, a write in flight alone decides
+    // Edit and Delete.
+    const idle = paint(null, false);
+    assert(!disabledIn(rowOf(idle, other.id), EDIT_OPEN));
+    assert(!disabledIn(rowOf(idle, other.id), DELETE_OPEN));
+    const writing = paint(null, true);
+    assert(disabledIn(rowOf(writing, other.id), EDIT_OPEN));
+    assert(disabledIn(rowOf(writing, other.id), DELETE_OPEN));
+    assert(!disabledIn(
+        rowOf(paint({ locked: false }, false), open.id),
+        'data-chat-save',
     ));
-    const busy = paint(false, true);
-    assert(disabled(rowOf(busy, open.id), 'data-chat-save'));
-    assert(!disabled(rowOf(busy, open.id), 'data-chat-cancel'));
-    assert(disabled(rowOf(busy, other.id), EDIT_OPEN));
-    assert(disabled(rowOf(busy, other.id), DELETE_OPEN));
+    assert(disabledIn(
+        rowOf(paint({ locked: true }, false), open.id),
+        'data-chat-save',
+    ));
+    const saving = paint({ locked: false }, true);
+    assert(disabledIn(rowOf(saving, open.id), 'data-chat-save'));
+    assert(!disabledIn(rowOf(saving, open.id), 'data-chat-cancel'));
 });
+
+Deno.test(
+    'an open edit disables Edit and Delete on every other row',
+    () => {
+        const open = sent(TONY, 'Open for edit.');
+        const others = [
+            sent(TONY, 'Mine too.'),
+            sent(LISA, 'Hers.'),
+            sent(CLAUDE, 'The seat\'s.'),
+        ];
+        const paint = (editing: boolean): string =>
+            buildChatMessages({
+                messages: [open, ...others],
+                members: MEMBERS,
+                me: TONY,
+                isAdmin: true,
+                editing: editing
+                    ? { id: open.id, text: 'Half typed', locked: false }
+                    : null,
+                busy: false,
+            }).toString();
+        const closed = paint(false);
+        const edited = paint(true);
+        for (const other of others) {
+            for (const attribute of [EDIT_OPEN, DELETE_OPEN]) {
+                assert(
+                    !disabledIn(rowOf(closed, other.id), attribute),
+                    `${other.text} ${attribute}, no edit open`,
+                );
+                assert(
+                    disabledIn(rowOf(edited, other.id), attribute),
+                    `${other.text} ${attribute}, an edit open`,
+                );
+            }
+        }
+        // The row being edited keeps its own way out.
+        const row = rowOf(edited, open.id);
+        assert(!disabledIn(row, 'data-chat-save'), row);
+        assert(!disabledIn(row, 'data-chat-cancel'), row);
+        assert(!row.includes(EDIT_OPEN), row);
+        assert(!row.includes(DELETE_OPEN), row);
+    },
+);
 
 Deno.test('the section frames the list, composer, and dialog', () => {
     const section = buildChatSection().toString();
