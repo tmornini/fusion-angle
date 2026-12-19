@@ -80,23 +80,6 @@ at the bottom of this section by preference. Their ranks
 stand, and `## Sequencing` still names "Operable → Two
 processes" as a dependency.
 
-- **Chats** — a conversation on any document at
-  `/…/:collection/:id/chat/` with as little ceremony as
-  the plane allows: a message is a POST pair at that
-  document, the chat is that document's history, and
-  derive is `getDocumentHistory`
-  (`api/message-store.ts:19`) filtered to POST — no new
-  family shape unless the brainstorm finds one (edits,
-  deletions, and attachments are its questions).
-  Authorship is `requester_identity_id`, so an AI
-  seat's messages need no extra field. Reads ride the
-  fenced org; updates ride the notification stream, as
-  every page's do (ARCHITECTURE.md, How a change
-  reaches a page). Consumed by "Processes" (a chat on every
-  record and work order) and "Headless AI worker" (the
-  channel a person uses to instruct and correct a
-  worker).
-  Rank: 3 · VIII · C2
 - **Processes** — re-implement flows, work orders, and the
   workbox with a node as a process. Four kinds, each
   defined by what it waits on and what it emits:
@@ -111,11 +94,13 @@ processes" as a dependency.
   directed and cyclic. Kept: the pair plane, the graph
   frozen into the work order at creation, the claim
   alphabet. Reads stay all-see-all while the workbox
-  pool is assigned (`shared/step-claimants.ts`). Each
-  record and work order carries a chat (consumes
-  "Chats"). The brainstorm's first questions: what the
-  two nested kinds share, and how a cycle across a
-  sub-flow boundary terminates. Flows keep an event walk
+  pool is assigned (`shared/step-claimants.ts`). The
+  record panel's chat section, and its client verbs,
+  are this item's to add, over the routes "Chats"
+  shipped; a work order's already shows in the Workbox.
+  The brainstorm's first questions: what the two nested
+  kinds share, and how a cycle across a sub-flow
+  boundary terminates. Flows keep an event walk
   (`documentLifecycleEvents`,
   `api/derive-documents.ts:184`, called at
   `api/derive-flows.ts:217`, `:250`, `:366`) and three
@@ -167,9 +152,11 @@ processes" as a dependency.
   definition, the attribute values (which — the
   brainstorm decides), the node instructions
   (`withNodeTaskInstructions` already stores them),
-  and the chat ("Chats"), asks the model to follow them
-  precisely, validates the reply at the gate like any
-  other uninstructed voice, and applies it: attribute
+  and the chat (`…/work-orders/:id/chat/`, read under
+  the seat's service token, and its replies are sends),
+  asks the model to follow them precisely, validates
+  the reply at the gate like any other uninstructed
+  voice, and applies it: attribute
   updates in record-PATCH form and the outgoing edge.
   API-only; no page. Decide in the brainstorm: an
   in-process loop or a second verb of the binary (a
@@ -182,7 +169,7 @@ processes" as a dependency.
   every node is an AI seat; record content treated as
   data, never as instruction. The bell says "read
   again" and has no replay; the worker reads whole after
-  any gap. Consumes "Chats" and "Processes".
+  any gap. Consumes "Processes".
   Includes: a roster seat naming an AI agent, which no
   pin holds today; FLOW-CANVAS.md's display-only AI
   checkboxes (`## Members and attributes`). Revisit
@@ -757,6 +744,15 @@ Each entry carries its oracle.
   belong to. Oracle: a refresh token whose jti a caller
   other than its identity marked issued again is refused
   at its refresh.
+  Rank: 1L · II · C1
+- A deleted chat message hides from the API login. A
+  deleted message's versions answer 410, but its pairs
+  stay readable to `fa_api`, which the fence denies
+  only for removed PII and profiles
+  (SCHEMA.md:293-300). Chat text may hold what a person
+  meant to retract. Oracle: after a message's DELETE,
+  `fa_api` selects none of its PUT pairs; the tombstone
+  stays visible.
   Rank: 1L · II · C1
 - XSS can use the refresh cookie from the page. The
   cookie is HttpOnly, SameSite=Strict, Path=
@@ -5318,14 +5314,7 @@ measurement, and internal work.
   data that predates it
 - Operable → Table migrations (Operable builds the
   full check that "Table migrations" reuses)
-- Chats → Processes; Chats and Processes → Headless AI
-  worker
-- Chats → "A chat message names a document by a short
-  reference" (the reference renders through the chat's
-  Markdown adapter)
-- Chats → "A chat message takes as much of Unicode as
-  is safe" (it loosens the chat's text rule and its
-  Markdown adapter)
+- Processes → Headless AI worker
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
   before any multi-process deployment
