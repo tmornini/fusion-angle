@@ -107,7 +107,11 @@ const MEMBER_VERBS: Readonly<
     '/organizations/:id/ideas': ['GET', 'PUT', 'POST'],
     '/organizations/:id/ideas/:id/submissions':
         ['GET', 'PUT'],
+    // A member deletes in the chat under an idea, a project,
+    // a flow, or an objective; never the document itself.
+    '/organizations/:id/ideas/:id/chat': ['DELETE'],
     '/organizations/:id/projects': ['GET', 'PUT'],
+    '/organizations/:id/projects/:id/chat': ['DELETE'],
     '/organizations/:id/projects/:id/flows':
         ['GET', 'PUT', 'DELETE'],
     ['/organizations/:id/projects/:id'
@@ -118,7 +122,9 @@ const MEMBER_VERBS: Readonly<
         ['GET', 'PUT', 'POST'],
     '/organizations/:id/objectives/:id/revisions':
         ['GET', 'PUT'],
+    '/organizations/:id/objectives/:id/chat': ['DELETE'],
     '/organizations/:id/flows': ['GET', 'PUT', 'POST'],
+    '/organizations/:id/flows/:id/chat': ['DELETE'],
     // GET /flows/:id/versions is pair-chain (member GET
     // rides '/flows'). Writes stay unwired (405).
     '/organizations/:id/flows/:id/work-orders':
