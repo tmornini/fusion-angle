@@ -7,8 +7,9 @@ import {
     nowUtc,
     type Id,
     type AIAgentEntity,
+    type IdentityKind,
     type IdentityPiiEntity,
-    type MembershipEntity,
+    type MembershipReadEntity,
     type ServiceEntity,
 } from '../shared/types.ts';
 import type { AIMemberDetail } from '../client/ai-members.ts';
@@ -76,11 +77,14 @@ function memberParentEntity(
     return { id, type };
 }
 
-// The accepted membership a built member was read through.
+// The accepted membership a built member was read through,
+// as the roster joins it: a person built here holds PII, an
+// AI or a service none.
 function seatedMembership(
     id: string,
-): HttpMessage<MembershipEntity> {
-    return responseMessage<MembershipEntity>({
+    kind: IdentityKind,
+): HttpMessage<MembershipReadEntity> {
+    return responseMessage<MembershipReadEntity>({
         id: membershipNameOf(
             MEMBER_ORGANIZATION, id,
         ),
@@ -89,6 +93,8 @@ function seatedMembership(
         type: 'member',
         state: 'accepted',
         at: '2026-01-01T00:00:00.000000Z',
+        identity_kind: kind,
+        identity_pii: kind === 'person' ? 'held' : 'absent',
     });
 }
 
@@ -112,7 +118,25 @@ export function makeHumanMember(
                 id, ...pii,
             }),
         },
-        seatedMembership(id),
+        seatedMembership(id, 'person'),
+    );
+}
+
+// A co-member as a plain member's roster reads them: the
+// PII read refused, the profile not joined, and the name
+// the roster joins to the seat.
+export function makeRefusedHumanMember(
+    id: string,
+    name: string,
+): HumanMember {
+    return new HumanMember(
+        memberParentEntity(id, 'human'),
+        { present: false },
+        { deleted: true },
+        responseMessage<MembershipReadEntity>({
+            ...seatedMembership(id, 'person').body().toValue(),
+            invitee_name: name,
+        }),
     );
 }
 
@@ -123,7 +147,7 @@ export function makeAIMember(
     return new AIMember(
         memberParentEntity(id, 'ai'),
         { id, name, ...aiDetail() },
-        seatedMembership(id),
+        seatedMembership(id, 'service'),
     );
 }
 
@@ -133,7 +157,7 @@ export function makeServiceMember(
 ): ServiceMember {
     return new ServiceMember(
         { id, name, description: '' },
-        seatedMembership(id),
+        seatedMembership(id, 'service'),
     );
 }
 

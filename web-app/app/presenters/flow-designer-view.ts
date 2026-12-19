@@ -19,7 +19,7 @@ import type {
     GraphEdge,
     NodeAttribute,
 } from '../../../shared/types.ts';
-import { MEMBER_WITHOUT_PII_NAME } from '../../../client/index.ts';
+import { humanMemberName } from '../../../client/index.ts';
 import {
     HumanMember,
     AIMember,
@@ -198,15 +198,9 @@ class="text-xs text-muted"
     );
     const lockAttr =
         trusted(isLocked ? ' disabled' : '');
-    const humanName = (h: HumanMember): string => {
-        const p = h.pii();
-        return p.deleted
-            ? MEMBER_WITHOUT_PII_NAME
-            : p.name;
-    };
     const sortedHumans = [...humans].sort(
-        (a, b) => humanName(a).localeCompare(
-            humanName(b),
+        (a, b) => humanMemberName(a).localeCompare(
+            humanMemberName(b),
         ),
     );
     const sortedAis = [...ais].sort(
@@ -218,7 +212,7 @@ class="text-xs text-muted"
     const humanCheckboxes = sortedHumans.map(
         h => buildMemberCheckbox(
             h.idForLink(),
-            humanName(h),
+            humanMemberName(h),
             assigned.has(h.idForLink()),
             isLocked,
             'data-member-id',

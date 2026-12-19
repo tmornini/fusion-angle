@@ -76,6 +76,7 @@ import {
     postMembershipRemoval,
     getHumanMember,
 } from '../client/members.ts';
+import { deleteIdentityPii } from '../client/identities.ts';
 import { FORMER_MEMBER_NAME } from '../shared/types.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 
@@ -358,6 +359,62 @@ Deno.test(
         const map = await getMemberMap(ctx);
         assertStrictEquals(
             memberName(map, aliceId), 'Alice Test',
+        );
+    }),
+);
+
+Deno.test(
+    'a plain member\'s map names a co-member from the roster'
+    + ' and holds no PII it was refused',
+    () => withLocalStorageAsync(NULL_STORAGE, async () => {
+        const { db } = await adminContext();
+        const aliceId = generateIdentifier();
+        const bobId = generateIdentifier();
+        await seedHumanMember(db, aliceId, 'Alice Test');
+        await seedHumanMember(db, bobId, 'Bob Test');
+        const ctx = inPageContext(
+            db, await organizationToken(aliceId),
+        );
+        const map = await getMemberMap(ctx);
+        const bob = map.get(bobId);
+        assert(bob && isHumanMember(bob));
+        assertEquals(bob.pii(), { deleted: true });
+        assertStrictEquals(memberName(map, bobId), 'Bob Test');
+        assertStrictEquals(
+            memberName(map, aliceId), 'Alice Test',
+        );
+        assertStrictEquals(
+            memberName(map, 'XXZruirZyAOoRpNxaDnpSA'),
+            MEMBER_WITHOUT_PII_NAME,
+        );
+    }),
+);
+
+Deno.test(
+    'a plain member\'s map reads a co-member whose PII was'
+    + ' removed as Member without PII',
+    () => withLocalStorageAsync(NULL_STORAGE, async () => {
+        const { db, ctx: adminCtx } = await adminContext();
+        const aliceId = generateIdentifier();
+        const bobId = generateIdentifier();
+        await seedHumanMember(db, aliceId, 'Alice Test');
+        await seedHumanMember(db, bobId, 'Bob Test');
+        const held = (await getMemberMap(adminCtx)).get(bobId);
+        assert(held && isHumanMember(held));
+        await deleteIdentityPii(adminCtx, bobId, held.pii());
+        const ctx = inPageContext(
+            db, await organizationToken(aliceId),
+        );
+        const map = await getMemberMap(ctx);
+        const bob = map.get(bobId);
+        assert(bob && isHumanMember(bob));
+        assertEquals(bob.pii(), { deleted: true });
+        assertStrictEquals(
+            bob.membership.body().toValue().invitee_name,
+            undefined,
+        );
+        assertStrictEquals(
+            memberName(map, bobId), MEMBER_WITHOUT_PII_NAME,
         );
     }),
 );

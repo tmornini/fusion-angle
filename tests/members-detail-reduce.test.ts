@@ -27,7 +27,7 @@ import {
     HumanMember,
     type AIAgentEntity,
     type IdentityPiiEntity,
-    type MembershipEntity,
+    type MembershipReadEntity,
     type MembershipProfileEntity,
     type ServiceEntity,
 } from '../shared/types.ts';
@@ -540,13 +540,15 @@ Deno.test(
                     bio: 'Ships things.',
                 }),
             },
-            responseMessage<MembershipEntity>({
+            responseMessage<MembershipReadEntity>({
                 id: 'hw_1',
                 organization_id: 'AjdvjuECVZEgZoFajaIEkg',
                 identity_id: 'hw_1',
                 type: 'member',
                 state: 'accepted',
                 at: '2026-01-01T00:00:00.000000Z',
+                identity_kind: 'person',
+                identity_pii: 'held',
             }),
         );
         const next = reduceSave({

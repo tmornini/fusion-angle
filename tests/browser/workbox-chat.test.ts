@@ -13,10 +13,8 @@ import { STARK_ORGANIZATION } from
 import {
     deleteWorkOrderChatMessage,
     deleteWorkOrderClaim,
-    getMemberMap,
     getWorkOrderChat,
     getWorkOrders,
-    memberName,
     putWorkOrderChatMessage,
     putWorkOrderClaim,
     toChatMessage,
@@ -123,18 +121,6 @@ async function memberContext(
     origin: Origin,
 ): Promise<RequestContext> {
     return inPageContext(origin.db, await memberToken());
-}
-
-// The organization admin's name as the second identity's
-// page shows it. A plain member may not read another
-// person's PII, so the member map names him to her as it
-// may: the page and this read ask the same map.
-async function adminNameFor(
-    memberCtx: RequestContext,
-): Promise<string> {
-    return memberName(
-        await getMemberMap(memberCtx), memberOf(ADMIN_EMAIL).id,
-    );
 }
 
 // Through the API: a message sent to the work order's chat.
@@ -1697,10 +1683,8 @@ Deno.test(
                     + ` && ${markedEdited(id)}`,
                     'the edit under its new writer\'s name, edited',
                 );
-                const adminName = await adminNameFor(sarahCtx);
-                assertNotStrictEquals(adminName, sarah.name);
                 await memberPage.until(
-                    `${nameOn(id)} === ${JSON.stringify(adminName)}`
+                    `${nameOn(id)} === ${JSON.stringify(admin.name)}`
                     + ` && ${textOn(id)} === 'Kind words'`
                     + ` && ${offersWrites(id, false)}`,
                     'neither button on the member\'s page',
@@ -1901,7 +1885,7 @@ Deno.test(
             await recordingChatWrites(page, async (writes) => {
                 const adminCtx = await adminContext(origin);
                 const sarahCtx = await memberContext(origin);
-                const adminName = await adminNameFor(sarahCtx);
+                const adminName = memberOf(ADMIN_EMAIL).name;
                 const rewritten = await sendMessage(
                     sarahCtx, 'To be rewritten',
                 );
@@ -2152,7 +2136,7 @@ Deno.test(
                 const sarah = memberOf(SECOND_EMAIL);
                 const adminCtx = await adminContext(origin);
                 const sarahCtx = await memberContext(origin);
-                const adminName = await adminNameFor(sarahCtx);
+                const adminName = memberOf(ADMIN_EMAIL).name;
                 const id = await sendMessage(
                     sarahCtx, 'Mine to delete',
                 );

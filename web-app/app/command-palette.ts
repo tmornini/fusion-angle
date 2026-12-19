@@ -30,7 +30,8 @@ import {
     subscribeIdeaChanges,
     subscribeProjectChanges,
     subscribeHumanMemberChanges,
-    MEMBER_WITHOUT_PII_NAME,
+    humanMemberName,
+    membershipReadName,
     type OrganizationMatches,
 } from '../../client/index.ts';
 import { subscribeToAny } from '../../client/channels.ts';
@@ -232,11 +233,8 @@ export function projectToSearchItem(
 export function humanMemberToSearchItem(
     member: HumanMember,
 ): SearchItem {
-    const pii = member.pii();
     const profile = member.profile();
-    const title = pii.deleted
-        ? MEMBER_WITHOUT_PII_NAME
-        : pii.name;
+    const title = humanMemberName(member);
     const role = profile.present
         ? profile.title + ' · ' + profile.department
         : '';
@@ -260,9 +258,7 @@ export function membershipToSearchItem(
     const membership = message.body().toValue();
     return {
         id: 'member-' + membership.identity_id,
-        title: membership.invitee_name === undefined
-            ? MEMBER_WITHOUT_PII_NAME
-            : membership.invitee_name,
+        title: membershipReadName(membership),
         meta: '',
         category: 'members',
         icon: iconPerson(

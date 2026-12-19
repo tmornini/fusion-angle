@@ -9,7 +9,7 @@ import {
     iconBrain,
     iconMonitor,
 } from '../icons.ts';
-import { MEMBER_WITHOUT_PII_NAME } from '../../../client/index.ts';
+import { humanMemberName } from '../../../client/index.ts';
 import { mutedEmptyNote } from './empty-note.ts';
 import {
     FormerMember,
@@ -49,9 +49,7 @@ export class HumanMemberRowPresenter {
     buildRow(isSelf: boolean = false): SafeHtml {
         const pii = this.#member.pii();
         const profile = this.#member.profile();
-        const name = pii.deleted
-            ? MEMBER_WITHOUT_PII_NAME
-            : pii.name;
+        const name = humanMemberName(this.#member);
         const email = pii.deleted
             ? DISPLAY_ABSENT
             : pii.email;
