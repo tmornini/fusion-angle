@@ -111,6 +111,11 @@ export interface WorkOrderBoxEvents {
 // and painted in place. Its claim button, its transitions,
 // and its 412 recovery latch the heads it read.
 export class WorkOrderBox {
+    // The panel the box sits in: it takes focus and
+    // scrolls, and no repaint replaces it.
+    readonly #panel: HTMLElement;
+    // The box's own content: what it paints, hears clicks
+    // on, and reads its controls from.
     readonly #el: HTMLElement;
     readonly #memberId: string;
     readonly #events: WorkOrderBoxEvents;
@@ -133,11 +138,13 @@ export class WorkOrderBox {
     #movingOn = false;
 
     constructor(
+        panel: HTMLElement,
         el: HTMLElement,
         memberId: string,
         events: WorkOrderBoxEvents,
         signal: AbortSignal,
     ) {
+        this.#panel = panel;
         this.#el = el;
         this.#memberId = memberId;
         this.#events = events;
@@ -189,10 +196,10 @@ export class WorkOrderBox {
         this.#conflictNotice = null;
         this.#rememberTab();
         // Focus the box held went with the content: it moves
-        // to the box, which no repaint replaces. Focus the
+        // to the panel, which no repaint replaces. Focus the
         // person moved elsewhere while the page closed the
         // box stays there.
-        repaintPanel(this.#el, () => {
+        repaintPanel(this.#panel, () => {
             setHtml(this.#el, buildWorkOrderBoxEmpty());
         });
         this.#events.opened(null, by);
@@ -255,13 +262,14 @@ export class WorkOrderBox {
         this.#sequence += 1;
         const sequence = this.#sequence;
         this.#rememberTab();
-        // Focus the box held stays in it while it loads.
-        repaintPanel(this.#el, () => {
+        // Focus the box held stays in its panel while it
+        // loads.
+        repaintPanel(this.#panel, () => {
             setHtml(this.#el, buildWorkOrderBoxLoading());
         });
-        // A work order opens at its top, wherever the box's
+        // A work order opens at its top, wherever the panel's
         // own scroll left the last one.
-        this.#el.scrollTop = 0;
+        this.#panel.scrollTop = 0;
         let read: WorkOrderRead;
         try {
             read = await readWorkOrder(sessionContext(), id);
@@ -284,7 +292,9 @@ export class WorkOrderBox {
     }
 
     #paintFailed(err: unknown, by: Mover): void {
-        const held = this.#el.contains(document.activeElement);
+        const active = document.activeElement;
+        const held = active === this.#panel
+            || this.#el.contains(active);
         setHtml(this.#el, buildWorkOrderBoxFailed(
             extractErrorMessage(err, LOAD_FAILED),
         ));
@@ -348,7 +358,7 @@ export class WorkOrderBox {
     // so a gesture never latches a read it could not show.
     #paint(read: WorkOrderRead, page: SafeHtml): void {
         this.#read = read;
-        repaintInPlace(this.#el, () => {
+        repaintInPlace(this.#panel, () => {
             setHtml(this.#el, page);
             initTabs('[data-tab]', '.tab-panel', 'active');
         });
@@ -453,7 +463,7 @@ export class WorkOrderBox {
         this.#events.claimMoved(moved);
         if (sequence !== this.#sequence) {
             if (mayTakeFocus) {
-                this.#el.focus({ preventScroll: true });
+                this.#panel.focus({ preventScroll: true });
             }
             return;
         }
@@ -475,12 +485,13 @@ export class WorkOrderBox {
         const active = document.activeElement;
         return active === null
             || active === document.body
+            || active === this.#panel
             || this.#el.contains(active);
     }
 
     // A refused claim's re-read names who holds the work
     // order now. If the box held focus, the button it
-    // repainted takes it back, or the box does when a
+    // repainted takes it back, or the panel does when a
     // member's name stands alone in its place; focus the
     // person moved elsewhere meanwhile stays there.
     async #rereadRefused(
@@ -489,7 +500,9 @@ export class WorkOrderBox {
     ): Promise<void> {
         const read = await this.#reread(ctx, id);
         if (read === null) return;
-        const held = this.#el.contains(document.activeElement);
+        const active = document.activeElement;
+        const held = active === this.#panel
+            || this.#el.contains(active);
         if (!this.#repaint(ctx, read, REFRESH_FAILED) || !held) {
             return;
         }
@@ -498,7 +511,7 @@ export class WorkOrderBox {
             button.focus();
             return;
         }
-        this.#el.focus({ preventScroll: true });
+        this.#panel.focus({ preventScroll: true });
     }
 
     // A transition: the required check, the violations
@@ -574,9 +587,9 @@ export class WorkOrderBox {
         // bell refreshes the lists.
         if (moved.id !== this.#openId) return;
         // The button pressed is about to be repainted away:
-        // focus moves to the box, which no repaint replaces.
+        // focus moves to the panel, which no repaint replaces.
         if (this.#mayTakeFocus()) {
-            this.#el.focus({ preventScroll: true });
+            this.#panel.focus({ preventScroll: true });
         }
         // A step that is mine shows afresh: the skeleton
         // leaves the old step nothing to press, and a read

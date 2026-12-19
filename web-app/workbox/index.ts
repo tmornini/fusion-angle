@@ -157,6 +157,8 @@ export async function init(
     const listsEl = $('#work-order-lists', document);
     const boxEl = $('#work-order-box', document);
     if (!pillsEl || !listsEl || !boxEl) return;
+    const boxContentEl = $('#work-order-box-content', boxEl);
+    if (!boxContentEl) return;
     const searchEl = $input('#workbox-search', document);
     if (!searchEl) return;
     searchEl.maxLength = QUERY_TEXT_MAX_LENGTH;
@@ -172,7 +174,7 @@ export async function init(
     const memberId = (await getCurrentHumanMember(ctx)).id;
     currentMemberId = memberId;
     // The box's events reach the page it belongs to.
-    const workOrderBox = new WorkOrderBox(boxEl, memberId, {
+    const workOrderBox = new WorkOrderBox(boxEl, boxContentEl, memberId, {
         opened: (id, by) => {
             onWorkOrderOpened(page, id, by);
         },

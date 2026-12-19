@@ -697,6 +697,114 @@ Deno.test(
     },
 );
 
+// How far below the panel's content edge, inside its own
+// padding, an element in the box starts.
+function belowPanel(selector: string): string {
+    return `(() => {
+        const panel = document.getElementById('work-order-box');
+        const edge = panel.getBoundingClientRect().top
+            + panel.clientTop
+            + parseFloat(getComputedStyle(panel).paddingTop);
+        return document.querySelector(${JSON.stringify(selector)})
+            .getBoundingClientRect().top - edge;
+    })()`;
+}
+
+// The --space-6 token, resolved to pixels by the page.
+const SPACE_6 = `(() => {
+    const probe = document.createElement('div');
+    probe.style.paddingTop = 'var(--space-6)';
+    document.body.append(probe);
+    const px = parseFloat(getComputedStyle(probe).paddingTop);
+    probe.remove();
+    return px;
+})()`;
+
+// Beside the list, the box's content starts one --space-6
+// below the panel's padding, whatever it paints first
+// (components-list-detail.css): the content's box holds
+// still as one state replaces another.
+Deno.test(
+    'the failed state starts where the box\'s content does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await unplacedWorkOrder(
+                await adminContext(origin),
+            );
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'workbox', 'id=' + id,
+            ));
+            await page.ready('workbox');
+            await page.waitFor('#work-order-box [data-retry-btn]');
+            assertStrictEquals(
+                await page.evaluate<number>(belowPanel(
+                    '#work-order-box .state-container > *',
+                )),
+                await page.evaluate<number>(SPACE_6),
+            );
+        });
+    },
+);
+
+Deno.test(
+    'the loading placeholder starts where the box\'s content'
+    + ' does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openWorkbox(page, origin);
+            const first = await page.evaluate<string>(FIRST_ROW);
+            await untilBoxHolds(page, first);
+            const other = await page.evaluate<string>(
+                `[...document.querySelectorAll(`
+                + `'#work-order-lists [data-work-order-card]')]`
+                + `.map(c => c.dataset.workOrderCard)`
+                + `.find(id => id !== ${JSON.stringify(first)})`,
+            );
+            await withHeldRequests(
+                page,
+                `*/work-orders/${other}/versions/*`,
+                (request) => request.method === 'GET',
+                async (hold) => {
+                    await page.evaluate(
+                        `document.querySelector(${
+                            JSON.stringify(cardSelector(other))
+                        }).scrollIntoView({ block: 'center' })`,
+                    );
+                    await page.click(cardSelector(other));
+                    const read = await hold.next();
+                    await page.waitFor(
+                        '#work-order-box .skeleton-heading',
+                    );
+                    assertStrictEquals(
+                        await page.evaluate<number>(belowPanel(
+                            '#work-order-box .skeleton-heading',
+                        )),
+                        await page.evaluate<number>(SPACE_6),
+                    );
+                    await hold.release(read);
+                },
+            );
+            await untilBoxHolds(page, other);
+        });
+    },
+);
+
+Deno.test(
+    'an open work order starts where the box\'s content does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openWorkbox(page, origin);
+            await openRow(page, DATA_CAPTURE);
+            assertStrictEquals(
+                await page.evaluate<number>(
+                    belowPanel('#work-order-header'),
+                ),
+                await page.evaluate<number>(SPACE_6),
+            );
+        });
+    },
+);
+
 const FOCUSED_ID = `document.activeElement?.id ?? ''`;
 
 Deno.test(
