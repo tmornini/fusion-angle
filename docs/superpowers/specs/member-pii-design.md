@@ -28,63 +28,54 @@ argued under "The invitation life":
   writes (B2).
 - The first password a person sets lands under the
   identity-creation hold, as an invitation and a sign-up do,
-  because it writes the address into identity PII.
+  because it writes the address into identity PII (A1).
 - An organization admin removes a seat's member PII on an
   accepted or a removed seat only (B1). No write of theirs
   frees an address, so an address invited again finds the
   person it found before, whoever else holds it. An invitee
   who never set a password keeps the typed address on the
   revoked row until they claim it or the operator removes
-  it by SQL, and the TODO.md entry this unit meant to
-  close stays open, corrected. A mailed set-password link
-  outlives the revocation of its invitation, as it does
-  today: the ticket's verdict reads nothing of the
-  membership (`judgePasswordTicket`,
+  it by SQL, and TODO.md's "No route removes the PII of an
+  invitee who never signed in" stays open, corrected. A
+  mailed set-password link outlives the revocation of its
+  invitation, as it does today: the ticket's verdict reads
+  nothing of the membership (`judgePasswordTicket`,
   `api/password-tickets.ts:226-263`), so the link sets a
   first password until its own expiry, and its person then
   holds an account and no seat.
 
-Four decisions followed the builder check. Each is quoted
+The operator's decisions beyond the picks. Each is quoted
 under "The operator's decisions" and carried through every
 section it reaches:
 
 - **B1.** The third rule above.
-- **W1.** The person's own door is built here, complete:
-  the person reads, replaces, and removes their own member
-  PII, a former member included. No page offers it yet;
-  the page rides the TODO.md `## Next` entry "A plain
-  member edits their own contact details", which this unit
-  corrects to name the door and removal.
-- **W2.** Inviting a former member again replaces the
-  details their removed seat kept, and the kept document's
-  history is kept in the usual way ("What an invitation
-  writes").
+- **W1, narrowed by C1.** W1: "API now, page later
+  (Recommended)", the option that read "This unit builds
+  the API door complete: the person reads, replaces, and
+  removes their own member PII, a former member included."
+  C1, on whether a former member replaces: "Read and remove
+  only (Recommended)". So the person reads, replaces, and
+  removes on an accepted seat, and a former member reads
+  and removes. No page offers the door yet; the page rides
+  the TODO.md `## Next` entry "A plain member edits their
+  own contact details", which this unit corrects to name
+  the door and removal.
+- **W2, confirmed by A2.** Inviting a former member again
+  replaces the details their removed seat kept, and the
+  kept document's history is kept the ledger's way ("What
+  an invitation writes").
 - **B2.** The member PII DELETE reads the seat's state and
   the document's head in one read and latches that head;
   its conditional class stays `optional` ("The removal's
   latch").
+- **A1.** "Keep the hold (Recommended)": the second rule
+  above ("Setting the first password").
+- **C2.** "It lands (Recommended)": on an accepted seat an
+  organization admin's write lands over a document the
+  member removed. A member's removal does not bind the
+  organization ("Who does what, by seat state").
 
-One question is left. It changes what stage 3 builds, and
-the design is written on the pick.
-
-1. **Does the first password still take the hold?** B1
-   takes away the race this document gave as the hold's
-   reason: no door frees a never-written person's address
-   now, so no stranger signs up at it between a
-   redemption's read and its statement. Today set-password
-   takes no hold, and the PII head it latches stands in
-   for one (`tests/pg-races.test.ts:2424-2429`).
-   - (a) **Pick.** Yes. Every statement that gives a person
-     a sign-in address decides under the hold, one rule
-     with no exception. It stays true if a later unit
-     opens a removal, and where the operator removes an
-     address by SQL while its link is being redeemed.
-   - (b) No. The identity PII genesis is the latch, as the
-     PII head is today. Stage 3 is smaller and the second
-     rule above goes. One person per address then rests on
-     the removal rule staying as B1 has it, and a removal
-     by SQL that races a redemption can leave one address
-     with two people.
+No question is open for the operator.
 
 ## Intent
 
@@ -176,19 +167,59 @@ Latch the DELETE in 1", and after the explanation,
   who never set a password keeps their typed address on the
   revoked row until they claim it or you remove it by SQL,
   and the TODO this unit meant to close stays open."
-- **W1.** This unit builds the person's own door complete:
-  the person reads, replaces, and removes their own member
-  PII, a former member included. The page rides the TODO.md
-  `## Next` entry "A plain member edits their own contact
-  details".
+- **W1.** The option picked, as put: "This unit builds the
+  API door complete: the person reads, replaces, and
+  removes their own member PII, a former member included.
+  The page rides the TODO.md Next entry 'A plain member
+  edits their own contact details'." C1, below, narrows
+  it.
 - **W2.** Every invitation that lands pending writes the
   seat's member PII over a kept document too, and the
   accept replaces it; the kept document's history is kept
-  in the usual way.
+  in the usual way, which A2, below, confirms as the
+  ledger's.
 - **B2.** The pending freeze holds under concurrent writes.
   The member PII DELETE reads the seat's state and the
   document's head in one read and latches that head; its
   conditional class stays `optional`.
+
+Answers after the amendment and after the second builder
+check, by dialog, verbatim: "Yes, the ledger's way
+(Recommended)"; "Keep the hold (Recommended)"; "Read and
+remove only (Recommended)"; "It lands (Recommended)".
+
+- **A2.** The meaning of W2's "keep the history in the
+  usual way", as asked: "the replaced member PII's pairs
+  stay in the ledger, superseded; no route serves them
+  (member PII has no versions routes, like the profile and
+  identity PII); and if that seat's member PII is later
+  removed, the fence hides the earlier pairs from the API
+  login while the owner still reads them by SQL." Answer:
+  "Yes, the ledger's way (Recommended)".
+- **A1.** The first password keeps the identity-creation
+  hold. As put: "Every statement that gives a person a
+  sign-in address decides under the hold, one rule
+  (Uniformity), and one address can never end with two
+  people, even against a SQL removal (Reliability)."
+- **C1.** Narrows W1. Asked: "Should a former member be
+  able to replace the details an organization keeps about
+  them?" Answer: "Read and remove only (Recommended)". The
+  person reads, replaces, and removes on an accepted seat;
+  a former member reads and removes. The reasons, as put:
+  "as your earlier pick 4a put it: 'the person can remove
+  their own'. A person an organization removed writes
+  nothing new into it (Security), and a replace lands on
+  an accepted seat alone on both doors, the profile's rule
+  (Uniformity)."
+- **C2.** Asked whether an organization admin's write
+  lands on an accepted seat whose member removed their own
+  member PII. Answer: "It lands (Recommended)". As put:
+  "one rule for an accepted seat, writable by the member
+  and by an organization admin ('only their member PII').
+  Without it a member who removes their details leaves a
+  seat no organization admin can name again. The member
+  can remove again, and the ledger names each writer." A
+  member's removal does not bind the organization.
 
 The controller's calls, put to the operator and not objected
 to. They are the controller's, not the operator's words:
@@ -201,6 +232,10 @@ to. They are the controller's, not the operator's words:
 - An invitee is shown the inviter's name only.
 - `member-profile-read` builds first, and Render is
   re-seeded once, after both units land.
+
+Open, and the controller's to rule: whether a member PII
+PUT needs a latch against its seat leaving accepted between
+its read and its statement ("The removal's latch", PUT).
 
 ## Where the map and the tree disagree
 
@@ -410,6 +445,26 @@ The rules behind the tables:
   membership stands, 409 where it is not accepted, 409 on a
   service or AI seat. A PUT's name must pass the name rule:
   the empty name is the invitation's alone.
+- **A former member reads and removes their own, and
+  replaces nothing** (C1: "Read and remove only"). It
+  narrows W1's "reads, replaces, and removes their own
+  member PII, a former member included": the person
+  replaces on an accepted seat, and on a removed one their
+  PUT answers the 409 of the rule above. The two reasons
+  the operator accepted: pick 4a's "the person can remove
+  their own", and "a replace lands on an accepted seat
+  alone on both doors, the profile's rule".
+- **On an accepted seat a PUT lands whatever stood before**
+  (C2: "It lands"). An organization admin's PUT lands over
+  a document the member removed, as over one never written,
+  under the create precondition ("Latches and answers").
+  The PUT reads the seat's state and nothing of who removed
+  the document. A member's removal does not bind the
+  organization: "Without it a member who removes their
+  details leaves a seat no organization admin can name
+  again." The member may remove again, and the ledger names
+  each writer: every pair stores its requester
+  (`requester_identity_id`, `api/schema-postgres.ts:16`).
 - Call: **the person's DELETE lands in every state but
   pending.** 4a: "the person can remove their own".
 - **An organization admin's DELETE lands on an accepted or
@@ -440,7 +495,14 @@ The rules behind the tables:
   (`api/routes.ts:3366-3377`; API.md `## Conditional
   classes`): `If-Match` the head it replaces, or the create
   precondition where none stands; neither answers 428; a
-  stale tag answers 412.
+  stale tag answers 412. None stands where the document
+  was never written and where it was removed: a declared
+  genesis may not land over a live document and lands over
+  a tombstone (`isStaleLatch`,
+  `shared/ledger-statement.ts:194-210`), as a removed
+  profile is written again
+  (`tests/api-membership-profile.test.ts:612-623`). That
+  is how C2's write lands.
 - DELETE is conditional, class `optional`, and its handler
   latches it ("The removal's latch"). A document never
   written answers 404; one already removed answers 204 and
@@ -528,12 +590,28 @@ both doors: it latches the head it read.
   §15.5.10), which is what a blind write that loses three
   succession races answers today (API.md, the same
   section).
-- **PUT needs none.** Its class is `required`, so every PUT
-  carries a latch its client declared: the head it read, or
-  that none stands. Every move into pending writes the
-  document, so a PUT judged on an accepted seat that an
-  invitation has since made pending fails that latch at its
-  statement and answers 412, which the client declared.
+- **PUT needs none for the freeze.** Its class is
+  `required`, so every PUT carries a latch its client
+  declared: the head it read, or that none stands. Every
+  move into pending writes the document, so a PUT judged on
+  an accepted seat that an invitation has since made
+  pending fails that latch at its statement and answers
+  412, which the client declared. Open, and the
+  controller's to rule: whether a PUT needs a latch against
+  its seat leaving accepted between its read and its
+  statement. "PUT lands on an accepted seat alone" is
+  judged at the read. A move to removed alone commutes with
+  the PUT: it writes no member PII and the PUT writes no
+  membership, as the profile's PUT may outlive its seat
+  (`api/membership-profile.ts:76-78`). The create
+  precondition is wider than one head, though: it holds
+  over any tombstone. So a PUT that declares none stands
+  can land where, inside that gap, the seat was removed,
+  invited again, and declined or revoked, and its person
+  removed the document: a PUT's document on a declined or a
+  revoked seat, which no serial order of those writes
+  leaves. Until it is ruled no pin claims the PUT's rows
+  hold under either race.
 
 ### What each caller is answered
 
@@ -600,7 +678,13 @@ the organization then read their roster again
 ### Removal, survival, and the erase
 
 - **By the person** (4a): DELETE on their own door, in any
-  state but pending, seated or not.
+  state but pending, seated or not. On an accepted seat
+  the removal does not bind the organization (C2): the
+  seat reads "Member without PII" until an organization
+  admin, or the member, writes its details again, and the
+  member may remove them again. A former member's removal
+  stands until the seat is restored or invited again: a
+  removed seat takes no PUT (C1).
 - **By an organization admin** (B1): DELETE on the
   organization's door, on an accepted or a removed seat.
   Call: the Members detail offers it, "Remove details", to
@@ -675,7 +759,9 @@ invited again, or an invitee invited again after a decline
 or a revocation, holds the pending-era document like any
 other pending seat, so every pending row reads alike and
 the accept form fills from identity PII, as word 6 says.
-The usual way is the ledger's:
+The usual way is the ledger's, which is the operator's
+confirmed meaning of "keep the history in the usual way"
+(A2: "Yes, the ledger's way (Recommended)"):
 
 - The invitation's pair lands in order on the kept head and
   supersedes it. No row is rewritten and none is deleted
@@ -854,27 +940,26 @@ door writes an address beside an empty name, and
 `piiHeadId` and `pii` on the live verdict where the PII was
 never written.
 
-Why the hold. The redemption reads the address from a
-member PII and writes it into identity PII, where sign-in
-finds it. Under B1 and B2 no door takes that member PII
-from a person who has set no password, so no stranger signs
-up at a freed address between a redemption's read and its
-statement: the race this section first gave as the hold's
-reason went with the removal that opened it. One writer is
-left, the operator, removing a revoked row's address by SQL
-while its link is redeemed. Without the hold a stranger
-then signs up at the freed address and becomes its holder;
-the old link writes a second identity PII with that
-address, and sign-in by address has two answers. Under the
-hold the redemption and the sign-up queue, and the second
-reads the first's result. Call: the first password takes
-the hold, so that every statement that gives a person a
-sign-in address decides under it, by one rule; whether that
-is worth its build is the question left under "For the
-operator". `landHoldingAddress` is the mechanism and
-"Transaction bodies await only row ops" holds:
-the password is hashed and the pairs are formed before the
-transaction, as `authorizeSetPassword` does today.
+Why the hold (A1: "Keep the hold (Recommended)"). The
+redemption reads the address from a member PII and writes
+it into identity PII, where sign-in finds it. No door takes
+that member PII from a person who has set no password (B1,
+B2), so no door frees the address between a redemption's
+read and its statement. One writer can: the operator,
+removing a revoked row's address by SQL while its link is
+redeemed. Without the hold a stranger then signs up at the
+freed address and becomes its holder; the link writes a
+second identity PII with that address, and sign-in by
+address has two answers. Under the hold the redemption and
+the sign-up queue, and the second reads the first's result.
+The operator's reasons, as put: "Every statement that gives
+a person a sign-in address decides under the hold, one rule
+(Uniformity), and one address can never end with two
+people, even against a SQL removal (Reliability)."
+`landHoldingAddress` is the mechanism and "Transaction
+bodies await only row ops" holds: the password is hashed
+and the pairs are formed before the transaction, as
+`authorizeSetPassword` does today.
 
 Two redemptions for one such person, or a redemption and a
 sign-up completion, both write the identity PII genesis at
@@ -943,7 +1028,7 @@ page.
   statement that creates a person or gives one an address,
   and each reads the holder again inside it
   (`api/invitations-domain.ts:1249-1262`). Kept, and the
-  first password joins those statements.
+  first password joins those statements (A1).
 - **No oracle.** An organization admin's surfaces say the
   same of a new address and of an existing account
   (`tests/invitation-surfaces.test.ts:312`). Today the
@@ -1183,11 +1268,20 @@ are (`seatedProfileHeads`, `:706-723`).
   membership, the profile, and the member PII on the
   organization's door, kept for its latch as the profile's
   is; `HumanMemberDetail` (`:240-245`) carries a
-  `piiLatch` beside `profileLatch`.
+  `piiLatch` beside `profileLatch`. Where the read finds
+  none, never written (404) or removed (410), the latch is
+  `'creates'`, as the profile's read makes its own
+  (`getMembershipProfile`, `:208-238`).
 - **`putMemberPii`** (`:310-328`): today `PUT
   identities/:id/pii`, sending back the address it holds.
   After, PUT on the organization's door with the four
-  fields and the latch. The address pinning goes.
+  fields and the latch. The address pinning goes. So does
+  the branch that sends no precondition for a member who
+  held none (`:324`): the member PII PUT's class is
+  `required`, and `'creates'` sends `If-None-Match: *`
+  (`latchFields`, `client/request-context.ts:104-105`).
+  That is all an organization admin's write over a
+  document the member removed needs of the client (C2).
 - **`sentViewOf`** (`client/invitations.ts:115-135`):
   today `invitee_email`; after, `pii.email`.
 
@@ -1214,6 +1308,11 @@ are (`seatedProfileHeads`, `:706-723`).
   (`web-app/app/human-save-words.ts:19-54`) counts `email`
   among the contact fields. The sibling offers Edit to
   organization admins alone, and word 7 makes it theirs.
+  On a member who removed their own details the form opens
+  with the four fields empty and its save creates the
+  document again (C2), by the `piiLatch` under "Client
+  readers"; a save that changes none of the four sends no
+  member PII PUT, as today (`:806-807`).
 - **Command palette** (`humanMemberToSearchItem`,
   `web-app/app/command-palette.ts:233-251`;
   `membershipToSearchItem`, `:255-269`; the index,
@@ -1786,9 +1885,22 @@ The document:
 - A PUT lands on an accepted seat and answers the stored
   four keys; a stored body holds no `id`.
 - Each state's row of both tables: the three readers, the
-  PUT on each door, and the DELETE on each door.
+  PUT on each door, and the DELETE on each door. A PUT's
+  row is pinned as the request is judged at its read; none
+  is pinned under a concurrent move of its seat, which is
+  open ("The removal's latch", PUT).
 - A pending seat's member PII refuses PUT and DELETE from
   both doors, 409.
+- On an accepted seat whose member removed their own
+  member PII, an organization admin's PUT under the create
+  precondition lands, and the roster names the member by it
+  (C2). The member's DELETE then lands again, and each pair
+  names its own requester. The same PUT with no
+  precondition is 428.
+- On such a member the Members page's Edit form opens with
+  the four fields empty, and its save lands and names them
+  (browser; from stage 2, where the form writes member
+  PII).
 - An organization admin's DELETE on a declined seat and on
   a revoked seat is 409 and stores nothing (B1). Its whole
   answer is the same for a new address's seat as for an
@@ -1833,7 +1945,7 @@ The document:
   memory backend.
 - Each line of "What each caller is answered".
 - A former member with no seat anywhere reads and removes
-  their own, and cannot replace it.
+  their own, and cannot replace it (C1).
 - A write on the person's door rings the seat's
   organization and not the caller's claim organization.
 - Erasing identity PII leaves every member PII of that
@@ -1897,8 +2009,7 @@ The invitation and the accept:
   answers sign-in's 401 and stores nothing.
 - With that removal and a stranger's sign-up at the same
   address raced against the redemption, one identity holds
-  the address (Postgres). On pick (b) of the question
-  under "For the operator" this pin goes with the hold.
+  the address (Postgres; A1).
 - A sign-up to a free address lands the identity and its
   identity PII, the typed name and the link's address, in
   the one statement; a sign-up by an unclaimed person lands
@@ -1935,8 +2046,14 @@ roster shows it; Tony Stark's phone differs between his two
 organizations; an organization admin edits a member's
 address on the Members page; a plain member reads a
 co-member's phone and bio; an organization admin removes a
-member's details; a person erases their identity PII and
-each organization still names them.
+member's details; a member removes their own details and
+an organization admin writes the seat's details again (C2);
+a person erases their identity PII and each organization
+still names them. In the C2 case the member's removal is a
+request on their own door, which no page offers yet (W1);
+the roster then reads "Member without PII", and the
+organization admin's write is the Members page's Edit
+form.
 
 ## Documents this unit changes
 
@@ -1949,10 +2066,11 @@ each organization still names them.
   rules' doors (`:907-918`); the organization nest's joins
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
-  two state tables, both doors, and the removal's latch and
-  its answers. `## Conditional classes` (`:483-542`): the
-  member PII DELETE among the latches a handler declares,
-  and its lost race as a 409.
+  two state tables, both doors, a former member's read and
+  removal (C1), what a PUT lands over (C2), and the
+  removal's latch and its answers. `## Conditional classes`
+  (`:483-542`): the member PII DELETE among the latches a
+  handler declares, and its lost race as a 409.
 - **ARCHITECTURE.md.** `## Tenancy` (`:965-1076`): what an
   organization admin edits of a member, and the
   shared-member paragraph. `## Identity and memberships`
@@ -1968,10 +2086,11 @@ each organization still names them.
   redemption reads. `## The fence` (`:293-300`): three
   cases. `## PII removal is a tombstone` (`:335-366`): who
   removes which document, an organization admin by seat
-  state (B1); what the erase leaves; what an invitation
-  written over a kept document keeps (W2); and the two
-  received pairs a removal does not reach. `SCHEMA.svg`
-  is regenerated (`./bin/test schema`).
+  state (B1); that a member's own removal does not bind
+  the organization (C2); what the erase leaves; what an
+  invitation written over a kept document keeps (W2); and
+  the two received pairs a removal does not reach.
+  `SCHEMA.svg` is regenerated (`./bin/test schema`).
 - **TEST-PLAN.md.** AA2 and AA3; Zero-membership landing;
   Forgot password and set-password; Sign-up; Members list;
   Membership invitations; Member panel — Human; and the
@@ -2056,11 +2175,17 @@ Corrected:
 - "Operable" (`:294`): an archive never holds a removed
   member PII either.
 - The sibling's "A plain member edits their own contact
-  details" (W1): the door is
+  details" (W1, C1, C2): the door is
   `identities/:id/invitations/:membership-id/pii`, built
-  here; the entry is the page, and it covers removal, a
-  former member's seat, and the declined or revoked
-  invitation whose address only its person removes (B1).
+  here, and the entry is the page. On an accepted seat the
+  page offers the member their edit and their removal. A
+  former member is offered reading and removal and no
+  edit (C1), and so is the person a declined or a revoked
+  invitation names, whose address only they remove (B1).
+  The entry says a removal does not bind the organization
+  (C2): on an accepted seat an organization admin may
+  write the seat's details again, and the member may
+  remove them again.
 
 Added, in `## Eventually`:
 
