@@ -26,6 +26,8 @@ import { documentFamilyWiring } from
 import { pathSegmentsOf } from '../../api/path-segments.ts';
 import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
+import { CHAT_COLLECTION_PATTERNS } from
+    '../../api/family-registry.ts';
 import { ORGANIZATION_TWO } from
     '../../api/mock-data/seed-constants.ts';
 import {
@@ -285,7 +287,11 @@ const PARENT_PROBED_COLLECTIONS: ReadonlySet<string> = new Set([
         + '/attributes/',
     'organizations/:organization-id/record-types/:record-type-id'
         + '/instances/',
+    ...CHAT_COLLECTION_PATTERNS,
 ]);
+// A chat message's segment, and a version's tag.
+const MESSAGE_ID = ':message-id';
+const ETAG_PARAMETER = ':etag';
 // The document PUTs that create nothing: a POST mints the
 // work order and the identity, the roster the AI agent and
 // the service, the invitation and the roster the
@@ -629,6 +635,16 @@ function seatedElsewhereOf(facts: Facts): string {
         : '';
 }
 
+// A chat message is its writer's or an organization admin's
+// to edit or delete (api/document-family.ts).
+function chatWriterOf(facts: Facts): string {
+    return isChatPattern(facts.pattern)
+        && (facts.verb === 'put' || facts.verb === 'delete')
+        ? ' Or you did not write the message, and are no'
+            + ' organization admin.'
+        : '';
+}
+
 // D18: a path the caller does not own, and the role a route
 // asks for.
 function forbiddenOf(facts: Facts): AnswerRule | undefined {
@@ -652,7 +668,8 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             : '';
         return provokedBy(HTTP_FORBIDDEN, 'The path names another'
             + ' organization than your token\'s. Exchange the token'
-            + ' for that organization first.' + role + assigned);
+            + ' for that organization first.' + role + assigned
+            + chatWriterOf(facts));
     }
     if (facts.nest === IDENTITIES && facts.owned) {
         const seated = seatedElsewhereOf(facts);
@@ -728,15 +745,19 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
     // is 403 at the fence or the route.
     if (facts.streams) return undefined;
     if (facts.identified && unknownIdIsNotFound(facts)) {
-        return provokedBy(HTTP_NOT_FOUND, 'Nothing has this id'
-            + ' here. Use an id the listing returns.');
+        return provokedBy(HTTP_NOT_FOUND, isChatPattern(facts.pattern)
+            ? chatNotFoundOf(facts)
+            : 'Nothing has this id here. Use an id the listing'
+                + ' returns.');
     }
     if (
         (facts.verb === 'put' || facts.verb === 'patch')
         && isUnderProbedParent(facts)
     ) {
-        return stated(HTTP_NOT_FOUND, 'No record type has this'
-            + ' id. Use one the listing returns.');
+        return stated(HTTP_NOT_FOUND, isChatPattern(facts.pattern)
+            ? chatNotFoundOf(facts)
+            : 'No record type has this id. Use one the listing'
+                + ' returns.');
     }
     if (
         facts.verb === 'put'
@@ -771,6 +792,31 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
 }
 
 const NEVER_WRITTEN = 'Nothing was ever written here.';
+
+// A chat's route, or a route under one of its messages.
+function isChatPattern(pattern: string): boolean {
+    return CHAT_COLLECTION_PATTERNS.some(
+        (chat) => pattern.startsWith(chat),
+    );
+}
+
+// A chat's 404: its parent absent here, and, where the route
+// reads a message or deletes one, that message never
+// written, or no version of it at the tag. A send creates,
+// so a PUT's is the parent's alone, as the chat's own is.
+function chatNotFoundOf(facts: Facts): string {
+    if (
+        facts.verb === 'put'
+        || !facts.row.segments.includes(MESSAGE_ID)
+    ) {
+        return 'No such parent here.';
+    }
+    if (facts.row.segments.at(-1) === ETAG_PARAMETER) {
+        return 'No such parent here, no message at this id, or no'
+            + ' version of it at this tag.';
+    }
+    return 'No such parent here, or no message at this id.';
+}
 
 // A route under a parent-probed collection reads its parent
 // first, so an unknown parent is 404 whatever the last id.
@@ -840,8 +886,9 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // stands (the invitation POST serves its head instead); a
 // rotation of a jti that is not live; a PII PUT that would
 // change the address; an identity PUT that would change the
-// kind; and a set-password whose every try met
-// another write to its person.
+// kind; a chat's send refused twice over a spent id; and a
+// set-password whose every try met another write to its
+// person.
 function conflictOf(facts: Facts): AnswerRule | undefined {
     if (
         facts.verb === 'post'
@@ -892,6 +939,11 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
             + ' identity holds, and a kind never changes. Send the'
             + ' kind you read.');
     }
+    if (facts.verb === 'put' && isChatPattern(facts.pattern)) {
+        return stated(HTTP_CONFLICT, 'A send refused twice whose'
+            + ' message id is spent. Read the chat again: if it does'
+            + ' not hold the message, send it under a fresh id.');
+    }
     if (facts.pattern === ROTATION_PATTERN) {
         return stated(HTTP_CONFLICT, 'The jti is not live: rotating'
             + ' an unknown or used token is reuse, which revokes its'
@@ -917,8 +969,9 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // invitation's inviter whose PII is a DELETE head is 410. A
 // read's line names the history only where versions/ serve
 // it, and the write that brings the document back where one
-// does.
+// does. A chat's route says its own, first.
 function goneOf(facts: Facts): AnswerRule | undefined {
+    if (isChatPattern(facts.pattern)) return chatGoneOf(facts);
     if (facts.pattern === INVITATION_INVITER_PATTERN) {
         return stated(HTTP_GONE, 'The inviter removed their details.');
     }
@@ -960,6 +1013,19 @@ function goneOf(facts: Facts): AnswerRule | undefined {
     return stated(HTTP_GONE, 'The document was deleted.');
 }
 
+// A chat's 410: its parent deleted, and, where the route
+// reads or writes a message, that message deleted, which
+// nobody writes again, nor reads the versions of. A DELETE
+// of a deleted message is 204, already gone.
+function chatGoneOf(facts: Facts): AnswerRule {
+    return stated(HTTP_GONE,
+        facts.verb !== 'delete'
+            && facts.row.segments.includes(MESSAGE_ID)
+            ? 'The parent is deleted, or the message is: a deleted'
+                + ' message is never written again.'
+            : 'The parent is deleted.');
+}
+
 // A version route, or a document with a versions/ route
 // beside it: only there is a deleted document's history
 // served.
@@ -983,11 +1049,16 @@ function writtenAgain(row: Route): boolean {
 }
 
 // The sample creates a record type, where If-Match is refused;
-// the edit body that takes it is stated.
+// the edit body that takes it is stated. A chat's send sent
+// again over its message is refused the same way.
 function preconditionFailedOf(facts: Facts): AnswerRule | undefined {
     if (facts.conditional === 'none') return undefined;
     const line = 'If-Match names no current version. Read the'
-        + ' document again and retry under its ETag.';
+        + ' document again and retry under its ETag.'
+        + (facts.verb === 'put' && isChatPattern(facts.pattern)
+            ? ' Or If-None-Match: * came over a message that exists,'
+                + ' and nothing was stored.'
+            : '');
     return facts.pattern === RECORD_TYPES_COLLECTION
         ? stated(HTTP_PRECONDITION_FAILED, line)
         : provokedBy(HTTP_PRECONDITION_FAILED, line);

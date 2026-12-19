@@ -8,7 +8,7 @@
     },
     {
       "name": ":rid",
-      "value": "EsvCQQJvsAzq2lUrLo8SkQ",
+      "value": "NJkzjn6QuV8FsnrbmMdwKg",
       "source": "put/identities/id/token-revocations/rid"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "GET",
-        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/token-revocations/EsvCQQJvsAzq2lUrLo8SkQ",
+        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/token-revocations/NJkzjn6QuV8FsnrbmMdwKg",
         "headers": [
           [
             "authorization",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"qzTq3BQrnNUL7i5P_CgXzw\""
+            "\"-ekVcOxCf2hd3XKEkUT7JA\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "9cUS3sPyKFMbO2bjOWqspA"
+            "-QX4YpqPpSoRxIbx8-KaCQ"
           ],
           [
             "request-id",
-            "opagGRiw7mUu1FDOxLZ6Tg"
+            "k0JY4lalQKvDbq1CWVbaAQ"
           ],
           [
             "requester-identity-id",
@@ -73,16 +73,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.860000Z"
+            "2020-01-01T00:00:01.926000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"id\":\"EsvCQQJvsAzq2lUrLo8SkQ\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"id\":\"NJkzjn6QuV8FsnrbmMdwKg\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/token-revocations/EsvCQQJvsAzq2lUrLo8SkQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/token-revocations/NJkzjn6QuV8FsnrbmMdwKg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

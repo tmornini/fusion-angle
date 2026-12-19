@@ -34,7 +34,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"qrWWgVsZWLMiDRe-mz3fqQ\",\"objective\":{\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1},\"revisionId\":\"DS_jg4x9XSY6lnu05BkqEQ\",\"revision\":{\"objective_id\":\"qrWWgVsZWLMiDRe-mz3fqQ\",\"name\":\"Lower expenses\",\"description\":\"Reduce operational outlay across the business\",\"member_id\":\"zyGBRshxOnKHUfcyFRqowg\",\"at\":\"2026-01-01T00:00:00.000000Z\"},\"initialState\":\"active\"}"
+          "text": "{\"id\":\"UMfq4lDQE_rcmyuDdB1c-g\",\"objective\":{\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1},\"revisionId\":\"LZCmR3wlzCFtDh0JpbrPsg\",\"revision\":{\"objective_id\":\"UMfq4lDQE_rcmyuDdB1c-g\",\"name\":\"Lower expenses\",\"description\":\"Reduce operational outlay across the business\",\"member_id\":\"zyGBRshxOnKHUfcyFRqowg\",\"at\":\"2026-01-01T00:00:00.000000Z\"},\"initialState\":\"active\"}"
         }
       },
       "response": {
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"kmrJYT-X-t-RB7suFRZphw\""
+            "\"1pmT48Ihi4V7MtHXNHxbwg\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "location",
-            "qrWWgVsZWLMiDRe-mz3fqQ"
+            "UMfq4lDQE_rcmyuDdB1c-g"
           ],
           [
             "operation-id",
@@ -74,7 +74,7 @@
           ],
           [
             "request-id",
-            "JtshzARw6R_w9tQMVUFd0w"
+            "O3s_7ndpWypt88Cp2x8MQg"
           ],
           [
             "requester-identity-id",
@@ -82,16 +82,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.207000Z"
+            "2020-01-01T00:00:02.483000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"qrWWgVsZWLMiDRe-mz3fqQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"state\":\"active\"}"
+          "text": "{\"id\":\"UMfq4lDQE_rcmyuDdB1c-g\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"state\":\"active\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"qrWWgVsZWLMiDRe-mz3fqQ\",\"objective\":{\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1},\"revisionId\":\"DS_jg4x9XSY6lnu05BkqEQ\",\"revision\":{\"objective_id\":\"qrWWgVsZWLMiDRe-mz3fqQ\",\"name\":\"Lower expenses\",\"description\":\"Reduce operational outlay across the business\",\"member_id\":\"zyGBRshxOnKHUfcyFRqowg\",\"at\":\"2026-01-01T00:00:00.000000Z\"},\"initialState\":\"active\"}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"UMfq4lDQE_rcmyuDdB1c-g\",\"objective\":{\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1},\"revisionId\":\"LZCmR3wlzCFtDh0JpbrPsg\",\"revision\":{\"objective_id\":\"UMfq4lDQE_rcmyuDdB1c-g\",\"name\":\"Lower expenses\",\"description\":\"Reduce operational outlay across the business\",\"member_id\":\"zyGBRshxOnKHUfcyFRqowg\",\"at\":\"2026-01-01T00:00:00.000000Z\"},\"initialState\":\"active\"}'"
     }
   ]
 }

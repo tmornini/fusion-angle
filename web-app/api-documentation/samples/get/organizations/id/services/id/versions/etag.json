@@ -8,12 +8,12 @@
     },
     {
       "name": ":id",
-      "value": "42shPW16_RuVhqAiLMo1fA",
+      "value": "DS_jg4x9XSY6lnu05BkqEQ",
       "source": "post/organizations/id/memberships"
     },
     {
       "name": ":etag",
-      "value": "gl5L7y_F8BclcvHlH0gDvQ",
+      "value": "MppTLLhCq72GIHlq8jFRgw",
       "source": "get/organizations/id/services/id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/42shPW16_RuVhqAiLMo1fA/versions/gl5L7y_F8BclcvHlH0gDvQ",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/DS_jg4x9XSY6lnu05BkqEQ/versions/MppTLLhCq72GIHlq8jFRgw",
         "headers": [
           [
             "authorization",
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"gl5L7y_F8BclcvHlH0gDvQ\""
+            "\"MppTLLhCq72GIHlq8jFRgw\""
           ],
           [
             "last-modified",
@@ -66,11 +66,11 @@
           ],
           [
             "operation-id",
-            "FDp1a-9dzEq3d0rvSSoklg"
+            "D63AEF-4SKm-6CN2pImxbQ"
           ],
           [
             "request-id",
-            "7uw_KN-B6mHXX_4LdSWfwA"
+            "uq3gHbHbqgK_PEZit0TgHw"
           ],
           [
             "requester-identity-id",
@@ -78,16 +78,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.067000Z"
+            "2020-01-01T00:00:02.281000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"42shPW16_RuVhqAiLMo1fA\",\"name\":\"Nightly export\"}"
+          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"DS_jg4x9XSY6lnu05BkqEQ\",\"name\":\"Nightly export\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/42shPW16_RuVhqAiLMo1fA/versions/gl5L7y_F8BclcvHlH0gDvQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/DS_jg4x9XSY6lnu05BkqEQ/versions/MppTLLhCq72GIHlq8jFRgw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }
