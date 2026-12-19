@@ -3098,6 +3098,9 @@ The invitation and the accept:
 - A Resend's ticket statement rings nobody: a Resend rings
   once, its delivery event's, whether a ticket rides or
   not (L2).
+- An accept that lands between Resend's two reads, after
+  the member PII's and before the head's, answers the 409
+  of a seat that is not pending and sends no mail (L1).
 
 The closing:
 
