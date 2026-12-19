@@ -2211,7 +2211,16 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
     the page's browser pin. Its rank stands.
 - [ ] **Step 2: Add to `## Eventually`**, slotted by rank: "A former
   member reads by the name their seat keeps." in the spec's words (spec
-  "TODO.md", Added).
+  "TODO.md", Added). And one more, in the file's entry form, ranked
+  under Reliability (I) at the least consequence class the file uses:
+  "An accept that races a revocation and a removal answers 500." Its
+  body: "The accept reads the membership head, then the seat's member
+  PII. A revocation and the person's own removal that both land
+  between the two reads leave it a removed document on a seat read as
+  pending; the handler throws as for the store's fault, where the
+  stale `If-Match`'s 412 is the true answer. Nothing is stored." Its
+  oracle: "a memory pin that pauses the accept between its two reads,
+  lands the revocation and the removal, and is answered 412".
 - [ ] **Step 3: Leave the rest to their stages.** The entries the spec
   closes and the other corrections are stage 2's, 3's, and 4's; this
   stage closes none.
