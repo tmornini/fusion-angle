@@ -278,12 +278,13 @@ how a replace is kept from a seat that does not take it:
 the PUT runs under the hold the DELETE runs under, and
 neither carries a latch of its handler's.
 
-Six calls have not been put to the operator and come to
-them with this design. E1, F1, G1, and G3 are the
+Seven calls have not been put to the operator and come to
+them with this design. E1, F1, G1, G3, and H1 are the
 controller's; the other two are this design's, and the
 controller keeps them. F1 is argued under "Rings", G1
-under "The gate", G3 under "What an invitee reads", and
-the rest under "The organization hold":
+under "The gate", G3 under "What an invitee reads", H1
+under "Who does what, by seat state", and the rest under
+"The organization hold":
 
 - **E1.** A member PII write reads its seat before its
   transaction, with no hold. Where no membership stands a
@@ -333,10 +334,27 @@ the rest under "The organization hold":
   states whose document is a member's. In every other
   state the read answers 404, and it never serves an
   empty name, an invitation of the inviter that lands
-  between its two reads included. The reasons: a pending
-  seat's document is the organization admins' alone (3a),
-  and a document is served whole or not served (word 2),
-  the inviter's name being the one projection kept.
+  between its two reads included (H1). The reasons: a
+  pending seat's document is the organization admins'
+  alone (3a), and a document is served whole or not
+  served (word 2), the inviter's name being the one
+  projection kept.
+- **H1.** A read judges the document as well as the seat.
+  A pending-era document, known by its empty name, is
+  served to an organization admin and to no other reader
+  of the organization's door, the roster join, or the
+  inviter read, whatever seat was read before it. A plain
+  member's GET answers what a pending seat answers them,
+  404; the join omits `pii` on that row; and the inviter
+  read answers 404. One function judges for all three.
+  The reasons: a read's statements are not one snapshot,
+  so a removed member can be invited again between the
+  read of their seat and the read of its document; a
+  pending seat's document is the organization admins'
+  alone (3a), and the address in it can be one the kept
+  document never held; and it is the rule G3 states. The
+  person's own door asks no such judgment: every document
+  it serves names its reader.
 
 G2 is a correction and no call: in stage 4 the conjunct
 that reads `MEMBER_DETAIL_WRITES` goes and the guard it
@@ -461,6 +479,22 @@ Two bodies exist:
   accept, by sign-up for its founder, by the document's
   PUT, and by the seeds.
 
+The empty name is the invitation's alone, and a read knows
+a pending-era document by it (H1, "Who does what, by seat
+state"). So every write of a member's body judges its name
+as new text (`assertNewText`, `api/validators.ts:531-539`):
+the PUT on each door, the accept, and each seed, which
+lands through the PUT's handler. Sign-up judges the typed
+name before anything lands
+(`api/authentication.ts:2661-2662`). None judges the name
+against a held one, as the identity PII PUT does
+(`assertStorableText`, `api/routes.ts:2750-2752`). That
+judgment passes a name equal to the held one and reads a
+slot with no live document as holding `''` (`livePiiOf`,
+`:2694-2702`), so it would land an empty name over a
+removed document, over one never written, and at the
+accept over the pending-era one.
+
 Call: AI and service seats take no member PII. An AI's name
 lives in its `ai-agents` document and a service's in its
 `services` document.
@@ -540,13 +574,49 @@ The rules behind the tables:
   refuses: a plain member's GET on a declined or a
   revoked seat answers 404 whether its person removed the
   document or not.
+- Call: **a read judges the document as well as the seat**
+  (H1). A read's statements are not one snapshot ("Under
+  READ COMMITTED the reads are not one snapshot",
+  `api/invitations-domain.ts:674-679`), so a removed
+  member can be invited again between a read of their
+  seat and the read of its document. The seat then reads
+  as removed, which every member reads, and the document
+  read is the pending-era one, which 3a keeps to
+  organization admins and whose address the kept
+  document may never have held. So a pending-era
+  document, known by its empty name ("Storage and
+  body"), is served to an organization admin and to no
+  other reader of the organization's door, the roster
+  join, or the inviter read, whatever seat was read
+  before it. A plain member's GET that reads one answers
+  what a pending seat answers them, the same 404; the
+  join omits `pii` on that row ("The roster join"); and
+  the inviter read answers its 404 ("What an invitee
+  reads"). One function is the judgment for all three:
+  handed the document read and whether its reader is an
+  organization admin, it says whether the read serves
+  it. On an accepted or a removed seat no other document
+  holds an empty name, so the judgment changes no cell
+  of the tables above. No order of the two reads stands
+  in for it: with the document read first, an accept can
+  land before the seat's read, and the seat then reads
+  accepted over a pending-era document.
 - Call: **the person reads their own in every state but
   pending.** While pending the document is the
   organization's note of the address it typed, and 3a keeps
   it to organization admins; the person's GET answers 404,
   as for a document that does not exist for them. After a
   decline or a revocation it holds the person's address and
-  they may remove it, so they may read it.
+  they may remove it, so they may read it. Their door asks
+  no judgment of the document (H1), and is served by the
+  seat's row alone. An invitation that lands between its
+  two reads serves the person the pending-era document
+  under a seat read in another state, and tells them
+  nothing they may not read: the document names its
+  reader, it holds the address the organization typed to
+  reach them and nothing else, a declined or a revoked row
+  serves them a document of the same kind, and their own
+  invitations list shows them the invitation.
 - Call: **pending is frozen.** No PUT and no DELETE lands
   while the seat is pending, from either door, by anyone:
   409. The invitation's statement wrote the document and the
@@ -930,7 +1000,9 @@ else:
 - A member, with an id whose identity half names no seat
   here: 404.
 - The seat's row of the tables above, a GET's by the seat
-  before the document.
+  before the document, and by the document too: a plain
+  member whose GET reads a pending-era document is
+  answered what a pending seat answers them, 404 (H1).
 
 On the person's door, in the gate's order:
 
@@ -968,7 +1040,8 @@ else:
   organization hold", E1).
 - The person, with no seat anywhere: served. The door is
   fence-exempt.
-- The seat's row of the tables above.
+- The seat's row of the tables above, a GET's by the seat
+  alone (H1, "Who does what, by seat state").
 
 So a foreign id is 404 and a foreign path is 403, as
 AGENTS.md states, and no answer tells one organization what
@@ -1590,14 +1663,15 @@ page.
   `api/invitations-domain.ts:674-679`), so an invitation
   of a removed inviter can land between the seat's read
   and the document's, and the document read is then the
-  pending-era one under a seat read as removed. Its name
-  is empty, which is the invitation's alone ("Storage
-  and body"), and the read answers the same 404. An
-  inviter with no membership in the inviting organization
-  is answered that 404 too; no door makes one, since an
-  invitation is an organization admin's write. Every
-  inviter is a person: an AI or a service member is never
-  an organization admin (`SERVICE_ADMIN_REFUSAL`,
+  pending-era one under a seat read as removed. The read
+  answers the same 404, by the judgment every read
+  shares, with the invitee as its reader (H1, "Who does
+  what, by seat state"). An inviter with no membership in
+  the inviting organization is answered that 404 too; no
+  door makes one, since an invitation is an organization
+  admin's write. Every inviter is a person: an AI or a
+  service member is never an organization admin
+  (`SERVICE_ADMIN_REFUSAL`,
   `api/validators.ts:1837-1839`;
   `api/invitations-domain.ts:1880-1888`). So an accepted
   or a removed inviter's seat is a human seat, which
@@ -1731,6 +1805,18 @@ are (`seatedProfileHeads`, `:706-723`).
   which an organization admin alone reads.
 - Word 1 holds: every member reads a co-member's name,
   address, phone, and bio.
+- H1 holds: to a reader who is not an organization admin
+  a row carries no `pii` where the document read is the
+  pending-era one, by the judgment every read shares
+  ("Who does what, by seat state"). An invitation that
+  lands between the seats' read and the documents' is
+  the case: its row reads as removed and its document as
+  pending-era. The join is handed its reader as it is
+  handed the profile's (`profileJoinFor`, `:597-605`),
+  and it judges a name by the document and the seat
+  today (`:649-656`). An organization admin's row
+  carries the pending-era document whole, in either
+  view.
 - `identity_pii`, `invitee_name`, and `invitee_email` leave
   `MembershipReadEntity` (`shared/types.ts:1440-1447`).
   `seatedIdentityPiiHistories` has no caller and goes.
@@ -1743,12 +1829,17 @@ are (`seatedProfileHeads`, `:706-723`).
   with no member PII has no name, as a seat with no
   `invitee_name` has none today. The organization QUERY and
   the work-order QUERY read through it and change nothing
-  else.
+  else. It reads the join as any member does (`:31-40`),
+  so no name it serves is a pending-era document's (H1).
 - **Membership search** (`membershipSearchFields`,
   `api/membership-search.ts:93-119`): today `invitee_name`
   and `invitee_email` (`:106-107`); after, `pii.name` and
   `pii.email`. Call: a search matches the name and the
   address, as today; phone and bio are read, not searched.
+  The memberships QUERY and the organization QUERY match
+  what the join serves their caller (`:43-57`;
+  `api/organization-search.ts:68-72`), so a plain
+  member's search matches no pending-era address (H1).
 - **The inviter's name** to an invitee: under "What an
   invitee reads".
 
@@ -2066,7 +2157,9 @@ the invitations list reads the address it stops writing.
 1. **Add the member PII document.** The document, its
    validator, both doors with the removal's rule by seat
    state (B1), the person's door's refusal at the gate
-   (G1), each write's read of its seat and the
+   (G1), the judgment of the document every read shares,
+   asked first by the organization's door's GET (H1),
+   each write's read of its seat and the
    organization hold it then runs under (B2, D1, E1), the
    branch of `writeEventFor` that names the seat from
    both doors (F1), the fence's third case and its memory
@@ -2085,7 +2178,8 @@ the invitations list reads the address it stops writing.
    key, the names, the search, the member map, the Members
    list, detail, and Edit form, the palette, the
    invitations list's address, and the inviter's name, by
-   the inviter's seat (G3).
+   the inviter's seat (G3). The join and the inviter read
+   each ask stage 1's judgment of the document (H1).
    *At its end:* every page but the Identities page shows a
    member by that seat's member PII and sends no identity
    PII request for anyone but its reader. The Identities
@@ -2550,8 +2644,14 @@ The document:
 - A PUT on the person's door whose id names an
   organization that has no document answers 404, opens no
   transaction, and stores nothing (E1).
-- A PUT with an empty name is 400; each refused name,
-  phone, and bio is 400; a non-mailbox address is 400.
+- A PUT with an empty name is 400 on each door: over a
+  live document, over a removed one, and where none was
+  written. An accept with an empty name is 400 and stores
+  nothing. Of the seeded documents the seeded
+  invitation's alone holds an empty name. So the empty
+  name is the invitation's alone (H1).
+- Each refused name, phone, and bio is 400; a non-mailbox
+  address is 400.
 - An AI seat and a service seat take none: GET 404, PUT
   409.
 - PUT with no precondition is 428; a stale tag is 412;
@@ -2592,6 +2692,43 @@ The document:
 - A plain member's GET on the organization's door of a
   declined seat and of a revoked seat answers 404 where
   its person removed the document, as where it stands.
+- The judgment of the document (H1), on a removed seat
+  whose document is the pending-era one, a state the
+  fixture lands past the doors. A plain member's GET on
+  the organization's door is answered the same whole
+  answer as their GET of a pending seat's
+  (`tests/fixtures/whole-answer.ts`). An organization
+  admin's GET serves the document whole. It is the memory
+  suite's pin of the judgment at the door: a memory
+  transaction admits no write between a read's two
+  statements, so the races are Postgres's, below.
+- A plain member's GET on the organization's door paused
+  after its read of a removed seat, with that member
+  invited again under the pause: the invitation lands,
+  201, and the GET answers the 404 a pending seat answers
+  that reader. Under an organization admin's GET the same
+  race answers 200 with the pending-era document (H1). On
+  Postgres, in `tests/pg-races.test.ts`, run by
+  `racedUnderPause` (`:1085`) over a seam that pauses a
+  read after its read of one membership's head (`readHead`,
+  `api/invitations-domain.ts:438-445`), in the shape of
+  `pausedAfterRosterRead` (`tests/pg-races.test.ts:389-457`).
+- The join's judgment of the document (H1; from stage 2),
+  on that fixture's removed seat. A plain member's
+  `memberships/` read and their read of the seat carry no
+  `pii` on its row; their memberships QUERY for the typed
+  address matches nothing; `memberNamesOf` names nobody
+  by it; and an organization admin's rows carry the
+  document whole.
+- A plain member's `memberships/` read paused after its
+  read of the organization's seats, with a removed member
+  invited again under the pause: the invitation lands,
+  201, and the removed row carries no `pii`. Under an
+  organization admin's read the row carries the
+  pending-era document (H1; from stage 2). On Postgres,
+  in `tests/pg-races.test.ts`, over a seam that pauses a
+  read after the roster's (`organizationMembershipHeads`,
+  `api/memberships.ts:353-364`).
 - A former member with no seat anywhere reads and removes
   their own, and cannot replace it (C1).
 - A write on the person's door rings the seat's
@@ -2663,13 +2800,14 @@ The invitation and the accept:
   revocation whether its document stands or its person
   removed it, and no answer holds `name: ''`. Once they
   accept, the read names them by the document the accept
-  wrote.
+  wrote. For an inviter whose seat is removed and whose
+  document is the pending-era one, the state the fixture
+  lands past the doors, the read answers 404 (H1).
 - That read paused after its read of a removed inviter's
   seat, with the inviter invited again under the pause,
-  answers 404 (G3). On Postgres, in
-  `tests/pg-races.test.ts`, by a seam that pauses after
-  the seat's read, as `pausedAfterRosterRead` (`:389-457`)
-  pauses after the roster's.
+  answers 404 (G3, H1). On Postgres, in
+  `tests/pg-races.test.ts`, over the seam of the door's
+  GET, which pauses after one membership's head is read.
 - The accept form fills from identity PII, sends what is
   typed, refuses an empty name in the page, and keeps what
   is typed across a repaint (browser).
@@ -2763,7 +2901,8 @@ form.
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors and whom each refuses
-  before it reads (G1), a former member's read and
+  before it reads (G1), a read's judgment of the document
+  beside the seat (H1), a former member's read and
   removal (C1), what a PUT lands over (C2), the read of
   the seat and the organization hold both writes run
   under, with their answers in order, and whom a write
@@ -2935,10 +3074,22 @@ Added, in `## Eventually`:
   words of its refusal. What is fixed above: it is the
   fence's first answer, on every verb, and one body for
   every caller it refuses ("The gate").
-- The Postgres seam that pauses the inviter read after its
-  read of the inviter's seat, and the memory backend that
-  records a request's reads, which may be the one the
-  hold's pin uses.
+- The name of the function that judges a document read
+  for its reader (H1), and what it is handed. What is
+  fixed above: one function, asked by the organization's
+  door's GET, the join, and the inviter read; a
+  pending-era document is known by its empty name; and
+  the join is handed its reader as it is handed the
+  profile's. Whether that is one parameter with the
+  profile's or a second is the builder's.
+- The two Postgres seams that pause a read: one after its
+  read of one membership's head, for the door's GET and
+  the inviter read, and one after the roster's read, for
+  the join. Whether they are one seam told which read to
+  pause after is the builder's. Also the memory backend
+  that records a request's reads, which may be the one
+  the hold's pin uses, and the fixture that lands a
+  removed seat with a pending-era document.
 - The name of the function that runs a write under the
   hold, and what it is handed. What is fixed above: the
   seat's read before the transaction, one read-write
@@ -2997,17 +3148,20 @@ module of about 280 lines with the read of the seat and
 the hold both writes run under, the two doors, a branch
 of about ten lines in `writeEventFor` for their ring, the
 person's door's refusal in the identity fence, about
-fifteen lines, the fence, the accept's statement and
-form, the seeds, and about 1,320 lines of tests, the hold
-pinned on Postgres against a roster write in each order.
-Stage 2 moves about thirty call sites and as many
-fixtures, and adds little beyond the inviter read's
-judgment of the inviter's seat and its pins, one of them
-on Postgres, about 150 lines of tests.
+fifteen lines, the judgment of a document read, about
+ten, the fence, the accept's statement and form, the
+seeds, and about 1,440 lines of tests, the hold pinned on
+Postgres against a roster write in each order and the
+judgment against an invitation that lands between a GET's
+two reads. Stage 2 moves about thirty call sites and as
+many fixtures, and adds little beyond the inviter read's
+judgment of the inviter's seat, the join's of the
+document, and their pins, two of them on Postgres, about
+260 lines of tests.
 Stage 3 changes four doors in `api/authentication.ts`,
 `api/password-tickets.ts`, `api/sign-up-links.ts`, and
 `api/invitations-domain.ts`, with its races pinned on
 Postgres: about 300 lines of product and 700 of tests.
-Stage 4 deletes more than it adds. In all about 1,380
-lines of product and 3,070 of tests, over four squashed
+Stage 4 deletes more than it adds. In all about 1,400
+lines of product and 3,300 of tests, over four squashed
 commits.
