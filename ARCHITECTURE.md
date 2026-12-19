@@ -1551,7 +1551,11 @@ former, answering the work order's state:
   (`shared/step-claimants.ts`) does not admit is 403.
 - **Release** (`DELETE …/claim`): `claim` goes and
   `claim_released` is recorded. With no live claim
-  nothing lands.
+  nothing lands. A missing If-Match is 428, a
+  member who may not release a live claim is 403,
+  a stale tag is 412, and that 403 is judged
+  before the tag. The member who may release is
+  the holder or an organization admin.
 - **Transition** (`POST …/transition`): `state` moves
   to the target node; the event carries its
   `field_values`, and `claim_released` rides it when

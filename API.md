@@ -975,8 +975,11 @@ current member. At an archive step it admits no one. A
 claim answers 400, 404, 428, 403, 412, then 409. A
 live claim is released by its holder or an
 organization admin; any other member gets 403. A
-resent claim, a release with no live claim,
-and the same binding again are no-ops. The document PUT
+missing If-Match is 428, a member who may not
+release a live claim is 403, a stale tag is 412,
+and that 403 is judged before the tag. A resent
+claim, a release with no live claim, and the same
+binding again are no-ops. The document PUT
 supersedes only; a work order is born by `POST
 …/work-orders/` (two births, or three with the
 creator's claim). History is `…/work-orders/:id/versions/`.
