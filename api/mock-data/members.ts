@@ -30,7 +30,7 @@ export function organizationAdminTitleAt(organization: Id): string {
 
 export type SeedHumanMember = Omit<
     MembershipProfileEntity,
-    'id' | 'strengths' | 'team_dimensions'
+    'id' | 'strengths'
 > & {
     // The member's own id: its identity's, where the
     // profile's is its membership's name.
@@ -43,9 +43,6 @@ export type SeedHumanMember = Omit<
     phone: string;
     bio: string;
     strengths: string[];
-    team_dimensions: Record<
-        string, number
-    >;
 };
 
 export function buildMembers():
@@ -62,12 +59,6 @@ export function buildMembers():
                 'Team Leadership',
                 'Risk Management',
             ],
-            team_dimensions: {
-                driver: 78,
-                analytical: 85,
-                expressive: 62,
-                amiable: 70,
-            },
             phone: '+1 (555) 201-3847',
             bio: 'Operations leader who'
                 + ' thrives on aligning'
@@ -85,12 +76,6 @@ export function buildMembers():
                 'Python',
                 'Data Architecture',
             ],
-            team_dimensions: {
-                driver: 55,
-                analytical: 95,
-                expressive: 40,
-                amiable: 58,
-            },
             phone: '+1 (555) 318-7642',
             bio: 'ML engineer focused on'
                 + ' scalable data pipelines'
@@ -108,12 +93,6 @@ export function buildMembers():
                 'Visualization',
                 'Predictive Modeling',
             ],
-            team_dimensions: {
-                driver: 45,
-                analytical: 92,
-                expressive: 68,
-                amiable: 75,
-            },
             phone: '+1 (555) 429-0153',
             bio: 'Data scientist passionate'
                 + ' about turning complex'
@@ -131,12 +110,6 @@ export function buildMembers():
                 'Database Design',
                 'System Integration',
             ],
-            team_dimensions: {
-                driver: 70,
-                analytical: 82,
-                expressive: 35,
-                amiable: 55,
-            },
             phone: '+1 (555) 537-8216',
             bio: 'Backend developer who'
                 + ' builds reliable APIs'
@@ -154,12 +127,6 @@ export function buildMembers():
                 'Prototyping',
                 'Design Systems',
             ],
-            team_dimensions: {
-                driver: 50,
-                analytical: 72,
-                expressive: 88,
-                amiable: 85,
-            },
             phone: '+1 (555) 642-9374',
             bio: 'UX designer dedicated to'
                 + ' crafting intuitive'
@@ -177,12 +144,6 @@ export function buildMembers():
                 'Stakeholder Management',
                 'Agile Methods',
             ],
-            team_dimensions: {
-                driver: 85,
-                analytical: 70,
-                expressive: 78,
-                amiable: 65,
-            },
             phone: '+1 (555) 753-1048',
             bio: 'Product manager skilled at'
                 + ' translating customer'
@@ -199,12 +160,6 @@ export function buildMembers():
                 'Product Strategy',
                 'Team Management',
             ],
-            team_dimensions: {
-                driver: 75,
-                analytical: 65,
-                expressive: 80,
-                amiable: 70,
-            },
             phone: '+1 (555) 864-2390',
             bio: 'Product strategy manager'
                 + ' with a knack for'
@@ -222,12 +177,6 @@ export function buildMembers():
                 'React',
                 'TypeScript',
             ],
-            team_dimensions: {
-                driver: 60,
-                analytical: 78,
-                expressive: 55,
-                amiable: 65,
-            },
             phone: '+1 (555) 975-4831',
             bio: 'Frontend developer who'
                 + ' cares deeply about'
@@ -244,12 +193,6 @@ export function buildMembers():
                 'Sales Strategy',
                 'Client Relations',
             ],
-            team_dimensions: {
-                driver: 80,
-                analytical: 55,
-                expressive: 85,
-                amiable: 75,
-            },
             phone: '+1 (555) 086-5712',
             bio: 'Sales strategist who'
                 + ' builds lasting client'
@@ -266,12 +209,6 @@ export function buildMembers():
                 'Backend Development',
                 'Python',
             ],
-            team_dimensions: {
-                driver: 55,
-                analytical: 82,
-                expressive: 40,
-                amiable: 50,
-            },
             phone: '+1 (555) 197-3064',
             bio: 'Backend engineer with'
                 + ' strong Python skills'
@@ -289,12 +226,6 @@ export function buildMembers():
                 'Data Analysis',
                 'Stakeholder Management',
             ],
-            team_dimensions: {
-                driver: 80,
-                analytical: 80,
-                expressive: 80,
-                amiable: 80,
-            },
             phone: '+1 (555) 123-4567',
             bio: 'Passionate about building'
                 + ' products that solve'
@@ -323,12 +254,6 @@ export function buildUnaffiliatedIdentity():
             'Process Design',
             'Facilitation',
         ],
-        team_dimensions: {
-            driver: 60,
-            analytical: 70,
-            expressive: 65,
-            amiable: 72,
-        },
         phone: '+1 (555) 310-6642',
         bio: 'Independent consultant'
             + ' awaiting a first'

@@ -83,7 +83,6 @@ function humanMemberFields() {
         title: 'Engineer',
         department: 'Product',
         strengths: [],
-        team_dimensions: {},
     };
 }
 

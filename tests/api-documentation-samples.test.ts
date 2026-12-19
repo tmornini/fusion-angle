@@ -25,3 +25,27 @@ Deno.test('every endpoint sample names its route\'s path'
         );
     }
 });
+
+const PROFILE_GET = 'get/organizations/id/invitations/membership-id/profile';
+
+Deno.test('the profile GET\'s sample is the story member reading'
+    + ' her own profile', () => {
+    const read = readSample(JSON.parse(
+        Deno.readTextFileSync(SAMPLES_ROOT + PROFILE_GET + '.json'),
+    ));
+    if (read.kind === 'fault') {
+        throw new Error(PROFILE_GET + ': ' + read.reason);
+    }
+    assertEquals(
+        read.sample.exchanges.map(({ caller, response }) =>
+            [caller, response.status]
+        ),
+        [['member', 200]],
+    );
+    assertEquals(
+        read.sample.pathIds.find(
+            ({ name }) => name === ':membership-id',
+        )?.value,
+        'AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA',
+    );
+});

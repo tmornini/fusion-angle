@@ -502,7 +502,6 @@ function profileBody(title: string) {
         title,
         department: 'Product',
         strengths: ['Strategic Planning'],
-        team_dimensions: { drive: 80 },
     };
 }
 

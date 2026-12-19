@@ -16,7 +16,7 @@ import {
 // organization keeps, then the contact details every
 // organization shares. One can land without the other.
 
-type Patch = Omit<HumanMemberDraft, 'team_dimensions' | 'email'>;
+type Patch = Omit<HumanMemberDraft, 'email'>;
 
 const PROFILE_FIELDS = ['title', 'department', 'strengths'] as const;
 const CONTACT_FIELDS = ['name', 'phone', 'bio'] as const;

@@ -12,17 +12,18 @@ import {
     partsOf,
 } from './http-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { ledgerFields } from './ledger-row.ts';
+import { generateIdentifier } from '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import type { MembershipProfileEntity } from '../shared/types.ts';
 
-// The roster joins each human seat's profile for an
-// organization admin, and for no other caller: the
-// memberships and invitations views, the single-seat read,
-// and the organization QUERY's people parts. A seat with
-// no profile carries no key.
+// The roster joins each human seat's profile for every
+// reader: the memberships and invitations views, the
+// single-seat read, and the organization QUERY's people
+// parts. A seat with no profile carries no key.
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
@@ -39,13 +40,11 @@ const B = {
     title: 'Chief Executive Officer',
     department: 'Product',
     strengths: ['Strategic Planning'],
-    team_dimensions: { drive: 80 },
 };
 const ANALYST = {
     title: 'Analyst',
     department: 'Finance',
     strengths: ['Modeling'],
-    team_dimensions: { focus: 70 },
 };
 const CREATE = { 'If-None-Match': '*' };
 
@@ -171,18 +170,54 @@ Deno.test('an organization admin\'s roster joins each seat\'s'
     assertNoProfile(bodyAt(parts, MEMBER_SEAT));
 });
 
-Deno.test('a member reads no profile from any read', async () => {
+Deno.test('a member reads every seat\'s profile from every read',
+async () => {
     const { db, stark, member } = await world();
     await written(db, stark, TONY_SEAT, B);
-    for (const part of await rosterOf(db, member)) {
-        assertNoProfile(part.body().toValue());
-    }
+    const parts = await rosterOf(db, member);
+    assertEquals(bodyAt(parts, TONY_SEAT)['profile'], B);
+    assertNoProfile(bodyAt(parts, MEMBER_SEAT));
     const one = await send(db, 'GET', seatUrl(TONY_SEAT), member);
     assertStrictEquals(one.status, 200);
-    assertNoProfile(await one.json());
-    // A match would be an oracle even with no key served.
+    assertEquals(
+        (await one.json() as Record<string, unknown>)['profile'],
+        B,
+    );
     const searched = await send(
         db, 'QUERY', ROOT, member, { q: 'Chief' },
+    );
+    assertStrictEquals(searched.status, 200);
+    const tony = (await partsOf<Record<string, unknown>>(searched))
+        .find((part) =>
+            part.query('header.content-location').toText()
+                === seatUrl(TONY_SEAT));
+    assert(tony !== undefined, 'the QUERY served no part for Tony');
+    assertEquals(tony.body().toValue()['profile'], B);
+});
+
+Deno.test('a member at one organization joins none of another\'s'
++ ' profiles', async () => {
+    const { db, stark } = await world();
+    const wayneMember = generateIdentifier();
+    await seedSeat(db, WAYNE, wayneMember, 'member');
+    await written(db, stark, TONY_SEAT, B);
+    const wayneAdmin = await organizationToken(TONY, WAYNE);
+    const tonyAtWayne = membershipNameOf(WAYNE, TONY);
+    const profiled = await send(
+        db, 'PUT',
+        '/organizations/' + WAYNE + '/invitations/' + tonyAtWayne
+            + '/profile',
+        wayneAdmin, ANALYST, CREATE,
+    );
+    assertStrictEquals(profiled.status, 201);
+    await profiled.body?.cancel();
+    const wayne = await organizationToken(wayneMember, WAYNE);
+    const parts = await rosterOf(
+        db, wayne, '/organizations/' + WAYNE + '/memberships/',
+    );
+    assertEquals(bodyAt(parts, tonyAtWayne)['profile'], ANALYST);
+    const searched = await send(
+        db, 'QUERY', '/organizations/' + WAYNE, wayne, { q: 'Chief' },
     );
     assertStrictEquals(searched.status, 204);
     await searched.body?.cancel();
@@ -313,4 +348,40 @@ async () => {
         )).map((part) => part.body().toValue()['id']);
     assertEquals(await matched('New Title'), [seat]);
     assertEquals(await matched('Old Title'), []);
+});
+
+// A stored body the gate would refuse is refused on the way
+// out too: the roster serves no part of it.
+Deno.test('a roster read refuses a stored profile with a key'
++ ' the body does not name', async () => {
+    const { db, stark } = await world();
+    const id = generateIdentifier();
+    const path = '/invitations/' + TONY_SEAT + '/';
+    const text = JSON.stringify({
+        id: TONY_SEAT, ...B, team_dimensions: { drive: 80 },
+    });
+    await db.messagePairs.append(id, await ledgerFields({
+        id,
+        path,
+        name: 'profile',
+        requester_identity_id: TONY,
+        method: 'PUT',
+        response_at: AT,
+        request: 'PUT ' + path + 'profile HTTP/1.1\r\n\r\n',
+        response: 'HTTP/1.1 200 OK\r\n'
+            + 'content-type: application/json\r\n'
+            + 'content-length: ' + String(text.length)
+            + '\r\n\r\n'
+            + text,
+        operation_id: '0123456789ABCDEFGHIJKw',
+        supersedes: id,
+    }));
+    const response = await send(db, 'GET', MEMBERSHIPS, stark);
+    assertStrictEquals(response.status, 400);
+    const served = await response.text();
+    assertEquals(JSON.parse(served), {
+        error: 'unexpected key "team_dimensions" for'
+            + ' MembershipProfileEntity',
+    });
+    assert(!served.includes('drive'), served);
 });

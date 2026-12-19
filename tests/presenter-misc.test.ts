@@ -4,7 +4,6 @@ import {
     assertMatch,
     assertNotMatch,
     assertStrictEquals,
-    assertThrows,
 } from '@std/assert';
 import { buildGoalRow, GaugePresenter } from
     '../web-app/app/presenters/gauge.ts';
@@ -17,8 +16,6 @@ import { FlowPresenter } from
     '../web-app/app/presenters/flow.ts';
 import type { FlowSummary } from
     '../client/flows.ts';
-import { WorkingStylesPresenter } from
-    '../web-app/app/presenters/working-styles.ts';
 import {
     bindableRecords,
     buildAttributeRefRow,
@@ -369,105 +366,6 @@ Deno.test(
         ).render().toString();
         assertMatch(out, /&lt;b&gt;x&lt;\/b&gt;/);
         assertStrictEquals(/<b>x<\/b>/.test(out), false);
-    },
-);
-
-// WorkingStylesPresenter
-
-Deno.test(
-    'WorkingStylesPresenter buildCard renders the'
-    + ' Working Styles heading and a card wrapper',
-    () => {
-        const out = new WorkingStylesPresenter(
-            { driver: 50 },
-        ).buildCard().toString();
-        assertMatch(out, /Working Styles/);
-        assertMatch(out, /class="card/);
-    },
-);
-
-Deno.test(
-    'WorkingStylesPresenter renders friendly'
-    + ' dimension labels in canonical order',
-    () => {
-        const out = new WorkingStylesPresenter({
-            amiable: 10,
-            driver: 40,
-            expressive: 30,
-            analytical: 20,
-        }).buildRows().toString();
-        for (
-            const label of
-            ['Mover', 'Shaker', 'Prover', 'Maker']
-        ) {
-            assert(
-                out.includes(label),
-                `missing label ${label}`,
-            );
-        }
-        assert(
-            out.indexOf('Mover')
-            < out.indexOf('Shaker'),
-        );
-        assert(
-            out.indexOf('Shaker')
-            < out.indexOf('Prover'),
-        );
-        assert(
-            out.indexOf('Prover')
-            < out.indexOf('Maker'),
-        );
-    },
-);
-
-Deno.test(
-    'WorkingStylesPresenter passes each percent'
-    + ' through as a progress-fill CSS variable',
-    () => {
-        const out = new WorkingStylesPresenter(
-            { driver: 73 },
-        ).buildRows().toString();
-        assertMatch(out, /73%/);
-        assertMatch(out, /--progress-fill:73%/);
-    },
-);
-
-Deno.test(
-    'WorkingStylesPresenter constructor rejects an'
-    + ' unknown dimension key',
-    () => {
-        assertThrows(
-            () => new WorkingStylesPresenter(
-                { bogus: 12 },
-            ),
-            Error,
-            'Unknown dimension key: bogus',
-        );
-    },
-);
-
-Deno.test(
-    'WorkingStylesPresenter renders only the'
-    + ' dimensions that were provided',
-    () => {
-        const out = new WorkingStylesPresenter(
-            { driver: 60 },
-        ).buildRows().toString();
-        assertMatch(out, /Mover/);
-        assertStrictEquals(/Shaker/.test(out), false);
-        assertStrictEquals(/Prover/.test(out), false);
-        assertStrictEquals(/Maker/.test(out), false);
-    },
-);
-
-Deno.test(
-    'WorkingStylesPresenter says why an empty map renders'
-    + ' no rows',
-    () => {
-        const out = new WorkingStylesPresenter({})
-            .buildRows().toString();
-        assertMatch(out, /No working-styles assessment yet\./);
-        assertStrictEquals(/user-dim-row/.test(out), false);
     },
 );
 

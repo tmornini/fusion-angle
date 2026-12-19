@@ -61,7 +61,7 @@ globalThis.window = {
 globalThis.document = { addEventListener: () => {} };
 
 const REMOVABLE: SeatRemoval = {
-    removable: true, isSelf: false,
+    removable: true, isSelf: false, viewerIsOrganizationAdmin: true,
 };
 
 const HUMAN_DRAFT = {
@@ -125,7 +125,6 @@ Deno.test(
                 title: 'Engineer',
                 department: 'Engineering',
                 strengths: [],
-                team_dimensions: {},
             }),
         ] as const;
         const fresh = {
@@ -155,7 +154,6 @@ const SAVED_PROFILE = {
     title: 'Lead',
     department: 'Product',
     strengths: ['Leadership'],
-    team_dimensions: { focus: 4 },
 };
 
 function savedProfileMessage(): HttpMessage<MembershipProfileEntity> {
@@ -524,7 +522,6 @@ Deno.test(
                 title: 'Engineer',
                 department: 'Engineering',
                 strengths: ['Agile Methods'],
-                team_dimensions: {},
             },
             {
                 deleted: false,

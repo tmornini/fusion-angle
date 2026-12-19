@@ -14,7 +14,7 @@
   ],
   "exchanges": [
     {
-      "caller": "admin",
+      "caller": "member",
       "request": {
         "method": "GET",
         "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile",
@@ -41,7 +41,7 @@
           ],
           [
             "content-length",
-            "251"
+            "174"
           ],
           [
             "content-type",
@@ -79,7 +79,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"department\":\"Operations\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"amiable\":70,\"analytical\":85,\"driver\":78,\"expressive\":62},\"title\":\"Project Lead\"}"
+          "text": "{\"department\":\"Operations\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"title\":\"Project Lead\"}"
         }
       },
       "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""

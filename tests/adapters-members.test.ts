@@ -61,7 +61,6 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import {
-    HTTP_FORBIDDEN,
     HTTP_NOT_FOUND,
     HTTP_PRECONDITION_FAILED,
     RequestError,
@@ -76,6 +75,7 @@ import {
 
 const ALICE = 'xdaJyuuPyHfffCGLhqDrOQ';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
+const SARAH_CHEN = 'MQFcPtrZPIGjMCRAXtZUnA';
 
 function membershipResource(identityId: string): string {
     return 'organizations/' + STARK + '/invitations/'
@@ -101,7 +101,6 @@ Deno.test(
                     title: 'Lead',
                     department: 'Product',
                     strengths: [],
-                    team_dimensions: {},
                 },
             },
         );
@@ -125,7 +124,6 @@ const SEEDED_PROFILE = {
     title: 'product_manager',
     department: 'Product',
     strengths: [],
-    team_dimensions: {},
 };
 
 Deno.test('getHumanMembers returns each seat\'s profile as read',
@@ -157,6 +155,18 @@ async () => {
     );
 });
 
+Deno.test('a plain member\'s palette features six members',
+async () => {
+    const ctx = inPageContext(
+        await sharedMockDb(),
+        await organizationToken(SARAH_CHEN),
+    );
+    assertStrictEquals(
+        featuredHumanMembers(await getHumanMembers(ctx)).length,
+        6,
+    );
+});
+
 Deno.test('getHumanMember reads a seat with no profile as absent',
 async () => {
     const { db, ctx } = await adminContext();
@@ -181,25 +191,39 @@ async () => {
     );
 });
 
-Deno.test('getHumanMember lets a member\'s 403 through',
-async () => {
-    const { db } = await adminContext();
+Deno.test('getHumanMember reads a co-member\'s profile for a'
+    + ' plain member', async () => {
+    const { db, ctx: admin } = await adminContext();
     const id = generateIdentifier();
     await seedHumanMember(db, id, 'Profiled Member');
+    const never = generateIdentifier();
+    await seedSeat(db, STARK, never, 'member');
+    const removed = generateIdentifier();
+    await seedHumanMember(db, removed, 'Removed Profile');
+    const held = await getHumanMember(admin, removed);
+    assert(held !== null && held.profileLatch !== 'creates');
+    await admin.DELETE(profileResource(removed), held.profileLatch);
     const member = generateIdentifier();
     await seedSeat(db, STARK, member, 'member');
     const ctx = inPageContext(
         db, await organizationToken(member, STARK),
     );
-    const err = await assertRejects(
-        () => getHumanMember(ctx, id),
-        RequestError,
-    );
-    assertStrictEquals(err.status, HTTP_FORBIDDEN);
-    assertStrictEquals(
-        err.message,
-        'forbidden: GET /' + profileResource(id)
-            + ' requires a role this principal lacks ()',
+    const detail = await getHumanMember(ctx, id);
+    assert(detail !== null);
+    assertEquals(detail.member.profile(), SEEDED_PROFILE);
+    assertEquals(detail.member.pii(), { deleted: true });
+    assert(detail.profileLatch !== 'creates');
+    const reads = await Promise.all([never, removed].map(
+        (seat) => getHumanMember(ctx, seat),
+    ));
+    assertEquals(
+        reads.map((read) => [
+            read?.member.profile(), read?.profileLatch,
+        ]),
+        [
+            [{ present: false }, 'creates'],
+            [{ present: false }, 'creates'],
+        ],
     );
 });
 
@@ -278,7 +302,6 @@ const MEMBER_DETAIL = {
     title: 'Lead',
     department: 'Product',
     strengths: [],
-    team_dimensions: {},
 };
 
 // The address is frozen, so a save keeps the one it read.

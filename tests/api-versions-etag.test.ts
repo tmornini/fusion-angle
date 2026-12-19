@@ -651,7 +651,7 @@ Deno.test(
         // held one before an identity body became its kind alone.
         const profile = {
             title: 'Engineer', department: 'R&D',
-            strengths: ['focus'], team_dimensions: { drive: 3 },
+            strengths: ['focus'],
         };
         await putIdentityBelowGate(
             db, id, { kind: 'person', ...profile },

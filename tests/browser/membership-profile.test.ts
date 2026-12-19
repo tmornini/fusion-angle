@@ -1,9 +1,14 @@
-import { assertEquals, assertNotEquals } from '@std/assert';
 import {
-    type Origin, type Page, type PausedRequest, stays, useBrowser,
-    valuesSeen, watchValues, withAdminPage, withHeldRequests,
+    assert, assertEquals, assertNotEquals,
+} from '@std/assert';
+import {
+    type Origin, type Page, type PausedRequest, rewriteBehind,
+    SECOND_EMAIL, stays, useBrowser, valuesSeen, watchValues,
+    withAdminPage, withHeldRequests, withMemberPage,
     writeBehindPages,
 } from './fixtures.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import {
@@ -61,12 +66,9 @@ Deno.test(
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                // The seeded profile carries dimensions, which
-                // the save's whole-body replace must keep.
                 const before = await profileAt(
                     origin, STARK_ORGANIZATION,
                 );
-                assertNotEquals(before.team_dimensions, {});
                 await page.navigate(registryUrl(
                     origin.baseUrl,
                     'members',
@@ -119,6 +121,12 @@ Deno.test(
                     { ...before, title: EDITED_TITLE },
                 );
                 assertEquals(
+                    Object.keys(await profileAt(
+                        origin, STARK_ORGANIZATION,
+                    )).sort(),
+                    ['department', 'id', 'strengths', 'title'],
+                );
+                assertEquals(
                     await profileTitleAt(
                         origin, ORGANIZATION_TWO,
                     ),
@@ -140,7 +148,6 @@ function createdProfile(title: string): MembershipProfileEntity {
         title,
         department: '',
         strengths: [],
-        team_dimensions: {},
     };
 }
 
@@ -489,6 +496,127 @@ Deno.test(
                 // The old phone was never painted, not even
                 // for a moment before a later read repaired it.
                 assertEquals(await valuesSeen(page), [EDITED_PHONE]);
+            },
+        );
+    },
+);
+
+const JESSICA_PARK_ID = 'zyGBRshxOnKHUfcyFRqowg';
+const SARAH_CHEN_ID = 'MQFcPtrZPIGjMCRAXtZUnA';
+// The open panel as a plain member reads it: its text, the
+// labels its cards draw, and the actions and retry it holds.
+const PANEL_READ = `(() => {
+    const panel = document.querySelector('#member-panel');
+    return {
+        text: panel.textContent,
+        labels: [...panel.querySelectorAll(
+            '.member-cards-slot p.label')]
+            .map(p => p.textContent.trim()),
+        edit: document.querySelector('#member-edit-btn') !== null,
+        remove:
+            document.querySelector('#member-remove-btn') !== null,
+        retry: panel.querySelector('[data-retry-btn]') !== null,
+    };
+})()`;
+
+type PanelRead = {
+    readonly text: string;
+    readonly labels: readonly string[];
+    readonly edit: boolean;
+    readonly remove: boolean;
+    readonly retry: boolean;
+};
+
+Deno.test(
+    'a plain member opens a co-member and themselves',
+    async () => {
+        await withMemberPage(
+            browser.get(),
+            SECOND_EMAIL,
+            async (page, origin) => {
+                const coMemberReads = async (): Promise<PanelRead> => {
+                    const read =
+                        await page.evaluate<PanelRead>(PANEL_READ);
+                    assertEquals(read.edit, false);
+                    assertEquals(read.remove, false);
+                    assert(
+                        read.labels.includes('Email'),
+                        'a co-member\'s panel draws its labels',
+                    );
+                    assertEquals(read.labels.includes('Phone'), false);
+                    assertEquals(read.labels.includes('Bio'), false);
+                    return read;
+                };
+                await page.navigate(registryUrl(
+                    origin.baseUrl,
+                    'members',
+                    `id=${JESSICA_PARK_ID}`,
+                ));
+                await page.ready('members');
+                await page.until(
+                    `document.querySelector('.member-cards-slot')`
+                    + `?.textContent.includes('Jessica Park')`,
+                    'the panel showing Jessica Park',
+                );
+                const read = await coMemberReads();
+                assertEquals(read.retry, false);
+                for (
+                    const shown of [
+                        seedAddress('jessica.park'),
+                        'Data Scientist',
+                        'Analytics',
+                        'Statistical Analysis',
+                    ]
+                ) {
+                    assert(read.text.includes(shown), shown);
+                }
+                assert(
+                    await page.evaluate<boolean>(
+                        `[...document.querySelectorAll(`
+                        + `'#member-list .list-detail-row-badges'`
+                        + `)].some(b => b.textContent.trim() !== '')`,
+                    ),
+                    'a list row draws a badge',
+                );
+                await rewriteBehind(
+                    origin,
+                    `organizations/${STARK_ORGANIZATION}`
+                    + `/invitations/${STARK_ORGANIZATION}`
+                    + `:${JESSICA_PARK_ID}/profile`,
+                    { title: 'Staff Data Scientist' },
+                );
+                await page.until(
+                    `document.querySelector('.member-cards-slot')`
+                    + `?.textContent.includes('Staff Data Scientist')`,
+                    'the panel showing the rewritten title',
+                );
+                await coMemberReads();
+                await page.navigate(registryUrl(
+                    origin.baseUrl,
+                    'members',
+                    `id=${SARAH_CHEN_ID}`,
+                ));
+                await page.ready('members');
+                await page.until(
+                    `document.querySelector('.member-cards-slot')`
+                    + `?.textContent.includes('Sarah Chen')`,
+                    'the panel showing Sarah Chen',
+                );
+                const own = await page.evaluate<PanelRead>(PANEL_READ);
+                assert(
+                    own.text.includes('+1 (555) 201-3847'),
+                    'her own panel shows her phone',
+                );
+                assert(
+                    own.labels.includes('Phone'),
+                    'her own panel draws the Phone label',
+                );
+                assert(
+                    own.labels.includes('Bio'),
+                    'her own panel draws the Bio label',
+                );
+                assertEquals(own.edit, false);
+                assertEquals(own.remove, false);
             },
         );
     },

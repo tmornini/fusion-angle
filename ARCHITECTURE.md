@@ -1110,11 +1110,12 @@ profile, the organization's own document stored beside
 the membership at
 `/invitations/<organization-id>:<identity-id>/`, named
 `profile`, so one identity seated at two organizations
-reads two profiles. An organization admin alone reads,
-writes, and removes it, a person's own included. It
+reads two profiles. Every member of the organization
+reads it; an organization admin alone writes and removes
+it, a person's own included. It
 outlives the membership's removal and the removal of the
-identity's PII, and an organization admin's roster reads
-join it. A service identity
+identity's PII, and every roster read joins it. A
+service identity
 is an AI member when it names a document in the
 organization's `ai-agents/`, and a service member when it
 names one in `services/`. An AI or a service is live
@@ -1430,12 +1431,17 @@ the write — made by ONE function on the pair it serves; `etag` and
 `operation-id` stay, naming the state and the write that made it; the body
 bytes are never touched, except that a document whose fields carry read roles
 is projected to the fields the reader may see, by that same function, the only
-place a body is ever transformed. A list is whole responses: `multipart/mixed`
-of `application/http; msgtype=response` parts, each the unit a document GET
-serves. Nothing parts a response into a body plus picked headers. The client
-keeps each response whole, and pages and presenters read from the unit they
-were given. The application derives from `response` only, never from
-`request`.
+place a body is ever transformed. The operator's rule: "Outside of record
+instances, documents should served whole -- or not served." A record
+instance's values, projected by their read roles (`projectedBody`,
+`api/served-response.ts:204-235`), are the exception it names. A work order's
+event values are projected by the same roles (`keptEventValues`), an existing
+projection the operator has not ruled on. A list is whole responses:
+`multipart/mixed` of `application/http; msgtype=response` parts, each the unit
+a document GET serves. Nothing parts a response into a body plus picked
+headers. The client keeps each response whole, and pages and presenters read
+from the unit they were given. The application derives from `response` only,
+never from `request`.
 
 The one read function is `servedResponse`
 (`api/served-response.ts:74`); the client's splitter is

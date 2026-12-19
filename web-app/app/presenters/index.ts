@@ -132,9 +132,6 @@ export {
     bindableRecords,
 } from './flow-designer-view.ts';
 export {
-    WorkingStylesPresenter,
-} from './working-styles.ts';
-export {
     buildInboxItems,
     buildInboxLists,
     inboxSectionsOf,

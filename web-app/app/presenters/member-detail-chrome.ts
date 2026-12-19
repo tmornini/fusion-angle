@@ -7,25 +7,32 @@ import {
     iconX,
 } from '../icons.ts';
 
-// Whether this seat may be removed from member detail, and
-// whose it is — the dialog's copy differs for the viewer's
-// own seat. The API refuses the last admin seat (409); the
+// What member detail reads of this seat and its viewer:
+// whether the seat may be removed, whether it is the
+// viewer's own, and whether the viewer is an organization
+// admin. The viewer's role offers Edit and Remove, and
+// the role or the seat being their own draws Phone and
+// Bio; the dialog's copy differs for the viewer's own
+// seat. The API refuses the last admin seat (409); the
 // page mirrors the guard by not offering the button.
 export interface SeatRemoval {
     readonly removable: boolean;
     readonly isSelf: boolean;
+    readonly viewerIsOrganizationAdmin: boolean;
 }
 
 export function seatRemovalOf(
     adminSeatIds: readonly string[],
     memberId: string,
     viewerId: string,
+    viewerIsOrganizationAdmin: boolean,
 ): SeatRemoval {
     const lastAdmin = adminSeatIds.length === 1
         && adminSeatIds[0] === memberId;
     return {
         removable: !lastAdmin,
         isSelf: viewerId === memberId,
+        viewerIsOrganizationAdmin,
     };
 }
 
@@ -105,9 +112,14 @@ export function buildMemberShell(
 </div>`);
 }
 
+// The API admits an organization admin alone to edit or
+// remove a seat, so the panel offers neither to anyone else.
 export function buildMemberReadonlyActions(
     removal: SeatRemoval,
 ): SafeHtml {
+    if (!removal.viewerIsOrganizationAdmin) {
+        return html``;
+    }
     return html`
         <button
             class="${

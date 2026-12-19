@@ -92,7 +92,7 @@ function makeServiceMember() {
 }
 
 const REMOVABLE: SeatRemoval = {
-    removable: true, isSelf: false,
+    removable: true, isSelf: false, viewerIsOrganizationAdmin: true,
 };
 
 Deno.test(

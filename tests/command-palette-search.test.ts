@@ -145,7 +145,6 @@ function buildHumanMember(
             title,
             department,
             strengths: [],
-            team_dimensions: {},
         },
         {
             deleted: false,
@@ -457,6 +456,48 @@ Deno.test(
             buildMembershipMessage('u1', 'deleted'),
         );
         assertStrictEquals(out.title, MEMBER_WITHOUT_PII_NAME);
+    },
+);
+
+Deno.test(
+    'membershipToSearchItem shows a matched member\'s title'
+    + ' and department',
+    () => {
+        const carol = buildMembershipMessage('u1', {
+            name: 'Carol Smith', email: 'carol@example.com',
+        });
+        const profiled = responseMessage<MembershipReadEntity>({
+            ...carol.body().toValue(),
+            profile: {
+                title: 'pm', department: 'Product', strengths: [],
+            },
+        });
+        assertStrictEquals(
+            membershipToSearchItem(profiled).meta, 'pm · Product',
+        );
+        assertStrictEquals(membershipToSearchItem(carol).meta, '');
+    },
+);
+
+Deno.test(
+    'membershipToSearchItem joins only the present parts of a'
+    + ' matched member\'s profile',
+    () => {
+        const carol = buildMembershipMessage('u1', {
+            name: 'Carol Smith', email: 'carol@example.com',
+        });
+        const metaOf = (title: string, department: string) =>
+            membershipToSearchItem(
+                responseMessage<MembershipReadEntity>({
+                    ...carol.body().toValue(),
+                    profile: { title, department, strengths: [] },
+                }),
+            ).meta;
+        assertStrictEquals(
+            metaOf('Field Engineer', ''), 'Field Engineer',
+        );
+        assertStrictEquals(metaOf('', 'Product'), 'Product');
+        assertStrictEquals(metaOf('', ''), '');
     },
 );
 

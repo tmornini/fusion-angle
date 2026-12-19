@@ -17,12 +17,10 @@ import {
 } from '../icons.ts';
 import {
     type HumanMemberDraft,
+    humanMemberEmail,
     humanMemberName,
 } from '../../../client/index.ts';
 import { HumanMember } from '../../../shared/types.ts';
-import {
-    WorkingStylesPresenter,
-} from './working-styles.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
     buildMemberEditActions,
@@ -104,7 +102,7 @@ export function humanMemberDraftFromMember(
 
 export function humanMemberPatchFromDraft(
     draft: HumanMemberDraftFields,
-): Omit<HumanMemberDraft, 'team_dimensions' | 'email'> {
+): Omit<HumanMemberDraft, 'email'> {
     return {
         name: draft.name,
         phone: draft.phone,
@@ -276,15 +274,23 @@ function buildPersonalInfoCard(
         </div>`;
 }
 
+// A viewer reads a person's phone and bio when the viewer
+// is an organization admin or that person, the gate's own
+// rule (authorizeIdentityPii); a field the viewer may not
+// read draws no row.
 function buildReadonlyPersonalInfoBody(
     member: HumanMember,
+    removal: SeatRemoval,
 ): SafeHtml {
     const pii = member.pii();
     const profile = member.profile();
     const name = humanMemberName(member);
-    const email = pii.deleted ? '' : pii.email;
+    const address = humanMemberEmail(member);
+    const email = address.present ? address.address : '';
     const phone = pii.deleted ? '' : pii.phone;
     const bio = pii.deleted ? '' : pii.bio;
+    const readsPii = removal.viewerIsOrganizationAdmin
+        || removal.isSelf;
     return html`
         <div class="${
             'flex items-start gap-6 mb-6'
@@ -307,11 +313,13 @@ function buildReadonlyPersonalInfoBody(
                 email,
                 iconMail(ICON_SIZE.base, ''),
             )}
-            ${buildReadonlyField(
-                'Phone',
-                phone,
-                iconPhone(ICON_SIZE.base, ''),
-            )}
+            ${readsPii
+                ? buildReadonlyField(
+                    'Phone',
+                    phone,
+                    iconPhone(ICON_SIZE.base, ''),
+                )
+                : html``}
         </div>
         <div class="${
             'grid grid-cols-2 gap-4 mb-4'
@@ -328,16 +336,16 @@ function buildReadonlyPersonalInfoBody(
                     : '',
             )}
         </div>
-        ${buildReadonlyBio(bio)}`;
+        ${readsPii ? buildReadonlyBio(bio) : html``}`;
 }
 
 function buildEditablePersonalInfoBody(
     member: HumanMember,
     draft: HumanMemberDraftFields,
 ): SafeHtml {
-    const pii = member.pii();
     const name = humanMemberName(member);
-    const email = pii.deleted ? '' : pii.email;
+    const address = humanMemberEmail(member);
+    const email = address.present ? address.address : '';
     return html`
         <div class="${
             'flex items-start gap-6 mb-6'
@@ -445,15 +453,6 @@ function buildEditableStrengthChips(
     })}`;
 }
 
-function buildTeamDimensionsCard(
-    member: HumanMember,
-): SafeHtml {
-    const profile = member.profile();
-    return new WorkingStylesPresenter(
-        profile.present ? profile.team_dimensions : {},
-    ).buildCard();
-}
-
 export class HumanMemberDetailPresenter {
     readonly #member: HumanMember;
     readonly #removal: SeatRemoval;
@@ -497,10 +496,8 @@ export class HumanMemberDetailPresenter {
                 ${buildPersonalInfoCard(
                     buildReadonlyPersonalInfoBody(
                         this.#member,
+                        this.#removal,
                     ),
-                )}
-                ${buildTeamDimensionsCard(
-                    this.#member,
                 )}
                 ${buildStrengthsCard(
                     buildSelectedStrengthChips(
@@ -553,8 +550,7 @@ export class HumanMemberDetailEditPresenter {
             '.member-actions-slot',
             buildMemberEditActions(),
         );
-        // Strengths are editable; Working Styles are
-        // not. Keep the chips with the other edit
+        // Keep the strength chips with the other edit
         // fields so they stay in the viewport.
         mutateSlot(
             container,
@@ -570,9 +566,6 @@ export class HumanMemberDetailEditPresenter {
                     buildEditableStrengthChips(
                         this.#draft.strengths,
                     ),
-                )}
-                ${buildTeamDimensionsCard(
-                    this.#member,
                 )}`,
         );
     }

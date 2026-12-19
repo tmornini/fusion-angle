@@ -139,7 +139,7 @@ async function humanAtId(
         path: '/organizations/' + ORGANIZATION + '/invitations/'
             + membershipNameOf(ORGANIZATION, id) + '/profile',
         token: await organizationToken(TONY, ORGANIZATION),
-        body: { ...profile, strengths: [], team_dimensions: {} },
+        body: { ...profile, strengths: [] },
         headers: { 'If-None-Match': '*' },
     }), 201);
     return {
@@ -416,17 +416,18 @@ Deno.test('a deleted member\'s email does not match', async () => {
     assertEquals(await matched(db, admin, 'zebulon@example.com'), []);
 });
 
-// The roster joins a seat's profile for an organization
-// admin alone, and the search reads only what it joins.
-Deno.test('a member cannot match a profile title; an admin can',
-async () => {
+// The roster joins a seat's profile for every member, and
+// the search reads what it joins.
+Deno.test('a member and an organization admin match a profile'
++ ' title alike', async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
         db, 'Zebulon Quartermaine', 'zebulon@example.com',
         { title: 'Lighthouse Keeper', department: 'Maritime' },
     );
     assertEquals(
-        await matched(db, zebulon.token, 'lighthouse keeper'), [],
+        await matched(db, zebulon.token, 'lighthouse keeper'),
+        [memberAt(zebulon.name)],
     );
     assertEquals(
         await matched(db, admin, 'lighthouse keeper'),

@@ -109,7 +109,7 @@ async function kindOf(fx: World, id: string): Promise<string> {
 function profile(title: string): Record<string, unknown> {
     return {
         title, department: 'R&D',
-        strengths: [], team_dimensions: {},
+        strengths: [],
     };
 }
 

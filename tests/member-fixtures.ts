@@ -58,7 +58,6 @@ function humanDetail() {
         title: 'product_manager',
         department: 'Product',
         strengths: [],
-        team_dimensions: {},
     };
 }
 
@@ -122,16 +121,34 @@ export function makeHumanMember(
     );
 }
 
-// A co-member as a plain member's roster reads them: the
-// PII read refused, the profile not joined, and the name
-// the roster joins to the seat.
+// A co-member as a plain member's roster serves them: the
+// PII read refused, the profile joined, and the name and
+// the address the roster joins to the seat.
 export function makeRefusedHumanMember(
     id: string,
     name: string,
 ): HumanMember {
     return new HumanMember(
         memberParentEntity(id, 'human'),
-        { present: false },
+        { present: true, ...humanDetail() },
+        { deleted: true },
+        responseMessage<MembershipReadEntity>({
+            ...seatedMembership(id, 'person').body().toValue(),
+            invitee_name: name,
+            invitee_email: `${id}@example.com`,
+        }),
+    );
+}
+
+// A co-member whose seat the roster joins a name to and no
+// address.
+export function makeUnaddressedHumanMember(
+    id: string,
+    name: string,
+): HumanMember {
+    return new HumanMember(
+        memberParentEntity(id, 'human'),
+        { present: true, ...humanDetail() },
         { deleted: true },
         responseMessage<MembershipReadEntity>({
             ...seatedMembership(id, 'person').body().toValue(),

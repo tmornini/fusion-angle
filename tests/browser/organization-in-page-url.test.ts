@@ -5,12 +5,11 @@ import {
     ORGANIZATION_TWO, STARK_ORGANIZATION,
 } from '../../api/mock-data/seed-constants.ts';
 import {
-    signIn, startOrigin, stays, useBrowser, withAdminPage,
-    withHeldRequests, withTimeout, type Origin, type Page,
+    stays, useBrowser, withAdminPage, withHeldRequests,
+    withMemberPage, type Page,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
-import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
 import { seedAddress } from
     '../../api/mock-data/seed-address.ts';
@@ -52,29 +51,6 @@ const ORGANIZATION_SWITCHER = '.org-switcher';
 const VISIBILITY = 'document.visibilityState';
 // The key that picks Wayne Enterprises by type-ahead.
 const WAYNE_KEY = { key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87 };
-
-// withAdminPage, signed in as another seeded member.
-async function withPageAs(
-    email: string,
-    fn: (page: Page, origin: Origin) => Promise<void>,
-): Promise<void> {
-    await withTimeout((async () => {
-        const origin = await startOrigin({ commit: TEST_COMMIT });
-        try {
-            const page = await browser.get().newPage();
-            try {
-                await signIn(page, origin, email);
-                await fn(page, origin);
-            } finally {
-                await browser.get().disposeContext(
-                    page.contextId,
-                );
-            }
-        } finally {
-            await origin.close();
-        }
-    })(), 'withPageAs');
-}
 
 // From Stark's ideas page, a person chooses Wayne in the
 // header's organization switcher by keyboard: a click
@@ -302,34 +278,37 @@ Deno.test(
 Deno.test(
     "a foreign organization's page shows no access and no name",
     async () => {
-        await withPageAs(WAYNE_MEMBER_EMAIL, async (page, origin) => {
-            await page.navigate(registryUrl(
-                origin.baseUrl, 'ideas',
-                'organization=' + STARK_ORGANIZATION,
-            ));
-            await page.until<boolean>(
-                `[...document.querySelectorAll('.page-content a')]`
-                + `.some(a => a.textContent.trim()`
-                + ` === 'Go to Dashboard')`,
-                'the Go to Dashboard link',
-            );
-            assert(await page.evaluate<boolean>(
-                `${CONTENT_TEXT}.includes(${JSON.stringify(
-                    "You don't have access to this page",
-                )})`,
-            ));
-            assertFalse(await page.evaluate<boolean>(
-                `${CONTENT_TEXT}.includes(${JSON.stringify(
-                    'Stark Industries',
-                )})`,
-            ));
-            assertFalse(await page.evaluate<boolean>(
-                `${CONTENT_TEXT}.includes(${JSON.stringify(
-                    STARK_ORGANIZATION,
-                )})`,
-            ));
-            assertFalse(await page.evaluate<boolean>(SWITCH_BUTTON));
-        });
+        await withMemberPage(
+            browser.get(), WAYNE_MEMBER_EMAIL,
+            async (page, origin) => {
+                await page.navigate(registryUrl(
+                    origin.baseUrl, 'ideas',
+                    'organization=' + STARK_ORGANIZATION,
+                ));
+                await page.until<boolean>(
+                    `[...document.querySelectorAll('.page-content a')]`
+                    + `.some(a => a.textContent.trim()`
+                    + ` === 'Go to Dashboard')`,
+                    'the Go to Dashboard link',
+                );
+                assert(await page.evaluate<boolean>(
+                    `${CONTENT_TEXT}.includes(${JSON.stringify(
+                        "You don't have access to this page",
+                    )})`,
+                ));
+                assertFalse(await page.evaluate<boolean>(
+                    `${CONTENT_TEXT}.includes(${JSON.stringify(
+                        'Stark Industries',
+                    )})`,
+                ));
+                assertFalse(await page.evaluate<boolean>(
+                    `${CONTENT_TEXT}.includes(${JSON.stringify(
+                        STARK_ORGANIZATION,
+                    )})`,
+                ));
+                assertFalse(await page.evaluate<boolean>(SWITCH_BUTTON));
+            },
+        );
     },
 );
 

@@ -5697,8 +5697,8 @@ export const routes: Route[] = [
         },
     ),
     // The membership's profile: what this organization
-    // says about the person in the seat. Every verb is the
-    // organization admin's (isPermitted names this path).
+    // says about the person in the seat. Every member reads
+    // it; an organization admin alone writes and removes it.
     // The pattern's last segment ('profile') is a document
     // name, as PII's is: storedPathAndNameOf keeps the
     // document beside its membership.

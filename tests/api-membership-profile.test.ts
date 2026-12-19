@@ -23,9 +23,9 @@ import { membershipNameOf } from
     '../shared/membership-name.ts';
 
 // The profile beside a membership: what one organization
-// says about the person in one seat. An organization admin
-// writes, reads, and removes it; no member does, the person
-// included.
+// says about the person in one seat. It is read by every
+// member of its organization, and written and removed by an
+// organization admin alone.
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
@@ -37,7 +37,6 @@ const B = {
     title: 'Chief Executive Officer',
     department: 'Product',
     strengths: ['Strategic Planning'],
-    team_dimensions: { drive: 80 },
 };
 const CONTRACTOR = { ...B, title: 'Contractor' };
 const CREATE = { 'If-None-Match': '*' };
@@ -313,13 +312,33 @@ Deno.test('a PUT missing a key is 400', async () => {
             {
                 title: B.title,
                 department: B.department,
-                strengths: B.strengths,
             },
             CREATE,
         ),
         400,
-        'missing required key "team_dimensions" for'
+        'missing required key "strengths" for'
             + ' MembershipProfileEntity',
+    );
+});
+
+Deno.test('a PUT naming a key the profile does not hold is 400'
++ ' and stores nothing', async () => {
+    const { db, stark } = await world();
+    await assertError(
+        await send(
+            db, 'PUT', profilePath(STARK, TONY), stark,
+            { ...B, team_dimensions: { drive: 80 } },
+            CREATE,
+        ),
+        400,
+        'unexpected key "team_dimensions" for'
+            + ' MembershipProfileEntity',
+    );
+    assertStrictEquals(
+        await profilePairCount(
+            db, membershipNameOf(STARK, TONY),
+        ),
+        0,
     );
 });
 
@@ -443,13 +462,33 @@ Deno.test('a stale If-Match on a membership never written is'
     );
 });
 
-Deno.test('a member is 403 on every verb, on its own seat'
-+ ' and on another', async () => {
+Deno.test('a member reads a profile as an organization admin'
++ ' does, on its own seat and on another', async () => {
     const { db, stark, member } = await world();
     for (const id of [MEMBER, TONY]) {
         const path = profilePath(STARK, id);
         await written(db, path, stark);
-        for (const verb of VERBS) {
+        const served = await send(db, 'GET', path, stark);
+        assertStrictEquals(served.status, 200);
+        const response = await send(db, 'GET', path, member);
+        assertStrictEquals(response.status, 200);
+        const body = await response.json();
+        assertEquals(body, profileOf(STARK, id, B));
+        assertEquals(body, await served.json());
+        assertStrictEquals(
+            response.headers.get('etag'),
+            served.headers.get('etag'),
+        );
+    }
+});
+
+Deno.test('a member\'s PUT and DELETE are 403 and store'
++ ' nothing', async () => {
+    const { db, stark, member } = await world();
+    for (const id of [MEMBER, TONY]) {
+        const path = profilePath(STARK, id);
+        await written(db, path, stark);
+        for (const verb of ['PUT', 'DELETE'] as const) {
             await assertError(
                 await sendVerb(db, verb, path, member),
                 403,
@@ -459,6 +498,26 @@ Deno.test('a member is 403 on every verb, on its own seat'
         assertEquals(
             await read(db, path, stark),
             profileOf(STARK, id, B),
+        );
+        assertStrictEquals(
+            await profilePairCount(
+                db, membershipNameOf(STARK, id),
+            ),
+            1,
+        );
+    }
+});
+
+Deno.test('a member\'s QUERY is 405, as an organization'
++ ' admin\'s is', async () => {
+    const { db, stark, member } = await world();
+    const path = profilePath(STARK, MEMBER);
+    await written(db, path, stark);
+    for (const token of [member, stark]) {
+        await assertError(
+            await send(db, 'QUERY', path, token, { q: 'Chief' }),
+            405,
+            'Method QUERY not allowed on ' + path,
         );
     }
 });
@@ -515,6 +574,85 @@ async () => {
     assertEquals(
         await read(db, path, wayne),
         profileOf(WAYNE, TONY, B),
+    );
+});
+
+Deno.test('a member\'s foreign organization half meets the'
++ ' name gate', async () => {
+    const { db, wayne, member } = await world();
+    const name = membershipNameOf(WAYNE, TONY);
+    await written(
+        db, profilePath(WAYNE, TONY), wayne, CONTRACTOR,
+    );
+    const path = '/organizations/' + STARK + '/invitations/'
+        + name + '/profile';
+    for (const verb of ['GET', 'QUERY'] as const) {
+        await assertError(
+            await sendVerb(db, verb, path, member),
+            403,
+            half(name),
+        );
+    }
+    for (const verb of ['PUT', 'DELETE'] as const) {
+        await assertError(
+            await sendVerb(db, verb, path, member),
+            403,
+            role(verb, path),
+        );
+    }
+    for (const verb of VERBS) {
+        await assertError(
+            await sendVerb(
+                db, verb, profilePath(WAYNE, TONY), member,
+            ),
+            403,
+            PATH,
+        );
+    }
+    assertEquals(
+        await read(db, profilePath(WAYNE, TONY), wayne),
+        profileOf(WAYNE, TONY, CONTRACTOR),
+    );
+});
+
+Deno.test('a member reads a former member\'s profile until it'
++ ' is removed', async () => {
+    const { db, stark, member } = await world();
+    const former = generateIdentifier();
+    await seedSeat(db, STARK, former, 'member');
+    const name = membershipNameOf(STARK, former);
+    const path = profilePath(STARK, former);
+    await written(db, path, stark);
+    await assertStatus(
+        await handleRequest(db, await invitationLatched(
+            db,
+            apiRequest({
+                method: 'PUT',
+                path: '/organizations/' + STARK
+                    + '/invitations/' + name,
+                token: stark,
+                body: { state: 'removed', at: AT },
+            }),
+        )),
+        200,
+    );
+    assertEquals(
+        await read(db, path, member),
+        profileOf(STARK, former, B),
+    );
+    await assertStatus(
+        await send(db, 'DELETE', path, stark), 204,
+    );
+    await assertError(
+        await send(db, 'GET', path, member),
+        410,
+        'Gone: membership_profile/' + name,
+    );
+    await assertError(
+        await send(db, 'GET', profilePath(STARK, TONY), member),
+        404,
+        'Not found: membership_profile/'
+            + membershipNameOf(STARK, TONY),
     );
 });
 

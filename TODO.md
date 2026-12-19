@@ -1121,6 +1121,19 @@ Each entry carries its oracle. The operator placed
   fails the first lists GET, answers its retry, and
   finds the rows marked by their steps' usual times
   Rank: 2 · XII · C2
+- A plain member edits their own contact details.
+  A plain member has no page on which to edit their own
+  contact details: the Members panel offers them no
+  Edit, and its save writes the profile first, which
+  only an organization admin may. The API admits a
+  person's PUT of their own PII (`authorizeIdentityPii`,
+  `api/request-auth.ts:184-200`). Offer a plain member,
+  on their own row, a form of name, phone, and bio that
+  saves the PII alone. Oracle: a red browser pin that a
+  plain member edits their own phone from the Members
+  panel and the PII GET serves it, and the panel still
+  offers them no profile field.
+  Rank: 3 · V · C1
 - A chat message names a document by a short reference.
   The operator placed this here on 2026-12-18, out of
   the "Chats" brainstorm
@@ -1256,7 +1269,9 @@ Each entry carries its oracle. The operator placed
   `identities/:id/pii`: the 403 reads as removed PII,
   and `humanMemberName` names the person from the
   roster's joined name instead
-  (`client/members-union.ts:144-151`).
+  (`client/members-union.ts:144-151`). Opening a
+  co-member's panel sends one more refused PII GET
+  (`getHumanMember`, `client/members.ts:269-272`).
   Measured 2026-12-19 on the seed, signed in as Sarah
   Chen: one member-map read sends ten requests, six of
   them PII GETs, five refused 403 and her own answered
@@ -1264,7 +1279,8 @@ Each entry carries its oracle. The operator placed
   Oracle: a member-map read on a plain member's page
   sends one PII GET, her own, and none is refused; an
   organization admin's page reads every seated person's
-  PII as it does
+  PII as it does; a plain member opening a co-member's
+  panel sends no PII GET
   Rank: 4 · XI · C1
 
 ## Eventually
@@ -2124,6 +2140,19 @@ measurement, and internal work.
   `data-org-action="edit"`; the organization admin's
   render keeps
   it.
+  Rank: 2 · V · C1
+- Offer Invite and Add member only to organization
+  admins. The Members page draws `#invite-member-btn`
+  and `#add-member-btn` for every member
+  (`web-app/members/index.html:11-28`); a plain
+  member's invitation POST and members statement POST
+  are each 403 behind a generic failure. Read the role
+  from the session's claim roles, as the member panel
+  does, and draw both only for an organization admin.
+  Oracle: a red pin that a plain member's Members page
+  holds neither button and an organization admin's
+  holds both; TEST-PLAN V7 says the Invite dialog is
+  not offered.
   Rank: 2 · V · C1
 - A flow-stats stepper click drops focus to the body.
   Stepping the path re-renders the stats bar
@@ -4837,6 +4866,22 @@ measurement, and internal work.
   `cdp-client.ts`, `measure.ts`. Commandment IX's
   threshold is three. Oracle: one definition, five importers,
   `./bin/test validate` green.
+  Rank: 4 · IX · C1
+- Read a viewer's roles at the active organization
+  through one function. Four modules under `web-app/`
+  each project the session's claim roles themselves, with
+  `projectClaimRolesForOrganization(ctx.identity.roles,
+  activeOrganization(ctx))`: `claimantOf`
+  (`web-app/app/workbox-claimant.ts:13-21`), `heldRoles`
+  (`web-app/records/record-panel.ts:188-194`), the chat
+  panel's `isAdmin`
+  (`web-app/workbox/work-order-chat.ts:348-350`), and
+  `viewerIsOrganizationAdmin`
+  (`web-app/members/member-panel.ts:304-309`). Lift one
+  function under `web-app/app/` and call it from each.
+  Oracle: a red pin that
+  `projectClaimRolesForOrganization` is called from one
+  module under `web-app/`.
   Rank: 4 · IX · C1
 - Genericity — DRY, even once (the indulgence); spec
   away every nit. Includes: `putRecordInstance` PATCHes

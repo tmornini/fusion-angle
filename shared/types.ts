@@ -77,27 +77,6 @@ export const IDEA_READINESS = [
 export type IdeaReadiness =
     typeof IDEA_READINESS[number];
 
-export type DimensionKey =
-    | 'driver'
-    | 'analytical'
-    | 'expressive'
-    | 'amiable';
-
-const DIMENSION_KEYS:
-    readonly DimensionKey[] = [
-    'driver',
-    'analytical',
-    'expressive',
-    'amiable',
-];
-
-export function isDimensionKey(
-    v: string,
-): v is DimensionKey {
-    return (DIMENSION_KEYS as readonly string[])
-        .includes(v);
-}
-
 export const PROJECT_STATES = [
     'submitted',
     'under_review',
@@ -680,7 +659,6 @@ export interface MembershipProfileEntity {
     title: string;
     department: string;
     strengths: string[];
-    team_dimensions: Record<string, number>;
 }
 
 // A person's profile at one organization, as the roster's
@@ -694,8 +672,6 @@ export type MembershipProfile =
         readonly title: string;
         readonly department: string;
         readonly strengths: readonly string[];
-        readonly team_dimensions:
-            Readonly<Record<string, number>>;
     }
     | { readonly present: false };
 
@@ -1435,8 +1411,7 @@ export type InvitationInviterEntity = {
 // declined, revoked) joins the address alone, and a
 // pending one its latest delivery, when one landed. An
 // erased slot or an empty field joins nothing. The seat's
-// profile joins for an organization admin's read when the
-// seat has one; every other read omits it.
+// profile joins when the seat has one.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
     identity_pii: PiiPresence;

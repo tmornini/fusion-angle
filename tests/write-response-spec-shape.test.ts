@@ -128,7 +128,7 @@ const DUMMY_BODIES: Readonly<
     },
     [PROFILE_ROUTE_PATTERN]: {
         title: 'T', department: 'D',
-        strengths: [], team_dimensions: {},
+        strengths: [],
     },
     'identities/:id/credentials/:cid': {
         identity_id: ID, kind: 'password',

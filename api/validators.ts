@@ -278,20 +278,6 @@ export function pickStringArray(
     );
 }
 
-export function pickStringNumberRecord(
-    body: Record<string, unknown>,
-    key: string,
-): Record<string, number> {
-    const obj = asObject(body[key], key);
-    const out: Record<string, number> = {};
-    for (
-        const [k, v] of Object.entries(obj)
-    ) {
-        out[k] = asNumber(v, key + '.' + k);
-    }
-    return out;
-}
-
 // A string field that may be ABSENT from the body — never
 // null. Presence is checked before type: a missing key
 // yields undefined, so the caller omits the property from
@@ -775,8 +761,7 @@ export function validateIdentityProviderEntity(
 
 const MEMBERSHIP_PROFILE_KEYS:
     readonly string[] = [
-    'title', 'department',
-    'strengths', 'team_dimensions',
+    'title', 'department', 'strengths',
 ];
 
 export function validateMembershipProfileEntity(
@@ -790,10 +775,6 @@ export function validateMembershipProfileEntity(
     const strengths = pickStringArray(
         body, 'strengths',
     );
-    const teamDimensions =
-        pickStringNumberRecord(
-            body, 'team_dimensions',
-        );
     return {
         title: pickString(
             body, 'title',
@@ -802,7 +783,6 @@ export function validateMembershipProfileEntity(
             body, 'department',
         ),
         strengths,
-        team_dimensions: teamDimensions,
     };
 }
 

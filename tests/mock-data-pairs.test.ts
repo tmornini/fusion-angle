@@ -469,12 +469,10 @@ async () => {
             {
                 department: body['department'],
                 strengths: body['strengths'],
-                team_dimensions: body['team_dimensions'],
             },
             {
                 department: member.department,
                 strengths: member.strengths,
-                team_dimensions: member.team_dimensions,
             },
         );
         if (member.id !== 'XXZruirZyAOoRpNxaDnpSA') {
@@ -522,11 +520,36 @@ async () => {
     for (const row of identities) {
         const body = messagePairJsonOf(row.response).body;
         assertEquals(
-            ['title', 'department', 'strengths', 'team_dimensions']
+            ['title', 'department', 'strengths']
                 .filter(key => key in body),
             [],
             row.name,
         );
+    }
+});
+
+Deno.test('every seeded profile holds its id, title,'
++ ' department, and strengths alone', async () => {
+    const bootstrap = memoryDbAdapter();
+    await postBootstrap(bootstrap, {
+        hashPassword: testHashPassword,
+    });
+    const seeds = [
+        profilePairsOf(
+            await (await sharedMockDb()).messagePairs.getAll(),
+        ),
+        profilePairsOf(await bootstrap.messagePairs.getAll()),
+    ];
+    for (const profiles of seeds) {
+        assert(profiles.length > 0, 'no seeded profile pair');
+        for (const row of profiles) {
+            const body = messagePairJsonOf(row.response).body;
+            assertEquals(
+                Object.keys(body).sort(),
+                ['department', 'id', 'strengths', 'title'],
+                row.path,
+            );
+        }
     }
 });
 

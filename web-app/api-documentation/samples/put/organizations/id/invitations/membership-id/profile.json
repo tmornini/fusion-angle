@@ -37,13 +37,13 @@
           ],
           [
             "content-length",
-            "198"
+            "121"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"driver\":78,\"analytical\":85,\"expressive\":62,\"amiable\":70}}"
+          "text": "{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"]}"
         }
       },
       "response": {
@@ -55,7 +55,7 @@
           ],
           [
             "content-length",
-            "251"
+            "174"
           ],
           [
             "content-type",
@@ -93,10 +93,10 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"department\":\"Operations\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"amiable\":70,\"analytical\":85,\"driver\":78,\"expressive\":62},\"title\":\"Project Lead\"}"
+          "text": "{\"department\":\"Operations\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"title\":\"Project Lead\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"team_dimensions\":{\"driver\":78,\"analytical\":85,\"expressive\":62,\"amiable\":70}}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"title\":\"Project Lead\",\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"]}'"
     }
   ]
 }

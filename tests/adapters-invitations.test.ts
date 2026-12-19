@@ -1690,7 +1690,6 @@ Deno.test('a membership write notifies both channels',
                 title: 'Lead',
                 department: 'Product',
                 strengths: [],
-                team_dimensions: {},
             },
         });
         assertStrictEquals(invitations, 0);

@@ -592,17 +592,10 @@ export async function getInvitationInviterOnIdentityNest(
     };
 }
 
-// Whether a membership read joins each seat's profile. The
-// gate has judged the caller's roles; the readers trust it.
+// Whether a membership read joins each seat's profile:
+// every roster read does; a read that serves no profile
+// omits it.
 export type ProfileJoin = 'joined' | 'omitted';
-
-// The profile is the organization admin's to read
-// (spec decision 4), so only that role's read joins it.
-export function profileJoinFor(
-    roles: readonly string[],
-): ProfileJoin {
-    return roles.includes('admin') ? 'joined' : 'omitted';
-}
 
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
@@ -801,12 +794,11 @@ export async function getOrganizationInvitations(
     params: string[],
     _actor: Id,
     _organization: Id | undefined,
-    roles: readonly string[],
+    _roles: readonly string[],
     query?: ViewQuery,
 ): Promise<HeadSelection> {
     return await selectOrganizationMemberships(
-        db, param(params, 0), askedQuery(query),
-        profileJoinFor(roles),
+        db, param(params, 0), askedQuery(query), 'joined',
     );
 }
 
@@ -870,7 +862,7 @@ export async function getInvitationOnOrganizationNest(
                     view, [head],
                 ),
                 profiles: await seatedProfileHeads(
-                    view, [head], profileJoinFor(roles),
+                    view, [head], 'joined',
                 ),
                 events: await pendingDeliveryEvents(
                     view, [head],

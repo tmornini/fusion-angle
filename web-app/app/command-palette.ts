@@ -41,6 +41,7 @@ import {
     Project,
     HumanMember,
     ideaIsVisible,
+    type MembershipProfile,
     type MembershipReadEntity,
 } from '../../shared/types.ts';
 import type { HttpMessage } from
@@ -230,18 +231,22 @@ export function projectToSearchItem(
     };
 }
 
+function profileMetaOf(profile: MembershipProfile): string {
+    return profile.present
+        ? [profile.title, profile.department]
+            .filter((part) => part !== '')
+            .join(' · ')
+        : '';
+}
+
 export function humanMemberToSearchItem(
     member: HumanMember,
 ): SearchItem {
-    const profile = member.profile();
     const title = humanMemberName(member);
-    const role = profile.present
-        ? profile.title + ' · ' + profile.department
-        : '';
     return {
         id: 'member-' + member.idForLink(),
         title,
-        meta: role,
+        meta: profileMetaOf(member.profile()),
         category: 'members',
         icon: iconPerson(
             ICON_SIZE.base, '',
@@ -250,16 +255,21 @@ export function humanMemberToSearchItem(
     };
 }
 
-// The membership carries no profile, so a matched member
-// shows no role; the server still matched on it.
+// A matched member shows the title and department its
+// joined profile holds, as a featured one does.
 export function membershipToSearchItem(
     message: HttpMessage<MembershipReadEntity>,
 ): SearchItem {
     const membership = message.body().toValue();
+    const { profile } = membership;
     return {
         id: 'member-' + membership.identity_id,
         title: membershipReadName(membership),
-        meta: '',
+        meta: profileMetaOf(
+            profile === undefined
+                ? { present: false }
+                : { present: true, ...profile },
+        ),
         category: 'members',
         icon: iconPerson(
             ICON_SIZE.base, '',

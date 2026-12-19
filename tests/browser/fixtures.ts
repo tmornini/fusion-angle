@@ -1140,6 +1140,31 @@ export async function withAdminPage(
     })(), 'withAdminPage');
 }
 
+// A plain member's page: one origin, one page signed in
+// as email, each released as withAdminPage releases it.
+export async function withMemberPage(
+    browser: Browser,
+    email: string,
+    fn: (page: Page, origin: Origin) => Promise<void>,
+): Promise<void> {
+    await withTimeout((async () => {
+        const origin = await startOrigin({ commit: TEST_COMMIT });
+        try {
+            const page = await browser.newPage();
+            try {
+                await signIn(page, origin, email);
+                await fn(page, origin);
+            } finally {
+                await browser.disposeContext(
+                    page.contextId,
+                );
+            }
+        } finally {
+            await origin.close();
+        }
+    })(), 'withMemberPage');
+}
+
 // A bounded negative assertion: the expression keeps
 // its first value for windowMs (a navigation would
 // change it or kill the context).

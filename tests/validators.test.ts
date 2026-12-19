@@ -54,7 +54,6 @@ const validHumanMember = {
     title: 'Engineer',
     department: 'R&D',
     strengths: ['analytical'],
-    team_dimensions: { driver: 0.5 },
 };
 
 Deno.test(
@@ -138,36 +137,17 @@ Deno.test(
 );
 
 Deno.test(
-    'validateMembershipProfileEntity rejects non-number'
-    + ' team dimension values',
-    () => {
-        assertThrows(
-            () => validateMembershipProfileEntity({
-                ...validHumanMember,
-                team_dimensions: { driver: 'high' },
-            }),
-            Error, 'expected finite number for team_dimensions.driver',
-        );
-    },
-);
-
-Deno.test(
     'validateMembershipProfileEntity accepts native'
-    + ' strengths and team_dimensions',
+    + ' strengths',
     () => {
         const entity = validateMembershipProfileEntity({
             title: 'Engineer',
             department: 'R&D',
             strengths: ['systems', 'mentoring'],
-            team_dimensions: { driver: 60, amiable: 40 },
         });
         assertEquals(
             entity.strengths,
             ['systems', 'mentoring'],
-        );
-        assertEquals(
-            entity.team_dimensions,
-            { driver: 60, amiable: 40 },
         );
     },
 );
@@ -181,25 +161,8 @@ Deno.test(
                 title: 'Engineer',
                 department: 'R&D',
                 strengths: '["systems"]',
-                team_dimensions: { driver: 60 },
             }),
             Error, 'expected array for strengths',
-        );
-    },
-);
-
-Deno.test(
-    'validateMembershipProfileEntity rejects a'
-    + ' JSON-encoded team_dimensions string',
-    () => {
-        assertThrows(
-            () => validateMembershipProfileEntity({
-                title: 'Engineer',
-                department: 'R&D',
-                strengths: [],
-                team_dimensions: '{"driver":60}',
-            }),
-            Error, 'expected object for team_dimensions',
         );
     },
 );

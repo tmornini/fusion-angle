@@ -616,14 +616,14 @@ limit that note already names.
 | F. Tools | 76 |
 | F2. Workbox | 52 |
 | FS. Flow Statistics | 9 |
-| G. Admin Pages | 46 |
+| G. Admin Pages | 48 |
 | H. Reference & System | 2 |
 | I. Cross-Cutting Concerns | 27 |
 | K. Objectives & Scoring | 31 |
 | R. Records | 32 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **453** |
+| **Total** | **455** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -631,7 +631,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 453 distinct
+The per-section table above counts 455 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
@@ -987,15 +987,13 @@ the second organization.
   names them (`?id=`). Read mode shows
   avatar, name, title • department subtitle, Personal
   Information card (Name, Email, Phone, Title,
-  Department, Bio), Working Styles card, and Strengths
-  card.
+  Department, Bio), and Strengths card.
   Pin: tests/presenter-member-detail.test.ts
        'HumanMemberDetailPresenter renders the name,
        title, department, and personal-info card'
        (decides the read-mode card renders name, title,
        department, email, and a strength);
-       exploratory — the live avatar and Working
-       Styles card
+       exploratory — the live avatar
 - [ ] **AA8a** From the Members list, click a seeded AI
   member's row (e.g. Claude Sonnet 4.6). PASS:
   the panel holds that AI. Read mode
@@ -6501,14 +6499,15 @@ FSM, unlike `flows/detail`).
 
 > **Session role.** G11–G14 and V* Invite cases run as
 > an **org admin** (Tony Stark after mock seed). The
-> Members list fills names via `getSeatedHumanMembers` —
+> Members list fills names and addresses via
+> `getSeatedHumanMembers` —
 > nested `GET identities/:id/pii` (self or organization admin) for
 > each seat whose read joins `identity_pii: 'held'`, and the
-> `invitee_name` the roster joins where that read is refused
-> (`humanMemberName`) — and
+> `invitee_name` and `invitee_email` the roster joins where
+> that read is refused (`humanMemberName`,
+> `humanMemberEmail`) — and
 > reads each seat's title and department from the
-> `profile` the roster joins for an organization admin
-> alone; a member's roster carries none. A
+> `profile` the roster joins. A
 > non-admin Ideas list must paint without
 > `GET /identities` or `GET /identity-pii`
 > (`getMemberMap` reads the accepted memberships, the
@@ -7321,10 +7320,10 @@ FSM, unlike `flows/detail`).
   (`seed-data+tony.stark@fusionangle.com`); sign in again if the session is
   another's. V13 ends in his session, but V7 and V9 ran
   a non-admin one, and `MEMBER_VERBS` grants a member no
-  route this
-  subsection through G26 needs (no row for `/identities`,
+  route the cases that run as him, G19 through G23a and
+  G24 through G26, need (no row for `/identities`,
   `/identities/:id`, `/identities/:id/pii`,
-  `organizations/:id/invitations/:membership-id/profile`,
+  `PUT organizations/:id/invitations/:membership-id/profile`,
   `/identities/:id/tokens` GET, `/identities/:id/
   providers`, `/identities/:id/registration`, or `PUT
   organizations/:id/ai-agents/:id`); a 403 here is a
@@ -7337,10 +7336,7 @@ FSM, unlike `flows/detail`).
   title • department subtitle, Personal Information card
   (Name, Email, Phone, Title, Department,
   Bio; the address is read-only text, `—` where there is
-  none), Working Styles card (4-axis dimensions surfaced
-  under presentation labels Mover / Shaker / Prover /
-  Maker, backed by data keys `driver` / `analytical` /
-  `expressive` / `amiable`), and Strengths card.
+  none), and Strengths card.
   Pin: tests/presenter-member-detail.test.ts
        'HumanMemberDetailPresenter renders the name,
        title, department, and personal-info card'
@@ -7349,16 +7345,15 @@ FSM, unlike `flows/detail`).
        fixture's `title` leaves this same test green
        because `/Engineer/` is also satisfied by the
        department "Engineering", so title itself is not
-       decided here); exploratory — the live avatar,
-       the title field, and the Working Styles card
+       decided here); exploratory — the live avatar and
+       the title field
 - [ ] **G20** Click Edit. PASS: header swaps Edit for
   Cancel/Save; Personal Information card switches to
   inputs (Name text, Phone text, Title text, Department
   select, Bio textarea); Email stays read-only text
   and shows `—` where the person holds no address;
-  Strengths card switches to a tag picker. Working
-  Styles card stays read-only. The Department select
-  opens with "(none)", where the member holds no
+  Strengths card switches to a tag picker. The Department
+  select opens with "(none)", where the member holds no
   department (Jordan Rivera from AA5), and a save
   keeps none; choosing "(none)" for a member who holds
   one clears it, and read mode shows `—`.
@@ -7456,10 +7451,38 @@ FSM, unlike `flows/detail`).
   on your own panel.
   Pin: exploratory — the live pick, the held form, the
        two Escapes, and the phone landing
+- [ ] **G50** A plain member reads a co-member. Sign in
+  as Sarah Chen and open Members. PASS: rows show title
+  badges and departments. Open Jessica Park's row.
+  PASS: the panel shows the person's name, email, title,
+  department, and strengths; no Phone and no Bio field;
+  no Edit, no Remove.
+  Pin: tests/browser/membership-profile.test.ts 'a
+       plain member opens a co-member and themselves';
+       tests/presenter-member-detail.test.ts 'a plain
+       member's panel offers no Edit and no Remove; an
+       organization admin's offers both' and 'a plain
+       member's panel draws no Phone and no Bio for a
+       co-member'
+- [ ] **G51** A plain member reads themselves. Still as
+  Sarah Chen, open her own row. PASS: her email, phone,
+  and bio show; no Edit, no Remove. Open the palette
+  with an empty query. PASS: it features people with
+  their title and department.
+  Pin: tests/browser/membership-profile.test.ts 'a
+       plain member opens a co-member and themselves';
+       tests/adapters-members.test.ts 'a plain
+       member's palette features six members';
+       tests/command-palette-search.test.ts
+       'membershipToSearchItem shows a matched member's
+       title and department'
 
 ### Member panel — AI (`members/index.html?id=<ai_*>`)
 
-- [ ] **G24** From `members/index.html`, click any AI
+- [ ] **G24** Be signed in as Tony Stark
+  (`seed-data+tony.stark@fusionangle.com`); sign in again
+  if the session is another's, since G51 ran as Sarah
+  Chen. From `members/index.html`, click any AI
   member's row. PASS: the panel holds that AI. Read
   mode shows the AI Member card (Name, Model as
   "{name} — {provider}", Description, Skill Focus), a
