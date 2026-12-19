@@ -152,8 +152,10 @@ Each is argued where it stands, marked "Call:".
 
 - No byte of the product names a team dimension: no
   key on the wire, no type, no constant, no label, no
-  card, no style, no seed value, no test, no passage
-  in a living document.
+  card, no style, no seed value, no passage in a living
+  document, and no test but Feature 1's pin 1 and the
+  roster's refusal of a stored key, which send it as
+  refused input.
 - A profile body is `{ title, department, strengths }`,
   exactly those keys.
 - Every member of an organization reads every profile
@@ -476,7 +478,8 @@ New pins, each red before its change:
   refuses the three profile keys on it"; :1046-1048:
   the joined `profile` names three fields.
 - TEST-PLAN.md AA8 (:984-991): the read mode lists no
-  Working Styles card. G19 (:7302-7335): the Working
+  Working Styles card, and its pin (:997-998) names no
+  card in its exploratory line. G19 (:7302-7335): the Working
   Styles passage (:7322-7325) and "and the Working
   Styles card" in its exploratory line (:7335) go. G20
   (:7336-7341): "Working Styles card stays read-only"
@@ -753,6 +756,16 @@ admitted (`at`, then identity): no sort reads the profile.
   (`tests/api-memberships-query.test.ts:333-350`) and
   its comment (`:329-332`): a member matches it too
   (decision 5).
+- 'getHumanMember lets a member's 403 through'
+  (`tests/adapters-members.test.ts:183-203`): a member's
+  profile GET answers 200 once the read opens, so it
+  becomes 'getHumanMember reads a co-member's profile
+  for a plain member'.
+- 'a part is the GET's joined part'
+  (`tests/api-memberships-query.test.ts:429-457`): the
+  member's listed part now carries the joined
+  `profile: { title: 'Lighthouse Keeper', department:
+  'Maritime', strengths: [] }`.
 - 'each tier counts its endpoints'
   (`tests/api-documentation-tier.test.ts:37-46`):
   `{ member: 138, admin: 33, none: 5 }`; the profile GET
@@ -838,15 +851,16 @@ Layer 2, `./bin/test browser`:
 
 The walk, TEST-PLAN.md `### Member panel — Human`, two
 cases in that file's form, at the next free numbers
-(G49 and G50 in this tree):
+(G50 and G51 in this tree; G49 is "Search
+identities", TEST-PLAN.md:7898):
 
-- **G49 — A plain member reads a co-member.** Sign in as
+- **G50 — A plain member reads a co-member.** Sign in as
   Sarah Chen. Open Members. PASS: rows show title
   badges and departments. Open Mike Thompson's row.
   PASS: the panel shows his name, email, title,
   department, and strengths; no Phone and no Bio
   field; no Edit, no Remove.
-- **G50 — A plain member reads themselves.** Still as
+- **G51 — A plain member reads themselves.** Still as
   Sarah Chen, open her own row. PASS: her email, phone,
   and bio show; no Edit, no Remove. Open the palette
   with an empty query. PASS: it features people with
@@ -883,20 +897,23 @@ cases in that file's form, at the next free numbers
   `profile` the roster joins". G19 (:7304-7316): the
   list of routes a member has no row for drops
   `organizations/:id/invitations/:membership-id/profile`
-  and names the profile's PUT instead. G49 and G50
+  and names the profile's PUT instead. G50 and G51
   above.
 - SCHEMA.md: nothing. The fence is unchanged.
 - Call, for the operator to confirm: ARCHITECTURE.md
   `## A response is one unit` (:1418-1443) gains the
-  operator's rule after its sentence on projection:
-  "Outside record instances, a document is served
-  whole or not served. A record instance's values,
-  projected by their read roles, are the one exception
-  (`projectedBody`, `api/served-response.ts:204-235`);
-  a read that serves part of another document departs
-  from the rule." That section already names the one
-  place a body is transformed, so the rule sits beside
-  its only exception. The departures this unit leaves
+  operator's rule, in the operator's words, after its
+  sentence on projection: "Outside of record
+  instances, documents should served whole -- or not
+  served." A record instance's values, projected by
+  their read roles (`projectedBody`,
+  `api/served-response.ts:204-235`), are the exception
+  it names. A work order's event values are projected
+  by the same roles (`keptEventValues`), an existing
+  projection the operator has not ruled on. That
+  section already names the one place a body is
+  transformed, so the rule sits beside the
+  projections it meets. The departures this unit leaves
   are listed below (What this unit leaves as it finds
   it).
 
@@ -1031,6 +1048,35 @@ The map (`.superpowers/recon.md`) was made at
   gone. Every other line number in the map has moved;
   this document cites the tree.
 
+## Where the spec and the tree differ
+
+The architect's review of the plan, at `604339fca`,
+found these; each place above now states the tree.
+
+- The walk cases are G50 and G51. G49 is taken
+  ("Search identities", TEST-PLAN.md:7898).
+- Two tests flip that this document had missed:
+  `tests/adapters-members.test.ts` 'getHumanMember lets
+  a member's 403 through', and
+  `tests/api-memberships-query.test.ts` 'a part is the
+  GET's joined part'.
+- The browser member page has three uses, not two:
+  `workbox-box`, `workbox-chat`, and this unit.
+- The Goals' "no test" holds except where a pin sends
+  the key as refused input: Feature 1's pin 1 and the
+  roster's refusal of a stored key.
+- AA8's pin (TEST-PLAN.md:997-998) names the card too,
+  in its exploratory line.
+- Record instance values are not the only projected
+  body: a work order's event values are projected too
+  (`keptEventValues`, inside `projectedBody`). The
+  rule goes in as the operator worded it, record
+  instances its named exception, and the event values
+  are named as a projection the operator has not ruled
+  on. The controller so ruled; the operator was told
+  and did not object. The operator confirms the
+  placement in ARCHITECTURE.md before the squash.
+
 ## Left to the builder
 
 - Names: the address function, the panel's viewer
@@ -1042,7 +1088,8 @@ The map (`.superpowers/recon.md`) was made at
   as Feature 2, Generated documentation, says.
 - Whether the second identity's browser page is lifted
   from `tests/browser/workbox-chat.test.ts` into
-  `tests/browser/fixtures.ts`: this is its second use
+  `tests/browser/fixtures.ts`: this unit's is its
+  third use, after `workbox-box` and `workbox-chat`
   (Generality, IX).
 - Commit order within each feature, with a red pin
   before each change of behaviour. One constraint: the
