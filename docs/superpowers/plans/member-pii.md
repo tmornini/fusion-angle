@@ -278,7 +278,7 @@ From the spec's "Left to the builder", each made once:
 |---|---|---|
 | Module | `api/member-pii.ts`, beside `api/membership-profile.ts` | 5 |
 | Table a 404 and 410 name | `MEMBER_PII_TABLE = 'member_pii'` | 5 |
-| Route pattern names | `ORGANIZATION_MEMBER_PII_ROUTE_PATTERN`, `IDENTITY_MEMBER_PII_ROUTE_PATTERN`, `MEMBER_PII_ROUTE_PATTERNS: ReadonlySet<string>`, in `api/message-pair.ts` beside `PROFILE_ROUTE_PATTERN`; the wiring set, `storedPathAndNameOf`, and `writeEventFor` read them there | 5, 10 |
+| Route pattern names | `ORGANIZATION_MEMBER_PII_ROUTE_PATTERN`, `IDENTITY_MEMBER_PII_ROUTE_PATTERN`, `MEMBER_PII_ROUTE_PATTERNS: ReadonlySet<string>`, in `api/message-pair.ts` beside `PROFILE_ROUTE_PATTERN`; the wiring set, `storedPathAndNameOf`, and `writeEventFor` read them there | 5, 10, 11 |
 | Stored body type | `MemberPiiBody` in `shared/types.ts`, beside `IdentityPiiEntity`. `MemberPii` keeps its meaning until stage 2 renames it | 3 |
 | The one body builder | `validateMemberPiiEntity(body): MemberPiiBody` (four keys, the address judged, an empty name admitted); `validateMemberPiiWrite(body): MemberPiiBody` (that, then the name, phone, and bio judged as new text). The invitation calls the first; both doors' `successBody`, the accept, and the seeds call the second; sign-up calls the first on a name it judged | 3 |
 | No `withoutId` on the doors' `successBody` | the body is exactly four keys; an `id` key is 400 | 5 |
@@ -286,7 +286,7 @@ From the spec's "Left to the builder", each made once:
 | The write under the hold | `writeMemberPiiUnderHold(db: DbAdapter, write: MemberPiiWrite): Promise<void>`, module-private, `MemberPiiWrite = { name, takes, refusalOf, judgesKind, pair }` | 9 |
 | Refusal words | `unacceptedMemberPiiRefusal(state)` 'member PII is written for an accepted membership; this one is ' + state; `SERVICE_SEAT_MEMBER_PII_REFUSAL` 'member PII is for a human seat; an AI or a service member has its own document'; `unremovableMemberPiiRefusal(state)` 'an organization admin removes the member PII of an accepted or a removed membership; this one is ' + state; `PENDING_MEMBER_PII_REFUSAL` 'member PII stays as its invitation wrote it while the membership is pending' | 5, 8, 10 |
 | Accept refusals | `ACCEPT_WITHOUT_PII` 'an accept carries "pii", the details its organization shows its members'; `PII_BESIDE_ANOTHER_REQUEST` '"pii" rides an invitee\'s accept alone'; `PII_NOT_AN_OBJECT` '"pii" is an object of name, email, phone, and bio' | 14 |
-| Throw words | 'membership-id reached a handler unparsed'; 'a live member PII names no seat: ' + name; 'a seat stood before its member PII write and not under the hold: ' + name; 'no identity document for ' + id; 'a pending seat holds no live member PII: ' + name | 5, 9, 14 |
+| Throw words | 'membership-id reached a handler unparsed'; 'a live member PII names no seat: ' + name; 'a seat stood before its member PII write and not under the hold: ' + name; 'no identity document for ' + id; 'a pending seat holds no live member PII: ' + name; 'membership-id reached writeEventFor unparsed' | 5, 8, 9, 11, 14 |
 | The H1 judgment | `memberPiiServes(document: VisiblePair, readerIsOrganizationAdmin: boolean): boolean` in `api/membership-gate.ts`, beside `memberSeesState`, where stage 2's join and inviter read reach it with no import cycle | 7 |
 | `visibleHead` | exported from `api/invitations-domain.ts`, unchanged | 8 |
 | The G1 set | `PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string>` in `api/api.ts`, beside `SELF_ONLY_TOKEN_ROUTES`; body `'forbidden: ' + method + ' ' + pathname + ' answers its own identity alone'` | 10 |
@@ -294,7 +294,7 @@ From the spec's "Left to the builder", each made once:
 | The memory backend that logs reads and calls | `callLogBackend(inner)` in `tests/fixtures/call-log-backend.ts`; the hold's pin and G1's oracle pin both use it | 4 |
 | The memory seam between a write's reads and its transaction | `pausedBeforeTransactions`, lifted to `tests/fixtures/paused-before-transactions.ts` from its two copies, as its third use | 2 |
 | The fixture that lands a document past the doors | `landMemberPii` and `landMemberPiiRemoval` in `tests/membership-fixtures.ts`, beside `landMembership` | 6 |
-| Postgres seams | one seam, `pausedAfterSeatRead(inner, name, within: 'read' \| 'transaction')`, for the GET (`'read'`) and both writes (`'transaction'`); client names `PAUSED_MEMBER_PII` and `PAUSED_READ` beside `PAUSED_FLOW` | 8, 9 |
+| Postgres seams | one seam, `pausedAfterSeatRead(inner, name, within: 'read' \| 'transaction')`, for the GET (`'read'`) and both writes (`'transaction'`); client names `PAUSED_READ` (8) and `PAUSED_MEMBER_PII` (9) beside `PAUSED_FLOW` | 8, 9 |
 | The hold's comments | `api/db.ts:239-244` and `api/organization-hold.ts:9-16` name the member PII write beside the flow write | 9 |
 | Tony Stark's second seat | `ORGANIZATION_ADMIN_CONTACT_AT_ORGANIZATION_TWO = { phone: '+1 (555) 010-2400', bio: 'Advises on product strategy under contract.' }` in `api/mock-data/members.ts`, beside his titles | 5 |
 | Accept form | in the card; presenter types `AcceptField`, `AcceptForm`; `acceptFieldOf(error)`; markup below | 15 |
@@ -659,7 +659,8 @@ registered yet: the seed calls the handler.
     human seat, beside its profile)".
   - `tests/mock-data-pairs.test.ts:1190`: 'a bootstrap seed populates
     exactly ten balanced, hash-verified pairs for the current identity
-    and the system identity'; `requests.length` is 10; one pair at
+    and the system identity'; the comment at `:180` reads "Bootstrap
+    absolute is 10."; `requests.length` is 10; one pair at
     `/invitations/AjdvjuECVZEgZoFajaIEkg:XXZruirZyAOoRpNxaDnpSA/` named
     `pii` whose body equals `bootstrapCurrentMemberPiiBody()`.
   - `tests/mock-data-pairs.test.ts`, new: "every seeded human seat holds
@@ -669,6 +670,12 @@ registered yet: the seed calls the handler.
     'phone']`; Tony's two documents share `name` and differ in `phone`
     and in `bio`; every other seat's body equals
     `humanMemberPiiSeedBody(member)`.
+  - `tests/mock-data-pairs.test.ts`, new: "each seeded member PII
+    pair's event names nobody": the 12 pairs at `(membershipProfilePathOf(
+    seat), 'pii')` each carry `event` equal to `EVENT_FOR_NOBODY`
+    (`shared/notifications.ts`; the seed forms its pairs with it,
+    `api/message-pair.ts:504`), so a seeded document rings nobody; red
+    here, where no seeded member PII exists yet.
   - `tests/mock-data-valid.test.ts`, new: "every seeded human seat holds
     a valid member PII": each such body deep-equals
     `validateMemberPiiWrite(body)`.
@@ -711,7 +718,9 @@ tombstone included; skipped by the ledger where it repeats that head
     typed address and three empty keys, in order on whatever its slot
     holds"
   - `postSeedInvitation` (`:1069-1115`): the same sibling after
-    `judged.parent` (`:1112`)
+    `judged.parent` (`:1112`), its `head` read by `getHeadPair` the
+    same way before the statement (the seed's slot holds none, so a
+    genesis)
 - Modify: `tests/membership-fixtures.ts`, after `landMembership`
   (`:33-110`)
 - Test: `tests/api-invitation-address.test.ts:610`;
@@ -816,8 +825,11 @@ tombstone included; skipped by the ledger where it repeats that head
   phone: '', bio: '' }`; new: "of the seeded member PII only the seeded
   invitation's holds an empty name".
 - [ ] **Step 4: Run `api-invitation-address`,
-  `api-invitation-member-pii`, `mock-data-pairs`.** Expect red: no row
-  at the seat's member PII path, and 2597 is not 2598.
+  `api-invitation-member-pii`, `mock-data-pairs`.** Expect red:
+  `api-invitation-member-pii` does not load:
+  `tests/membership-fixtures.ts` provides no export `landMemberPii` or
+  `landMemberPiiRemoval`; `mock-data-pairs` finds no row at the seat's
+  member PII path, and 2597 is not 2598.
 - [ ] **Step 5: Add the sibling to both doors and the two fixtures.**
 - [ ] **Step 6: Run the three files, then `identity-creation-hold`,
   `invitation-surfaces`, `api-invitation-resend`, and
@@ -1065,7 +1077,6 @@ transaction, as the PUT is; Task 9 moves both under the hold, red first.
       within: 'read' | 'transaction',
   ): PausedBackend;
   // beside PAUSED_FLOW (:145)
-  const PAUSED_MEMBER_PII = 'fusion-angle-paused-member-pii';
   const PAUSED_READ = 'fusion-angle-paused-read';
   ```
 
@@ -1081,8 +1092,9 @@ transaction, as the PUT is; Task 9 moves both under the hold, red first.
   address)))`; the invitation answers 201; the GET answers 404 `{ error:
   'Not found: invitations/' + name }`. The same race under Tony's token
   answers 200 with the pending-era body.
-- [ ] **Step 3: Run `api-member-pii`.** Expect red: every request 404
-  `Not found: /organizations/...`, the route unmatched.
+- [ ] **Step 3: Run `api-member-pii`.** Expect red: the file does not
+  load: `api/member-pii.ts` provides no export
+  `unremovableMemberPiiRefusal`.
 - [ ] **Step 4: Commit the tests alone** under this task's subject
   (sandbox off). Run `./bin/test postgres`. Expect red: "the paused
   write answered 404 before its pause" (`racedUnderPause`,
@@ -1121,7 +1133,7 @@ pair, and has no loop (spec "The organization hold").
 
 **Interfaces:**
 - Consumes: `callLogBackend` (Task 4); `pausedBeforeTransactions` (Task
-  2); `pausedAfterSeatRead`, `PAUSED_MEMBER_PII` (Task 8).
+  2); `pausedAfterSeatRead` (Task 8), `PAUSED_MEMBER_PII` (Task 9).
 - Produces:
 
   ```ts
@@ -1197,7 +1209,8 @@ pair, and has no loop (spec "The organization hold").
     `unremovableMemberPiiRefusal('pending')`; the slot's head is the
     pending-era PUT.
 - [ ] **Step 2: Write the Postgres pins** in `tests/pg-races.test.ts`,
-  beside `:1391` and `:1466`:
+  beside `:1391` and `:1466`, and `PAUSED_MEMBER_PII` beside
+  `PAUSED_READ`:
   - "an invitation under a paused member PII removal lands after it": a
     removed seat with `MEMBER_BODY` and its person's identity PII;
     `racedUnderPause(PAUSED_MEMBER_PII, (inner) =>
@@ -1320,7 +1333,7 @@ the refusal is the gate's alone.
 - Consumes: `writeMemberPiiUnderHold`, `MemberPiiWrite` (Task 9);
   `putMemberPii`, `MEMBER_PII_TABLE`, `unacceptedMemberPiiRefusal`
   (Task 5); `callLogBackend` (Task 4); `pausedBeforeTransactions`
-  (Task 2); `pausedAfterSeatRead`, `PAUSED_MEMBER_PII` (Task 8).
+  (Task 2); `pausedAfterSeatRead` (Task 8), `PAUSED_MEMBER_PII` (Task 9).
 - Produces:
 
   ```ts
@@ -1440,9 +1453,9 @@ the refusal is the gate's alone.
   `tests/api-member-pii-hold.test.ts`: "each member PII write on the
   person's door holds the organization before it reads the seat again":
   Task 9's five assertions, for the person's PUT under `If-Match` and
-  their DELETE on their accepted Stark seat, with the token naming
-  `ELSEWHERE`: the hold's argument is `[STARK]`, the seat's
-  organization, never the token's.
+  their DELETE on their accepted Stark seat, with a token naming
+  `WAYNE`, where the hold file seats `PERSON` accepted too: the hold's
+  argument is `[STARK]`, the seat's organization, never the token's.
 - [ ] **Step 3: Write the gate's tests** in
   `tests/api-member-pii-gate.test.ts`. `PERSON` accepted at Stark and
   at Wayne, a live member PII at Stark; callers: Sarah (plain member,
@@ -1479,8 +1492,11 @@ the refusal is the gate's alone.
   pending-era PUT in order on the tombstone, the seat pending.
 - [ ] **Step 6: Run `api-member-pii-own`, `api-member-pii-gate`,
   `api-member-pii-hold`, and `api-documentation-answers`.** Expect red:
-  every request on the door 404, the route unmatched; the
-  documentation's pin finds no row for the pattern.
+  each file that imports one of the new names does not load:
+  `api/member-pii.ts` provides no export `PENDING_MEMBER_PII_REFUSAL`,
+  and `api/message-pair.ts` provides no export
+  `IDENTITY_MEMBER_PII_ROUTE_PATTERN` (which takes down all of
+  `api-documentation-answers`).
 - [ ] **Step 7: Commit the tests alone** under this task's subject
   (sandbox off). Run `./bin/test postgres`. Expect red: each paused
   write answered 404 before its pause (`racedUnderPause`,
@@ -1528,12 +1544,8 @@ answers as it stands, the profile's included.
   ```ts
   if (MEMBER_PII_ROUTE_PATTERNS.has(routePattern)) {
       const name = params[1];
-      if (name === undefined) {
-          throw new Error(
-              'membership-id reached writeEventFor unparsed',
-          );
-      }
-      const seat = parsedMembershipName(name);
+      const seat = name === undefined
+          ? undefined : parsedMembershipName(name);
       if (seat === undefined) {
           throw new Error(
               'membership-id reached writeEventFor unparsed',
@@ -1571,9 +1583,6 @@ answers as it stands, the profile's included.
     token naming `ORGANIZATION_TWO`: `[scoped([STARK], [ADMIN])]`; and
     Sarah's with `reachableToken(MEMBER, [])`: `[scoped([STARK],
     [MEMBER])]`.
-  - "a seeded member PII rings nobody": land a seed-formed member PII
-    pair (`formSeedMessagePair`) through `putMemberPii` on
-    `recordedWorld()`; `rungOf` names nobody. A guard: green at once.
 - [ ] **Step 2: Run `operation-bell`.** Expect red: the organization's
   door rings `[STARK], [ADMIN]`; the person's door rings the token's
   organization.
@@ -1859,8 +1868,11 @@ head.
   its pending-era document first (`landMemberPii(db, organization,
   identity, { name: '', email, phone: '', bio: '' })`). The accept's
   throw on an empty slot is right: add no genesis branch.
-- [ ] **Step 3: Run `api-invitation-accept-pii`.** Expect red: an
-  accept with `pii` is 400 'unexpected key "pii" for MembershipRequest'.
+- [ ] **Step 3: Run `api-invitation-accept-pii`.** Expect red: the
+  file does not load: `tests/membership-fixtures.ts` provides no export
+  `ACCEPT_PII` or `acceptBodyOf`, and `api/validators.ts` provides no
+  export `ACCEPT_WITHOUT_PII`, `PII_BESIDE_ANOTHER_REQUEST`, or
+  `PII_NOT_AN_OBJECT`.
 - [ ] **Step 4: Write the validator, the statement, the client verb,
   the page's interim send, the recipe, and the fixtures.**
 - [ ] **Step 5: Run `api-invitation-accept-pii`. Then run the edit
@@ -1983,8 +1995,9 @@ sends nothing.
     accept latches does not move; typing Name 'Riley O.' and
     sending toasts "Invitation accepted"; the organization's door's GET
     as Tony serves `name: 'Riley O.'` and the phone typed.
-- [ ] **Step 2: Run `presenter-invitation-list`.** Expect red: no
-  `AcceptForm`, and the constructor takes one argument.
+- [ ] **Step 2: Run `presenter-invitation-list`.** Expect red: the
+  file does not load: `web-app/app/presenters/invitation-list.ts`
+  provides no export `acceptFieldOf`.
 - [ ] **Step 3: Write the presenter and the page.**
 - [ ] **Step 4: Run `presenter-invitation-list`; run browser
   `invitation-accept-form`, `invitations`, `invite-address`.** Expect
