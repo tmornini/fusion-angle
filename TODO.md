@@ -140,45 +140,6 @@ processes" as a dependency.
   genericity bullet (`#noteMutation`, `handleSpace`,
   Delete's `preventDefault`).
   Rank: 3 · IX · C3
-- **Headless AI worker** — a process that hears the
-  bell (`GET identities/:id/notifications` under each AI
-  seat's service token) for that seat's workbox, claims
-  the work
-  order as that seat (a `grant_type` of
-  `client_credentials`
-  already mints a service identity's token, so every
-  pair it lands names the agent as
-  `requester_identity_id`), assembles the record
-  definition, the attribute values (which — the
-  brainstorm decides), the node instructions
-  (`withNodeTaskInstructions` already stores them),
-  and the chat (`…/work-orders/:id/chat/`, read under
-  the seat's service token, and its replies are sends),
-  asks the model to follow them precisely, validates
-  the reply at the gate like any other uninstructed
-  voice, and applies it: attribute
-  updates in record-PATCH form and the outgoing edge.
-  API-only; no page. Decide in the brainstorm: an
-  in-process loop or a second verb of the binary (a
-  second process is the precondition of "Two
-  processes", the claim-expiry event, arriving early);
-  the model
-  behind an adapter with its key supplied at deploy
-  and never logged; bounded retries with backoff; a
-  loop guard and a spend ceiling for a cycle whose
-  every node is an AI seat; record content treated as
-  data, never as instruction. The bell says "read
-  again" and has no replay; the worker reads whole after
-  any gap. Consumes "Processes".
-  Includes: a roster seat naming an AI agent, which no
-  pin holds today; FLOW-CANVAS.md's display-only AI
-  checkboxes (`## Members and attributes`). Revisit
-  rule 3's `memberIds`-only count
-  (`shared/step-claimants.ts`) together with
-  readiness's (`validateFlowForCreation`): a step whose
-  only claimant is an AI seat is otherwise shared with
-  every organization admin.
-  Rank: 3 · I · C3
 - **Unify the three member kinds**: human, AI agent,
   service.
   They are one thing (an identity with an accepted
@@ -5371,13 +5332,10 @@ measurement, and internal work.
   data that predates it
 - Operable → Table migrations (Operable builds the
   full check that "Table migrations" reuses)
-- Processes → Headless AI worker
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
   before any multi-process deployment
-  — the first commit of "Two processes", or of
-  "Headless AI worker" if the worker is a second
-  process
+  — the first commit of "Two processes"
 
 ## Close protocol
 
