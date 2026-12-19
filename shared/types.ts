@@ -1481,6 +1481,13 @@ export interface IdeaSubmissionEntity {
     at: string;
 }
 
+export interface ChatMessageEntity {
+    id: Id;
+    text: string;
+    sent_at: string;
+    at: string;
+}
+
 export interface ProjectFlowEntity {
     id: Id;
     project_id: Id;

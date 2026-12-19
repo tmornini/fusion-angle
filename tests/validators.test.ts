@@ -10,6 +10,7 @@ import {
     validateStateFieldValueEntity,
     validateOrganizationEntity,
     validateIdeaSubmissionEntity,
+    validateChatMessageEntity,
     validateProjectFlowEntity,
     validateRecordAttributeEntity,
     validateFlowDocumentBody,
@@ -19,6 +20,7 @@ import {
     asConstraint,
     assertFlowGraphWriteLaw,
 } from '../api/validators.ts';
+import { CHAT_TEXT_REFUSED } from '../shared/text-rules.ts';
 import { asStoredGraph } from '../shared/flow-graph-body.ts';
 import {
     DEFAULT_LOCK_TIMEOUT,
@@ -691,6 +693,92 @@ Deno.test(
         }),
         Error, 'missing required key "idea_id"',
     );
+});
+
+// --- validateChatMessageEntity ---
+
+const CHAT_SENT_AT = '2026-12-18T10:00:00.123456Z';
+const CHAT_AT = '2026-12-18T10:00:01.654321Z';
+
+const validChatMessage = {
+    text: 'hi',
+    sent_at: CHAT_SENT_AT,
+    at: CHAT_AT,
+};
+
+Deno.test(
+    'validateChatMessageEntity rejects a missing key,'
+    + ' an extra key, and a non-string text',
+    () => {
+    assertThrows(
+        () => validateChatMessageEntity({
+            sent_at: CHAT_SENT_AT, at: CHAT_AT,
+        }),
+        ValidationError, 'missing required key "text"',
+    );
+    assertThrows(
+        () => validateChatMessageEntity({
+            text: 'hi', at: CHAT_AT,
+        }),
+        ValidationError, 'missing required key "sent_at"',
+    );
+    assertThrows(
+        () => validateChatMessageEntity({
+            ...validChatMessage, author_id: U_1,
+        }),
+        ValidationError,
+    );
+    assertThrows(
+        () => validateChatMessageEntity({
+            ...validChatMessage, text: 7,
+        }),
+        ValidationError,
+    );
+});
+
+Deno.test(
+    'validateChatMessageEntity refuses a text the rule'
+    + ' refuses, in the rule\'s words',
+    () => {
+    for (
+        const text of [
+            '', '\u200d', 'a'.repeat(3001),
+        ]
+    ) {
+        assertThrows(
+            () => validateChatMessageEntity({
+                ...validChatMessage, text,
+            }),
+            ValidationError, CHAT_TEXT_REFUSED,
+        );
+    }
+});
+
+Deno.test(
+    'validateChatMessageEntity refuses a time without'
+    + ' a fraction',
+    () => {
+    for (const key of ['sent_at', 'at']) {
+        assertThrows(
+            () => validateChatMessageEntity({
+                ...validChatMessage,
+                [key]: '2026-12-18T10:00:00Z',
+            }),
+            ValidationError, 'invalid timestamp',
+        );
+    }
+});
+
+Deno.test(
+    'validateChatMessageEntity keeps the text and both'
+    + ' times unchanged',
+    () => {
+    const result = validateChatMessageEntity({
+        text: '  hi\n', sent_at: CHAT_SENT_AT, at: CHAT_AT,
+    });
+    assertStrictEquals(result.text, '  hi\n');
+    assertStrictEquals(result.sent_at, CHAT_SENT_AT);
+    assertStrictEquals(result.at, CHAT_AT);
 });
 
 // --- ProjectFlowEntity ---
