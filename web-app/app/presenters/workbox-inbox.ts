@@ -20,23 +20,11 @@ import {
 } from '../../../shared/step-claimants.ts';
 import type { PressedPill } from './workbox-pills.ts';
 import { formatMinAscending } from '../duration-units.ts';
+import { relativeTime } from '../relative-time.ts';
 import { FLOW_STATS_WINDOW_DAYS } from '../flow-stats-aggregate.ts';
 import type { StepTime } from '../workbox-step-times.ts';
 
 const DAY_MS = SECONDS_PER_DAY * MS_PER_SECOND;
-
-function relativeTime(iso: string): string {
-    const ms = Date.now()
-        - new Date(iso).getTime();
-    const sec = Math.floor(ms / 1000);
-    const min = Math.floor(sec / 60);
-    const hr = Math.floor(min / 60);
-    const d = Math.floor(ms / DAY_MS);
-    if (d > 0) return d + 'd ago';
-    if (hr > 0) return hr + 'h ago';
-    if (min > 0) return min + 'm ago';
-    return 'just now';
-}
 
 // Whole days without a transition after which a row is
 // marked when its step has too little history to compare.
