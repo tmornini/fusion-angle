@@ -114,8 +114,8 @@ an invitation is accepted, moves every reader of a
 co-member's details onto it, and closes identity PII to
 everyone but its person. It ends with one rule a reader can
 hold: what an organization shows of a member is what that
-seat's member PII says, whole, and nothing an organization
-admin does writes or reads a person's identity PII.
+seat's member PII says, whole, and no organization admin
+writes a person's identity PII or is served any of it.
 
 ## The operator's decisions
 
@@ -313,14 +313,35 @@ how a replace is kept from a seat that does not take it:
 the PUT runs under the hold the DELETE runs under, and
 neither carries a latch of its handler's.
 
-Seven calls have not been put to the operator and come to
-them with this design. E1, F1, G1, G3, and H1 are the
+Eight calls have not been put to the operator and come to
+them with this design. K1, E1, F1, G1, G3, and H1 are the
 controller's; the other two are this design's, and the
-controller keeps them. F1 is argued under "Rings", G1
-under "The gate", G3 under "What an invitee reads", H1
-under "Who does what, by seat state", and the rest under
-"The organization hold":
+controller keeps them. K1 comes first, since it changes
+who is mailed, and is argued under "Sign-in, forgot
+password, and mail"; F1 under "Rings", G1 under "The
+gate", G3 under "What an invitee reads", H1 under "Who
+does what, by seat state", and the rest under "The
+organization hold":
 
+- **K1.** Resend answers and rings nothing by the invitee's
+  identity PII or credentials. It reads no identity PII and
+  mails the address the pending seat's member PII holds, in
+  every case, and its 409 for an invitee whose identity PII
+  is removed or holds no address goes. It reads the
+  invitee's credential heads, as today, and that read
+  reaches the mailed text alone; its ticket's statement
+  rings nobody (L2). It reads the seat's member PII before
+  the invitation's head and judges the seat on that later
+  read (L1). The reasons: in the tree that 409 tells an
+  organization admin that a person erased their account,
+  and the ticket's ring tells them that the invitee holds
+  no live password, and word 4 keeps both to the person,
+  "identities/:id is *always* private to the identity
+  except for system operator." What it changes for a
+  person: an erased invitee may be mailed again by Resend,
+  at the address the organization typed, as an invitation
+  of that address mails it. Nothing they follow there
+  restores their sign-in.
 - **E1.** A member PII write reads its seat before its
   transaction, with no hold. Where no membership stands a
   PUT answers 404 and no transaction opens. A seat that
@@ -394,6 +415,16 @@ under "Who does what, by seat state", and the rest under
 G2 is a correction and no call: in stage 4 the conjunct
 that reads `MEMBER_DETAIL_WRITES` goes and the guard it
 sits in stays ("Each path that reaches it today", 2).
+
+K2 is a fact kept and no call, and it goes to the operator
+beside K1. An organization admin who invites again the
+address an invitation of theirs typed is served another
+identity id where that invitation's person has erased
+their identity PII: the address finds nobody, and the
+invitation makes a new person. The sign tells them that
+the person erased their account. Nothing in the tree
+closes it and keeps "No resurrection" ("What the ticket,
+the hold, and the no-oracle rule require").
 
 ## Where the map and the tree disagree
 
@@ -1481,7 +1512,12 @@ first; this unit corrects that entry and does not fix it.
   `:1302-1328`): to the address typed, as today. The link
   asks for a name where the person holds no identity PII
   (`lacksName`, `:1127-1131`, which today asks whether the
-  held name is empty).
+  held name is empty). Its ticket rides in the
+  invitation's own statement (`:1445-1459`), so an
+  invitation lands two statements and rings twice, its
+  own and its delivery event's, whether a ticket rides or
+  not (`tests/api-invitation-address.test.ts:698`,
+  `:728-736`, `:869`).
 - **Resend** (`postInvitationDelivery`, `:1547-1641`): the
   address is the pending seat's member PII's, which a
   pending seat always holds: the invitation wrote it and
@@ -1489,14 +1525,93 @@ first; this unit corrects that entry and does not fix it.
   holds no address is therefore no case of Resend's but
   the store's fault, and the handler throws, as the
   profile's PUT does for a seat with no identity document
-  (`api/membership-profile.ts:113-118`). Call: where the
-  invitee's identity PII is a tombstone, Resend still
-  answers 409
-  `the invitee holds no address to send to`
-  (`RESEND_NO_ADDRESS`, `:1494`): their sign-in is over and
-  a link could not restore it. That 409 tells an
-  organization admin the invitee erased their account, as
-  it does today.
+  (`api/membership-profile.ts:113-118`).
+- Call: **Resend answers and rings nothing by the invitee's
+  identity PII or credentials** (K1). It reads no identity
+  PII and mails the seat's address in every case. Its
+  status, its headers, its body, the delivery event it
+  lands, its count against the cap, and its rings are the
+  same whether the invitee's identity PII is live, never
+  written, or removed. Today it reads that document for
+  the address and answers 409
+  `the invitee holds no address to send to` where it is
+  removed or holds none (`RESEND_NO_ADDRESS`,
+  `api/invitations-domain.ts:1494`; `:1584-1589`). The
+  read for the address and the 409 go, and the constant
+  with them: no case of it is left. That
+  409 tells an organization admin that a person erased
+  their account, which word 4 keeps to the person. So an
+  erased invitee is mailed again, at the address the
+  organization typed, as an invitation of that address
+  mails it. Nothing they follow there restores their
+  sign-in ("No resurrection"). The sign-in link finds no
+  person at an erased address (`identityByEmail`,
+  `api/authentication.ts:1884-1891`), and a set-password
+  link's ticket is refused where its person's identity
+  PII is a tombstone (`judgePasswordTicket`,
+  `api/password-tickets.ts:251-253`). Each answers
+  sign-in's 401, lands no row, and rings nobody, and its
+  reason goes to the process's log, which no organization
+  admin reads (`api/api.ts:1470-1480`). Two ways were not
+  taken: keeping the 409, which is the disclosure, and
+  answering 201 with nothing sent, a delivery the ledger
+  records and no mail carries.
+- Call: **Resend reads the seat's member PII first and the
+  invitation's head after it** (L1), and judges the seat
+  on that later read, in the order of today's answers
+  (`:1570-1592`). The two reads are not one snapshot, and
+  a member PII moves: an accept that lands between them
+  replaces it, and a decline and its person's removal
+  leave it a tombstone. A head the request's tag still
+  names says no seat write landed since the client read
+  it, and no document write lands on a pending seat (B2),
+  so the document read is the invitation's. Resend mails
+  the address the invitation wrote, or answers the seat's
+  own 409 or 412, and throws only where the store is at
+  fault: a seat pending under the tag the request names
+  whose member PII is not the pending-era document. The
+  reason: it adds no read and no answer. Not taken: one
+  statement for both heads, a read the adapter does not
+  have (`api/db.ts:162-167`); and the tree's order, the
+  head first (`:1569`), with the document judged as H1
+  judges it, whose 409 names a state the handler has not
+  read.
+- Call: **the invitee's credential heads choose Resend's
+  mail, and its ticket rings nobody** (L2). Resend reads
+  the credential heads, as today (`holdsLivePassword`,
+  `:1199-1204`; `:1593-1595`): the notice for a live
+  password, else the set-password link, with the name
+  hint (`setPasswordLinkOf`, `api/mail-messages.ts:23-30`)
+  where the invitee holds no password credential of any
+  status. From stage 3 that is the person whose identity
+  PII was never written, since the statement that lands a
+  person's first password credential lands their identity
+  PII; where it is not, the page's own recovery shows or
+  hides the field (`web-app/auth/set-password.ts:537-558`).
+  That read reaches the mailed text, which only the
+  invitee reads, and nothing an organization admin is
+  answered or hears. The ticket lands in a statement of
+  its own before the send
+  (`api/invitations-domain.ts:1609-1624`), and that
+  statement rings nobody (`EVENT_FOR_NOBODY`,
+  `shared/notifications.ts:18-22`), as forgot password's
+  ticket does (`api/forgot-password.ts:190-191`): its
+  context names that event (`SiblingContext`,
+  `api/message-pair.ts:1066-1072`). So every Resend rings
+  once, with its delivery event. Today the ticket's
+  statement rings the organization, the invitee, and the
+  actor (`tests/api-invitation-resend.test.ts:732-740`),
+  so an organization admin's notification stream hears
+  whether the invitee holds a live password, the fact a
+  delivery event keeps from them (ARCHITECTURE.md
+  `:1218-1220`). A ticket is one statement more, a row
+  and its time, so TODO.md's "Invitation timing" names
+  Resend too. Not taken: mailing every invitee the
+  link, which replaces a live password and lives up to
+  fourteen days (`INVITATION_TICKET_LIFETIME_SECONDS`,
+  `api/password-tickets.ts:61-62`), worse than the ring
+  it closes; and reading identity PII's head for the
+  hint, the read K1 removes.
 
 ### Setting the first password
 
@@ -1676,12 +1791,40 @@ page.
   row's own identity, a new address as an account
   (`tests/invitation-surfaces.test.ts:387-402`, which
   holds today because an invitation writes identity PII,
-  and after by B1). One write does move a holder: the
-  erase of identity PII (5b), the person's own after stage
-  4. An address invited again after it finds nobody and
-  makes a new person, as today, in each case alike; it
-  says the invitee had an account and erased it, which
-  Resend's 409 already says.
+  and after by B1).
+- **A fact kept: an erase shows in the identity** (K2).
+  One write does move a holder: the erase of identity PII
+  (5b), the person's own after stage 4. An address invited
+  again after it finds nobody and makes a new person, as
+  today (`api/invitations-domain.ts:1404-1411`). So an
+  organization admin who typed that address in an
+  invitation, and invites it again, is served a new row
+  under another identity id. For a person who has not
+  erased they are served the row they had: unchanged
+  where it is pending (`:1416-1418`), pending again under
+  its own id where it is declined, revoked, or removed,
+  and a 409 where it is accepted (`:1419-1421`). The row
+  they had stands beside the new one. An organization
+  that never typed the address is shown nothing: its row
+  is new either way.
+
+  The sign tells them that the person erased their
+  account. Nothing else a person or an organization admin
+  does gives it: no door changes a sign-in address
+  (TODO.md, "A verified change of a person's address",
+  `:2535`), and a door that did would give the same sign.
+  One other writer gives it, the operator, removing by
+  SQL the address of a person who has set no password
+  (B1).
+
+  The tree offers no close that keeps "No resurrection".
+  An erased identity holds no address to be found by. An
+  invitation served on its row is one nobody can accept,
+  or one whose link restores its sign-in. And a row's id
+  names its identity on every route (`membershipNameOf`,
+  `shared/membership-name.ts:11-18`). So the fact stands
+  as it does today, and it goes to the operator with this
+  design ("The operator's decisions").
 
 ### What an invitee reads
 
@@ -2051,9 +2194,13 @@ path's identity and no one else. Every other caller is 403,
 an organization admin of the person's only organization
 included. The product itself still reads and writes it for
 the person: sign-in, the token's name, forgot password,
-the first password, and sign-up. The operator reads every
-pair by SQL as `fa_owner`, which is all "except for system
-operator" means (the controller's call).
+the first password, and sign-up. An invitation reads it
+too, to find who holds the address typed and whether the
+link asks for a name; what that serves an organization
+admin is the identity the address finds (K2). Resend reads
+none of it (K1). The operator reads every pair by SQL as
+`fa_owner`, which is all "except for system operator"
+means (the controller's call).
 
 ### Each path that reaches it today
 
@@ -2089,9 +2236,10 @@ operator" means (the controller's call).
    (stage 3). Word 7 covers it: an organization admin
    writes member PII only.
 7. **Resend's read of the address** (`:1584-1589`).
-   Replaced by the seat's member PII (stage 3). Resend
-   still learns whether the invitee's identity PII is a
-   tombstone, and says so by its 409, as today.
+   Replaced whole in stage 3, and nothing of it kept:
+   Resend mails the seat's member PII's address and
+   answers and rings nothing by the invitee's identity PII
+   or credentials (K1).
 8. **The Members page**: the member map's and the detail's
    PII GETs, and the Edit form's PUT (stage 2).
 9. **The Identities page**, an organization admin's:
@@ -2263,10 +2411,14 @@ the invitations list reads the address it stops writing.
 3. **Write no identity PII for an invitee** (6b). The
    invitation's statement, the holder of an address, the
    first password under the hold, sign-up's standing and
-   its own identity PII genesis, and Resend's address.
+   its own identity PII genesis, and Resend: the seat's
+   address, its two reads in their order (L1), no read of
+   identity PII and no 409 by it (K1), and a ticket's
+   statement that rings nobody (L2).
    *At its end:* an invited person holds identity PII from
    the moment they set a password and not before; no
-   request of an organization admin writes any.
+   request of an organization admin writes any; and Resend
+   answers and rings alike for every invitee.
 4. **Keep identity PII to its person** (1a).
    `authorizeIdentityPii`'s `admin` branch,
    `MEMBER_DETAIL_WRITES`, the presence join, the Identities
@@ -2557,7 +2709,12 @@ Stage 3:
   set no password without an address, so the fixture lands
   that removal past the doors, as the operator's SQL would.
 - `tests/api-invitation-resend.test.ts`: the address is the
-  seat's; the 409 is a tombstoned invitee's.
+  seat's. `:1038` 'an invitee with no address is 409': the
+  removed and the blanked invitee are each answered 201
+  and mailed at the seat's address (K1). `:616` 'Resend to
+  a new address mints a ticket…' rings once, the delivery
+  event's (`:732-740`); `:1211` 'a sender that throws…'
+  rings nobody (`:1257-1262`) (L2).
 - `tests/identity-creation-hold.test.ts`,
   `tests/pg-races.test.ts`: two invitations to one new
   address make one person, found through member PII.
@@ -2932,6 +3089,15 @@ The invitation and the accept:
 - Resend mails the pending seat's address. On a pending
   seat with no live member PII, a state the fixture lands
   past the doors, it throws and sends no mail.
+- Resend answers an invitee whose identity PII is live, one
+  whose identity PII was never written, and one whose
+  identity PII is removed alike, none of the three holding
+  a password credential: the status, the headers, and the
+  body, the delivery event it lands, the mail's kind,
+  hint, and address, and the rings (K1).
+- A Resend's ticket statement rings nobody: a Resend rings
+  once, its delivery event's, whether a ticket rides or
+  not (L2).
 
 The closing:
 
@@ -2978,7 +3144,10 @@ form.
   its 409 row; where PII is stored (`:758-781`); the text
   rules' doors (`:907-918`); the invitee's two name reads
   (`:1000-1025`), where the inviter is named by their
-  seat (G3); the organization nest's joins
+  seat (G3); Resend (`:685-716`), whose address is the
+  seat's, whose 409 row loses "the invitee's live PII
+  holds no address" (K1), and whose ticket's statement
+  rings nobody (L2); the organization nest's joins
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors and whom each refuses
@@ -3032,7 +3201,9 @@ form.
 - **Generated API documentation**: regenerated; `./bin/test
   api-docs` checks it. The inviter read's 404 words
   (`web-app/app/api-documentation-answers.ts:727-737`)
-  gain the inviter's seat (G3).
+  gain the inviter's seat (G3), and Resend's 409 words
+  (`:908-912`) lose "the invitee holds no address to send
+  to" (K1).
 - **`docs/superpowers/plans/member-pii.md`**: the plan.
 
 ## TODO.md
@@ -3084,7 +3255,10 @@ Corrected:
 - "An invitation stores an address nobody has proved"
   (`:1733`): it stores the identity and the address in the
   seat's member PII, and no identity PII.
-- "Invitation timing" (`:1743`): two more rows, not three.
+- "Invitation timing" (`:1743`): two more rows, not three;
+  and it names Resend, which lands one statement more,
+  its ticket's, where the invitee holds no live password
+  (L2).
 - "A person's stored PII holds an `id` from one door and
   none from two" (`:1816`): the doors that store four keys
   are the first password and sign-up.
