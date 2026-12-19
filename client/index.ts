@@ -43,6 +43,7 @@ export * from './session-storage-keys.ts';
 export * from './session-token.ts';
 export * from './request-context.ts';
 export * from './validation.ts';
+export * from './work-orders-chat.ts';
 export * from './work-orders-deletions.ts';
 export * from './work-orders-mutations.ts';
 export * from './work-orders-queries.ts';

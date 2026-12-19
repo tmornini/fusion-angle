@@ -31,6 +31,7 @@ import {
     withoutVerifier,
 } from '../shared/http-message/credentials.ts';
 import {
+    CHAT_MESSAGE_PATTERNS,
     familyRegistration,
     RECORD_TYPES_COLLECTION_PATTERN,
     RECORD_TYPE_DETAIL_PATTERN,
@@ -207,6 +208,9 @@ export interface WriteMessagePairInput {
     // The id the server minted for this request. Missing throws.
     readonly requestId: string;
     readonly genesis?: GenesisDeclarer;
+    // The never-written latch; set by the gate for the routes
+    // NEVER_WRITTEN_ROUTE_PATTERNS names.
+    readonly neverWritten?: true;
     // The stored request is zero bytes. buildRequestModel
     // is not called. Callers that received a request leave
     // this unset.
@@ -464,6 +468,9 @@ export async function formWriteMessagePair(
         event: input.event,
         ...(input.genesis !== undefined
             ? { genesis: input.genesis }
+            : {}),
+        ...(input.neverWritten !== undefined
+            ? { neverWritten: input.neverWritten }
             : {}),
         ...(input.latchedHeadMessagePairId !== undefined
             ? { latchedHeadMessagePairId: input.latchedHeadMessagePairId }
@@ -1935,7 +1942,16 @@ export const MESSAGE_PAIR_WIRED_ROUTE_PATTERNS: Set<string> = new Set([
     // Nested instances detail: PATCH create/update +
     // DELETE. Public PUT is 405 (Task 20).
     INSTANCE_DETAIL_PATTERN,
+    // A chat message under each of its six parents.
+    ...CHAT_MESSAGE_PATTERNS,
     // states/:id/field-values/:fvid RETIRED from live wire
     // (Phase 15 Task 7); seed still forms pairs at that
     // document via formSeedMessagePair + WRITE_RESPONSE_SPECS.
 ]);
+
+// The routes whose create is latched never-written: a send
+// lands only where nothing was ever written, and a
+// tombstone refuses it, so a deleted message never comes
+// back.
+export const NEVER_WRITTEN_ROUTE_PATTERNS: ReadonlySet<string> =
+    new Set(CHAT_MESSAGE_PATTERNS);

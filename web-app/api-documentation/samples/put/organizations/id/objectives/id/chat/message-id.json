@@ -1,0 +1,107 @@
+{
+  "hash": "put/organizations/id/objectives/id/chat/message-id",
+  "pathIds": [
+    {
+      "name": ":id",
+      "value": "AjdvjuECVZEgZoFajaIEkg",
+      "source": "get/identities/id/organizations"
+    },
+    {
+      "name": ":id",
+      "value": "QVZjTYvKwffyfGpYILwkOA",
+      "source": "get/organizations/id/objectives"
+    },
+    {
+      "name": ":message-id",
+      "value": "DWGlpK9sHBgLC7Ekg1Xdvw",
+      "source": "put/organizations/id/objectives/id/chat/message-id"
+    }
+  ],
+  "exchanges": [
+    {
+      "caller": "member",
+      "request": {
+        "method": "PUT",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/chat/DWGlpK9sHBgLC7Ekg1Xdvw",
+        "headers": [
+          [
+            "authorization",
+            "Bearer $TOKEN"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "if-none-match",
+            "*"
+          ],
+          [
+            "operation-id",
+            "$OPERATION_ID"
+          ],
+          [
+            "content-length",
+            "113"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.675000Z\",\"at\":\"2020-01-01T00:00:02.675000Z\"}"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": [
+          [
+            "cache-control",
+            "no-store"
+          ],
+          [
+            "content-length",
+            "143"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Wed, 01 Jan 2020 00:00:02 GMT"
+          ],
+          [
+            "etag",
+            "\"kcWrm70XK4CzHES5mlqeYA\""
+          ],
+          [
+            "last-modified",
+            "Wed, 01 Jan 2020 00:00:02 GMT"
+          ],
+          [
+            "operation-id",
+            "$OPERATION_ID"
+          ],
+          [
+            "request-id",
+            "scJtb6ysSjAj1jzevx_q2w"
+          ],
+          [
+            "requester-identity-id",
+            "MQFcPtrZPIGjMCRAXtZUnA"
+          ],
+          [
+            "response-at",
+            "2020-01-01T00:00:02.678000Z"
+          ]
+        ],
+        "body": {
+          "kind": "text",
+          "mediaType": "application/json",
+          "text": "{\"at\":\"2020-01-01T00:00:02.675000Z\",\"id\":\"DWGlpK9sHBgLC7Ekg1Xdvw\",\"sent_at\":\"2020-01-01T00:00:02.675000Z\",\"text\":\"Can you confirm the amount?\"}"
+        }
+      },
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/chat/DWGlpK9sHBgLC7Ekg1Xdvw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.675000Z\",\"at\":\"2020-01-01T00:00:02.675000Z\"}'"
+    }
+  ]
+}

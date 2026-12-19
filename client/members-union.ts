@@ -1,4 +1,5 @@
 import type {
+    HumanMember,
     MemberId,
     Member,
     MembershipEntity,
@@ -128,6 +129,27 @@ export async function getMemberMap(
 
 export const MEMBER_WITHOUT_PII_NAME = 'Member without PII';
 
+// A seat reads by the name the roster joined to it, which
+// it serves to any member. It joins none where no name is
+// on record: PII never written, removed, or held with an
+// empty name.
+export function membershipReadName(
+    membership: MembershipReadEntity,
+): string {
+    return membership.invitee_name === undefined
+        ? MEMBER_WITHOUT_PII_NAME
+        : membership.invitee_name;
+}
+
+// A person reads by their PII's name where this reader may
+// read it, else as their seat reads.
+export function humanMemberName(member: HumanMember): string {
+    const pii = member.pii();
+    return pii.deleted
+        ? membershipReadName(member.membership.body().toValue())
+        : pii.name;
+}
+
 export function memberName(
     memberMap: Map<MemberId, Member>,
     memberId: MemberId,
@@ -139,11 +161,6 @@ export function memberName(
             + memberId,
         );
     }
-    if (member.kind === 'human') {
-        const pii = member.pii();
-        return pii.deleted
-            ? MEMBER_WITHOUT_PII_NAME
-            : pii.name;
-    }
+    if (member.kind === 'human') return humanMemberName(member);
     return member.name();
 }

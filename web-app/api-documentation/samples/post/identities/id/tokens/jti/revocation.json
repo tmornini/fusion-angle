@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"SQFiAOwsK0lX7GG64ruCeg\""
+            "\"2Qkp6lDGW6mYfaTj8zn-7g\""
           ],
           [
             "last-modified",
@@ -75,7 +75,7 @@
           ],
           [
             "request-id",
-            "6yrmRvZt2vTE2fqVBeqFFg"
+            "1Gzm2ao74JvgiTMOh3r5ng"
           ],
           [
             "requester-identity-id",
@@ -83,13 +83,13 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.156000Z"
+            "2020-01-01T00:00:02.432000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.155000Z\",\"chain_id\":\"H-yMEJgZ5iwyoHgVLfGiLg\",\"id\":\"epSeQbIjIvEYGtMfUK6U7g\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"epSeQbIjIvEYGtMfUK6U7g\"}"
+          "text": "{\"action\":\"revoked\",\"at\":\"2020-01-01T00:00:02.431000Z\",\"chain_id\":\"H-yMEJgZ5iwyoHgVLfGiLg\",\"id\":\"epSeQbIjIvEYGtMfUK6U7g\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"epSeQbIjIvEYGtMfUK6U7g\"}"
         }
       },
       "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/epSeQbIjIvEYGtMfUK6U7g/revocation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"

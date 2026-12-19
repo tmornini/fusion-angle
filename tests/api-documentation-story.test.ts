@@ -1,5 +1,8 @@
 import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
+import { CHAT_COLLECTION_PATTERNS } from '../api/family-registry.ts';
+import { routePatternOf } from '../api/route-surface.ts';
+import { HTTP_OK } from '../shared/http-errors.ts';
 import {
     openReplayStage,
     partsOf,
@@ -18,6 +21,7 @@ import {
     planWrite,
     type ReplayPlan,
     sendPlan,
+    STORY_CHAT_TEXT,
 } from '../web-app/app/api-documentation-story.ts';
 
 // Every assertion compares a status, a hash, or a boolean,
@@ -433,3 +437,47 @@ Deno.test('a plan with no sample gives its NO_SAMPLE entry',
         }
         assertEquals([...none].sort(), [...NO_SAMPLE.keys()].sort());
     });
+
+// Each chat's GET, and each message's GET, PUT, DELETE, and
+// two version GETs, under each of the six kinds.
+const CHAT_ENDPOINT_COUNT = 36;
+
+function chatEndpointsOf(): readonly Endpoint[] {
+    return ENDPOINTS.filter(({ row }) =>
+        CHAT_COLLECTION_PATTERNS.some(
+            (collection) => routePatternOf(row).startsWith(collection),
+        )
+    );
+}
+
+Deno.test('every chat endpoint has a plan and no NO_SAMPLE entry',
+    async () => {
+        const stage = await openReplayStage();
+        const cast = await castOf(stage);
+        const chats = chatEndpointsOf();
+        assertEquals(chats.length, CHAT_ENDPOINT_COUNT);
+        for (const endpoint of chats) {
+            assertEquals(
+                NO_SAMPLE.has(endpoint.hash), false, endpoint.hash,
+            );
+            const plan = await planOf(endpoint, cast, stage);
+            assertEquals(plan.kind, 'replay', endpoint.hash);
+        }
+    });
+
+Deno.test("a chat's list shows a message", async () => {
+    const stage = await openReplayStage();
+    const cast = await castOf(stage);
+    const lists = chatEndpointsOf().filter(({ row, verb }) =>
+        verb === 'get'
+        && CHAT_COLLECTION_PATTERNS.includes(routePatternOf(row))
+    );
+    assertEquals(lists.length, CHAT_COLLECTION_PATTERNS.length);
+    for (const { hash } of lists) {
+        const { exchange } = await storyRead(stage, cast, hash);
+        assertEquals(exchange.response.status, HTTP_OK, hash);
+        assertEquals(
+            partFieldsOf(exchange, 'text'), [STORY_CHAT_TEXT], hash,
+        );
+    }
+});

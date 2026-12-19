@@ -5,6 +5,7 @@ import {
 } from '../api/routes.ts';
 import {
     ATTRIBUTE_DETAIL_PATTERN,
+    CHAT_MESSAGE_PATTERNS,
     INSTANCE_DETAIL_PATTERN,
     RECORD_TYPE_DETAIL_PATTERN,
 } from '../api/family-registry.ts';
@@ -156,6 +157,9 @@ const DUMMY_BODIES: Readonly<
         provider_subject: 's', action: 'linked',
         at: AT,
     },
+    ...Object.fromEntries(CHAT_MESSAGE_PATTERNS.map((pattern) => [
+        pattern, { text: 'T', sent_at: AT, at: AT },
+    ])),
 };
 
 Deno.test('leftover roster :id specs are gone', () => {

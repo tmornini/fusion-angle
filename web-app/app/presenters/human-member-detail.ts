@@ -17,7 +17,7 @@ import {
 } from '../icons.ts';
 import {
     type HumanMemberDraft,
-    MEMBER_WITHOUT_PII_NAME,
+    humanMemberName,
 } from '../../../client/index.ts';
 import { HumanMember } from '../../../shared/types.ts';
 import {
@@ -130,11 +130,8 @@ function buildAvatar(
 function buildReadonlyTitleSection(
     member: HumanMember,
 ): SafeHtml {
-    const pii = member.pii();
     const profile = member.profile();
-    const name = pii.deleted
-        ? MEMBER_WITHOUT_PII_NAME
-        : pii.name;
+    const name = humanMemberName(member);
     const line = [
         profile.present ? profile.title : '',
         profile.present ? profile.department : '',
@@ -163,10 +160,7 @@ function buildEditableTitleSection(
     member: HumanMember,
     draft: HumanMemberDraftFields,
 ): SafeHtml {
-    const pii = member.pii();
-    const name = pii.deleted
-        ? MEMBER_WITHOUT_PII_NAME
-        : pii.name;
+    const name = humanMemberName(member);
     return html`
         <div class="${
             'flex flex-wrap items-center'
@@ -287,9 +281,7 @@ function buildReadonlyPersonalInfoBody(
 ): SafeHtml {
     const pii = member.pii();
     const profile = member.profile();
-    const name = pii.deleted
-        ? MEMBER_WITHOUT_PII_NAME
-        : pii.name;
+    const name = humanMemberName(member);
     const email = pii.deleted ? '' : pii.email;
     const phone = pii.deleted ? '' : pii.phone;
     const bio = pii.deleted ? '' : pii.bio;
@@ -344,9 +336,7 @@ function buildEditablePersonalInfoBody(
     draft: HumanMemberDraftFields,
 ): SafeHtml {
     const pii = member.pii();
-    const name = pii.deleted
-        ? MEMBER_WITHOUT_PII_NAME
-        : pii.name;
+    const name = humanMemberName(member);
     const email = pii.deleted ? '' : pii.email;
     return html`
         <div class="${

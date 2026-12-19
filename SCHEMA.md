@@ -357,6 +357,14 @@ an invitation POST's body, and a sign-up redemption's
 request secrets, whose spent token names the address the
 link proved. `fa_api` reads neither column.
 
+A chat message's DELETE is a tombstone too (API.md,
+Chats): a bodyless DELETE head, and every version before
+it kept, bytes and all. The fence hides only `pii` and
+`profile` pairs (`## The fence`), so `fa_api` still
+reads a deleted message's superseded pairs; the API
+answers each of its reads 410, its versions included,
+and the chat omits it.
+
 ## State alphabets
 
 `grep -n '_STATES = ' shared/types.ts`

@@ -141,6 +141,24 @@ export const INSTANCE_VERSIONS_PATTERN =
     INSTANCE_DETAIL_PATTERN + '/versions/';
 export const INSTANCE_VERSION_PATTERN =
     INSTANCE_VERSIONS_PATTERN + ':etag';
+// A chat nests under each document a member works on: its
+// messages are stateless documents at the parent's own
+// path, in a table of their own.
+export const CHAT_PARENT_PATTERNS: readonly string[] = [
+    'organizations/:id/ideas/:id',
+    'organizations/:id/projects/:id',
+    'organizations/:id/flows/:id',
+    'organizations/:id/objectives/:id',
+    'organizations/:id/work-orders/:id',
+    INSTANCE_DETAIL_PATTERN,
+];
+export const CHAT_COLLECTION_PATTERNS: readonly string[] =
+    CHAT_PARENT_PATTERNS.map((parent) => parent + '/chat/');
+export const CHAT_MESSAGE_PATTERNS: readonly string[] =
+    CHAT_PARENT_PATTERNS.map(
+        (parent) => parent + '/chat/:message-id',
+    );
+export const CHAT_MESSAGES_TABLE = 'chat_messages';
 // A credential nests under its identity.
 export const CREDENTIALS_COLLECTION_PATTERN =
     'identities/:id/credentials/';

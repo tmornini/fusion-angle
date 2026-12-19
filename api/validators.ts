@@ -32,6 +32,7 @@ import type {
     InvitationEntity,
     InvitationState,
     IdeaSubmissionEntity,
+    ChatMessageEntity,
     ProjectFlowEntity,
     RecordEntity,
     RecordAttributeEntity,
@@ -76,6 +77,8 @@ import { isMailbox, normalizedEmail } from
     '../shared/mailbox.ts';
 import {
     AI_MEMBER_NAME_REFUSED,
+    CHAT_TEXT_REFUSED,
+    chatTextOf,
     displayNameOf,
     SERVICE_MEMBER_NAME_REFUSED,
 } from '../shared/text-rules.ts';
@@ -522,8 +525,9 @@ export function assertStorableAddress(email: string): void {
 // or undefined when the rule refuses it.
 type TextRule = (text: string) => string | undefined;
 
-// A write gate's judgment of text, already trimmed, that a
-// new document takes: a name, a phone, or a bio, by its rule.
+// A write gate's judgment of text that a new document takes:
+// a name, a phone, a bio, or a chat message's text (stored
+// as sent, untrimmed), by its rule.
 export function assertNewText(
     text: string,
     rule: TextRule,
@@ -1960,6 +1964,32 @@ export function validateIdeaSubmissionEntity(
         member_id: pickIdentifier(body, 'member_id'),
         at: validateTimestampField(
             body, 'at', 'IdeaSubmissionEntity',
+        ),
+    };
+}
+
+const CHAT_MESSAGE_BODY_KEYS:
+    readonly string[] = [
+    'text', 'sent_at', 'at',
+];
+
+export function validateChatMessageEntity(
+    body: Record<string, unknown>,
+): Omit<ChatMessageEntity, 'id'> {
+    assertOnlyKeys(
+        body,
+        CHAT_MESSAGE_BODY_KEYS,
+        'ChatMessageEntity',
+    );
+    const text = pickString(body, 'text');
+    assertNewText(text, chatTextOf, CHAT_TEXT_REFUSED);
+    return {
+        text,
+        sent_at: validateTimestampField(
+            body, 'sent_at', 'ChatMessageEntity',
+        ),
+        at: validateTimestampField(
+            body, 'at', 'ChatMessageEntity',
         ),
     };
 }

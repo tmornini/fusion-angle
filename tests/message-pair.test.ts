@@ -38,6 +38,20 @@ async () => {
     );
 });
 
+Deno.test('formWriteMessagePair carries neverWritten', async () => {
+    const messagePair = await formWriteMessagePair({
+        ...INPUT,
+        genesis: 'client',
+        neverWritten: true,
+    });
+    assertStrictEquals(messagePair.neverWritten, true);
+});
+
+Deno.test('a pair formed without it has none', async () => {
+    const messagePair = await formWriteMessagePair({ ...INPUT });
+    assertStrictEquals('neverWritten' in messagePair, false);
+});
+
 Deno.test('the PII route stores at the identity\'s own path'
 + ' under the name pii', async () => {
     const messagePair = await formWriteMessagePair({

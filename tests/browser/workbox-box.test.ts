@@ -27,14 +27,18 @@ import { generateIdentifier } from
     '../../shared/identifier.ts';
 import { inPageContext } from '../in-page-facade.ts';
 import { organizationToken } from '../token-fixtures.ts';
+import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import {
     ADMIN_EMAIL,
     SHIFT,
     adminToken,
+    signIn,
+    startOrigin,
     stays,
     useBrowser,
     withAdminPage,
     withHeldRequests,
+    withTimeout,
     writeBehindPages,
     type Origin,
     type Page,
@@ -70,6 +74,26 @@ async function adminContext(
     origin: Origin,
 ): Promise<RequestContext> {
     return inPageContext(origin.db, await adminToken());
+}
+
+// Marcus's page: a plain member's.
+async function withMemberPage(
+    fn: (page: Page, origin: Origin) => Promise<void>,
+): Promise<void> {
+    await withTimeout((async () => {
+        const origin = await startOrigin({ commit: TEST_COMMIT });
+        try {
+            const page = await browser.get().newPage();
+            try {
+                await signIn(page, origin, DATA_CAPTURE_MEMBER_EMAIL);
+                await fn(page, origin);
+            } finally {
+                await browser.get().disposeContext(page.contextId);
+            }
+        } finally {
+            await origin.close();
+        }
+    })(), 'withMemberPage');
 }
 
 async function workOrderOf(
@@ -569,6 +593,44 @@ Deno.test(
 );
 
 Deno.test(
+    'a plain member\'s refused claim names the organization'
+    + ' admin who holds it',
+    async () => {
+        await withMemberPage(async (page, origin) => {
+            const admin = memberOf(ADMIN_EMAIL);
+            const adminCtx = await adminContext(origin);
+            await openWorkbox(page, origin);
+            await openRow(page, DATA_CAPTURE);
+            // The box latched the head from before Tony's
+            // claim, so its PUT names a stale tag: 412. His
+            // claim rings no page, or the box would re-read.
+            await origin.withBellMuted(async () => {
+                await putWorkOrderClaim(
+                    adminCtx,
+                    await workOrderOf(adminCtx, DATA_CAPTURE),
+                );
+            });
+            await page.click('#work-order-claim-btn');
+            assert(await page.until<boolean>(
+                `[...document.querySelectorAll('.toast')]`
+                + `.some(t => t.textContent.includes(`
+                + `'Failed to claim work order'))`,
+                'the refusal toast',
+            ));
+            assert(await page.until<boolean>(
+                `document.getElementById('work-order-claim')`
+                + `?.textContent.includes(${
+                    JSON.stringify('Claimed by ' + admin.name)
+                }) === true`
+                + ` && document.getElementById(`
+                + `'work-order-claim-btn') === null`,
+                'the holder named, no button',
+            ));
+        });
+    },
+);
+
+Deno.test(
     'on a phone only the person\'s open scrolls to the box',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
@@ -693,6 +755,114 @@ Deno.test(
                 'the failed state, with Try Again',
             ));
             assertStrictEquals(await addressId(page), id);
+        });
+    },
+);
+
+// How far below the panel's content edge, inside its own
+// padding, an element in the box starts.
+function belowPanel(selector: string): string {
+    return `(() => {
+        const panel = document.getElementById('work-order-box');
+        const edge = panel.getBoundingClientRect().top
+            + panel.clientTop
+            + parseFloat(getComputedStyle(panel).paddingTop);
+        return document.querySelector(${JSON.stringify(selector)})
+            .getBoundingClientRect().top - edge;
+    })()`;
+}
+
+// The --space-6 token, resolved to pixels by the page.
+const SPACE_6 = `(() => {
+    const probe = document.createElement('div');
+    probe.style.paddingTop = 'var(--space-6)';
+    document.body.append(probe);
+    const px = parseFloat(getComputedStyle(probe).paddingTop);
+    probe.remove();
+    return px;
+})()`;
+
+// Beside the list, the box's content starts one --space-6
+// below the panel's padding, whatever it paints first
+// (components-list-detail.css): the content's box holds
+// still as one state replaces another.
+Deno.test(
+    'the failed state starts where the box\'s content does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await unplacedWorkOrder(
+                await adminContext(origin),
+            );
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'workbox', 'id=' + id,
+            ));
+            await page.ready('workbox');
+            await page.waitFor('#work-order-box [data-retry-btn]');
+            assertStrictEquals(
+                await page.evaluate<number>(belowPanel(
+                    '#work-order-box .state-container > *',
+                )),
+                await page.evaluate<number>(SPACE_6),
+            );
+        });
+    },
+);
+
+Deno.test(
+    'the loading placeholder starts where the box\'s content'
+    + ' does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openWorkbox(page, origin);
+            const first = await page.evaluate<string>(FIRST_ROW);
+            await untilBoxHolds(page, first);
+            const other = await page.evaluate<string>(
+                `[...document.querySelectorAll(`
+                + `'#work-order-lists [data-work-order-card]')]`
+                + `.map(c => c.dataset.workOrderCard)`
+                + `.find(id => id !== ${JSON.stringify(first)})`,
+            );
+            await withHeldRequests(
+                page,
+                `*/work-orders/${other}/versions/*`,
+                (request) => request.method === 'GET',
+                async (hold) => {
+                    await page.evaluate(
+                        `document.querySelector(${
+                            JSON.stringify(cardSelector(other))
+                        }).scrollIntoView({ block: 'center' })`,
+                    );
+                    await page.click(cardSelector(other));
+                    const read = await hold.next();
+                    await page.waitFor(
+                        '#work-order-box .skeleton-heading',
+                    );
+                    assertStrictEquals(
+                        await page.evaluate<number>(belowPanel(
+                            '#work-order-box .skeleton-heading',
+                        )),
+                        await page.evaluate<number>(SPACE_6),
+                    );
+                    await hold.release(read);
+                },
+            );
+            await untilBoxHolds(page, other);
+        });
+    },
+);
+
+Deno.test(
+    'an open work order starts where the box\'s content does',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openWorkbox(page, origin);
+            await openRow(page, DATA_CAPTURE);
+            assertStrictEquals(
+                await page.evaluate<number>(
+                    belowPanel('#work-order-header'),
+                ),
+                await page.evaluate<number>(SPACE_6),
+            );
         });
     },
 );

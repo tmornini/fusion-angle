@@ -1,4 +1,8 @@
-import { assert, assertStrictEquals } from '@std/assert';
+import {
+    assert,
+    assertMatch,
+    assertStrictEquals,
+} from '@std/assert';
 import {
     FormerMember,
     HumanMember,
@@ -15,7 +19,11 @@ import {
     makeHumanMember,
     makeAIMember,
     makeServiceMember,
+    makeRefusedHumanMember,
 } from './member-fixtures.ts';
+import { MEMBER_WITHOUT_PII_NAME } from
+    '../client/members-union.ts';
+import { DISPLAY_ABSENT } from '../web-app/app/format.ts';
 import {
     ManagedMembersPresenter,
     buildInitialManagedMembersState,
@@ -120,6 +128,24 @@ Deno.test(
             aisIdx > humansIdx,
             'AIs must follow HUMANS',
         );
+    },
+);
+
+Deno.test(
+    'a co-member whose PII read was refused reads by the'
+    + ' roster\'s name, the address still absent',
+    () => {
+        const html = htmlOf(
+            [
+                makeHuman('self', 'Demo'),
+                makeRefusedHumanMember('hw_9', 'Lisa Wang'),
+            ],
+            'self',
+        );
+        assertMatch(html, />Lisa Wang<\/a>/);
+        assertMatch(html, />\s*LW\s*</);
+        assert(!html.includes(MEMBER_WITHOUT_PII_NAME));
+        assert(html.includes(DISPLAY_ABSENT));
     },
 );
 

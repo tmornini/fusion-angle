@@ -43,6 +43,7 @@ import type { RecordAttribute } from '../client/index.ts';
 import {
     makeHumanMember as buildHumanMember,
     makeAIMember as buildAIMember,
+    makeRefusedHumanMember,
 } from './member-fixtures.ts';
 import {
     formatSigned,
@@ -600,6 +601,24 @@ Deno.test(
             out,
             /data-member-id="hw_1"[^>]*disabled/,
         );
+    },
+);
+
+Deno.test(
+    'buildNodePanel names a co-member whose PII read was'
+    + ' refused by the roster\'s name, in name order',
+    () => {
+        const humans = [
+            makeRefusedHumanMember('hw_2', 'Bea M'),
+            makeRefusedHumanMember('hw_1', 'Ada L'),
+        ];
+        const out = buildNodePanel(
+            makeNode(), [], false, humans, [], [],
+        ).toString();
+        const ada = out.indexOf('Ada L');
+        const bea = out.indexOf('Bea M');
+        assert(ada !== -1 && bea !== -1, 'both named');
+        assert(ada < bea, 'Ada before Bea');
     },
 );
 

@@ -8,10 +8,16 @@ import {
     AIMember,
     type IdentityPiiEntity,
     type MembershipEntity,
+    type MembershipReadEntity,
     type MembershipProfile,
 } from '../shared/types.ts';
 import { responseMessage } from './fixtures/response-message.ts';
-import { firstProviderModel } from './member-fixtures.ts';
+import {
+    firstProviderModel,
+    makeRefusedHumanMember,
+} from './member-fixtures.ts';
+import { MEMBER_WITHOUT_PII_NAME } from
+    '../client/members-union.ts';
 import { buildPageUrl } from '../web-app/app/navigation.ts';
 import {
     HumanMemberDetailPresenter,
@@ -129,13 +135,15 @@ function makeHumanMemberAt(
                 bio: 'Builds things.',
             }),
         },
-        responseMessage<MembershipEntity>({
+        responseMessage<MembershipReadEntity>({
             id: 'hw_1',
             organization_id: 'AjdvjuECVZEgZoFajaIEkg',
             identity_id: 'hw_1',
             type: 'member',
             state: 'accepted',
             at: '2026-01-01T00:00:00.000000Z',
+            identity_kind: 'person',
+            identity_pii: 'held',
         }),
     );
 }
@@ -196,6 +204,30 @@ Deno.test(
         );
         // No lifecycle state badge.
         assertStrictEquals(out.includes('Active'), false);
+    },
+);
+
+Deno.test(
+    'a co-member whose PII read was refused reads by the'
+    + ' roster\'s name, read and edited',
+    () => {
+        const member = makeRefusedHumanMember(
+            'hw_9', 'Lisa Wang',
+        );
+        const read = makeRecordingContainer();
+        new HumanMemberDetailPresenter(member, REMOVABLE)
+            .renderShell(read.container);
+        const edit = makeRecordingContainer();
+        new HumanMemberDetailEditPresenter(
+            member, humanMemberDraftFromMember(member),
+        ).renderShell(edit.container);
+        for (const out of [read.allHtml(), edit.allHtml()]) {
+            assertMatch(out, /Lisa Wang/);
+            assertMatch(out, />\s*LW\s*</);
+            assertStrictEquals(
+                out.includes(MEMBER_WITHOUT_PII_NAME), false,
+            );
+        }
     },
 );
 

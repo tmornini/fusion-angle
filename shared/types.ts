@@ -701,9 +701,11 @@ export type MembershipProfile =
 
 export class HumanMember {
     readonly kind = 'human' as const;
-    // The membership this member was read through: its
-    // removal names the head it replaces.
-    readonly membership: HttpMessage<MembershipEntity>;
+    // The membership this member was read through, as the
+    // roster joins it: its removal names the head it
+    // replaces, and its joined name names the person to a
+    // reader the PII read refused.
+    readonly membership: HttpMessage<MembershipReadEntity>;
     readonly #id: MemberId;
     readonly #pii: MemberPii;
     readonly #profile: MembershipProfile;
@@ -712,7 +714,7 @@ export class HumanMember {
         parent: MemberEntity,
         profile: MembershipProfile,
         pii: MemberPii,
-        membership: HttpMessage<MembershipEntity>,
+        membership: HttpMessage<MembershipReadEntity>,
     ) {
         this.membership = membership;
         this.#id = parent.id;
@@ -1478,6 +1480,13 @@ export interface IdeaSubmissionEntity {
     id: Id;
     idea_id: Id;
     member_id: Id;
+    at: string;
+}
+
+export interface ChatMessageEntity {
+    id: Id;
+    text: string;
+    sent_at: string;
     at: string;
 }
 

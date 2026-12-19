@@ -1,0 +1,121 @@
+{
+  "hash": "get/organizations/id/projects/id/chat/message-id/versions",
+  "pathIds": [
+    {
+      "name": ":id",
+      "value": "AjdvjuECVZEgZoFajaIEkg",
+      "source": "get/identities/id/organizations"
+    },
+    {
+      "name": ":id",
+      "value": "wqGTTFdYUGnmBxWCppmkOQ",
+      "source": "get/organizations/id/projects"
+    },
+    {
+      "name": ":message-id",
+      "value": "a2ybPOC40nNn-hu9zBK4iA",
+      "source": "put/organizations/id/projects/id/chat/message-id"
+    }
+  ],
+  "exchanges": [
+    {
+      "caller": "member",
+      "request": {
+        "method": "GET",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/a2ybPOC40nNn-hu9zBK4iA/versions/",
+        "headers": [
+          [
+            "authorization",
+            "Bearer $TOKEN"
+          ],
+          [
+            "operation-id",
+            "$OPERATION_ID"
+          ]
+        ],
+        "body": {
+          "kind": "empty"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "cache-control",
+            "no-store"
+          ],
+          [
+            "content-length",
+            "625"
+          ],
+          [
+            "content-type",
+            "multipart/mixed; boundary=5a795ab8-a21e-4919-a43f-256b00f9f255"
+          ],
+          [
+            "date",
+            "Wed, 01 Jan 2020 00:00:02 GMT"
+          ],
+          [
+            "request-id",
+            "TLVVW_I1dFJ37YlN5JnBdA"
+          ]
+        ],
+        "body": {
+          "kind": "multipart",
+          "boundary": "5a795ab8-a21e-4919-a43f-256b00f9f255",
+          "parts": [
+            {
+              "status": 200,
+              "headers": [
+                [
+                  "content-length",
+                  "143"
+                ],
+                [
+                  "content-type",
+                  "application/json"
+                ],
+                [
+                  "date",
+                  "Wed, 01 Jan 2020 00:00:02 GMT"
+                ],
+                [
+                  "etag",
+                  "\"zkbgeJJkDnfcUhPI-PxY6w\""
+                ],
+                [
+                  "last-modified",
+                  "Wed, 01 Jan 2020 00:00:02 GMT"
+                ],
+                [
+                  "operation-id",
+                  "PCDb1hLTQ-nCihr3g6URbg"
+                ],
+                [
+                  "request-id",
+                  "TLVVW_I1dFJ37YlN5JnBdA"
+                ],
+                [
+                  "requester-identity-id",
+                  "MQFcPtrZPIGjMCRAXtZUnA"
+                ],
+                [
+                  "response-at",
+                  "2020-01-01T00:00:02.229000Z"
+                ]
+              ],
+              "body": {
+                "kind": "text",
+                "mediaType": "application/json",
+                "text": "{\"at\":\"2020-01-01T00:00:02.226000Z\",\"id\":\"a2ybPOC40nNn-hu9zBK4iA\",\"sent_at\":\"2020-01-01T00:00:02.226000Z\",\"text\":\"Can you confirm the amount?\"}"
+              }
+            }
+          ],
+          "more": 0
+        }
+      },
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/a2ybPOC40nNn-hu9zBK4iA/versions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+    }
+  ]
+}

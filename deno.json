@@ -4,6 +4,13 @@
         "@std/assert": "jsr:@std/assert@1.0.19",
         "@std/fs": "jsr:@std/fs@1.0.24",
         "postgres": "npm:postgres@4.1.1",
+        "micromark": "npm:micromark@4.0.3",
+        "micromark-extension-gfm-table":
+            "npm:micromark-extension-gfm-table@2.1.2",
+        "micromark-extension-gfm-strikethrough":
+            "npm:micromark-extension-gfm-strikethrough@2.1.0",
+        "micromark-extension-gfm-autolink-literal":
+            "npm:micromark-extension-gfm-autolink-literal@2.1.0",
         "@std/path": "jsr:@std/path@1.1.6",
         "@std/testing": "jsr:@std/testing@1.0.21"
     },

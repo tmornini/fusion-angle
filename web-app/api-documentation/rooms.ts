@@ -190,6 +190,103 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'delete/organizations/id/flows/id/chat/message-id',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/flows/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/flows/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/flows/id/chat/message-id.js'
+                + 'on',
+        },
+    },
+    {
         hash: 'delete/organizations/id/flows/id/records/frid',
         verb: 'DELETE',
         uri: '/api/organizations/:id/flows/:id/records/:frid',
@@ -358,6 +455,103 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'delete/organizations/id/ideas/id/chat/message-id',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/ideas/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/ideas/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/ideas/id/chat/message-id.js'
+                + 'on',
+        },
+    },
+    {
         hash: 'delete/organizations/id/invitations/membership-id/profile',
         verb: 'DELETE',
         uri: '/api/organizations/:id/invitations/:membership-id/profile',
@@ -446,6 +640,202 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'delete/organizations/id/objectives/id/chat/message-id',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/objectives/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/objectives/id/chat/message-id/vers'
+                    + 'ions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/objectives/id/chat/message-'
+                + 'id.json',
+        },
+    },
+    {
+        hash: 'delete/organizations/id/projects/id/chat/message-id',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/projects/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/projects/id/chat/message-id/versio'
+                    + 'ns',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/projects/id/chat/message-id'
+                + '.json',
+        },
+    },
+    {
         hash: 'delete/organizations/id/projects/id/flows/pfid',
         verb: 'DELETE',
         uri: '/api/organizations/:id/projects/:id/flows/:pfid',
@@ -530,6 +920,104 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             kind: 'sample',
             path:
                 'samples/delete/organizations/id/projects/id/flows/pfid.json',
+        },
+    },
+    {
+        hash: 'delete/organizations/id/work-orders/id/chat/message-id',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/work-orders/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/work-orders/id/chat/message-id/ver'
+                    + 'sions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/work-orders/id/chat/message'
+                + '-id.json',
         },
     },
     {
@@ -914,6 +1402,110 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/delete/organizations/organization-id/record-types/r'
                 + 'ecord-type-id/instances/instance-id.json',
+        },
+    },
+    {
+        hash:
+            'delete/organizations/organization-id/record-types/record-type-i'
+            + 'd/instances/instance-id/chat/message-id',
+        verb: 'DELETE',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/organization-id/record-types/r'
+                + 'ecord-type-id/instances/instance-id/chat/message-id.json',
         },
     },
     {
@@ -2866,6 +3458,292 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'get/organizations/id/flows/id/chat',
+        verb: 'GET',
+        uri: '/api/organizations/:id/flows/:id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path: 'samples/get/organizations/id/flows/id/chat.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/flows/id/chat/message-id',
+        verb: 'GET',
+        uri: '/api/organizations/:id/flows/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/flows/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/flows/id/chat/message-id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/flows/id/chat/message-id/versions',
+        verb: 'GET',
+        uri: '/api/organizations/:id/flows/:id/chat/:message-id/versions/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/flows/id/chat/message-id/versi'
+                + 'ons.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/flows/id/chat/message-id/versions/etag',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/flows/:id/chat/:message-id/versions/:eta'
+            + 'g',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/flows/id/chat/message-id/versi'
+                + 'ons/etag.json',
+        },
+    },
+    {
         hash: 'get/organizations/id/flows/id/records',
         verb: 'GET',
         uri: '/api/organizations/:id/flows/:id/records/',
@@ -3400,6 +4278,292 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/get/organizations/id/ideas/id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/ideas/id/chat',
+        verb: 'GET',
+        uri: '/api/organizations/:id/ideas/:id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path: 'samples/get/organizations/id/ideas/id/chat.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/ideas/id/chat/message-id',
+        verb: 'GET',
+        uri: '/api/organizations/:id/ideas/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/ideas/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/ideas/id/chat/message-id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/ideas/id/chat/message-id/versions',
+        verb: 'GET',
+        uri: '/api/organizations/:id/ideas/:id/chat/:message-id/versions/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/ideas/id/chat/message-id/versi'
+                + 'ons.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/ideas/id/chat/message-id/versions/etag',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/ideas/:id/chat/:message-id/versions/:eta'
+            + 'g',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/ideas/id/chat/message-id/versi'
+                + 'ons/etag.json',
         },
     },
     {
@@ -4175,6 +5339,298 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'get/organizations/id/objectives/id/chat',
+        verb: 'GET',
+        uri: '/api/organizations/:id/objectives/:id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path: 'samples/get/organizations/id/objectives/id/chat.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/objectives/id/chat/message-id',
+        verb: 'GET',
+        uri: '/api/organizations/:id/objectives/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/objectives/id/chat/message-id/vers'
+                    + 'ions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/objectives/id/chat/message-id.'
+                + 'json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/objectives/id/chat/message-id/versions',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/objectives/:id/chat/:message-id/versions'
+            + '/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/objectives/id/chat/message-id/'
+                + 'versions.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/id/objectives/id/chat/message-id/versions/eta'
+            + 'g',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/objectives/:id/chat/:message-id/versions'
+            + '/:etag',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/objectives/id/chat/message-id/'
+                + 'versions/etag.json',
+        },
+    },
+    {
         hash: 'get/organizations/id/objectives/id/revisions',
         verb: 'GET',
         uri: '/api/organizations/:id/objectives/:id/revisions/',
@@ -4511,6 +5967,295 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/get/organizations/id/projects/id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/projects/id/chat',
+        verb: 'GET',
+        uri: '/api/organizations/:id/projects/:id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path: 'samples/get/organizations/id/projects/id/chat.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/projects/id/chat/message-id',
+        verb: 'GET',
+        uri: '/api/organizations/:id/projects/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/projects/id/chat/message-id/versio'
+                    + 'ns',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/projects/id/chat/message-id.js'
+                + 'on',
+        },
+    },
+    {
+        hash: 'get/organizations/id/projects/id/chat/message-id/versions',
+        verb: 'GET',
+        uri: '/api/organizations/:id/projects/:id/chat/:message-id/versions/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/projects/id/chat/message-id/ve'
+                + 'rsions.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/id/projects/id/chat/message-id/versions/etag',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/projects/:id/chat/:message-id/versions/:'
+            + 'etag',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/projects/id/chat/message-id/ve'
+                + 'rsions/etag.json',
         },
     },
     {
@@ -5381,6 +7126,298 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'get/organizations/id/work-orders/id/chat',
+        verb: 'GET',
+        uri: '/api/organizations/:id/work-orders/:id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path: 'samples/get/organizations/id/work-orders/id/chat.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/work-orders/id/chat/message-id',
+        verb: 'GET',
+        uri: '/api/organizations/:id/work-orders/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/work-orders/id/chat/message-id/ver'
+                    + 'sions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/work-orders/id/chat/message-id'
+                + '.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/work-orders/id/chat/message-id/versions',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/work-orders/:id/chat/:message-id/version'
+            + 's/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/work-orders/id/chat/message-id'
+                + '/versions.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/id/work-orders/id/chat/message-id/versions/et'
+            + 'ag',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:id/work-orders/:id/chat/:message-id/version'
+            + 's/:etag',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/work-orders/id/chat/message-id'
+                + '/versions/etag.json',
+        },
+    },
+    {
         hash: 'get/organizations/id/work-orders/id/versions',
         verb: 'GET',
         uri: '/api/organizations/:id/work-orders/:id/versions/',
@@ -5977,6 +8014,320 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/get/organizations/organization-id/record-types/reco'
                 + 'rd-type-id/instances/instance-id.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/organization-id/record-types/record-type-id/i'
+            + 'nstances/instance-id/chat',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '204',
+                line:
+                    'Nothing is selected: the collection is empty, or nothin'
+                    + 'g matches. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '410',
+                line: 'The parent is deleted.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/organization-id/record-types/reco'
+                + 'rd-type-id/instances/instance-id/chat.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/organization-id/record-types/record-type-id/i'
+            + 'nstances/instance-id/chat/message-id',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/organization-id/record-types/reco'
+                + 'rd-type-id/instances/instance-id/chat/message-id.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/organization-id/record-types/record-type-id/i'
+            + 'nstances/instance-id/chat/message-id/versions',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/:message-id/versions/',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The selected documents, one part each.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here, or no message at this id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/organization-id/record-types/reco'
+                + 'rd-type-id/instances/instance-id/chat/message-id/versions'
+                + '.json',
+        },
+    },
+    {
+        hash:
+            'get/organizations/organization-id/record-types/record-type-id/i'
+            + 'nstances/instance-id/chat/message-id/versions/etag',
+        verb: 'GET',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/:message-id/versions/:etag',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'No such parent here, no message at this id, or no versi'
+                    + 'on of it at this tag.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/organization-id/record-types/reco'
+                + 'rd-type-id/instances/instance-id/chat/message-id/versions'
+                + '/etag.json',
         },
     },
     {
@@ -9298,6 +11649,136 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'put/organizations/id/flows/id/chat/message-id',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/flows/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/flows/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/flows/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/flows/id/chat/message-id.json',
+        },
+    },
+    {
         hash: 'put/organizations/id/flows/id/records/frid',
         verb: 'PUT',
         uri: '/api/organizations/:id/flows/:id/records/:frid',
@@ -9667,6 +12148,136 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/put/organizations/id/ideas/id.json',
+        },
+    },
+    {
+        hash: 'put/organizations/id/ideas/id/chat/message-id',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/ideas/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/ideas/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/ideas/id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/ideas/id/chat/message-id.json',
         },
     },
     {
@@ -10104,6 +12715,138 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'put/organizations/id/objectives/id/chat/message-id',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/objectives/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/objectives/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/objectives/id/chat/message-id/vers'
+                    + 'ions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/objectives/id/chat/message-id.'
+                + 'json',
+        },
+    },
+    {
         hash: 'put/organizations/id/objectives/id/revisions/rid',
         verb: 'PUT',
         uri: '/api/organizations/:id/objectives/:id/revisions/:rid',
@@ -10291,6 +13034,138 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/put/organizations/id/projects/id.json',
+        },
+    },
+    {
+        hash: 'put/organizations/id/projects/id/chat/message-id',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/projects/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/projects/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/projects/id/chat/message-id/versio'
+                    + 'ns',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/projects/id/chat/message-id.js'
+                + 'on',
         },
     },
     {
@@ -10910,6 +13785,138 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         },
     },
     {
+        hash: 'put/organizations/id/work-orders/id/chat/message-id',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/work-orders/:id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/work-orders/id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/id/work-orders/id/chat/message-id/ver'
+                    + 'sions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/work-orders/id/chat/message-id'
+                + '.json',
+        },
+    },
+    {
         hash: 'put/organizations/id/work-orders/id/claim',
         verb: 'PUT',
         uri: '/api/organizations/:id/work-orders/:id/claim',
@@ -11216,6 +14223,144 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/put/organizations/organization-id/record-types/reco'
                 + 'rd-type-id/attributes/attribute-id.json',
+        },
+    },
+    {
+        hash:
+            'put/organizations/organization-id/record-types/record-type-id/i'
+            + 'nstances/instance-id/chat/message-id',
+        verb: 'PUT',
+        uri:
+            '/api/organizations/:organization-id/record-types/:record-type-i'
+            + 'd/instances/:instance-id/chat/:message-id',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'ou did not write the message, and are no organization'
+                    + ' admin.',
+            },
+            {
+                code: '404',
+                line: 'No such parent here.',
+            },
+            {
+                code: '409',
+                line:
+                    'A send refused twice whose message id is spent. Read th'
+                    + 'e chat again: if it does not hold the message, send i'
+                    + 't under a fresh id.',
+            },
+            {
+                code: '410',
+                line:
+                    'The parent is deleted, or the message is: a deleted mes'
+                    + 'sage is never written again.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag. Or If-None-Match: * cam'
+                    + 'e over a message that exists, and nothing was stored.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today, by the organization or by y'
+                    + 'ou, and nothing landed. Retry-After counts the second'
+                    + 's to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat',
+                label: 'the collection',
+            },
+            {
+                hash:
+                    'get/organizations/organization-id/record-types/record-t'
+                    + 'ype-id/instances/instance-id/chat/message-id/versions',
+                label: 'versions',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/organization-id/record-types/reco'
+                + 'rd-type-id/instances/instance-id/chat/message-id.json',
         },
     },
     {

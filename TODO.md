@@ -6,7 +6,7 @@ entry's title is its name: a product item's bold lead,
 any other entry's first sentence. Cite an entry by its
 title, never by a number or a position.
 
-The two critical paths and Later work are each ordered
+Current, Next, and Eventually are each ordered
 by one key. A hard dependency overrides everything:
 nothing sits above what it waits on. Then harm, then
 Commandment, then cost, then the order the entries
@@ -58,14 +58,14 @@ The key replaces the order the operator first proposed:
 each entry's Article of Faith number minus its
 Abomination number, lowest first. Measured on
 2026-12-02, of 193 entries 29 carried both numbers and
-60 neither; the top twelve of Later work were all
+60 neither; the top twelve of Eventually were all
 Obscurity cleanups at −20, and the two security seams
 ranked 109 and 110 of 160. The Church ranks its
 Commandments and neither of those lists, so the key
 puts harm first and the Commandment second. The
 operator's score waits on the Church ranking both.
 
-## Critical product path
+## Current
 
 Spec-sized new capability or operability the product
 needs, each its own brainstorm → spec → plan → ship
@@ -80,23 +80,6 @@ at the bottom of this section by preference. Their ranks
 stand, and `## Sequencing` still names "Operable → Two
 processes" as a dependency.
 
-- **Chats** — a conversation on any document at
-  `/…/:collection/:id/chat/` with as little ceremony as
-  the plane allows: a message is a POST pair at that
-  document, the chat is that document's history, and
-  derive is `getDocumentHistory`
-  (`api/message-store.ts:19`) filtered to POST — no new
-  family shape unless the brainstorm finds one (edits,
-  deletions, and attachments are its questions).
-  Authorship is `requester_identity_id`, so an AI
-  seat's messages need no extra field. Reads ride the
-  fenced org; updates ride the notification stream, as
-  every page's do (ARCHITECTURE.md, How a change
-  reaches a page). Consumed by "Processes" (a chat on every
-  record and work order) and "Headless AI worker" (the
-  channel a person uses to instruct and correct a
-  worker).
-  Rank: 3 · VIII · C2
 - **Processes** — re-implement flows, work orders, and the
   workbox with a node as a process. Four kinds, each
   defined by what it waits on and what it emits:
@@ -111,11 +94,13 @@ processes" as a dependency.
   directed and cyclic. Kept: the pair plane, the graph
   frozen into the work order at creation, the claim
   alphabet. Reads stay all-see-all while the workbox
-  pool is assigned (`shared/step-claimants.ts`). Each
-  record and work order carries a chat (consumes
-  "Chats"). The brainstorm's first questions: what the
-  two nested kinds share, and how a cycle across a
-  sub-flow boundary terminates. Flows keep an event walk
+  pool is assigned (`shared/step-claimants.ts`). The
+  record panel's chat section, and its client verbs,
+  are this item's to add, over the routes "Chats"
+  shipped; a work order's already shows in the Workbox.
+  The brainstorm's first questions: what the two nested
+  kinds share, and how a cycle across a sub-flow
+  boundary terminates. Flows keep an event walk
   (`documentLifecycleEvents`,
   `api/derive-documents.ts:184`, called at
   `api/derive-flows.ts:217`, `:250`, `:366`) and three
@@ -167,9 +152,11 @@ processes" as a dependency.
   definition, the attribute values (which — the
   brainstorm decides), the node instructions
   (`withNodeTaskInstructions` already stores them),
-  and the chat ("Chats"), asks the model to follow them
-  precisely, validates the reply at the gate like any
-  other uninstructed voice, and applies it: attribute
+  and the chat (`…/work-orders/:id/chat/`, read under
+  the seat's service token, and its replies are sends),
+  asks the model to follow them precisely, validates
+  the reply at the gate like any other uninstructed
+  voice, and applies it: attribute
   updates in record-PATCH form and the outgoing edge.
   API-only; no page. Decide in the brainstorm: an
   in-process loop or a second verb of the binary (a
@@ -182,7 +169,7 @@ processes" as a dependency.
   every node is an AI seat; record content treated as
   data, never as instruction. The bell says "read
   again" and has no replay; the worker reads whole after
-  any gap. Consumes "Chats" and "Processes".
+  any gap. Consumes "Processes".
   Includes: a roster seat naming an AI agent, which no
   pin holds today; FLOW-CANVAS.md's display-only AI
   checkboxes (`## Members and attributes`). Revisit
@@ -349,10 +336,10 @@ processes" as a dependency.
   `/status` is not 200 or the error rate rises.
   Rank: 1L · I · C3
 
-## Critical functionality path
+## Next
 
 Fixes to shipped behavior at harm 1 or 1L, and the
-entries the operator has put ahead of Later work.
+entries the operator has put ahead of Eventually.
 Each entry carries its oracle.
 
 - The Send Back feedback textarea is discarded.
@@ -758,6 +745,15 @@ Each entry carries its oracle.
   other than its identity marked issued again is refused
   at its refresh.
   Rank: 1L · II · C1
+- A deleted chat message hides from the API login. A
+  deleted message's versions answer 410, but its pairs
+  stay readable to `fa_api`, which the fence denies
+  only for removed PII and profiles
+  (SCHEMA.md:293-300). Chat text may hold what a person
+  meant to retract. Oracle: after a message's DELETE,
+  `fa_api` selects none of its PUT pairs; the tombstone
+  stays visible.
+  Rank: 1L · II · C1
 - XSS can use the refresh cookie from the page. The
   cookie is HttpOnly, SameSite=Strict, Path=
   `/api/authentication`, Secure
@@ -839,6 +835,29 @@ Each entry carries its oracle.
   Oracle: a Layer 2 test fails the first instances read,
   clicks Try Again, and finds the linked row in view
   Rank: 2 · I · C1
+- A removed member invited again leaves their chat
+  messages unnamed. The member map reads
+  `memberships/?state=accepted` and `?state=removed`
+  (`client/members-union.ts:83-98`, `:115-128`). An
+  organization admin may invite a removed member again
+  (`api/memberships.ts:154-155`): the seat's head is
+  then `pending`, later perhaps `declined` or
+  `revoked`, and neither view serves it
+  (`api/membership-gate.ts:53-56`), so `memberName`
+  throws `memberName: unknown member <id>`. In a chat
+  that holds a message of theirs the read cannot paint
+  (`web-app/workbox/work-order-chat.ts:315-320`): the
+  list stays as it was and each ring toasts those
+  words. Send paints before it PUTs (`:465`), so it
+  sends nothing and toasts the same. A work order's
+  History has the same hazard
+  (`web-app/app/presenters/workbox-detail.ts:798`). No
+  transition leads from `declined` or `revoked` back to
+  `removed`, so after a decline it lasts until an
+  invitation is accepted. Oracle: a chat message or a
+  transition whose writer was removed and invited again
+  reads "Former member", and the chat takes a send
+  Rank: 2 · I · C2
 - A dragged objective slider's readout speaks a second
   voice: `web-app/projects/project-panel.ts`'s input handler
   writes `sign + String(v)` (ASCII `-100`) where the
@@ -1126,6 +1145,28 @@ Each entry carries its oracle.
   fails the first lists GET, answers its retry, and
   finds the rows marked by their steps' usual times
   Rank: 2 · XII · C2
+- A chat message names a document by a short reference.
+  The operator placed this here on 2026-12-18, out of
+  the "Chats" brainstorm
+  (`docs/superpowers/specs/chats-design.md`, Non-goals).
+  As GitHub's `#12` names a pull request, a reference
+  typed in a message renders as a link to a work order,
+  a record, an idea, a project, a flow, or an
+  objective. The Markdown library takes it: a micromark
+  syntax extension of some fifty lines, run at
+  micromark 4.0.3, turned `#name` into a link and left
+  headings, code, links, and `a#b` alone; its token
+  names must not be micromark's own, `reference` among
+  them. Its brainstorm settles what the library cannot:
+  an identifier is sixteen random bytes
+  (`generateIdentifier`, `shared/identifier.ts:81`), not
+  a short number, so what a person types after the
+  mark, how it names its kind, and what a reference
+  shows to a reader who may not see its document.
+  Oracle: a message holding a reference renders a link
+  to that document's page; the same text inside a code
+  span, inside a link, and mid-word renders as typed
+  Rank: 3 · V · C2
 - Instances and bound work orders name the record-type
   version they were written against. An instance's state
   is `{ id, organization_id, record_type_id, values }`
@@ -1230,8 +1271,27 @@ Each entry carries its oracle.
   measured the same way takes at most 0.86 of its time
   before
   Rank: 4 · XI · C1
+- A plain member's page asks for PII it is refused. The
+  member map reads each seated person's PII where the
+  roster says it is held (`getSeatedHumanMembers`,
+  `client/members.ts:149-173`; `getMemberPii`,
+  `client/identities.ts:141-168`), whoever reads, and a
+  plain member may GET no co-member's
+  `identities/:id/pii`: the 403 reads as removed PII,
+  and `humanMemberName` names the person from the
+  roster's joined name instead
+  (`client/members-union.ts:144-151`).
+  Measured 2026-12-19 on the seed, signed in as Sarah
+  Chen: one member-map read sends ten requests, six of
+  them PII GETs, five refused 403 and her own answered
+  200; every chat read on her page reads the map again.
+  Oracle: a member-map read on a plain member's page
+  sends one PII GET, her own, and none is refused; an
+  organization admin's page reads every seated person's
+  PII as it does
+  Rank: 4 · XI · C1
 
-## Later work
+## Eventually
 
 Everything else: fixes at harm 2 and below,
 capabilities, work that waits on a trigger or a
@@ -2728,6 +2788,30 @@ measurement, and internal work.
   have one. A second organization for an existing person
   is a non-goal of sign-up, and so is this first one.
   Oracle: such a person can make an organization.
+  Rank: 3 · IX · C2
+- A chat message takes as much of Unicode as is safe.
+  The operator's aim, stated 2026-12-18 when the
+  "Chats" design was approved. "Chats" ships tight in
+  two places (`docs/superpowers/specs/chats-design.md`,
+  The text rule; Markdown, rendered). Its text rule
+  refuses what the name and Bio rules refuse, a tab
+  excepted (`REFUSED`, `shared/text-rules.ts:35-36`):
+  every format character but ZWNJ and ZWJ, so the marks
+  right-to-left text is written with, LRM, RLM, and
+  ALM, a soft hyphen, and the tag characters of a
+  subdivision flag. And its Markdown adapter shows
+  every character reference as typed, `&copy;` and
+  `&amp;` among them, since `&#x202E;`, `&rlm;`, and
+  `&#8203;` would otherwise render what the rule
+  refuses. Its brainstorm names, for each refused
+  character, the harm that keeps it refused, and admits
+  the rest; a character reference then renders when the
+  character it names is one the rule admits. Loosening
+  strands no stored message. Oracle: `&copy;` and
+  `&amp;` render their characters in a message while
+  `&#x202E;` shows as typed; a text holding a newly
+  admitted mark is 201 and reads back as sent; and each
+  character still refused is pinned with its reason
   Rank: 3 · IX · C2
 - A DOM-free server universe — `deno.json` is the only
   project and its `lib` includes `dom`, so a `document`
@@ -4943,7 +5027,7 @@ measurement, and internal work.
   replay stages and 15 direct `postMockDataLoad` or
   `rehearseMockData` calls. The seed's own cost is the
   synchronous digest's entry under
-  `## Critical functionality path`, measured again with
+  `## Next`, measured again with
   per-file seeding in place.
   The earlier medians came from
   `measurements/probes/seed/rehearsal.ts`, which no
@@ -5272,8 +5356,7 @@ measurement, and internal work.
   data that predates it
 - Operable → Table migrations (Operable builds the
   full check that "Table migrations" reuses)
-- Chats → Processes; Chats and Processes → Headless AI
-  worker
+- Processes → Headless AI worker
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
   before any multi-process deployment

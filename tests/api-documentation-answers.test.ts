@@ -1,6 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
 import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
+import { CHAT_MESSAGE_PATTERNS } from '../api/family-registry.ts';
 import { routePatternOf } from '../api/route-surface.ts';
 import { membershipNameOf, parsedMembershipName } from
     '../shared/membership-name.ts';
@@ -255,6 +256,23 @@ function goneLineOf(pattern: string): string | undefined {
         .find((rule) => rule.code === HTTP_GONE)?.line;
 }
 
+// The line the `verb` endpoint at `pattern` gives `code`.
+function answerLineOf(
+    pattern: string,
+    verb: 'put' | 'delete',
+    code: number,
+): string | undefined {
+    const endpoint = endpointsOf(routes).find((candidate) =>
+        candidate.verb === verb
+        && routePatternOf(candidate.row) === pattern
+    );
+    if (endpoint === undefined) {
+        throw new Error('no ' + verb + ' at ' + pattern);
+    }
+    return answersFor(endpoint, undefined)
+        .find((rule) => rule.code === code)?.line;
+}
+
 // The 404 line a GET of `pattern` states.
 function notFoundLineOf(pattern: string): string | undefined {
     const endpoint = endpointsOf(routes).find((candidate) =>
@@ -309,6 +327,44 @@ Deno.test('a 410 names the history only where versions/ serve'
         'The document was deleted. Its versions/ still list its'
             + ' history.',
     );
+});
+
+// What a chat message's 410 line says of a deleted message.
+function goneSaysOf(line: string | undefined): {
+    readonly neverAgain: boolean;
+    readonly writtenAgain: boolean;
+} {
+    return {
+        neverAgain: line?.includes(
+            'a deleted message is never written again',
+        ) === true,
+        writtenAgain: line?.includes('writes it again') === true,
+    };
+}
+
+Deno.test('a chat 410 never says it is written again', () => {
+    for (const pattern of CHAT_MESSAGE_PATTERNS) {
+        const told = { neverAgain: true, writtenAgain: false };
+        assertEquals(goneSaysOf(goneLineOf(pattern)), told, pattern);
+        assertEquals(
+            goneSaysOf(answerLineOf(pattern, 'put', HTTP_GONE)),
+            told,
+            pattern,
+        );
+    }
+});
+
+Deno.test('a chat message lists 403 for another member', () => {
+    for (const pattern of CHAT_MESSAGE_PATTERNS) {
+        for (const verb of ['put', 'delete'] as const) {
+            assertEquals(
+                answerLineOf(pattern, verb, HTTP_FORBIDDEN)
+                    ?.includes('did not write the message'),
+                true,
+                verb + ' ' + pattern,
+            );
+        }
+    }
 });
 
 Deno.test('every provocation stands for its own code', () => {

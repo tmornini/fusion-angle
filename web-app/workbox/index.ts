@@ -84,6 +84,7 @@ import {
     nextWorkOrder,
 } from '../app/workbox-next.ts';
 import { WorkOrderBox, type Mover } from './work-order-box.ts';
+import { WorkOrderChat } from './work-order-chat.ts';
 import { claimantOf } from '../app/workbox-claimant.ts';
 import {
     creationRefusalMessage,
@@ -113,13 +114,14 @@ type InboxView =
     | { readonly kind: 'failed' };
 
 // The page's three regions — the pills, the lists, and the
-// box that holds the open work order — the box itself, and
-// the picker that hears the lists.
+// box that holds the open work order — the box itself, the
+// chat under it, and the picker that hears the lists.
 type WorkboxPage = {
     readonly pills: HTMLElement;
     readonly lists: HTMLElement;
     readonly box: HTMLElement;
     readonly workOrderBox: WorkOrderBox;
+    readonly chat: WorkOrderChat;
     readonly picker: CardPicker;
 };
 
@@ -157,6 +159,9 @@ export async function init(
     const listsEl = $('#work-order-lists', document);
     const boxEl = $('#work-order-box', document);
     if (!pillsEl || !listsEl || !boxEl) return;
+    const boxContentEl = $('#work-order-box-content', boxEl);
+    const chatEl = $('#work-order-chat', document);
+    if (!boxContentEl || !chatEl) return;
     const searchEl = $input('#workbox-search', document);
     if (!searchEl) return;
     searchEl.maxLength = QUERY_TEXT_MAX_LENGTH;
@@ -172,7 +177,7 @@ export async function init(
     const memberId = (await getCurrentHumanMember(ctx)).id;
     currentMemberId = memberId;
     // The box's events reach the page it belongs to.
-    const workOrderBox = new WorkOrderBox(boxEl, memberId, {
+    const workOrderBox = new WorkOrderBox(boxEl, boxContentEl, memberId, {
         opened: (id, by) => {
             onWorkOrderOpened(page, id, by);
         },
@@ -189,12 +194,16 @@ export async function init(
             sentOnId = id;
         },
     }, signal);
+    // The chat follows the box: onWorkOrderOpened hands it
+    // each open and close.
+    const chat = new WorkOrderChat(chatEl, memberId, signal);
     const picker = new CardPicker({
         list: listsEl,
         panel: boxEl,
         cardAttribute: 'data-work-order-card',
         openId: () => workOrderBox.openId(),
-        holdsInput: () => workOrderBox.holdsEdits(),
+        holdsInput: () =>
+            workOrderBox.holdsEdits() || chat.holdsDraft(),
         // Opening never claims, and the box tells the page.
         pick: (id) => {
             workOrderBox.open(id, 'person');
@@ -205,6 +214,7 @@ export async function init(
         lists: listsEl,
         box: boxEl,
         workOrderBox,
+        chat,
         picker,
     };
     // Work orders are placed by their flows, not by hand: a
@@ -643,9 +653,10 @@ function isDrawn(listsEl: HTMLElement, id: string): boolean {
 // One drawn row is always open. An empty box takes the
 // first. A box whose row the person took away moves to
 // the first, or empties when there is none. It stays on
-// typed values (a release drops them anyway), on a row a
-// link opened, and on one another member's move took.
-// After a send-on the page picks.
+// typed values (a release drops them anyway), on a chat
+// draft (a release keeps it: it belongs to no claim), on
+// a row a link opened, and on one another member's move
+// took. After a send-on the page picks.
 function keepOneOpen(
     page: WorkboxPage,
     taken: boolean,
@@ -658,7 +669,8 @@ function keepOneOpen(
         openId !== null
         && (!taken
             || isDrawn(page.lists, openId)
-            || (!released && box.holdsEdits()))
+            || (!released && box.holdsEdits())
+            || page.chat.holdsDraft())
     ) {
         return;
     }
@@ -687,11 +699,16 @@ function listsOnHand(full: InboxLists): InboxLists {
 
 // After a send-on, once the lists have refreshed and
 // painted: the topmost row as just drawn opens, never the
-// one sent on; with none, the box closes.
+// one sent on; with none, the box closes. A chat draft
+// keeps the box on the one sent on, read afresh.
 function openAfterSendOn(page: WorkboxPage): void {
     if (sentOnId === null) return;
     const sent = sentOnId;
     sentOnId = null;
+    if (page.chat.holdsDraft()) {
+        page.workOrderBox.open(sent, 'person');
+        return;
+    }
     const next = nextWorkOrder(drawnSections(), sent);
     if (next.kind === 'open') {
         page.workOrderBox.open(next.id, 'person');
@@ -700,11 +717,16 @@ function openAfterSendOn(page: WorkboxPage): void {
     }
 }
 
-// A refresh that failed has no row to open: the box closes.
+// A refresh that failed has no row to open: the box
+// closes, or with a chat draft reopens the one sent on.
 function closeAfterSendOn(page: WorkboxPage): void {
     if (sentOnId === null) return;
     const sent = sentOnId;
     sentOnId = null;
+    if (page.chat.holdsDraft()) {
+        page.workOrderBox.open(sent, 'person');
+        return;
+    }
     closeSentOn(page, sent);
 }
 
@@ -790,6 +812,7 @@ function onWorkOrderOpened(
             : addressWithout(getHref(), 'id'),
     );
     page.picker.markOpen();
+    page.chat.follow(id);
     if (by === 'person' && page.picker.panelIsUnder()) {
         (id === null ? page.lists : page.box)
             .scrollIntoView({ block: 'start' });

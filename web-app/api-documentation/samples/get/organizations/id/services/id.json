@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "Tq8W-JFPEJJgbqbn9RElZw",
+      "value": "gQhlHFux2xPDl-zbabqOaw",
       "source": "post/organizations/id/memberships"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/Tq8W-JFPEJJgbqbn9RElZw",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/gQhlHFux2xPDl-zbabqOaw",
         "headers": [
           [
             "authorization",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"4E-FxNxSVsKaDbcJmAqD6A\""
+            "\"AiZN-MRAJM0aqaDiu8nxBw\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "eLxhZm8FPGzH96N-quo5Cw"
+            "CEW7JKUDVs-0InbrpBE2yw"
           ],
           [
             "request-id",
-            "wQfrEsjHcDAMorM5VZqy8w"
+            "DWoJ8okQXDZPP-A9K4sxew"
           ],
           [
             "requester-identity-id",
@@ -73,16 +73,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.053000Z"
+            "2020-01-01T00:00:02.267000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"Tq8W-JFPEJJgbqbn9RElZw\",\"name\":\"Nightly export\"}"
+          "text": "{\"description\":\"Exports the day's work orders.\",\"id\":\"gQhlHFux2xPDl-zbabqOaw\",\"name\":\"Nightly export\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/Tq8W-JFPEJJgbqbn9RElZw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/services/gQhlHFux2xPDl-zbabqOaw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

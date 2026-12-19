@@ -29,6 +29,7 @@ import {
     httpDateOf,
     parseEntityTags,
     MESSAGE_PAIR_WIRED_ROUTE_PATTERNS,
+    NEVER_WRITTEN_ROUTE_PATTERNS,
 } from './message-pair.ts';
 import {
     REQUEST_HEADERS,
@@ -1104,11 +1105,21 @@ async function dispatched(
                 ),
                 operationId: ctx.operationId,
                 requestId: ctx.requestId,
+                // A create declares its genesis; on a
+                // never-written route it is latched against a
+                // tombstone too.
                 ...(requestHeaderOf(
                     request.headers,
                     REQUEST_HEADERS.ifNoneMatch,
                 ) !== null
-                    ? { genesis: 'client' as const }
+                    ? {
+                        genesis: 'client' as const,
+                        ...(NEVER_WRITTEN_ROUTE_PATTERNS.has(
+                            routePattern,
+                        )
+                            ? { neverWritten: true as const }
+                            : {}),
+                    }
                     : {}),
                 responseBody: spec?.successBody?.(
                     params, body, actor, organization,

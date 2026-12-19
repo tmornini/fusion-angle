@@ -48,6 +48,10 @@ import { buildLeadToCloseWorkload } from
     '../../api/mock-data/lead-to-close-flow.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import {
+    CHAT_COLLECTION_PATTERNS,
+    CHAT_MESSAGE_PATTERNS,
+} from '../../api/family-registry.ts';
+import {
     PASSWORD_TICKETS_ROUTE,
     SIGN_UPS_ROUTE,
 } from '../../api/request-auth.ts';
@@ -328,6 +332,9 @@ const QUERY_WORDS: ReadonlyMap<string, string> = new Map([
 // The tag the story flow's recipe creates.
 const STORY_TAG = 'reviewed';
 
+// The text of the message a chat's recipe sends.
+export const STORY_CHAT_TEXT = 'Can you confirm the amount?';
+
 interface Fill {
     readonly kind: 'fill';
     readonly value: string;
@@ -402,7 +409,38 @@ const RECIPES: ReadonlyMap<string, Recipe> = new Map([
             });
         },
     }],
+    // The seed sends no message: the setup sends one in the
+    // chat the path names. The registry forms each chat's
+    // message pattern from the same parent, in one order.
+    ...CHAT_COLLECTION_PATTERNS.map(
+        (collection, index): [string, Recipe] => [collection, {
+            writes: CHAT_MESSAGE_PATTERNS[index]!,
+            verb: 'put',
+            create: (scene: RecipeScene) => createdAt(
+                scene, chatBodyOf(),
+            ),
+        }],
+    ),
 ]);
+
+// A message as the web app sends it: its text, sent now, the
+// moment its version is written at too.
+function chatBodyOf(): unknown {
+    const sentAt = nowUtc();
+    return { text: STORY_CHAT_TEXT, sent_at: sentAt, at: sentAt };
+}
+
+// The send createdAt makes, in the chat `values` names: the
+// chat's own path, its last segment empty.
+function chatSendAt(
+    values: readonly string[],
+    caller: SignedIn,
+): ReplayRequest {
+    return writeRequestOf(
+        'PUT', targetOf([...values.slice(0, -1), generateIdentifier()]),
+        caller, [[IF_NONE_MATCH, ANY_REPRESENTATION]], chatBodyOf(),
+    );
+}
 
 // A document the caller creates under a fresh id at the
 // collection `prefix` names.
@@ -540,10 +578,17 @@ export async function planRead(
         endpoint.row, endpoint.row.segments, caller, cast, stage,
     );
     if (path.kind === 'none') return noSampleOf(endpoint, path);
+    // No segment of a chat's own path is a message's, so no
+    // recipe sends one: its setup does, so it lists one.
+    const chatList = CHAT_COLLECTION_PATTERNS.includes(
+        routePatternOf(endpoint.row),
+    );
     return {
         kind: 'replay',
         caller: tier,
-        setup: path.setup,
+        setup: chatList
+            ? [...path.setup, chatSendAt(path.values, caller)]
+            : path.setup,
         latch: path.latch,
         request: tier === 'none'
             ? anonymousReadOf(endpoint, path.values)
@@ -2538,4 +2583,12 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     ['DELETE organizations/:organization-id/record-types'
         + '/:record-type-id/instances/:instance-id',
         seededDocumentDelete],
+    // A message sent at a fresh id, and the one the setup
+    // sends, deleted under its validator, in each chat.
+    ...CHAT_MESSAGE_PATTERNS.flatMap(
+        (pattern): [string, WriteRecipe][] => [
+            ['PUT ' + pattern, creatingPut(chatBodyOf)],
+            ['DELETE ' + pattern, setupDocumentDelete],
+        ],
+    ),
 ]);

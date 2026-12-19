@@ -16,7 +16,6 @@ import {
     type IdeaEntity,
     type IdeaState,
     type IdentityPiiEntity,
-    type MembershipEntity,
     type MembershipReadEntity,
     type ProjectEntity,
 } from '../shared/types.ts';
@@ -27,6 +26,7 @@ import {
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import { responseMessage } from './fixtures/response-message.ts';
+import { makeRefusedHumanMember } from './member-fixtures.ts';
 
 const ORGANIZATION_ID = 'AjdvjuECVZEgZoFajaIEkg';
 
@@ -154,13 +154,15 @@ function buildHumanMember(
                 id, ...pii,
             }),
         },
-        responseMessage<MembershipEntity>({
+        responseMessage<MembershipReadEntity>({
             id,
             organization_id: 'AjdvjuECVZEgZoFajaIEkg',
             identity_id: id,
             type: 'member',
             state: 'accepted',
             at: '2026-01-01T00:00:00.000000Z',
+            identity_kind: 'person',
+            identity_pii: 'held',
         }),
     );
 }
@@ -420,6 +422,17 @@ Deno.test(
         assertStrictEquals(out.id, 'member-u1');
         assertStrictEquals(out.title, 'Carol Smith');
         assertStrictEquals(out.category, 'members');
+    },
+);
+
+Deno.test(
+    'humanMemberToSearchItem names a co-member whose PII'
+    + ' read was refused by the roster\'s name',
+    () => {
+        const out = humanMemberToSearchItem(
+            makeRefusedHumanMember('u1', 'Carol Smith'),
+        );
+        assertStrictEquals(out.title, 'Carol Smith');
     },
 );
 

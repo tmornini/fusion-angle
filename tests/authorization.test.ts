@@ -184,3 +184,42 @@ Deno.test('prefixes match on segment boundaries only', () => {
         isPermitted('GET', '/memberships/mFNSxZqywTSMXhgUTdTqtA', ['member']),
         false);
 });
+
+Deno.test('a member deletes in a chat, never the parent', () => {
+    const base = '/organizations/AjdvjuECVZEgZoFajaIEkg';
+    const id = 'mFNSxZqywTSMXhgUTdTqtA';
+    const message = 'jhiVXuLRsknyJwqUPBDLfQ';
+    for (const kind of [
+        'ideas', 'projects', 'flows', 'objectives',
+    ]) {
+        assertStrictEquals(
+            isPermitted('DELETE', `${base}/${kind}/${id}`,
+                ['member']),
+            false,
+            `${kind}: the parent stays undeletable`,
+        );
+        assertStrictEquals(
+            isPermitted('DELETE',
+                `${base}/${kind}/${id}/chat/${message}`,
+                ['member']),
+            true,
+            `${kind}: a chat message is deletable`,
+        );
+        assertStrictEquals(
+            isPermitted('DELETE', `${base}/${kind}/${id}/chatter`,
+                ['member']),
+            false,
+            `${kind}: the segment boundary holds`,
+        );
+    }
+    for (const kind of ['work-orders', 'record-types']) {
+        const path = kind === 'work-orders'
+            ? `${base}/work-orders/${id}/chat/${message}`
+            : `${base}/record-types/${id}/instances/${id}`
+                + `/chat/${message}`;
+        assertStrictEquals(
+            isPermitted('DELETE', path, ['member']), true,
+            `${kind}: already admitted by prefix`,
+        );
+    }
+});

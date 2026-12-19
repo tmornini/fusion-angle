@@ -19,6 +19,7 @@ import {
     ORGANIZATION_TWO,
     STARK_ORGANIZATION,
 } from '../api/mock-data/seed-constants.ts';
+import { WO01_ID } from '../api/mock-data/seed-message-pairs.ts';
 import {
     notificationStreamEndOf,
     type StreamEndReason,
@@ -101,6 +102,9 @@ const WRITER_IN: Readonly<Record<Id, Id>> = {
     [STARK]: MEMBER,
     [ORGANIZATION_TWO]: WAYNE_MEMBER,
 };
+
+// When the chat message the ring test sends was written.
+const CHAT_AT = '2026-01-01T00:00:00.000000Z';
 
 const PASSWORD = 'hunter2-s3cret';
 const PKCE_VERIFIER = 'pkce-verifier-api-notifications';
@@ -446,6 +450,37 @@ async () => {
             await frameAtBeat(time, reader), HEARTBEAT_FRAME,
         );
         await reader.cancel();
+    });
+});
+
+// A chat send rings as every wired write does: its fenced
+// organization, so a co-member hears it and Wayne does not.
+Deno.test('a chat send rings its organization', async () => {
+    const db = await servedWorld();
+    await underFakeTime(async (time) => {
+        const stark = await openedStream(
+            db, MEMBER, await streamToken(MEMBER, STARK),
+        );
+        const wayne = await openedStream(
+            db, WAYNE_MEMBER,
+            await streamToken(WAYNE_MEMBER, ORGANIZATION_TWO),
+        );
+        await answered(await handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: '/organizations/' + STARK + '/work-orders/'
+                + WO01_ID + '/chat/' + generateIdentifier(),
+            token: await organizationToken(BYSTANDER, STARK),
+            body: { text: 'Rung', sent_at: CHAT_AT, at: CHAT_AT },
+            headers: { 'If-None-Match': '*' },
+        })), 201);
+        assertStrictEquals(
+            await frameAtBeat(time, stark), RING_FRAME,
+        );
+        assertStrictEquals(
+            await frameAtBeat(time, wayne), HEARTBEAT_FRAME,
+        );
+        await stark.cancel();
+        await wayne.cancel();
     });
 });
 
