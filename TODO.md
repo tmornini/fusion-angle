@@ -835,6 +835,29 @@ Each entry carries its oracle.
   Oracle: a Layer 2 test fails the first instances read,
   clicks Try Again, and finds the linked row in view
   Rank: 2 · I · C1
+- A removed member invited again leaves their chat
+  messages unnamed. The member map reads
+  `memberships/?state=accepted` and `?state=removed`
+  (`client/members-union.ts:82-97`, `:114-127`). An
+  organization admin may invite a removed member again
+  (`api/memberships.ts:154-155`): the seat's head is
+  then `pending`, later perhaps `declined` or
+  `revoked`, and neither view serves it
+  (`api/membership-gate.ts:53-56`), so `memberName`
+  throws `memberName: unknown member <id>`. In a chat
+  that holds a message of theirs the read cannot paint
+  (`web-app/workbox/work-order-chat.ts:315-320`): the
+  list stays as it was and each ring toasts those
+  words. Send paints before it PUTs (`:465`), so it
+  sends nothing and toasts the same. A work order's
+  History has the same hazard
+  (`web-app/app/presenters/workbox-detail.ts:798`). No
+  transition leads from `declined` or `revoked` back to
+  `removed`, so after a decline it lasts until an
+  invitation is accepted. Oracle: a chat message or a
+  transition whose writer was removed and invited again
+  reads "Former member", and the chat takes a send
+  Rank: 2 · I · C2
 - A dragged objective slider's readout speaks a second
   voice: `web-app/projects/project-panel.ts`'s input handler
   writes `sign + String(v)` (ASCII `-100`) where the
