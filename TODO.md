@@ -2757,7 +2757,7 @@ measurement, and internal work.
   two places (`docs/superpowers/specs/chats-design.md`,
   The text rule; Markdown, rendered). Its text rule
   refuses what the name and Bio rules refuse, a tab
-  excepted (`REFUSED`, `shared/text-rules.ts:34-35`):
+  excepted (`REFUSED`, `shared/text-rules.ts:35-36`):
   every format character but ZWNJ and ZWJ, so the marks
   right-to-left text is written with, LRM, RLM, and
   ALM, a soft hyphen, and the tag characters of a
