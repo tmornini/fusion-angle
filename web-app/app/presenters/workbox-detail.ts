@@ -234,6 +234,7 @@ export class WorkboxDetailPresenter {
     readonly #memberMap: Map<Id, Member>;
     readonly #currentMemberId: string;
     readonly #claimable: boolean;
+    readonly #isAdmin: boolean;
 
     constructor(
         workOrder: WorkOrder,
@@ -249,6 +250,7 @@ export class WorkboxDetailPresenter {
         memberMap: Map<Id, Member>,
         currentMemberId: string,
         claimable: boolean,
+        isAdmin: boolean,
         attributeMap: ReadonlyMap<
             string, RecordAttribute
         >,
@@ -269,6 +271,7 @@ export class WorkboxDetailPresenter {
         this.#memberMap = memberMap;
         this.#currentMemberId = currentMemberId;
         this.#claimable = claimable;
+        this.#isAdmin = isAdmin;
 
         const head = this.#flowGraph.nodes.find(
             (n) => n.id === workOrder.nodeId,
@@ -473,8 +476,9 @@ export class WorkboxDetailPresenter {
     // unclaimed and its step admits me, words naming no one
     // while it is unclaimed and does not, my name and Release
     // while I hold it, the holder's name while another member
-    // does, nothing once it is archived. A lapsed claim is no
-    // claim: the page passes none.
+    // does (with Release for an organization admin), nothing
+    // once it is archived. A lapsed claim is no claim: the
+    // page passes none.
     #buildClaimPlace(): SafeHtml {
         if (this.isArchive()) {
             return html``;
@@ -489,7 +493,10 @@ export class WorkboxDetailPresenter {
         }
         const label = 'Claimed by '
             + memberName(this.#memberMap, claim.memberId);
-        if (claim.memberId === this.#currentMemberId) {
+        if (
+            claim.memberId === this.#currentMemberId
+            || this.#isAdmin
+        ) {
             return buildClaimButton(label);
         }
         return html`<span

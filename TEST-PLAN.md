@@ -5441,9 +5441,19 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        unclaimed shows disabled fields with values and
        disabled transitions'
 - [ ] **WB9** One claim button, "Claim" or "Release".
-  Pressing "Release" releases (WB13).
+  Pressing "Release" releases (WB13). Open a work order
+  another member holds, with `?id=`. PASS: an
+  organization admin sees the holder's name and
+  "Release", and pressing it releases that claim; a
+  plain member sees the name with no button.
   Pin: tests/browser/workbox-box.test.ts 'the claim
-       button claims and releases'
+       button claims and releases';
+       tests/browser/workbox-box.test.ts 'the admin
+       releases another member's claim';
+       tests/presenter-workbox-detail.test.ts 'an admin
+       sees another member's claim with Release';
+       tests/presenter-workbox-detail.test.ts 'a member
+       sees another member's claim with no button'
 - [ ] **WB10** Open a work order. PASS: below the badges
   are "Review" and "History" tabs, Review showing the
   attributes and transitions (an archived work order
@@ -5530,7 +5540,8 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   opens. Claim a work order, type a value, and search it
   away. PASS: the box keeps it and the value. Open a row,
   and let another member claim it. PASS: the box keeps it
-  and names them.
+  and names them. An organization admin also sees
+  "Release" (WB9); a plain member sees no button.
   Pin: tests/browser/workbox-box.test.ts 'arriving opens
        the first row and leaves the address';
        tests/browser/workbox-box.test.ts 'a pill that takes
@@ -5542,7 +5553,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        tests/browser/workbox-box.test.ts 'typed values keep
        their work order through a search';
        tests/browser/workbox-box.test.ts 'a claim another
-       member took leaves no button';
+       member took offers the admin Release';
        tests/workbox-next.test.ts 'the first drawn row that
        opens is the box's';
        tests/workbox-next.test.ts 'a first row that was
@@ -5566,9 +5577,10 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   claims, an archived one, and an unclaimed one not
   assigned to me. PASS: a "Claim" button; the words
   "Claimed by <me>" and a "Release" button; the words
-  "Claimed by <them>" and no button; nothing; the words
-  "Not assigned to you" and no button. A lapsed claim
-  reads as no claim.
+  "Claimed by <them>" with "Release" for an organization
+  admin (WB9) and no button for a plain member; nothing;
+  the words "Not assigned to you" and no button. A
+  lapsed claim reads as no claim.
   Pin: tests/presenter-workbox-detail.test.ts 'an
        unclaimed work order offers Claim';
        tests/presenter-workbox-detail.test.ts 'an
@@ -5576,8 +5588,10 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        assigned to you and no Claim';
        tests/presenter-workbox-detail.test.ts 'my claim
        shows my name and Release';
-       tests/presenter-workbox-detail.test.ts 'another
-       member's claim names them with no button';
+       tests/presenter-workbox-detail.test.ts 'a member
+       sees another member's claim with no button';
+       tests/presenter-workbox-detail.test.ts 'an admin
+       sees another member's claim with Release';
        tests/presenter-workbox-detail.test.ts 'an archived
        work order has no claim place'
 - [ ] **WB29 — Phones.** At 375×800, open a row. PASS:
@@ -5906,9 +5920,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   work-orders/:id/claim` answers 412 — a toast carries
   "Failed to claim work order", his box never offers
   "Release", and it re-reads to the holder's name with
-  no button: "Claimed by Tony Stark", the name the
-  roster serves any member; the row is in neither of
-  his lists.
+  no button: "Claimed by Tony Stark". A plain member's
+  page shows the holder's name and no button. An
+  organization admin who does not hold the claim sees
+  that holder's name and Release (WB9);
+  the row is in neither of his lists.
   (A claim the server refuses with 409 `work order is
   already claimed` toasts "Someone else holds that work
   order"; a box that read after Tony's claim shows no
@@ -5935,11 +5951,13 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        specific live drive is unlikely to trigger an
        actual expiry);
        tests/browser/workbox-box.test.ts 'a claim another
-       member took leaves no button';
+       member took offers the admin Release';
        tests/browser/workbox-box.test.ts 'a plain member's
        refused claim names the organization admin who holds
        it' (Marcus's page reads "Claimed by Tony Stark");
-       exploratory — Sarah's live toast and lists
+       tests/presenter-workbox-detail.test.ts 'a member
+       sees another member's claim with no button';
+       exploratory — Marcus's live toast and lists
 
 ### Workbox — Personal inbox
 

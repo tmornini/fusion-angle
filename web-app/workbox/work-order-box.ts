@@ -118,6 +118,7 @@ export class WorkOrderBox {
     // on, and reads its controls from.
     readonly #el: HTMLElement;
     readonly #memberId: string;
+    readonly #isAdmin: boolean;
     readonly #events: WorkOrderBoxEvents;
     #openId: string | null = null;
     // The open work order's last read: the messages its
@@ -141,12 +142,14 @@ export class WorkOrderBox {
         panel: HTMLElement,
         el: HTMLElement,
         memberId: string,
+        isAdmin: boolean,
         events: WorkOrderBoxEvents,
         signal: AbortSignal,
     ) {
         this.#panel = panel;
         this.#el = el;
         this.#memberId = memberId;
+        this.#isAdmin = isAdmin;
         this.#events = events;
         setHtml(el, buildWorkOrderBoxEmpty());
         el.addEventListener('click', (e) => {
@@ -395,6 +398,7 @@ export class WorkOrderBox {
                 read.currentMemberIds,
                 claimantOf(sessionContext()),
             ),
+            this.#isAdmin,
             read.attributeMap,
             read.instanceValues,
             read.binding,

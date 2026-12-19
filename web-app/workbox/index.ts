@@ -176,8 +176,12 @@ export async function init(
     
     const memberId = (await getCurrentHumanMember(ctx)).id;
     currentMemberId = memberId;
+    // An organization admin releases any member's claim in
+    // the box. Switching organizations loads the page again.
+    const isAdmin = claimantOf(ctx).isOrganizationAdmin;
     // The box's events reach the page it belongs to.
-    const workOrderBox = new WorkOrderBox(boxEl, boxContentEl, memberId, {
+    const workOrderBox = new WorkOrderBox(
+        boxEl, boxContentEl, memberId, isAdmin, {
         opened: (id, by) => {
             onWorkOrderOpened(page, id, by);
         },
