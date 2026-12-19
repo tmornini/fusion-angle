@@ -31,6 +31,7 @@ import {
     HTTP_NO_CONTENT,
     HTTP_OK,
     HTTP_PRECONDITION_FAILED,
+    HTTP_SERVICE_UNAVAILABLE,
 } from '../../shared/http-errors.ts';
 import { nowUtc, type Id } from '../../shared/types.ts';
 import { inPageContext } from '../in-page-facade.ts';
@@ -2886,3 +2887,325 @@ Deno.test(
         });
     },
 );
+
+// A draft is typed input: every move the page makes keeps
+// the box on its work order, and the chat's draft with it.
+// The person's own two moves, a click on another row and
+// creating a work order, drop both.
+
+const CONTACT_EMAIL_ID = 'oeqelDVElwxHYWkWRVTCYw';
+// Data Capture's Submit, to Review, whose roster does not
+// list the organization admin: a send-on.
+const SUBMIT_EDGE_ID = 'JZJrLAteZStrqAvzZiamtA';
+const ARCHIVED_PILL = '[data-workbox-pill="archivedByMe"]';
+const CLAIMED_PILL = '[data-workbox-pill="claimed"]';
+const CLAIM_BUTTON = '#work-order-claim-btn';
+const BOX_EMPTY = `document.getElementById('work-order-box')`
+    + `.textContent.includes('No work order is open')`;
+// The lists' read: the organization's own collection, not a
+// flow's work-orders/ under it, which a transition reads
+// before it posts.
+const ORGANIZATION_WORK_ORDERS =
+    /\/organizations\/[^/]+\/work-orders\/$/;
+
+function claimOffers(action: 'claim' | 'release'): string {
+    return `${q(CLAIM_BUTTON)}?.dataset.claim === '${action}'`;
+}
+
+function boxAtStep(step: string): string {
+    return `${q('#work-order-header .badge-info')}`
+        + `?.textContent.trim() === ${JSON.stringify(step)}`;
+}
+
+function addressId(page: Page): Promise<string | null> {
+    return page.evaluate<string | null>(
+        `new URLSearchParams(location.search).get('id')`,
+    );
+}
+
+// Through the API: Data Capture claimed by the organization
+// admin, so its fields are open when the box shows it.
+async function claimDataCapture(origin: Origin): Promise<void> {
+    const ctx = await adminContext(origin);
+    const held = (await getWorkOrders(ctx)).find(
+        (wo) => wo.id === DATA_CAPTURE,
+    );
+    assert(held !== undefined);
+    await putWorkOrderClaim(ctx, held);
+}
+
+// The Workbox with Data Capture open by its address, once
+// the lists have drawn its row.
+async function openChatListed(
+    page: Page, origin: Origin,
+): Promise<void> {
+    await openChat(page, origin);
+    await page.until(
+        `${q(cardSelector(DATA_CAPTURE))} !== null`,
+        'the work order listed',
+    );
+}
+
+async function pressPill(
+    page: Page, pill: string, pressed: boolean,
+): Promise<void> {
+    await press(page, pill);
+    await page.until(
+        `${q(pill)}?.getAttribute('aria-pressed') === '${pressed}'`,
+        `${pill} pressed ${pressed}`,
+    );
+}
+
+// Marks the control a selector names, so a control drawn in
+// its place reads as another.
+async function mark(page: Page, selector: string): Promise<void> {
+    await page.evaluate(`${q(selector)}.dataset.held = 'before'`);
+}
+
+// The box on Data Capture, and the marked control the
+// selector names with its value.
+function keptIn(selector: string): string {
+    return `JSON.stringify([${boxHolds(DATA_CAPTURE)},`
+        + ` ${q(selector)}?.dataset.held ?? null,`
+        + ` ${q(selector)}?.value ?? null])`;
+}
+
+// The box still holds Data Capture and the marked control
+// its text, and both stay so while a ring could land.
+async function assertKept(
+    page: Page, selector: string, text: string,
+): Promise<void> {
+    const kept = keptIn(selector);
+    assertEquals(
+        JSON.parse(await page.evaluate<string>(kept)),
+        [true, 'before', text],
+    );
+    await stays(page, kept, BELL_SETTLE_MS);
+}
+
+// Fills what leaving Data Capture requires.
+async function fillRequired(page: Page): Promise<void> {
+    const company = q(`#wo-attr-${COMPANY_NAME_ID}`);
+    await page.until(
+        `${company}?.disabled === false`, 'Company Name enabled',
+    );
+    await page.evaluate(
+        `${company}.value = 'Acme Corp';`
+        + ` ${q(`#wo-attr-${CONTACT_EMAIL_ID}`)}.value`
+        + ` = 'ops@acme.example';`,
+    );
+}
+
+Deno.test(
+    'a pill, a search, a release, and a send-on keep the box'
+    + ' and the draft',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const mine = await sendMessage(
+                await adminContext(origin), 'Mine',
+            );
+            await claimDataCapture(origin);
+            await openChatListed(page, origin);
+            // An open edit whose text changed, the composer
+            // empty: a pill that takes the row keeps both.
+            await press(page, rowOf(mine) + ' ' + EDIT_OPEN);
+            await page.waitFor(EDIT_FIELD);
+            await fill(page, EDIT_FIELD, 'Mine, changed');
+            await mark(page, EDIT_FIELD);
+            assertStrictEquals(await composerHolds(page), '');
+            await pressPill(page, ARCHIVED_PILL, true);
+            await assertKept(page, EDIT_FIELD, 'Mine, changed');
+            await pressPill(page, ARCHIVED_PILL, false);
+            await press(page, CANCEL);
+            await page.until(
+                `${q(EDIT_FIELD)} === null`, 'the edit closed',
+            );
+            // A draft in the composer: the same pill.
+            const text = 'A draft kept whole';
+            await draft(page, text);
+            await mark(page, COMPOSER);
+            await pressPill(page, ARCHIVED_PILL, true);
+            await assertKept(page, COMPOSER, text);
+            await pressPill(page, ARCHIVED_PILL, false);
+            // A search that matches no row takes it too.
+            await search(page, 'no such work order');
+            await page.until(
+                `${q('#work-order-lists [data-work-order-card]')}`
+                + ` === null`,
+                'the search draws no row',
+            );
+            await assertKept(page, COMPOSER, text);
+            await search(page, '');
+            await page.until(
+                `${q(cardSelector(DATA_CAPTURE))} !== null`,
+                'the row back with the search cleared',
+            );
+            // A release under Claimed by Me takes the row.
+            await pressPill(page, CLAIMED_PILL, true);
+            await press(page, CLAIM_BUTTON);
+            await page.until(
+                `${q(cardSelector(DATA_CAPTURE))} === null`,
+                'the released row gone from Claimed by Me',
+            );
+            await assertKept(page, COMPOSER, text);
+            await page.until(claimOffers('claim'), 'released');
+            await pressPill(page, CLAIMED_PILL, false);
+            // A send-on to a step that does not list me.
+            await press(page, CLAIM_BUTTON);
+            await page.until(claimOffers('release'), 'claimed');
+            await fillRequired(page);
+            await press(page, `[data-edge-id="${SUBMIT_EDGE_ID}"]`);
+            await page.until(
+                toastSays('Transition complete'), 'sent on',
+            );
+            await page.until(
+                `${boxHolds(DATA_CAPTURE)} && ${boxAtStep('Review')}`,
+                'the box on the sent-on work order, read afresh',
+            );
+            assertStrictEquals(await addressId(page), DATA_CAPTURE);
+            await assertKept(page, COMPOSER, text);
+        });
+    },
+);
+
+// Sends Data Capture on while every lists read after it is
+// held and answered 503, then the box as that leaves it. With
+// a draft the box stays on the sent-on work order, and the
+// draft in the composer; with none the box empties.
+async function sendOnFailingTheLists(
+    page: Page, origin: Origin, typed: string | null,
+): Promise<void> {
+    await claimDataCapture(origin);
+    await openChatListed(page, origin);
+    if (typed !== null) {
+        await draft(page, typed);
+        await mark(page, COMPOSER);
+    }
+    await fillRequired(page);
+    await withHeldRequests(
+        page,
+        '*/work-orders/*',
+        (request) => request.method === 'GET'
+            && ORGANIZATION_WORK_ORDERS.test(
+                new URL(request.url).pathname,
+            ),
+        async (hold) => {
+            await press(page, `[data-edge-id="${SUBMIT_EDGE_ID}"]`);
+            await page.until(
+                toastSays('Transition complete'), 'sent on',
+            );
+            // Each read the send-on's rings start fails; the
+            // newest is the one the page hears.
+            await pollUntil(
+                'the lists\' failure painted', ANSWER_TIMEOUT_MS,
+                async () => {
+                    while (hold.heldCount() > 0) {
+                        await hold.answer(
+                            await hold.next(), HTTP_SERVICE_UNAVAILABLE,
+                        );
+                    }
+                    return await page.evaluate<boolean>(
+                        `${q('#work-order-lists [data-retry-btn]')}`
+                        + ` !== null`,
+                    ) || null;
+                },
+            );
+            if (typed === null) {
+                await page.until(BOX_EMPTY, 'the box emptied');
+                await stays(page, BOX_EMPTY, BELL_SETTLE_MS);
+                return;
+            }
+            await page.until(
+                `${boxHolds(DATA_CAPTURE)} && ${boxAtStep('Review')}`,
+                'the box on the sent-on work order, read afresh',
+            );
+            assertStrictEquals(await addressId(page), DATA_CAPTURE);
+            await assertKept(page, COMPOSER, typed);
+        },
+    );
+}
+
+Deno.test(
+    'a failed lists read after a send-on keeps the box and the'
+    + ' draft',
+    async () => {
+        await withAdminPage(browser.get(), (page, origin) =>
+            sendOnFailingTheLists(page, origin, 'A draft kept'));
+        await withAdminPage(browser.get(), (page, origin) =>
+            sendOnFailingTheLists(page, origin, null));
+    },
+);
+
+Deno.test('the arrow keys hold on a draft', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        // Claimed, Data Capture sits in the claimed list,
+        // above the available one: a row follows it.
+        await claimDataCapture(origin);
+        await openChatListed(page, origin);
+        const text = 'A draft kept whole';
+        await draft(page, text);
+        await mark(page, COMPOSER);
+        await page.evaluate(
+            `${q(cardSelector(DATA_CAPTURE) + ' a[href]')}.focus()`,
+        );
+        await page.key('ArrowDown');
+        const focused = await page.evaluate<string | null>(
+            `document.activeElement?.closest(`
+            + `'[data-work-order-card]')?.dataset.workOrderCard`
+            + ` ?? null`,
+        );
+        assert(
+            focused !== null && focused !== DATA_CAPTURE,
+            'focus on the next row',
+        );
+        assertStrictEquals(await addressId(page), DATA_CAPTURE);
+        await assertKept(page, COMPOSER, text);
+    });
+});
+
+Deno.test('a click on another row drops the draft', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openChatListed(page, origin);
+        await draft(page, 'A draft dropped');
+        const other = await page.evaluate<string>(
+            `[...document.querySelectorAll(`
+            + `'#work-order-lists [data-work-order-card]')]`
+            + `.map((card) => card.dataset.workOrderCard)`
+            + `.find((id) => id !== ${JSON.stringify(DATA_CAPTURE)})`,
+        );
+        await openRow(page, other);
+        assertStrictEquals(await addressId(page), other);
+        assertStrictEquals(await composerHolds(page), '');
+        // Dropped, not set aside: the row it was typed on
+        // opens with none.
+        await openRow(page, DATA_CAPTURE);
+        await untilChatRead(page);
+        assertStrictEquals(await composerHolds(page), '');
+    });
+});
+
+// Customer Onboarding, which the create dropdown offers ready.
+const ONBOARDING_FLOW_ID = 'esKujtyQFYUJaVSXWwavzA';
+
+Deno.test('creating a work order drops the draft', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        await openChatListed(page, origin);
+        await draft(page, 'A draft dropped');
+        await press(page, '#create-work-order-btn');
+        const ready = `[data-flow-id="${ONBOARDING_FLOW_ID}"]`;
+        await page.until(
+            `${q(ready)}?.checkVisibility() === true`,
+            'READY Customer Onboarding',
+        );
+        await page.click(ready);
+        const created = await page.until<string>(
+            `(() => { const id = new URLSearchParams(location.search)`
+            + `.get('id'); return id !== ${JSON.stringify(DATA_CAPTURE)}`
+            + ` ? id : null; })()`,
+            'the new work order in the address',
+        );
+        await page.until(boxHolds(created), 'the new work order');
+        await page.until(CHAT_EMPTY, 'the new work order\'s chat');
+        assertStrictEquals(await composerHolds(page), '');
+    });
+});

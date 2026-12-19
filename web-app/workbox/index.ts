@@ -202,7 +202,8 @@ export async function init(
         panel: boxEl,
         cardAttribute: 'data-work-order-card',
         openId: () => workOrderBox.openId(),
-        holdsInput: () => workOrderBox.holdsEdits(),
+        holdsInput: () =>
+            workOrderBox.holdsEdits() || chat.holdsDraft(),
         // Opening never claims, and the box tells the page.
         pick: (id) => {
             workOrderBox.open(id, 'person');
@@ -652,9 +653,10 @@ function isDrawn(listsEl: HTMLElement, id: string): boolean {
 // One drawn row is always open. An empty box takes the
 // first. A box whose row the person took away moves to
 // the first, or empties when there is none. It stays on
-// typed values (a release drops them anyway), on a row a
-// link opened, and on one another member's move took.
-// After a send-on the page picks.
+// typed values (a release drops them anyway), on a chat
+// draft (a release keeps it: it belongs to no claim), on
+// a row a link opened, and on one another member's move
+// took. After a send-on the page picks.
 function keepOneOpen(
     page: WorkboxPage,
     taken: boolean,
@@ -667,7 +669,8 @@ function keepOneOpen(
         openId !== null
         && (!taken
             || isDrawn(page.lists, openId)
-            || (!released && box.holdsEdits()))
+            || (!released && box.holdsEdits())
+            || page.chat.holdsDraft())
     ) {
         return;
     }
@@ -696,11 +699,16 @@ function listsOnHand(full: InboxLists): InboxLists {
 
 // After a send-on, once the lists have refreshed and
 // painted: the topmost row as just drawn opens, never the
-// one sent on; with none, the box closes.
+// one sent on; with none, the box closes. A chat draft
+// keeps the box on the one sent on, read afresh.
 function openAfterSendOn(page: WorkboxPage): void {
     if (sentOnId === null) return;
     const sent = sentOnId;
     sentOnId = null;
+    if (page.chat.holdsDraft()) {
+        page.workOrderBox.open(sent, 'person');
+        return;
+    }
     const next = nextWorkOrder(drawnSections(), sent);
     if (next.kind === 'open') {
         page.workOrderBox.open(next.id, 'person');
@@ -709,11 +717,16 @@ function openAfterSendOn(page: WorkboxPage): void {
     }
 }
 
-// A refresh that failed has no row to open: the box closes.
+// A refresh that failed has no row to open: the box
+// closes, or with a chat draft reopens the one sent on.
 function closeAfterSendOn(page: WorkboxPage): void {
     if (sentOnId === null) return;
     const sent = sentOnId;
     sentOnId = null;
+    if (page.chat.holdsDraft()) {
+        page.workOrderBox.open(sent, 'person');
+        return;
+    }
     closeSentOn(page, sent);
 }
 
