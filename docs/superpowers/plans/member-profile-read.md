@@ -90,15 +90,16 @@ choice once, in the task that owns it (Decisions, below).
 - **Commit before any `./bin/test`.** After each commit, run `./bin/test
   validate --syntax`. Expect `deno check` to pass.
 - **Commits.** One concern per commit. The subject is one line of about
-  50 characters, imperative, present tense. There is no body but the two
-  trailers:
-
-  ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-  Claude-Session: https://claude.ai/code/session_011JnmyBawLUaAv9b5NBHXAN
-  ```
-
-  Never move or rename and change content in one commit.
+  50 characters, imperative, present tense, with no body. The session
+  adds its own trailers: its own `Co-Authored-By` line, with its
+  `Claude-Session` line. Never move or rename and change content in one
+  commit.
+- **Line numbers** are this plan's commit's. An earlier task's edit
+  moves the lines below it (for example, `shared/types.ts:1438` sits
+  near 1415 once Tasks 1 and 3 land). Find each site by its text.
+- **Regeneration.** After each `./bin/generate-api-documentation`, run
+  `./bin/generate-api-documentation --check` and expect exit 0. No
+  memory test sees a stale sample.
 - **Voice.**
   - 78-character lines in every file `./bin/test lint` lints; 4-space
     indent; single quotes.
@@ -225,10 +226,11 @@ Plain member in Layer 1 client pins: Sarah Chen,
   `.user-dim-progress`
 - Modify: `shared/types.ts:80-99`: `DimensionKey`, `DIMENSION_KEYS`,
   `isDimensionKey`
-- Modify: `tests/presenter-misc.test.ts`: the import (`:20-21`) and the
-  six presenter tests (`:375-470`)
-- Modify: `TEST-PLAN.md`: AA8 (`:990`), G19 (`:7322-7325`, `:7335`),
-  G20 (`:7341-7342`)
+- Modify: `tests/presenter-misc.test.ts`: the import (`:20-21`), the six
+  presenter tests (`:375-470`), and `assertThrows` from the `@std/assert`
+  import (`:7`), whose one user is among them
+- Modify: `TEST-PLAN.md`: AA8 (`:990`) and its pin (`:997-998`), G19
+  (`:7322-7325`, `:7335`), G20 (`:7341-7342`)
 - Test: `tests/presenter-member-detail.test.ts`
 
 **Interfaces:**
@@ -257,9 +259,12 @@ Plain member in Layer 1 client pins: Sarah Chen,
   - The edit comment becomes: "Keep the strength chips with the other
     edit fields so they stay in the viewport."
   - Delete the two icons, the two rules, the three shared names, and the
-    six tests with their import.
+    six tests with their import and `assertThrows`.
 - [ ] **Step 4: Edit TEST-PLAN.md.**
-  - AA8's list reads "…Department, Bio), and Strengths card."
+  - AA8's list reads "…Department, Bio), and Strengths card." Its pin's
+    exploratory line (`:997-998`), which reads "the live avatar and
+    Working / Styles card" across a line break, ends "exploratory — the
+    live avatar".
   - G19 drops the parenthesis's card passage (`:7322-7325`). It reads
     "…`—` where there is none), and Strengths card." Its exploratory
     line ends "the live avatar and the title field".
@@ -273,9 +278,11 @@ Plain member in Layer 1 client pins: Sarah Chen,
       -e DIMENSION_KEYS -e user-dim- -e iconHeart \
       -e iconMessageSquare -e Shaker -e Prover \
       -- . ':!docs/superpowers'
+  git grep -n -i -E 'working$' -- TEST-PLAN.md
   ```
 
-  Expect no output.
+  Expect no output from either. The second sees a name a line break
+  splits.
 - [ ] **Step 7: Commit**, subject "Remove the Working Styles card". Then
   `./bin/test validate --syntax`.
 
@@ -284,25 +291,23 @@ Plain member in Layer 1 client pins: Sarah Chen,
 ### Task 2: Name only live profile keys in identity tests
 
 The identity refuses every profile key whatever the profile holds, so
-these edits stand alone.
+these edits stand alone. `tests/api-identity-document.test.ts:490` and
+`tests/identity-kind-freeze.test.ts:112` are profile PUT bodies, which
+today's validator refuses without the key; they are Task 3's.
 
 **Files:**
 - Modify: `tests/api-identities.test.ts:128-138`: the `team_dimensions`
   entry of 'an identity body naming a profile key is refused', and its
   comment "each of the four keys", which becomes "each of the three
   keys"
-- Modify: `tests/api-identity-document.test.ts:490`
-- Modify: `tests/identity-kind-freeze.test.ts:112`
 - Modify: `tests/mock-data-pairs.test.ts:525`: 'no seeded identity
   carries a profile key' lists `['title', 'department', 'strengths']`
 
 **Interfaces:** none.
 
-- [ ] **Step 1: Make the edits.** At `:490` and `:112`, delete the
-  `team_dimensions` member of the body. Each test still sends a profile
-  key, `title` or `strengths`, so it keeps its meaning.
-- [ ] **Step 2: Run `api-identities`, `api-identity-document`,
-  `identity-kind-freeze`, and `mock-data-pairs`.** Expect green.
+- [ ] **Step 1: Make the two edits.**
+- [ ] **Step 2: Run `api-identities` and `mock-data-pairs`.** Expect
+  green.
 - [ ] **Step 3: Commit**, subject "Name only live profile keys in
   identity tests". Then `./bin/test validate --syntax`.
 
@@ -350,6 +355,8 @@ samples.
   - `tests/api-organization-memberships.test.ts:442`
   - `tests/api-organization-query.test.ts:142`
   - `tests/api-versions-etag.test.ts:654`
+  - `tests/api-identity-document.test.ts:490` and
+    `tests/identity-kind-freeze.test.ts:112`, both profile PUT bodies
   - `tests/browser/membership-profile.test.ts:143`
   - `tests/command-palette-search.test.ts:148`
   - `tests/invitation-pii-read-transaction.test.ts:44`
@@ -370,8 +377,9 @@ samples.
     (`:154-173`), which becomes 'validateMembershipProfileEntity accepts
     native strengths'
 - Drop from `tests/browser/membership-profile.test.ts:64-69`: the
-  dimensions leg, its comment, and its `assertNotEquals` (and the
-  import, its last user gone).
+  dimensions leg, its comment, and its `assertNotEquals`. The import
+  stays: 'choosing no department clears the one held' (`:290`) still
+  calls it.
 - Regenerate: `web-app/api-documentation/samples/get/organizations/id/invitations/membership-id/profile.json`
   and `samples/put/…/profile.json`.
 - Modify: `API.md`:
@@ -461,7 +469,8 @@ samples.
 
   Expect the two `profile.json` samples to change, and nothing else
   under `web-app/api-documentation/`. Their bodies hold `title`,
-  `department`, and `strengths`.
+  `department`, and `strengths`. Then `./bin/generate-api-documentation
+  --check` exits 0.
 - [ ] **Step 6: Edit API.md** at the three places above.
 - [ ] **Step 7: Run each changed test file**, and browser
   `membership-profile`. Expect green. `pg-fence` runs only under
@@ -503,7 +512,8 @@ samples.
 - Modify: `tests/api-documentation-tier.test.ts:37-46`, and pin 3
 - Modify: `tests/adapters-members.test.ts:183-203`: 'getHumanMember lets
   a member's 403 through' flips. The spec's list misses it: a member's
-  profile GET answers 200 once the read opens.
+  profile GET answers 200 once the read opens. The flip takes
+  `HTTP_FORBIDDEN`'s last use, so its import (`:64`) goes.
 - Test: `tests/api-documentation-samples.test.ts` (Review Focus 5)
 - Regenerate: `web-app/api-documentation/` (`API.svg`, `rooms.ts`,
   `elevation.ts`, and the profile GET's sample)
@@ -616,7 +626,8 @@ samples.
     `AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA`.
 
   If the target names another seat, the new pin is red. Report the seat
-  rather than edit the pin.
+  rather than edit the pin. Then `./bin/generate-api-documentation
+  --check` exits 0.
 - [ ] **Step 5: Edit the documents.**
   - API.md `:770-773`: "Any member of the organization reads it, a
     former member's included. PUT and DELETE need the `admin` role, and
@@ -667,7 +678,8 @@ samples.
     QUERY's people parts. A seat with no profile carries no key."
 - Modify: `tests/api-membership-profile-roster.test.ts`: the flip at
   `:174-189`, and Review Focus 3
-- Modify: `tests/api-memberships-query.test.ts:308-350`
+- Modify: `tests/api-memberships-query.test.ts:308-350`, and 'a part
+  is the GET's joined part' (`:429-457`), a flip the spec misses
 - Modify: `tests/api-organization-query.test.ts:419-434`
 - Modify: `tests/invitation-pii-read-transaction.test.ts:333-376`
 - Test: `tests/adapters-members.test.ts` (pin 4)
@@ -716,8 +728,13 @@ samples.
       comment (`:329-350`) become "a member and an organization admin
       match a removed member's profile title". For each of the two
       tokens, `matchedIds(…, REMOVED, 'lighthouse keeper')` equals
-      `[w.zebulon.name]`. The comment reads: "The profile outlives its
+      `[w.zebulon.name]`. The organization admin's `'zebulon'` leg
+      (`:349`) stays. The comment reads: "The profile outlives its
       seat's removal, and the removed view joins it for every member."
+    - 'a part is the GET's joined part' (`:429-457`): the member's
+      listed part's expected body gains `profile: { title: 'Lighthouse
+      Keeper', department: 'Maritime', strengths: [] }`, the profile
+      the world writes for Zebulon (`:168`, through `human`, `:104-125`).
   - `tests/api-organization-query.test.ts:419-434` becomes "a member and
     an organization admin match a profile title alike".
     `matched(db, zebulon.token, 'lighthouse keeper')` and `matched(db,
@@ -740,7 +757,7 @@ samples.
     `profile` key. Review Focus 3 is red: no `profile` on Tony's Wayne
     part.
   - Run `api-memberships-query` and `api-organization-query`: red on
-    `[]`.
+    `[]`, and the joined part red on its missing `profile`.
   - Run `invitation-pii-read-transaction`: red, `assertJoined` under
     `['member']`.
   - Run `adapters-members` (filtered): red, `0` for `6`.
@@ -753,16 +770,16 @@ samples.
   git status --short web-app/api-documentation/
   ```
 
-  Expect these to change, each holding a human seat's joined
-  `profile`:
+  Expect these three to change, each holding a human seat's joined
+  `profile`, and no other file:
   - `samples/get/organizations/id/memberships.json`
   - `samples/get/organizations/id/invitations/membership-id.json`
   - `samples/query/organizations/id/memberships.json`
-  - `samples/query/organizations/id.json`, where its answer holds a
-    person
 
-  Each keeps `"caller": "member"`. Check with `grep -c '\\"profile\\"'`
-  on each.
+  `samples/query/organizations/id.json` does not change: its query,
+  `Customer`, matches no person. Each changed sample keeps `"caller":
+  "member"`. Check with `grep -c '\\"profile\\"'` on each. Then
+  `./bin/generate-api-documentation --check` exits 0.
 - [ ] **Step 5: Edit the documents.**
   - API.md `:466`: "…a person's profile title and department, read from
     the profile the join serves".
@@ -793,7 +810,7 @@ samples.
 - Modify: `SeatRemoval` literals, which gain `viewerIsOrganizationAdmin:
   true`:
   - `tests/presenter-member-detail.test.ts:177-179`, `:472-475`,
-    `:480-483`
+    `:480-483`, and Task 1's `{ removable: false, isSelf: false }`
   - `tests/members-detail-reduce.test.ts:63`
   - `tests/presenter-service-member-detail.test.ts:94-96`
 - Modify: 'seatRemovalOf mirrors the last-admin guard'
@@ -815,8 +832,8 @@ samples.
   - Render read mode for each of:
     - `makeHumanMember()` through `HumanMemberDetailPresenter`
     - this file's `makeAIMember()` through `AIMemberDetailPresenter`
-    - `makeServiceMember()` from `./member-fixtures.ts` through
-      `ServiceMemberDetailPresenter`
+    - `makeServiceMember('svc_1', 'CI bot')` from `./member-fixtures.ts`
+      (`:154-157`, id and name) through `ServiceMemberDetailPresenter`
   - Render each with each of two plain viewers:
     - `{ removable: true, isSelf: false, viewerIsOrganizationAdmin:
       false }`, a co-member's row
@@ -906,10 +923,14 @@ and `tests/browser/workbox-chat.test.ts:206-213` each hold one, and Task
 - Modify: `tests/browser/fixtures.ts`: `withMemberPage` beside
   `withAdminPage` (`:1113-1140`)
 - Modify: `tests/browser/workbox-box.test.ts`: delete its local
-  function, and call the fixture with `DATA_CAPTURE_MEMBER_EMAIL`
+  function (`:79-97`), and call the fixture with
+  `DATA_CAPTURE_MEMBER_EMAIL`. The local was the last user of
+  `TEST_COMMIT` (`:30`), `signIn` (`:35`), `startOrigin` (`:36`), and
+  `withTimeout` (`:41`), so those imports go.
 - Modify: `tests/browser/workbox-chat.test.ts`: delete its local
-  function, and call the fixture with `SECOND_EMAIL` (`:1884`, `:1988`).
-  `withPages` stays, since `:1634` signs in two.
+  function (`:206-213`), and call the fixture with `SECOND_EMAIL` at its
+  four calls (`:1884`, `:1988`, `:2134`, `:2409`). `withPages` stays,
+  since `:1634` signs in two, and with it the imports it uses.
 
 **Interfaces:**
 - Produces: `export async function withMemberPage(browser: Browser,
@@ -936,7 +957,8 @@ and `tests/browser/workbox-chat.test.ts:206-213` each hold one, and Task
 - Modify: `web-app/app/presenters/human-member-detail.ts`: the read body
   (`:285`) and the edit body (`:340`)
 - Modify: `web-app/app/presenters/member.ts:52-54`: the list row
-- Modify: `tests/member-fixtures.ts:125-141`: `makeRefusedHumanMember`
+- Modify: `tests/member-fixtures.ts:125-141`: `makeRefusedHumanMember`,
+  and a new `makeUnaddressedHumanMember` after it
 - Modify: `tests/presenter-members.test.ts:134-150`
 - Test: `tests/adapters-members-union.test.ts`,
   `tests/presenter-member-detail.test.ts`,
@@ -967,6 +989,11 @@ API.md, ARCHITECTURE.md, and TODO.md).
   - Its comment reads: "A co-member as a plain member's roster serves
     them: the PII read refused, the profile joined, and the name and
     the address the roster joins to the seat."
+  - Add `export function makeUnaddressedHumanMember(id: string, name:
+    string): HumanMember`. It is `makeRefusedHumanMember` with no
+    `invitee_email` on its membership: the roster joined a name and no
+    address. Its comment: "A co-member whose seat the roster joins a
+    name to and no address." Three test files use it (Step 2).
 - [ ] **Step 2: Write the failing tests.**
   - `tests/adapters-members-union.test.ts`: "humanMemberEmail reads the
     PII, else the roster, else nothing".
@@ -974,21 +1001,22 @@ API.md, ARCHITECTURE.md, and TODO.md).
       'u1@example.com' }`.
     - `makeRefusedHumanMember('hw_9', 'Lisa Wang')` gives `{ present:
       true, address: 'hw_9@example.com' }`.
-    - A refused member whose membership joins no `invitee_email` gives
-      `{ present: false }`.
+    - `makeUnaddressedHumanMember('hw_8', 'Ann Lee')` gives `{ present:
+      false }`.
   - Pin 6, `tests/presenter-member-detail.test.ts`: "a co-member's
     panel shows the roster's address where the PII read was refused".
     - `makeRefusedHumanMember('hw_9', 'Lisa Wang')` under
       `PLAIN_CO_MEMBER` matches `/hw_9@example\.com/`.
-    - The same member, its membership joining no address, shows
-      `DISPLAY_ABSENT` in the Email field and no address.
+    - `makeUnaddressedHumanMember('hw_8', 'Ann Lee')` under
+      `PLAIN_CO_MEMBER` shows `DISPLAY_ABSENT` in the Email field and no
+      `@example.com`.
   - Pin 6, `tests/presenter-members.test.ts`: the test at `:134` becomes
     "a co-member whose PII read was refused reads by the roster's name
     and address". It asserts `/hw_9@example\.com/` where it asserted
     `DISPLAY_ABSENT`. A new test, "a co-member the roster joined no
     address to reads the absence mark", asserts
-    `html.includes(DISPLAY_ABSENT)` for a refused member with no
-    `invitee_email`.
+    `html.includes(DISPLAY_ABSENT)` for `makeUnaddressedHumanMember(
+    'hw_8', 'Ann Lee')`.
   - Pin 9, `tests/browser/membership-profile.test.ts`: "a plain member
     opens a co-member and themselves". Use `withMemberPage(browser.get(),
     SECOND_EMAIL, …)`.
@@ -1070,20 +1098,36 @@ API.md, ARCHITECTURE.md, and TODO.md).
     (`:626`)
   - the "452 distinct" sentence (`:634`), to 454
 
-- [ ] **Step 1: Write G50 and G51** word for word from the spec (Feature
-  2, New pins, the walk), in the file's `- [ ] **Gnn**` form. G50 is "A
-  plain member reads a co-member", and G51 is "A plain member reads
-  themselves". Each ends in a `Pin:` line:
-  - G50: `tests/browser/membership-profile.test.ts` 'a plain member
-    opens a co-member and themselves';
-    `tests/presenter-member-detail.test.ts` 'a plain member's panel
-    offers no Edit and no Remove; an organization admin's offers both'
-    and 'a plain member's panel draws no Phone and no Bio for a
-    co-member'.
-  - G51: the same browser test; `tests/adapters-members.test.ts` 'a
-    plain member's palette features six members';
-    `tests/command-palette-search.test.ts` 'membershipToSearchItem shows
-    a matched member's title and department'.
+- [ ] **Step 1: Write G50 and G51** in the file's form, as G23a above
+  them is written. This is their text, wrapped to the file's width:
+
+  ```markdown
+  - [ ] **G50** A plain member reads a co-member. Sign in
+    as Sarah Chen and open Members. PASS: rows show title
+    badges and departments. Open Mike Thompson's row.
+    PASS: the panel shows his name, email, title,
+    department, and strengths; no Phone and no Bio
+    field; no Edit, no Remove.
+    Pin: `tests/browser/membership-profile.test.ts` 'a
+         plain member opens a co-member and themselves';
+         `tests/presenter-member-detail.test.ts` 'a plain
+         member's panel offers no Edit and no Remove; an
+         organization admin's offers both' and 'a plain
+         member's panel draws no Phone and no Bio for a
+         co-member'
+  - [ ] **G51** A plain member reads themselves. Still as
+    Sarah Chen, open her own row. PASS: her email, phone,
+    and bio show; no Edit, no Remove. Open the palette
+    with an empty query. PASS: it features people with
+    their title and department.
+    Pin: `tests/browser/membership-profile.test.ts` 'a
+         plain member opens a co-member and themselves';
+         `tests/adapters-members.test.ts` 'a plain
+         member's palette features six members';
+         `tests/command-palette-search.test.ts`
+         'membershipToSearchItem shows a matched member's
+         title and department'
+  ```
 - [ ] **Step 2: Update the three counts.**
 - [ ] **Step 3: Commit**, subject "Add the plain member walk cases".
 
@@ -1091,8 +1135,12 @@ API.md, ARCHITECTURE.md, and TODO.md).
 
 ### Task 12: State the whole-document rule
 
-The spec's call, which the operator is asked to confirm. It has a
-commit of its own, so it can be dropped alone.
+The operator's rule, in the operator's words, with record instances as
+the exception the operator named. The controller ruled on the wording,
+and the operator was told and did not object. The operator's
+confirmation that the rule belongs in `## A response is one unit` comes
+before Task 14's squash; until then the commit stands alone, so it can
+be dropped alone.
 
 **Files:**
 - Modify: `ARCHITECTURE.md` `## A response is one unit` (`:1418-1443`)
@@ -1100,15 +1148,16 @@ commit of its own, so it can be dropped alone.
 - [ ] **Step 1: Insert, after "the only place a body is ever
   transformed." and before "A list is whole responses":**
 
-  > Outside record instances, a document is served whole or not served.
-  > A record instance's values, projected by their read roles, are the
-  > exception the rule names (`projectedBody`,
-  > `api/served-response.ts:204-235`). A work order's event values are
-  > projected by the same roles (`keptEventValues`), an existing
-  > projection the operator has not ruled on. A read that serves part
-  > of another document departs from the rule.
+  > The operator's rule: "Outside of record instances, documents should
+  > served whole -- or not served." A record instance's values,
+  > projected by their read roles (`projectedBody`,
+  > `api/served-response.ts:204-235`), are the exception it names. A
+  > work order's event values are projected by the same roles
+  > (`keptEventValues`), an existing projection the operator has not
+  > ruled on.
 
-  Wrap it to the paragraph's own width.
+  Quote the operator's sentence exactly as written. Wrap the paragraph
+  to its neighbors' width.
 - [ ] **Step 2: Commit**, subject "State the whole-document rule".
 
 ---
@@ -1179,18 +1228,24 @@ commit of its own, so it can be dropped alone.
 
 ### Task 14: Squash and run the gates
 
-- [ ] **Step 1: Rebase** onto master if it moved: `git rebase master`.
-- [ ] **Step 2: Squash to two commits, one per feature.** The design
-  commit and the plan commit stay as they are.
+- [ ] **Step 1: Confirm Task 12.** The operator's confirmation of the
+  rule's placement in ARCHITECTURE.md is in hand. Without it, drop Task
+  12's commit before squashing, and report that.
+- [ ] **Step 2: Rebase** onto master if it moved: `git rebase master`.
+- [ ] **Step 3: Squash to two commits, one per feature.** Every commit
+  before Task 1's (the design, the plan, and its corrections) stays as
+  it is. The anchors are task subjects, which no other commit on the
+  branch carries. `T1` and `T2` are the squashing session's own
+  trailers.
 
   ```bash
   TIP=$(git rev-parse HEAD)
-  PLAN=$(git log --format=%H -1 --grep='^Plan the member profile read$')
-  F1=$(git log --format=%H -1 \
-      --grep='^Take the scores off the profile body$')
-  T1='Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
-  T2='Claude-Session: https://claude.ai/code/session_011JnmyBawLUaAv9b5NBHXAN'
-  ONE=$(git commit-tree "$F1^{tree}" -p "$PLAN" \
+  FIRST=$(git log --format=%H -1 master..HEAD \
+      --grep='^Remove the Working Styles card$')
+  OPEN=$(git log --format=%H -1 master..HEAD \
+      --grep='^Open the profile read to members$')
+  test -n "$FIRST" && test -n "$OPEN" || echo 'anchor missing'
+  ONE=$(git commit-tree "$OPEN~1^{tree}" -p "$FIRST^" \
       -m 'Remove Team Dimensions from the product' -m "$T1
   $T2")
   TWO=$(git commit-tree "$TIP^{tree}" -p "$ONE" \
@@ -1201,16 +1256,17 @@ commit of its own, so it can be dropped alone.
   git log --oneline master..HEAD
   ```
 
-  Expect an empty diff, and four commits: design, plan, and the two
-  features. `$TIP` stays in the reflog.
-- [ ] **Step 3: Layer 1.** Run `./bin/test validate`. Fix each red with
+  `$OPEN~1` is Task 3's commit, Feature 1's last. Expect no anchor
+  missing, an empty diff, and the commits before Task 1's followed by
+  the two features. `$TIP` stays in the reflog.
+- [ ] **Step 4: Layer 1.** Run `./bin/test validate`. Fix each red with
   `git commit --fixup <feature sha>`, then `git rebase --autosquash
   master`. Run again until green.
-- [ ] **Step 4: Layer 2.** Run `./bin/test validate browser`. Fix the
+- [ ] **Step 5: Layer 2.** Run `./bin/test validate browser`. Fix the
   same way.
-- [ ] **Step 5: The Postgres suite.** Run `./bin/test postgres`. It
+- [ ] **Step 6: The Postgres suite.** Run `./bin/test postgres`. It
   holds `pg-fence`'s profile fixture. It needs 127.0.0.1:5432 free.
-- [ ] **Step 6: Report** the branch name and its commits, and each
+- [ ] **Step 7: Report** the branch name and its commits, and each
   gate's last line. Then state the operator's step below. Do not run
   it.
 
@@ -1270,9 +1326,9 @@ site are the operator's to discard.
   - Pins: Feature 1's 1, 2, and 4 are Task 3, and its 3 is Task 1.
     Feature 2's 1–3 are Task 4, 4 is Task 5, 5 is Task 6, 8 is Task 7,
     6 and 9 are Task 9, and 7 is Task 10. The walk is Task 11.
-  - Tests that flip: Tasks 4 and 5, Task 9's fixture, and one the spec
-    did not list ('getHumanMember lets a member's 403 through', Task
-    4).
+  - Tests that flip: Tasks 4 and 5, Task 9's fixture, and two the spec
+    did not list ('getHumanMember lets a member's 403 through', Task 4;
+    'a part is the GET's joined part', Task 5).
   - Documents: API.md (Tasks 3, 4, 5), ARCHITECTURE.md (Tasks 4, 5,
     12), TEST-PLAN.md (Tasks 1, 4, 5, 11), the generated documentation
     (Tasks 3, 4, 5), and TODO.md (Task 13). SCHEMA.md, README.md, and
@@ -1286,11 +1342,18 @@ site are the operator's to discard.
   fn)`, and `PROFILE_ROUTE_PATTERN`.
 - **Where the spec and the tree differ.**
   - G49 is taken, so the walk cases are G50 and G51.
-  - 'getHumanMember lets a member's 403 through' flips in Task 4.
+  - 'getHumanMember lets a member's 403 through' flips in Task 4, and
+    'a part is the GET's joined part' in Task 5.
   - The browser member page has its third use, not its second.
   - The spec's Goals ask that no test name a team dimension. Pin 1
     sends the key as refused input, so that pin and Review Focus 1 hold
     it in their bodies and expected messages, and nowhere else.
+  - AA8's pin (`TEST-PLAN.md:997-998`) names the card too; Task 1 edits
+    it.
+  - A work order's event values are projected as a record instance's
+    are (`keptEventValues`). Task 12 states the operator's rule in the
+    operator's words and names that projection as one the operator has
+    not ruled on.
 - **Proportion.** 13 commits before the squash, two after, against the
   spec's "about eight … two after it". The extra commits are each a
   concern a reviewer could reject alone: the identity tests, the fixture
