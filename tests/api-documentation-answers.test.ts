@@ -485,3 +485,42 @@ Deno.test("the stream's room lists its own answers", () => {
         STREAM_FORBIDDEN_LINE,
     );
 });
+
+// The 403 line a request of `verb` at `pattern` states.
+function forbiddenLineOf(
+    verb: string,
+    pattern: string,
+): string | undefined {
+    const endpoint = endpointsOf(routes).find((candidate) =>
+        candidate.verb === verb
+        && routePatternOf(candidate.row) === pattern
+    );
+    if (endpoint === undefined) {
+        throw new Error('no ' + verb + ' at ' + pattern);
+    }
+    return answersFor(endpoint, undefined)
+        .find((rule) => rule.code === HTTP_FORBIDDEN)?.line;
+}
+
+const CLAIM_PATTERN = 'organizations/:id/work-orders/:id/claim';
+const WORK_ORDERS_PATTERN = 'organizations/:id/work-orders/';
+const CLAIM_SENTENCE = 'Or the work order is not assigned to you.';
+const CREATE_SENTENCE = 'Or the create claims a step not assigned'
+    + ' to you.';
+
+Deno.test("the claim's and the create's 403 name the assignment", () => {
+    assertEquals(
+        forbiddenLineOf('put', CLAIM_PATTERN)?.includes(CLAIM_SENTENCE),
+        true,
+    );
+    assertEquals(
+        forbiddenLineOf('post', WORK_ORDERS_PATTERN)
+            ?.includes(CREATE_SENTENCE),
+        true,
+    );
+    assertEquals(
+        forbiddenLineOf('delete', CLAIM_PATTERN)
+            ?.includes(CLAIM_SENTENCE),
+        false,
+    );
+});

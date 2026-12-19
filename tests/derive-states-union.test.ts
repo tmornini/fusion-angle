@@ -336,7 +336,7 @@ function workOrderBody(
             generateIdentifier(),
         ],
         stateEventAts: ats,
-        states: ['n-start', 'n-middle', 'active'],
+        states: ['n-start', 'n-middle', 'claimed'],
     };
 }
 

@@ -6,10 +6,11 @@ import { GET, GETCollection, POST } from './in-page-facade.ts';
 import { apiRequest, pairIdOf } from './http-fixtures.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
 import { memoryDbAdapter } from '../api/db-memory.ts';
-import { DEV_TOKEN } from './token-fixtures.ts';
+import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
 import {
     seedAdminSchema,
 } from './test-fixtures.ts';
+import { seedOrganizationMember } from './root-admin-fixture.ts';
 import {
     nowUtc,
     DEFAULT_LOCK_TIMEOUT,
@@ -352,3 +353,268 @@ Deno.test('a resent work-order create is 409', async () => {
         (await db.messagePairs.getAll()).length, before,
     );
 });
+
+Deno.test(
+    'a create with two births is born unclaimed',
+    async () => {
+        const db = await freshDb();
+        const body = {
+            ...createBody(),
+            stateEventIds: [EV_1, EV_2],
+            states: [NODE_START, NODE_MIDDLE],
+            stateEventAts: [
+                '2099-01-01T00:00:00.000000Z',
+                '2099-01-01T00:00:00.000001Z',
+            ],
+        };
+        const res = await handleRequest(
+            db, createRequest(body, generateIdentifier()),
+        );
+        assertStrictEquals(res.status, 201);
+        await res.body?.cancel();
+        const head = (await GET<Record<string, unknown>>(
+            db,
+            'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/'
+                + WO_ID,
+            DEV_TOKEN,
+            operationIdHeader())).body().toValue();
+        assertStrictEquals('claim' in head, false);
+        const events = await getWorkOrderEvents(
+            db, DEV_TOKEN, 'AjdvjuECVZEgZoFajaIEkg', WO_ID,
+        );
+        assertEquals(
+            events.map((row) => row.state),
+            [NODE_START, NODE_MIDDLE],
+        );
+    },
+);
+
+Deno.test(
+    'a third birth other than claimed is 400 and stores nothing',
+    async () => {
+        const db = await freshDb();
+        const body = {
+            ...createBody(),
+            states: [NODE_START, NODE_MIDDLE, 'claim_released'],
+        };
+        const res = await handleRequest(
+            db, createRequest(body, generateIdentifier()),
+        );
+        assertStrictEquals(res.status, 400);
+        await res.body?.cancel();
+        const get = await handleRequest(db, apiRequest({
+            method: 'GET',
+            path: '/organizations/AjdvjuECVZEgZoFajaIEkg'
+                + '/work-orders/' + WO_ID,
+            token: DEV_TOKEN,
+        }));
+        assertStrictEquals(get.status, 404);
+        await get.body?.cancel();
+    },
+);
+
+Deno.test('one birth or four is 400', async () => {
+    const base = createBody();
+    const ids = [EV_1, EV_2, EV_3, generateIdentifier()];
+    const ats = [
+        ...base.stateEventAts,
+        '2099-01-01T00:00:00.000003Z',
+    ];
+    const states = [NODE_START, NODE_MIDDLE, 'claimed', 'claimed'];
+    for (const count of [1, 4]) {
+        const db = await freshDb();
+        const res = await handleRequest(db, createRequest({
+            ...base,
+            stateEventIds: ids.slice(0, count),
+            stateEventAts: ats.slice(0, count),
+            states: states.slice(0, count),
+        }, generateIdentifier()));
+        assertStrictEquals(res.status, 400);
+        await res.body?.cancel();
+    }
+});
+
+// The create asks the claim's rule (shared/step-claimants.ts)
+// of the post-start step in the body's own graph, only when
+// the body carries the creator's claim. LISTED and UNLISTED
+// are both seated members, neither an organization admin;
+// the post-start step lists LISTED alone.
+const LISTED = generateIdentifier();
+const UNLISTED = generateIdentifier();
+const WORK_ORDER_PATH = '/organizations/AjdvjuECVZEgZoFajaIEkg'
+    + '/work-orders/' + WO_ID;
+
+async function seatedDb() {
+    const db = await freshDb();
+    await seedOrganizationMember(db, LISTED);
+    await seedOrganizationMember(db, UNLISTED);
+    return db;
+}
+
+// createBody, its post-start step listing exactly memberIds.
+function listedBody(
+    memberIds: readonly string[],
+): ReturnType<typeof createBody> {
+    const body = createBody();
+    const graph = flowGraph() as unknown as WorkOrderFlowGraph;
+    const nodes = graph.nodes.map((node) =>
+        node.id === NODE_MIDDLE
+            ? { ...node, memberIds: [...memberIds] }
+            : node
+    );
+    return {
+        ...body,
+        workOrder: {
+            ...body.workOrder,
+            flow_graph: { ...graph, nodes } as unknown as Record<
+                string, unknown
+            >,
+        },
+    };
+}
+
+// listedBody(LISTED) with its start and post-start births alone.
+function listedBodyBornUnclaimed(): ReturnType<typeof createBody> {
+    const body = listedBody([LISTED]);
+    return {
+        ...body,
+        stateEventIds: body.stateEventIds.slice(0, 2),
+        states: body.states.slice(0, 2),
+        stateEventAts: body.stateEventAts.slice(0, 2),
+    };
+}
+
+async function createAs(
+    db: Awaited<ReturnType<typeof freshDb>>,
+    creator: string,
+    body: Record<string, unknown>,
+): Promise<Response> {
+    return await handleRequest(db, apiRequest({
+        method: 'POST',
+        path: '/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/',
+        token: await organizationToken(creator),
+        body,
+        operationId: generateIdentifier(),
+    }));
+}
+
+async function workOrderReadStatus(
+    db: Awaited<ReturnType<typeof freshDb>>,
+): Promise<number> {
+    const get = await handleRequest(db, apiRequest({
+        method: 'GET', path: WORK_ORDER_PATH, token: DEV_TOKEN,
+    }));
+    await get.body?.cancel();
+    return get.status;
+}
+
+Deno.test(
+    'an unlisted creator sending three births is 403 and'
+    + ' stores nothing',
+    async () => {
+        const db = await seatedDb();
+        const before = (await db.messagePairs.getAll()).length;
+        const res = await createAs(db, UNLISTED, listedBody([LISTED]));
+        assertStrictEquals(res.status, 403);
+        assertEquals(await res.json(), {
+            error: 'work order is not assigned to you',
+        });
+        assertStrictEquals(await workOrderReadStatus(db), 404);
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'an unlisted creator sending two births creates unclaimed',
+    async () => {
+        const db = await seatedDb();
+        const res = await createAs(
+            db, UNLISTED, listedBodyBornUnclaimed(),
+        );
+        assertStrictEquals(res.status, 201);
+        const head: Record<string, unknown> = await res.json();
+        assertStrictEquals('claim' in head, false);
+        const read = await handleRequest(db, apiRequest({
+            method: 'GET', path: WORK_ORDER_PATH, token: DEV_TOKEN,
+        }));
+        await read.body?.cancel();
+        const tag = read.headers.get('etag');
+        if (tag === null) throw new Error('the head carried no ETag');
+        const at = nowUtc();
+        const claim = await handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: WORK_ORDER_PATH + '/claim',
+            token: await organizationToken(UNLISTED),
+            headers: { 'If-Match': tag },
+            body: {
+                claimEventId: generateIdentifier(),
+                claimAt: at,
+                expireEventId: generateIdentifier(),
+                expireAt: at,
+            },
+        }));
+        assertStrictEquals(claim.status, 403);
+        await claim.body?.cancel();
+        const listedClaim = await handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: WORK_ORDER_PATH + '/claim',
+            token: await organizationToken(LISTED),
+            headers: { 'If-Match': tag },
+            body: {
+                claimEventId: generateIdentifier(),
+                claimAt: at,
+                expireEventId: generateIdentifier(),
+                expireAt: at,
+            },
+        }));
+        assertStrictEquals(listedClaim.status, 200);
+        await listedClaim.body?.cancel();
+    },
+);
+
+Deno.test(
+    'a member who is not an organization admin may not be born'
+    + ' claiming a step that lists nobody',
+    async () => {
+        const db = await seatedDb();
+        const before = (await db.messagePairs.getAll()).length;
+        const res = await createAs(db, UNLISTED, listedBody([]));
+        assertStrictEquals(res.status, 403);
+        assertEquals(await res.json(), {
+            error: 'work order is not assigned to you',
+        });
+        assertStrictEquals(await workOrderReadStatus(db), 404);
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'a listed creator sending three births is born claimed',
+    async () => {
+        const db = await seatedDb();
+        const res = await createAs(db, LISTED, listedBody([LISTED]));
+        assertStrictEquals(res.status, 201);
+        const head: { claim: { member_id: string } } =
+            await res.json();
+        assertStrictEquals(head.claim.member_id, LISTED);
+    },
+);
+
+Deno.test(
+    'a refused creator resending the same create is 403 again',
+    async () => {
+        const db = await seatedDb();
+        const body = listedBody([LISTED]);
+        const first = await createAs(db, UNLISTED, body);
+        assertStrictEquals(first.status, 403);
+        await first.body?.cancel();
+        const second = await createAs(db, UNLISTED, body);
+        assertStrictEquals(second.status, 403);
+        await second.body?.cancel();
+        assertStrictEquals(await workOrderReadStatus(db), 404);
+    },
+);

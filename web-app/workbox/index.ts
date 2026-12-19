@@ -84,6 +84,10 @@ import {
     nextWorkOrder,
 } from '../app/workbox-next.ts';
 import { WorkOrderBox, type Mover } from './work-order-box.ts';
+import { claimantOf } from '../app/workbox-claimant.ts';
+import {
+    creationRefusalMessage,
+} from '../app/workbox-refusal.ts';
 import { getStepTimes } from '../app/workbox-step-times.ts';
 import { QUERY_TEXT_MAX_LENGTH } from
     '../../shared/search-match.ts';
@@ -411,7 +415,8 @@ function listsFrom(
     return buildInboxItems(
         rows.workOrders,
         rows.activeClaimsByWo,
-        requireCurrentMemberId(),
+        rows.currentMemberIds,
+        claimantOf(sessionContext()),
     );
 }
 
@@ -419,7 +424,8 @@ function matchedListsOf(rows: InboxRows): InboxLists {
     return partitionInboxItems(
         rows.workOrders,
         rows.activeClaimsByWo,
-        requireCurrentMemberId(),
+        rows.currentMemberIds,
+        claimantOf(sessionContext()),
     );
 }
 
@@ -548,7 +554,7 @@ async function showMatchedLists(
     try {
         all = inboxRows ?? await getInboxRows(ctx);
         rows = await queryInboxRows(
-            ctx, text, all.memberMap,
+            ctx, text, all.memberMap, all.currentMemberIds,
         );
     } catch (err) {
         if (sequence !== listsSequence) return;
@@ -874,10 +880,7 @@ async function createWorkOrderForFlow(
             'work order creation failed',
             'workbox', err,
         );
-        showToast(
-            'Failed to create work order',
-            'error',
-        );
+        showToast(creationRefusalMessage(err), 'error');
         return;
     }
     showToast(

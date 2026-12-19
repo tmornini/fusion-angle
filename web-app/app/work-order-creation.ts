@@ -6,6 +6,10 @@ import { getWorkOrderEntities } from
 import { getRecordForFlow } from
     '../../client/flow-records.ts';
 import {
+    currentMemberIdsOf,
+    getOrganizationSeats,
+} from '../../client/admin.ts';
+import {
     postWorkOrderCreation,
     type WorkOrderCreationInput,
 } from '../../client/work-orders-mutations.ts';
@@ -16,20 +20,24 @@ import {
 import { nextPosition } from './drag-reorder-positions.ts';
 import { generateIdentifier } from
     '../../shared/identifier.ts';
+import { claimantOf } from './workbox-claimant.ts';
 
 // A work order starts from a flow the app judges ready, at
 // the end of the list, bound to a fresh instance of the
-// record type its flow names: read all three, judge, place,
-// mint, then post.
+// record type its flow names, claimed by its creator where
+// the rule lets them claim its post-start step: read all
+// four, judge, place, mint, then post.
 export async function createWorkOrderFromFlow(
     ctx: RequestContext,
     input: WorkOrderCreationInput,
 ): Promise<void> {
-    const [flow, existing, recordTypeId] = await Promise.all([
-        getFlowWithGraph(ctx, input.flowId),
-        getWorkOrderEntities(ctx),
-        getRecordForFlow(ctx, input.flowId),
-    ]);
+    const [flow, existing, recordTypeId, seats] =
+        await Promise.all([
+            getFlowWithGraph(ctx, input.flowId),
+            getWorkOrderEntities(ctx),
+            getRecordForFlow(ctx, input.flowId),
+            getOrganizationSeats(ctx),
+        ]);
     const readiness = validateFlowForCreation(flow);
     if (!readiness.ready) {
         throw new Error(
@@ -52,5 +60,7 @@ export async function createWorkOrderFromFlow(
                 instanceId: generateIdentifier(),
                 recordTypeId,
             },
+        currentMemberIds: currentMemberIdsOf(seats),
+        claimant: claimantOf(ctx),
     });
 }

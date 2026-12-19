@@ -80,29 +80,6 @@ at the bottom of this section by preference. Their ranks
 stand, and `## Sequencing` still names "Operable → Two
 processes" as a dependency.
 
-- **Assigned workbox pool** — Available lists only
-  unclaimed or released work whose current node lists
-  this user. Today's workbox ships the org pool: every
-  unclaimed or released active work order, any node,
-  and hides others' live claims. This item replaces
-  that pool and the all-see-all "Processes" keeps on the
-  inbox (`ARCHITECTURE.md` workbox visibility;
-  TEST-PLAN WB20–WB22; `buildInboxItems` in
-  `web-app/app/presenters/workbox-inbox.ts`). My Work
-  in process stays this user's live claims. Consumed
-  by "Headless AI worker" (an AI seat's workbox is
-  then only the work assigned to that seat).
-  Layer 1 pin: a member not in the current node's
-  `memberIds` cannot claim that work order — PUT
-  `work-orders/:id/claim` is refused, and the claim
-  button that would call it does not land a claim.
-  Today's `postWorkOrderClaimOp`
-  (`api/routes.ts:1855`) checks a live hold only
-  (409 `work order is already claimed`); it does
-  not read the node's `memberIds`. Oracle: Tony
-  cannot claim a work order sitting on a node that
-  lists only Sarah; the row stays in available.
-  Rank: 2 · II · C1
 - **Chats** — a conversation on any document at
   `/…/:collection/:id/chat/` with as little ceremony as
   the plane allows: a message is a POST pair at that
@@ -133,11 +110,12 @@ processes" as a dependency.
   graph inside the same work order). Both graphs are
   directed and cyclic. Kept: the pair plane, the graph
   frozen into the work order at creation, the claim
-  alphabet, all-see-all. Each record and work order
-  carries a chat (consumes "Chats"). The brainstorm's
-  first questions: what the two nested kinds share,
-  and how a cycle across a sub-flow boundary
-  terminates. Flows keep an event walk
+  alphabet. Reads stay all-see-all while the workbox
+  pool is assigned (`shared/step-claimants.ts`). Each
+  record and work order carries a chat (consumes
+  "Chats"). The brainstorm's first questions: what the
+  two nested kinds share, and how a cycle across a
+  sub-flow boundary terminates. Flows keep an event walk
   (`documentLifecycleEvents`,
   `api/derive-documents.ts:184`, called at
   `api/derive-flows.ts:217`, `:250`, `:366`) and three
@@ -207,7 +185,12 @@ processes" as a dependency.
   any gap. Consumes "Chats" and "Processes".
   Includes: a roster seat naming an AI agent, which no
   pin holds today; FLOW-CANVAS.md's display-only AI
-  checkboxes (`## Members and attributes`).
+  checkboxes (`## Members and attributes`). Revisit
+  rule 3's `memberIds`-only count
+  (`shared/step-claimants.ts`) together with
+  readiness's (`validateFlowForCreation`): a step whose
+  only claimant is an AI seat is otherwise shared with
+  every organization admin.
   Rank: 3 · I · C3
 - **Unify the three member kinds**: human, AI agent,
   service.
@@ -1619,6 +1602,20 @@ measurement, and internal work.
   here, on whether a mailbox admits a format character,
   and a test that pins it either way.
   Rank: 2 · II · C1
+- A move needs the mover's live claim. The server moves
+  a work order without asking whether the caller holds
+  a claim (`postWorkOrderTransitionOp`,
+  `api/routes.ts:2273`), and a kept claim survives a
+  move onto a step where its holder may not claim
+  (`transitionedVersion`,
+  `api/work-order-version.ts`). The graph the rule
+  reads is the work order's own, which any member may
+  replace through the document PUT; the entry decides
+  whether that stays. Oracle: a member with no live
+  claim is refused a transition; a claim does not
+  outlive a move onto a step where its holder may not
+  claim.
+  Rank: 2 · II · C1
 - The per-process stream cap is shared by every tenant.
   `FA_NOTIFICATION_STREAMS_PER_PROCESS` counts every
   organization's streams together
@@ -1989,6 +1986,14 @@ measurement, and internal work.
   Oracle: every refusal of `POST authentication/token`
   carries a registered `error` code and its reason in
   the log alone
+  Rank: 2 · IV · C1
+- A work-order operation's refusals precede its 412.
+  Under RFC 9110 §13.2.1 a refusal the request would
+  meet without its preconditions answers whatever its
+  tag: the claim's 409 for another member's live hold,
+  and the binding's rebind 409 and instance 404
+  (`api/routes.ts:2453-2479`). Today a stale tag
+  answers 412 first.
   Rank: 2 · IV · C1
 - The bell is imprecise. A write on the identity plane
   rings the actor's fenced organization
@@ -4297,12 +4302,6 @@ measurement, and internal work.
     parameter carries no rendering test, unlike
     `RecordInstancesPresenter`'s; then Layer 2 for the
     live sequence
-  - Available listing a work order whatever its node's
-    members, an AI-only or a zero-member node included
-    (WB20, "any node") — Layer 1; `partitionInboxItems`
-    reads no node `memberIds`, so it holds by
-    construction, and no fixture in
-    `tests/workbox-inbox.test.ts` uses either node
   - "Archived by Me" listing work by the member who made
     the archive transition alone, whatever the node's
     members (WB21) — Layer 1; `partitionInboxItems`
@@ -5273,9 +5272,8 @@ measurement, and internal work.
   data that predates it
 - Operable → Table migrations (Operable builds the
   full check that "Table migrations" reuses)
-- Chats → Processes; Assigned workbox pool → Headless
-  AI worker; Chats and Processes → Headless AI worker.
-  Assigned workbox pool may land before Processes
+- Chats → Processes; Chats and Processes → Headless AI
+  worker
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
   before any multi-process deployment

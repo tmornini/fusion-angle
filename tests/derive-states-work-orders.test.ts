@@ -139,7 +139,14 @@ function workOrderFlowGraph(
     return {
         name: 'Lifecycle Fixture Flow',
         lockTimeout: lockTimeoutSeconds,
-        nodes: [], edges: [],
+        nodes: [N_START, N_MIDDLE].map((id) => ({
+            id, name: id,
+            positionX: 0, positionY: 0,
+            isCreate: false, isArchive: false,
+            memberIds: [ADMIN_A],
+            attributes: [], taskInstructions: '',
+        })),
+        edges: [],
     };
 }
 

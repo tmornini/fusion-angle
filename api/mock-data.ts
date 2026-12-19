@@ -149,6 +149,7 @@ import {
     defaultOrganizationSeedBody,
     memberPrimaryOrganization,
     seatOrganizationsOf,
+    seededMembershipTypeOf,
     seededOrganizationBody,
     formInvitationSeedInput,
 } from './mock-data/seed-message-pairs.ts';
@@ -435,9 +436,7 @@ export async function postMockDataLoad(
 // Seat types in Stark, as the fence hands a handler its
 // roles (api/api.ts).
 function starkRolesOf(identityId: Id): readonly string[] {
-    return identityId === 'XXZruirZyAOoRpNxaDnpSA'
-        ? ['admin']
-        : ['member'];
+    return [seededMembershipTypeOf(identityId)];
 }
 
 // The instance a seeded work order binds, through the live
@@ -621,10 +620,9 @@ async function postMockDataLoadIn(
             );
             return [
                 ...organizations.map((organization, n) => {
-                    const type = member.id
-                        === 'XXZruirZyAOoRpNxaDnpSA'
-                        ? 'admin' as const
-                        : 'member' as const;
+                    const type = seededMembershipTypeOf(
+                        member.id,
+                    );
                     const name = membershipNameOf(
                         organization, member.id,
                     );
@@ -1125,6 +1123,7 @@ async function postMockDataLoadIn(
                 seedMessagePairKey('work-orders', wo.id),
             ),
             STARK_ORGANIZATION,
+            starkRolesOf(trace[0]!.member_id),
         );
     }
 

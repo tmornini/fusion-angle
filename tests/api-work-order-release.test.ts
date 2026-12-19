@@ -88,7 +88,17 @@ function graphJson(): Record<string, unknown> {
     return {
         name: 'Flow One',
         lockTimeout: LOCK_TIMEOUT_SECONDS,
-        nodes: [],
+        nodes: [{
+            id: N_CREATE,
+            name: 'Work',
+            positionX: 0,
+            positionY: 0,
+            isCreate: false,
+            isArchive: false,
+            memberIds: ['XXZruirZyAOoRpNxaDnpSA', OTHER],
+            attributes: [],
+            taskInstructions: '',
+        }],
         edges: [],
     };
 }
@@ -259,6 +269,33 @@ Deno.test(
         );
         assert(released !== undefined);
         assertStrictEquals(released!.member_id, 'XXZruirZyAOoRpNxaDnpSA');
+    },
+);
+
+Deno.test(
+    'a member the step does not list releases another'
+    + ' member\'s live claim: release asks no claim rule',
+    async () => {
+        const db = await seededDb();
+        const unlisted = generateIdentifier();
+        await seedOrganizationMember(db, OTHER);
+        await seedOrganizationMember(db, unlisted);
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            await devToken(OTHER), await latched(db),
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(unlisted),
+            undefined, await ifMatch(db),
+        ));
+        assertStrictEquals(res.status, 200);
+        await res.body?.cancel();
+        const events = await claimEventsFor(db);
+        const released = events.find(
+            (ev) => ev.state === 'claim_released',
+        );
+        assert(released !== undefined);
+        assertStrictEquals(released.member_id, unlisted);
     },
 );
 

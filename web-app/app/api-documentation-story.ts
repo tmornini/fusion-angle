@@ -35,6 +35,7 @@ import {
     SEED_INSTANCE_ID,
     SEED_RECORD_TYPE_ID,
     seatSeedBody,
+    seededStarkMemberIds,
     seedSetFor,
     WO01_ID,
     WO01_REVIEW_EVENT_ID,
@@ -43,6 +44,8 @@ import {
     buildFlowWorkOrderJoins,
     buildWorkOrders,
 } from '../../api/mock-data/work-orders.ts';
+import { buildLeadToCloseWorkload } from
+    '../../api/mock-data/lead-to-close-flow.ts';
 import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
 import {
     PASSWORD_TICKETS_ROUTE,
@@ -60,6 +63,7 @@ import {
     routePatternOf,
 } from '../../api/route-surface.ts';
 import type { HttpVerb } from '../../api/route-surface.ts';
+import { buildFlowGraphDelta } from '../../api/flow-graph-diff.ts';
 import { membershipNameOf } from
     '../../shared/membership-name.ts';
 import { decodeAccessToken } from
@@ -67,7 +71,16 @@ import { decodeAccessToken } from
 import { generateIdentifier } from '../../shared/identifier.ts';
 import { generateSecret } from '../../shared/secret.ts';
 import { addUtcSeconds } from '../../shared/work-order-claims.ts';
-import { nowUtc } from '../../shared/types.ts';
+import {
+    nowUtc,
+    storedGraph,
+    storedWorkOrderFlowGraph,
+} from '../../shared/types.ts';
+import {
+    asStoredGraph,
+    asWorkOrderFlowGraph,
+} from '../../shared/flow-graph-body.ts';
+import { mayClaim } from '../../shared/step-claimants.ts';
 import type {
     ApiDocHeaderLine,
     ApiDocPathId,
@@ -1264,17 +1277,17 @@ function seededCreation(
     return () => seededCreateBodyOf(pattern, mintedOf);
 }
 
-// The named member's ids: itself when a string, each string
-// when an array of them, each `id` when an array of
+// The named member's strings: itself when a string, each
+// string when an array of them, each `id` when an array of
 // documents.
-function mintedAt(
+function stringsAt(
     body: Record<string, unknown>,
     key: string,
 ): readonly string[] {
     const value = body[key];
     if (typeof value === 'string') return [value];
     if (!Array.isArray(value)) {
-        throw new Error('the seed mints no ' + key);
+        throw new Error('the body holds no strings at ' + key);
     }
     return value.map((item: unknown) => {
         if (typeof item === 'string') return item;
@@ -1282,14 +1295,15 @@ function mintedAt(
             && 'id' in item && typeof item.id === 'string') {
             return item.id;
         }
-        throw new Error('the seed mints no id in ' + key);
+        throw new Error('the body holds no string or id in ' + key);
     });
 }
 
+// The ids the seed mints at the named members.
 function mintedAtEach(
     ...keys: readonly string[]
 ): (body: Record<string, unknown>) => readonly string[] {
-    return (body) => keys.flatMap((key) => mintedAt(body, key));
+    return (body) => keys.flatMap((key) => stringsAt(body, key));
 }
 
 // A copy of the value with each named id replaced, wherever
@@ -1365,11 +1379,13 @@ function seatedMember(organization: string): SeedHumanMember {
     );
 }
 
-// A work order the seed creates (buildWorkOrders()), named
-// by the case its seed comment gives it.
+// A work order the seed creates (buildWorkOrders() and the
+// Lead to Close workload), named by the case its seed
+// comment gives it.
 function seededWorkOrderId(id: string): string {
     return found(
-        buildWorkOrders().find((workOrder) => workOrder.id === id),
+        [...buildWorkOrders(), ...buildLeadToCloseWorkload().workOrders]
+            .find((workOrder) => workOrder.id === id),
         'work order ' + id,
     ).id;
 }
@@ -1378,9 +1394,10 @@ function seededWorkOrderId(id: string): string {
 // value, so a pure move leaves it.
 const DECIDING_WORK_ORDER_ID =
     seededWorkOrderId('FCEBEWzmelSFTOlqcZsbdQ');
-// At Data Capture under the story member's lapsed claim.
+// At Negotiation, which lists the story member, under
+// another member's lapsed birth claim.
 const LAPSED_CLAIM_WORK_ORDER_ID =
-    seededWorkOrderId('nTIlwHvYCLLpcgDPpZfJsw');
+    seededWorkOrderId('pJ3ifccWP7aUR3G66Wv8Dg');
 // The gate-violation case: at Data Capture, no instance
 // bound.
 const UNBOUND_WORK_ORDER_ID =
@@ -1819,6 +1836,110 @@ function claimRelease(workOrderId: string): WriteRecipe {
     };
 }
 
+// No seeded flow lists the story member at its post-start
+// step, so the seed's first create, posted as her, would be
+// born unclaimed. An organization admin first puts her on
+// that step's list in the story flow, and the create then
+// carries that graph and the claim birth the page sends
+// where the claim rule admits its creator. The seed's
+// create names no instance; the story flow joins the seed
+// record type by now, so the create requires one.
+async function listedClaimantCreate(
+    scene: WriteScene,
+): Promise<PlannedWrite | Unfilled> {
+    const path = await wholePathOf(scene);
+    if (path.kind === 'none') return path;
+    const seeded = seededCreateBodyOf(
+        WORK_ORDERS_COLLECTION,
+        mintedAtEach('id', 'flowWorkOrderId', 'stateEventIds'),
+    );
+    const states = stringsAt(seeded, 'states');
+    const step = found(states[1], 'post-start birth');
+    const flowBody = seededBodyAt(
+        FLOW_ITEM, [STARK_ORGANIZATION, STORY_FLOW_ID],
+    );
+    const seededGraph = asStoredGraph(flowBody['graph'], 'flow.graph');
+    const listed = {
+        nodes: seededGraph.nodes.map((node) => node.id === step
+            ? { ...node, memberIds: [...node.memberIds, STORY_MEMBER_ID] }
+            : node),
+        edges: seededGraph.edges,
+    };
+    if (!mayClaim(listed.nodes, step, seededStarkMemberIds(), {
+        identityId: STORY_MEMBER_ID,
+        isOrganizationAdmin: false,
+    })) {
+        throw new Error(
+            'the claim rule refuses ' + STORY_MEMBER_ID + ' at ' + step,
+        );
+    }
+    const { workOrder } = seeded;
+    if (typeof workOrder !== 'object' || workOrder === null
+        || !('flow_graph' in workOrder)) {
+        throw new Error('the seed creates no work order graph');
+    }
+    const flowTarget = targetOf(
+        ['organizations', STARK_ORGANIZATION, 'flows', STORY_FLOW_ID],
+    );
+    const flowHead = await successfulRead(
+        scene.stage, flowTarget, scene.cast.admin,
+    );
+    // The page's save (client/flow-mutations.ts): the
+    // 'updated' trio, the listed graph, and the delta from
+    // the seeded graph to it under one moment.
+    const listedAt = nowUtc();
+    const graphDelta = buildFlowGraphDelta(
+        seededGraph, listed, STORY_FLOW_ID, generateIdentifier, listedAt,
+    );
+    const ats = stringsAt(seeded, 'stateEventAts');
+    return {
+        kind: 'planned',
+        latch: UNLATCHED,
+        setup: [...path.setup, writeRequestOf(
+            'PUT', flowTarget, scene.cast.admin,
+            [[IF_MATCH, headerOf(flowHead.headers, ETAG)]],
+            {
+                ...flowBody,
+                state: 'updated',
+                state_at: listedAt,
+                state_event_id: generateIdentifier(),
+                graph: storedGraph(listed),
+                graphDelta,
+                revivals: [],
+            },
+        )],
+        request: writeRequestOf(
+            'POST', targetOf(path.values), scene.caller, [],
+            {
+                ...seeded,
+                workOrder: {
+                    ...workOrder,
+                    flow_graph: storedWorkOrderFlowGraph({
+                        ...asWorkOrderFlowGraph(
+                            workOrder.flow_graph,
+                            'workOrder.flow_graph',
+                        ),
+                        ...listed,
+                    }),
+                },
+                stateEventIds: [
+                    ...stringsAt(seeded, 'stateEventIds'),
+                    generateIdentifier(),
+                ],
+                stateEventAts: [
+                    ...ats, found(ats[1], 'post-start birth moment'),
+                ],
+                states: [...states, 'claimed'],
+                instance: {
+                    instance_id: generateIdentifier(),
+                    record_type_id: SEED_RECORD_TYPE_ID,
+                },
+            },
+        ),
+        pathIds: path.pathIds,
+    };
+}
+
 // The web app's service member creation
 // (client/service-members.ts): the seat and the service. A
 // person joins by invitation, never by this statement.
@@ -2220,7 +2341,7 @@ async function setupRecordTypeDelete(
     const created = seededCreateBodyOf(
         RECORD_TYPES_COLLECTION, mintedAtEach('id', 'attributes'),
     );
-    const [id] = mintedAt(created, 'id');
+    const [id] = stringsAt(created, 'id');
     const target = targetOf([...collection.values, id!]);
     return {
         kind: 'planned',
@@ -2374,19 +2495,7 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
         seededDocumentDelete],
     ['PUT ' + ACTUAL_SCORES, creatingPut(seededScoreBody)],
     ['PUT ' + BASELINE_SCORES, creatingPut(seededScoreBody)],
-    // The seed creates before any flow-record join, so its
-    // body names no instance. Its flow joins the seed record
-    // type by now, so the create requires an instance of it.
-    ['POST organizations/:id/work-orders/', posting(() => ({
-        ...seededCreateBodyOf(
-            'organizations/:id/work-orders/',
-            mintedAtEach('id', 'flowWorkOrderId', 'stateEventIds'),
-        ),
-        instance: {
-            instance_id: generateIdentifier(),
-            record_type_id: SEED_RECORD_TYPE_ID,
-        },
-    }))],
+    ['POST organizations/:id/work-orders/', listedClaimantCreate],
     ['PUT organizations/:id/services/:id', serviceEdit],
     ['PUT organizations/:id/work-orders/:id',
         latchedOperation('PUT', workOrderBody)],

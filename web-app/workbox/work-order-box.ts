@@ -25,9 +25,11 @@ import {
 } from '../app/error-helpers.ts';
 import { showToast } from '../app/toast.ts';
 import {
+    currentMemberIdsOf,
     deleteWorkOrderClaim,
     fieldValuesByEventFromHistory,
     getMemberMap,
+    getOrganizationSeats,
     getRecordAttributesByRecord,
     getRecordForWorkOrder,
     getRecordInstance,
@@ -46,15 +48,16 @@ import {
     type WorkOrder,
 } from '../../client/index.ts';
 import { sessionContext } from '../app/client.ts';
-import { stepIsMine } from '../app/workbox-next.ts';
+import { claimantOf } from '../app/workbox-claimant.ts';
+import { refusalMessage } from '../app/workbox-refusal.ts';
 import type {
     Id,
     Member,
     NodeAttribute,
 } from '../../shared/types.ts';
+import { mayClaim } from '../../shared/step-claimants.ts';
 import {
     RequestError,
-    HTTP_CONFLICT,
     HTTP_PRECONDITION_FAILED,
 } from '../../shared/http-errors.ts';
 import type { HttpMessage } from
@@ -65,9 +68,10 @@ const LOAD_FAILED =
 const REFRESH_FAILED = 'Work order detail refresh failed';
 
 // What the box reads for one work order: the presenter's
-// inputs, and the two heads its writes latch — the work
-// order's, and the bound instance's the form was filled
-// from (WB19a / WB19b).
+// inputs, the roster the rule judges its claim by, and the
+// two heads its writes latch — the work order's, and the
+// bound instance's the form was filled from (WB19a /
+// WB19b).
 type WorkOrderRead = {
     readonly workOrder: WorkOrder;
     readonly transitions: readonly TransitionEvent[];
@@ -75,6 +79,7 @@ type WorkOrderRead = {
         Id, readonly StateFieldValue[]
     >;
     readonly memberMap: Map<Id, Member>;
+    readonly currentMemberIds: ReadonlySet<Id>;
     readonly attributeMap: ReadonlyMap<
         string, RecordAttribute
     >;
@@ -374,6 +379,12 @@ export class WorkOrderBox {
             activeClaimOf(read.workOrder),
             read.memberMap,
             this.#memberId,
+            mayClaim(
+                read.workOrder.flowGraph.nodes,
+                read.workOrder.nodeId,
+                read.currentMemberIds,
+                claimantOf(sessionContext()),
+            ),
             read.attributeMap,
             read.instanceValues,
             read.binding,
@@ -570,7 +581,14 @@ export class WorkOrderBox {
         // A step that is mine shows afresh: the skeleton
         // leaves the old step nothing to press, and a read
         // that fails takes the failed state with Try Again.
-        if (stepIsMine(moved, this.#memberId)) {
+        if (
+            mayClaim(
+                moved.flowGraph.nodes,
+                moved.nodeId,
+                read.currentMemberIds,
+                claimantOf(sessionContext()),
+            )
+        ) {
             this.#read = null;
             void this.#show(moved.id, 'person');
             return;
@@ -631,20 +649,22 @@ export class WorkOrderBox {
     }
 }
 
-// Wave 1: the head, its versions, the members, and the
-// record, side by side; wave 2: the record's attributes
-// beside the bound instance's head. The present is the
-// head; the timeline is the versions' events in chain
-// order; live form values come from the instance.
+// Wave 1: the head, its versions, the members, the
+// accepted memberships, and the record, side by side;
+// wave 2: the record's attributes beside the bound
+// instance's head. The present is the head; the timeline
+// is the versions' events in chain order; live form values
+// come from the instance.
 async function readWorkOrder(
     ctx: RequestContext,
     id: string,
 ): Promise<WorkOrderRead> {
-    const [workOrder, versions, memberMap, recordId] =
+    const [workOrder, versions, memberMap, seats, recordId] =
         await Promise.all([
             getWorkOrder(ctx, id),
             getWorkOrderVersions(ctx, id),
             getMemberMap(ctx),
+            getOrganizationSeats(ctx),
             getRecordForWorkOrder(ctx, id),
         ]);
     const binding = bindingOf(workOrder);
@@ -665,6 +685,7 @@ async function readWorkOrder(
         fieldValuesByEvent:
             fieldValuesByEventFromHistory(events),
         memberMap,
+        currentMemberIds: currentMemberIdsOf(seats),
         attributeMap: new Map(
             attributes.map((a) => [a.id, a] as const),
         ),
@@ -698,18 +719,6 @@ function activeClaimOf(
             at: workOrder.claim.at,
         }
         : null;
-}
-
-function refusalMessage(
-    err: unknown,
-    releasing: boolean,
-): string {
-    if (err instanceof RequestError && err.status === HTTP_CONFLICT) {
-        return 'Someone else holds that work order';
-    }
-    return releasing
-        ? 'Failed to release work order'
-        : 'Failed to claim work order';
 }
 
 // A control that no longer shows what it was painted with.

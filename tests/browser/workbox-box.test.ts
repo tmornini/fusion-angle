@@ -4,6 +4,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { buildMembers } from '../../api/mock-data/members.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 import { SEED_RECORD_TYPE_ID } from
@@ -27,7 +29,6 @@ import { inPageContext } from '../in-page-facade.ts';
 import { organizationToken } from '../token-fixtures.ts';
 import {
     ADMIN_EMAIL,
-    SECOND_EMAIL,
     SHIFT,
     adminToken,
     stays,
@@ -51,6 +52,9 @@ const SUBMIT_EDGE_ID = 'JZJrLAteZStrqAvzZiamtA';
 const ONBOARDING_FLOW_ID = 'esKujtyQFYUJaVSXWwavzA';
 const COMPANY_NAME_ID = 'CPJmMPXRaBIiNdGBofUPVg';
 const CONTACT_EMAIL_ID = 'oeqelDVElwxHYWkWRVTCYw';
+// Marcus Johnson, the member besides the organization
+// admin whom Data Capture lists.
+const DATA_CAPTURE_MEMBER_EMAIL = seedAddress('marcus.johnson');
 const PHONE_WIDTH = 375;
 const PHONE_HEIGHT = 800;
 const BULK_CLAIM =
@@ -456,21 +460,35 @@ Deno.test(
     'a bulk claim skips a row another member took first',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
-            const sarah = memberOf(SECOND_EMAIL);
-            const sarahCtx = inPageContext(
+            const marcus = memberOf(DATA_CAPTURE_MEMBER_EMAIL);
+            const marcusCtx = inPageContext(
                 origin.db,
                 await organizationToken(
-                    sarah.id, STARK_ORGANIZATION,
+                    marcus.id, STARK_ORGANIZATION,
                 ),
             );
             await openWorkbox(page, origin);
-            const cards = await page.evaluate<string[]>(
-                `[...document.querySelectorAll(`
-                + `'#available-list [data-work-order-card]')]`
-                + `.map(c => c.dataset.workOrderCard)`,
+            const read = await page.evaluate<{
+                cards: string[], atDataCapture: string[],
+            }>(
+                `(() => {`
+                + `const all = [...document.querySelectorAll(`
+                + `'#available-list [data-work-order-card]')];`
+                + `return {`
+                + `cards: all.map(c => c.dataset.workOrderCard),`
+                + `atDataCapture: all.filter(c =>`
+                + ` c.querySelector('.badge-info')`
+                + `?.textContent.trim() === 'Data Capture')`
+                + `.map(c => c.dataset.workOrderCard)};})()`,
             );
-            const first = cards[0]!;
-            const taken = cards[1]!;
+            // A row Marcus may claim, and the row drawn just
+            // above it, so the range the bar holds is two.
+            const taken = read.atDataCapture[1];
+            assert(taken !== undefined, 'a second Data Capture row');
+            const above = read.cards.indexOf(taken) - 1;
+            assert(above >= 0, 'a card above the taken row');
+            const first = read.cards[above];
+            assert(first !== undefined, 'the card above');
             await openRow(page, first);
             const at = await page.center(
                 `${cardSelector(taken)} .list-detail-row-meta`,
@@ -483,10 +501,10 @@ Deno.test(
                 + `.getAnimations().length === 0`,
                 'the bar has arrived',
             );
-            // The lists were read before Sarah's claim, so
+            // The lists were read before Marcus's claim, so
             // the bar's PUT names a stale tag: 412.
             await putWorkOrderClaim(
-                sarahCtx, await workOrderOf(sarahCtx, taken),
+                marcusCtx, await workOrderOf(marcusCtx, taken),
             );
             await page.click(BULK_CLAIM);
             assert(await page.until<boolean>(
@@ -505,22 +523,22 @@ Deno.test(
     'a claim another member took leaves no button',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
-            const sarah = memberOf(SECOND_EMAIL);
-            const sarahCtx = inPageContext(
+            const marcus = memberOf(DATA_CAPTURE_MEMBER_EMAIL);
+            const marcusCtx = inPageContext(
                 origin.db,
                 await organizationToken(
-                    sarah.id, STARK_ORGANIZATION,
+                    marcus.id, STARK_ORGANIZATION,
                 ),
             );
             await openWorkbox(page, origin);
             await openRow(page, DATA_CAPTURE);
-            // The box latched the head from before Sarah's
-            // claim, so its PUT names a stale tag: 412. Her
+            // The box latched the head from before Marcus's
+            // claim, so its PUT names a stale tag: 412. His
             // claim rings no page, or the box would re-read.
             await origin.withBellMuted(async () => {
                 await putWorkOrderClaim(
-                    sarahCtx,
-                    await workOrderOf(sarahCtx, DATA_CAPTURE),
+                    marcusCtx,
+                    await workOrderOf(marcusCtx, DATA_CAPTURE),
                 );
             });
             await page.click('#work-order-claim-btn');
@@ -533,7 +551,7 @@ Deno.test(
             assert(await page.until<boolean>(
                 `document.getElementById('work-order-claim')`
                 + `?.textContent.includes(${
-                    JSON.stringify('Claimed by ' + sarah.name)
+                    JSON.stringify('Claimed by ' + marcus.name)
                 }) === true`
                 + ` && document.getElementById(`
                 + `'work-order-claim-btn') === null`,
@@ -685,26 +703,26 @@ Deno.test(
     'a refused claim hands focus back to the button',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
-            const sarah = memberOf(SECOND_EMAIL);
-            const sarahCtx = inPageContext(
+            const marcus = memberOf(DATA_CAPTURE_MEMBER_EMAIL);
+            const marcusCtx = inPageContext(
                 origin.db,
                 await organizationToken(
-                    sarah.id, STARK_ORGANIZATION,
+                    marcus.id, STARK_ORGANIZATION,
                 ),
             );
             await openWorkbox(page, origin);
             await openRow(page, DATA_CAPTURE);
-            // Sarah claims and releases after the box read:
+            // Marcus claims and releases after the box read:
             // the head it latches is stale, so its PUT
             // answers 412, and the re-read offers the
-            // button again. Her writes ring no page, or the
+            // button again. His writes ring no page, or the
             // box would re-read before the click.
             await origin.withBellMuted(async () => {
                 const held = await putWorkOrderClaim(
-                    sarahCtx,
-                    await workOrderOf(sarahCtx, DATA_CAPTURE),
+                    marcusCtx,
+                    await workOrderOf(marcusCtx, DATA_CAPTURE),
                 );
-                await deleteWorkOrderClaim(sarahCtx, held);
+                await deleteWorkOrderClaim(marcusCtx, held);
             });
             await page.evaluate(
                 `document.getElementById(`
@@ -862,20 +880,20 @@ Deno.test('a pills repaint keeps the page where it is', async () => {
     });
 });
 
-// Sarah claims and releases after the box read: the head
-// the box latches is stale, so its claim answers 412. Her
+// Marcus claims and releases after the box read: the head
+// the box latches is stale, so its claim answers 412. His
 // writes ring no page, or the box would re-read.
 async function staleTheBoxHead(origin: Origin): Promise<void> {
-    const sarah = memberOf(SECOND_EMAIL);
-    const sarahCtx = inPageContext(
+    const marcus = memberOf(DATA_CAPTURE_MEMBER_EMAIL);
+    const marcusCtx = inPageContext(
         origin.db,
-        await organizationToken(sarah.id, STARK_ORGANIZATION),
+        await organizationToken(marcus.id, STARK_ORGANIZATION),
     );
     await origin.withBellMuted(async () => {
         const held = await putWorkOrderClaim(
-            sarahCtx, await workOrderOf(sarahCtx, DATA_CAPTURE),
+            marcusCtx, await workOrderOf(marcusCtx, DATA_CAPTURE),
         );
-        await deleteWorkOrderClaim(sarahCtx, held);
+        await deleteWorkOrderClaim(marcusCtx, held);
     });
 }
 

@@ -362,12 +362,19 @@ function flowBody(organization: string) {
     };
 }
 
-function workOrderBody(organization: string) {
+function workOrderBody(organization: string, identity: string) {
     return {
         organization_id: organization,
         flow_graph: {
             flowId: 'f', name: 'f', lockTimeout: 0,
-            nodes: [], edges: [],
+            nodes: [{
+                id: WO_CREATE_NODE, name: 'n',
+                positionX: 0, positionY: 0,
+                isCreate: false, isArchive: false,
+                memberIds: [identity],
+                attributes: [], taskInstructions: '',
+            }],
+            edges: [],
         },
         position: 0,
     };
@@ -546,7 +553,7 @@ async function seedChain(
     const {
         organization_id: _woOrganizationId,
         ...woFields
-    } = workOrderBody(organization);
+    } = workOrderBody(organization, identity);
     const woToken = await organizationToken(identity, organization);
     await seedCreatedWorkOrder(db, {
         organization,

@@ -3360,17 +3360,20 @@ const WORK_ORDER_CREATE_OPTIONAL_KEYS: readonly string[] = [
 ];
 
 // The HTTP-body gate for POST /work-orders: the work order,
-// its flow_work_orders join, and THREE initial state events
-// (start, post-start, claimed), written atomically. The
-// facet fields are NOT validated here: the route gates
+// its flow_work_orders join, and its initial state events,
+// written atomically: two births (start, post-start), or
+// those and a third, the creator's claim, whose state must
+// be 'claimed'. The body decides which; the route's rule
+// may refuse the third. The facet fields are NOT validated
+// here: the route gates
 // them through validateWorkOrderDocumentBody and stamps
 // organization_id from the verified token (so the body
 // OMITS organization_id), and gates the join through
-// validateFlowWorkOrderEntity. The three event ids and
-// states ride parallel arrays, applied IN ORDER; authorship of
+// validateFlowWorkOrderEntity. The event ids and states
+// ride parallel arrays, applied IN ORDER; authorship of
 // every event is stamped from the verified caller in the route,
-// never the body. The arrays must be equal length and exactly
-// three — the create's fixed event count. `instance` is
+// never the body. The arrays must be equal length and two
+// or three long. `instance` is
 // optional here and carries the binding body's two ids;
 // the route judges it against the flow's record joins.
 export function validateWorkOrderCreateBody(
@@ -3440,17 +3443,23 @@ export function validateWorkOrderCreateBody(
         return state;
     });
     if (
-        stateEventIds.length !== 3
-        || stateEventAts.length !== 3
-        || states.length !== 3
+        (stateEventIds.length !== 2 && stateEventIds.length !== 3)
+        || stateEventAts.length !== stateEventIds.length
+        || states.length !== stateEventIds.length
     ) {
         throw new ValidationError(
-            'WorkOrderCreateBody expects exactly three'
-            + ' state events'
+            'WorkOrderCreateBody expects two or three state'
+            + ' events'
             + ' (stateEventIds + stateEventAts + states),'
             + ' got ' + stateEventIds.length + ' ids, '
             + stateEventAts.length + ' ats, and '
             + states.length + ' states',
+        );
+    }
+    if (states.length === 3 && states[2] !== 'claimed') {
+        throw new ValidationError(
+            "WorkOrderCreateBody.states[2] must be 'claimed',"
+            + ' got ' + states[2],
         );
     }
     const instance: WorkOrderCreateInstance = 'instance' in body

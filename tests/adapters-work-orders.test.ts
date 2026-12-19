@@ -33,6 +33,11 @@ import {
     createWorkOrderFromFlow,
 } from
 '../web-app/app/work-order-creation.ts';
+import { claimantOf } from '../web-app/app/workbox-claimant.ts';
+import {
+    currentMemberIdsOf,
+    getOrganizationSeats,
+} from '../client/admin.ts';
 import {
     putRecordInstance,
     getRecordInstance,
@@ -609,6 +614,10 @@ Deno.test(
             ),
             position: 42,
             instance: { kind: 'none' },
+            currentMemberIds: currentMemberIdsOf(
+                await getOrganizationSeats(ctx),
+            ),
+            claimant: claimantOf(ctx),
         });
         assertStrictEquals(
             (await getWorkOrder(ctx, ids.workOrderId)).position,
@@ -643,6 +652,84 @@ Deno.test(
         assertStrictEquals(middle!.name, 'Doing work');
         assertNotStrictEquals(middle!.name, 'EDITED');
         assertStrictEquals('flowId' in wo.flowGraph, false);
+    },
+);
+
+// Two seated members, neither an organization admin: the
+// post-start step lists the first and not the second.
+const LISTED = 'MQFcPtrZPIGjMCRAXtZUnA';
+const UNLISTED = 'RPzLGrWcstxLaHoBcViPLQ';
+
+async function setupListedFlow(
+    listed: string,
+): Promise<MemoryDbAdapter> {
+    const { db } = await setupDb();
+    await seedHumanMember(db, LISTED, 'Listed Member');
+    await seedHumanMember(db, UNLISTED, 'Unlisted Member');
+    const graph = buildLinearGraph();
+    graph.nodes[1] = buildNode(
+        MIDDLE_NODE, 'Doing work', { memberIds: [listed] },
+    );
+    await seedFlow(db, 'ZOousbbnzpqlxJExVAruYQ', graph);
+    return db;
+}
+
+Deno.test(
+    'a create claims for a creator the post-start step'
+    + ' lists',
+    async () => {
+        const db = await setupListedFlow(LISTED);
+        const ctx = inPageContext(
+            db, await organizationToken(LISTED),
+        );
+        const woId = await createWorkOrder(
+            ctx, 'ZOousbbnzpqlxJExVAruYQ',
+        );
+        const wo = await getWorkOrder(ctx, woId);
+        assert(isClaimedAndUnlapsed(wo.claim));
+        assertStrictEquals(wo.claim.memberId, LISTED);
+    },
+);
+
+Deno.test(
+    'a create by a creator the rule refuses is born'
+    + ' unclaimed',
+    async () => {
+        const db = await setupListedFlow(LISTED);
+        const token = await organizationToken(UNLISTED);
+        const ctx = inPageContext(db, token);
+        const woId = await createWorkOrder(
+            ctx, 'ZOousbbnzpqlxJExVAruYQ',
+        );
+        const wo = await getWorkOrder(ctx, woId);
+        assertStrictEquals(isClaimedAndUnlapsed(wo.claim), false);
+        const events = await getWorkOrderEvents(
+            db, token, 'AjdvjuECVZEgZoFajaIEkg', woId,
+        );
+        assertEquals(
+            events.map((e) => e.state),
+            [START_NODE, MIDDLE_NODE],
+        );
+    },
+);
+
+// An id no one has accepted a membership for.
+const UNSEATED = 'ZtXQmGdWfv0q4xqEYD3dQw';
+
+Deno.test(
+    'a create by an organization admin at a step that'
+    + ' lists no current member is born claimed by them',
+    async () => {
+        const db = await setupListedFlow(UNSEATED);
+        const ctx = inPageContext(db, await organizationToken());
+        const woId = await createWorkOrder(
+            ctx, 'ZOousbbnzpqlxJExVAruYQ',
+        );
+        const wo = await getWorkOrder(ctx, woId);
+        assert(isClaimedAndUnlapsed(wo.claim));
+        assertStrictEquals(
+            wo.claim.memberId, 'XXZruirZyAOoRpNxaDnpSA',
+        );
     },
 );
 

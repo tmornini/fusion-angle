@@ -372,6 +372,50 @@ Deno.test('every write replays on its own copy or says why',
         assertEquals(await baseStateOf(stage, cast), before);
     });
 
+// A JSON document's named member.
+function memberOf(document: unknown, name: string): unknown {
+    if (typeof document !== 'object' || document === null) {
+        throw new Error('no document holds ' + name);
+    }
+    return Object.getOwnPropertyDescriptor(document, name)?.value;
+}
+
+Deno.test('the work-order create sample is born claimed by a'
+    + ' creator its post-start step lists', async () => {
+    const stage = await openReplayStage();
+    const cast = await castOf(stage);
+    const hash = 'post/organizations/id/work-orders';
+    const plan = await planWrite(endpointAt(hash), cast, stage);
+    if (plan.kind !== 'replay') {
+        throw new Error(hash + ' has no replay: ' + plan.reason);
+    }
+    const exchange = await replayed(stage, hash, plan);
+    const body: unknown = JSON.parse(exchange.request.body);
+    const states = memberOf(body, 'states');
+    if (!Array.isArray(states)) throw new Error('no states');
+    assertEquals(states.length === 3, true);
+    assertEquals(states[2] === 'claimed', true);
+    const nodes = memberOf(
+        memberOf(memberOf(body, 'workOrder'), 'flow_graph'), 'nodes',
+    );
+    if (!Array.isArray(nodes)) throw new Error('no nodes');
+    const node: unknown = nodes.find(
+        (held: unknown) => memberOf(held, 'id') === states[1],
+    );
+    const memberIds = memberOf(node, 'memberIds');
+    assertEquals(
+        Array.isArray(memberIds)
+            && memberIds.includes(cast.member.identityId),
+        true,
+    );
+    const head: unknown = JSON.parse(exchange.response.body);
+    assertEquals(
+        memberOf(memberOf(head, 'claim'), 'member_id')
+            === cast.member.identityId,
+        true,
+    );
+});
+
 Deno.test('a plan with no sample gives its NO_SAMPLE entry',
     async () => {
         const stage = await openReplayStage();
