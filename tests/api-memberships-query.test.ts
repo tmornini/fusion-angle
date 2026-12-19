@@ -305,46 +305,37 @@ Deno.test('a deleted member\'s email does not match', async () => {
     await res.body?.cancel();
 });
 
-Deno.test('a member cannot match a profile title; an admin can',
-async () => {
+Deno.test('a member and an organization admin match a profile'
++ ' title alike', async () => {
     const w = await world();
-    const hidden = await query(
-        w.db, w.reader.token, MEMBERSHIPS,
-        { q: 'lighthouse keeper' },
-    );
-    assertStrictEquals(hidden.status, 204);
-    await hidden.body?.cancel();
-    assertEquals(
-        await matchedIds(
-            w.db, w.admin, MEMBERSHIPS, 'lighthouse keeper',
-        ),
-        [w.zebulon.name],
-    );
-    assertEquals(
-        await matchedIds(w.db, w.admin, MEMBERSHIPS, 'maritime'),
-        [w.zebulon.name],
-    );
+    for (const token of [w.reader.token, w.admin]) {
+        assertEquals(
+            await matchedIds(
+                w.db, token, MEMBERSHIPS, 'lighthouse keeper',
+            ),
+            [w.zebulon.name],
+        );
+        assertEquals(
+            await matchedIds(w.db, token, MEMBERSHIPS, 'maritime'),
+            [w.zebulon.name],
+        );
+    }
 });
 
 // The profile outlives its seat's removal, and the removed
-// view joins it for an organization admin alone: an
-// organization admin matches a former member's title, a
-// member does not.
-Deno.test('an admin matches a removed member\'s profile title',
-async () => {
+// view joins it for every member.
+Deno.test('a member and an organization admin match a removed'
++ ' member\'s profile title', async () => {
     const w = await world();
     await removed(w.db, w.admin, w.zebulon.name);
-    assertEquals(
-        await matchedIds(
-            w.db, w.admin, REMOVED, 'lighthouse keeper',
-        ),
-        [w.zebulon.name],
-    );
-    const hidden = await query(
-        w.db, w.reader.token, REMOVED, { q: 'lighthouse keeper' },
-    );
-    assertStrictEquals(hidden.status, 204);
-    await hidden.body?.cancel();
+    for (const token of [w.reader.token, w.admin]) {
+        assertEquals(
+            await matchedIds(
+                w.db, token, REMOVED, 'lighthouse keeper',
+            ),
+            [w.zebulon.name],
+        );
+    }
     assertEquals(
         await matchedIds(w.db, w.admin, REMOVED, 'zebulon'),
         [w.zebulon.name],
@@ -454,6 +445,11 @@ Deno.test('a part is the GET\'s joined part', async () => {
             identity_pii: 'held',
             invitee_name: 'Zebulon Quartermaine',
             invitee_email: 'zebulon@example.com',
+            profile: {
+                title: 'Lighthouse Keeper',
+                department: 'Maritime',
+                strengths: [],
+            },
         },
     );
     assertEquals(

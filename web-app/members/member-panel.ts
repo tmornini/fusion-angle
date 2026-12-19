@@ -71,8 +71,11 @@ import {
     subscribeServiceMemberChanges,
     getAdminSeatIds,
     postMembershipRemoval,
+    activeOrganization,
     type RequestContext,
 } from '../../client/index.ts';
+import { projectClaimRolesForOrganization } from
+    '../../api/authorization.ts';
 import { subscribeToAny } from '../../client/channels.ts';
 import { sessionContext } from '../app/client.ts';
 import {
@@ -294,6 +297,17 @@ async function withSeats(
     return { read, adminSeatIds };
 }
 
+// Whether the viewer is an organization admin. The roles are
+// the token's, projected onto the active organization: the
+// server reads the same roles from the same token, so the
+// page and the gate judge one viewer.
+function viewerIsOrganizationAdmin(ctx: RequestContext): boolean {
+    return projectClaimRolesForOrganization(
+        ctx.identity.roles,
+        activeOrganization(ctx),
+    ).includes('admin');
+}
+
 // The events are bound once, to the panel no repaint
 // replaces.
 export function initMemberPanel(
@@ -357,6 +371,7 @@ export async function openMember(id: string): Promise<void> {
             }
             removal = seatRemovalOf(
                 load.adminSeatIds, id, ctx.identity.id,
+                viewerIsOrganizationAdmin(ctx),
             );
             state = reduceSave(load.read);
             buildPresenter().renderShell(next);
@@ -475,6 +490,7 @@ async function reloadMember(): Promise<void> {
     if (load === null || !rings?.mayTake()) return;
     removal = seatRemovalOf(
         load.adminSeatIds, id, ctx.identity.id,
+        viewerIsOrganizationAdmin(ctx),
     );
     state = reduceRefresh(state, load.read);
     rings.paint(() => {
@@ -521,6 +537,7 @@ async function showSaved(
             fresh.adminSeatIds,
             fresh.read.member.idForLink(),
             ctx.identity.id,
+            viewerIsOrganizationAdmin(ctx),
         );
         state = reduceSave(fresh.read);
         rerender();

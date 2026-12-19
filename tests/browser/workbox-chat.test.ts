@@ -49,6 +49,7 @@ import {
     useBrowser,
     withAdminPage,
     withHeldRequests,
+    withMemberPage,
     withTimeout,
     type Origin,
     type Page,
@@ -201,15 +202,6 @@ async function withPages(
             }
         }
     })(), 'withPages');
-}
-
-// The second identity's page: a plain member's.
-async function withMemberPage(
-    fn: (page: Page, origin: Origin) => Promise<void>,
-): Promise<void> {
-    await withPages(
-        [SECOND_EMAIL], (pages, origin) => fn(pages[0]!, origin),
-    );
 }
 
 // A chat request the page sent, with the status the origin
@@ -1881,94 +1873,97 @@ Deno.test(
     'an edit refused 403 or 410 keeps its text with Save'
     + ' disabled',
     async () => {
-        await withMemberPage(async (page, origin) => {
-            await recordingChatWrites(page, async (writes) => {
-                const adminCtx = await adminContext(origin);
-                const sarahCtx = await memberContext(origin);
-                const adminName = memberOf(ADMIN_EMAIL).name;
-                const rewritten = await sendMessage(
-                    sarahCtx, 'To be rewritten',
-                );
-                const removed = await sendMessage(
-                    sarahCtx, 'To be deleted',
-                );
-                await openChat(page, origin);
-                // 403: an organization admin rewrote it since.
-                // Her page hears no ring of it, so the read
-                // Cancel paints is the one the refusal owes.
-                await press(page, rowOf(rewritten) + ' ' + EDIT_OPEN);
-                await page.waitFor(EDIT_FIELD);
-                await fill(page, EDIT_FIELD, 'My second thoughts');
-                await origin.withBellMuted(async () => {
-                    await editMessage(
-                        adminCtx, rewritten, 'Rewritten',
+        await withMemberPage(
+            browser.get(), SECOND_EMAIL,
+            async (page, origin) => {
+                await recordingChatWrites(page, async (writes) => {
+                    const adminCtx = await adminContext(origin);
+                    const sarahCtx = await memberContext(origin);
+                    const adminName = memberOf(ADMIN_EMAIL).name;
+                    const rewritten = await sendMessage(
+                        sarahCtx, 'To be rewritten',
                     );
+                    const removed = await sendMessage(
+                        sarahCtx, 'To be deleted',
+                    );
+                    await openChat(page, origin);
+                    // 403: an organization admin rewrote it since.
+                    // Her page hears no ring of it, so the read
+                    // Cancel paints is the one the refusal owes.
+                    await press(page, rowOf(rewritten) + ' ' + EDIT_OPEN);
+                    await page.waitFor(EDIT_FIELD);
+                    await fill(page, EDIT_FIELD, 'My second thoughts');
+                    await origin.withBellMuted(async () => {
+                        await editMessage(
+                            adminCtx, rewritten, 'Rewritten',
+                        );
+                    });
+                    await press(page, SAVE);
+                    const forbidden = await answerTo(writes, 0);
+                    assertEquals(
+                        [forbidden.id, forbidden.status],
+                        [rewritten, HTTP_FORBIDDEN],
+                    );
+                    await page.until(
+                        toastSays('Forbidden'), 'the 403 told',
+                    );
+                    await page.until(
+                        `${q(SAVE)}?.disabled === true`
+                        + ` && ${q(CANCEL)}?.disabled === false`,
+                        'Save disabled, Cancel offered',
+                    );
+                    const editHolds = `${q(EDIT_FIELD)}?.value`;
+                    assertStrictEquals(
+                        await page.evaluate<string>(editHolds),
+                        'My second thoughts',
+                    );
+                    await stays(page, editHolds, BELL_SETTLE_MS);
+                    assert(await page.evaluate<boolean>(
+                        `${q(SAVE)}.disabled`,
+                    ));
+                    await press(page, CANCEL);
+                    await page.until(
+                        `${nameOn(rewritten)} === ${
+                            JSON.stringify(adminName)}`
+                        + ` && ${textOn(rewritten)} === 'Rewritten'`
+                        + ` && ${offersWrites(rewritten, false)}`,
+                        'the chat as it now is, after the 403',
+                    );
+                    // 410: an organization admin deleted it since.
+                    await press(page, rowOf(removed) + ' ' + EDIT_OPEN);
+                    await page.waitFor(EDIT_FIELD);
+                    await fill(page, EDIT_FIELD, 'Too late');
+                    await origin.withBellMuted(async () => {
+                        await deleteMessage(adminCtx, removed);
+                    });
+                    await press(page, SAVE);
+                    const gone = await answerTo(writes, 1);
+                    assertEquals(
+                        [gone.id, gone.status], [removed, HTTP_GONE],
+                    );
+                    await page.until(toastSays('Gone'), 'the 410 told');
+                    await page.until(
+                        `${q(SAVE)}?.disabled === true`
+                        + ` && ${q(CANCEL)}?.disabled === false`,
+                        'Save disabled, Cancel offered',
+                    );
+                    assertStrictEquals(
+                        await page.evaluate<string>(editHolds),
+                        'Too late',
+                    );
+                    await stays(page, editHolds, BELL_SETTLE_MS);
+                    assert(await page.evaluate<boolean>(
+                        `${q(SAVE)}.disabled`,
+                    ));
+                    await press(page, CANCEL);
+                    await page.until(
+                        chatShows(['Rewritten']),
+                        'the chat as it now is, after the 410',
+                    );
+                    assertStrictEquals(writes.length, 2);
                 });
-                await press(page, SAVE);
-                const forbidden = await answerTo(writes, 0);
-                assertEquals(
-                    [forbidden.id, forbidden.status],
-                    [rewritten, HTTP_FORBIDDEN],
-                );
-                await page.until(
-                    toastSays('Forbidden'), 'the 403 told',
-                );
-                await page.until(
-                    `${q(SAVE)}?.disabled === true`
-                    + ` && ${q(CANCEL)}?.disabled === false`,
-                    'Save disabled, Cancel offered',
-                );
-                const editHolds = `${q(EDIT_FIELD)}?.value`;
-                assertStrictEquals(
-                    await page.evaluate<string>(editHolds),
-                    'My second thoughts',
-                );
-                await stays(page, editHolds, BELL_SETTLE_MS);
-                assert(await page.evaluate<boolean>(
-                    `${q(SAVE)}.disabled`,
-                ));
-                await press(page, CANCEL);
-                await page.until(
-                    `${nameOn(rewritten)} === ${
-                        JSON.stringify(adminName)}`
-                    + ` && ${textOn(rewritten)} === 'Rewritten'`
-                    + ` && ${offersWrites(rewritten, false)}`,
-                    'the chat as it now is, after the 403',
-                );
-                // 410: an organization admin deleted it since.
-                await press(page, rowOf(removed) + ' ' + EDIT_OPEN);
-                await page.waitFor(EDIT_FIELD);
-                await fill(page, EDIT_FIELD, 'Too late');
-                await origin.withBellMuted(async () => {
-                    await deleteMessage(adminCtx, removed);
-                });
-                await press(page, SAVE);
-                const gone = await answerTo(writes, 1);
-                assertEquals(
-                    [gone.id, gone.status], [removed, HTTP_GONE],
-                );
-                await page.until(toastSays('Gone'), 'the 410 told');
-                await page.until(
-                    `${q(SAVE)}?.disabled === true`
-                    + ` && ${q(CANCEL)}?.disabled === false`,
-                    'Save disabled, Cancel offered',
-                );
-                assertStrictEquals(
-                    await page.evaluate<string>(editHolds),
-                    'Too late',
-                );
-                await stays(page, editHolds, BELL_SETTLE_MS);
-                assert(await page.evaluate<boolean>(
-                    `${q(SAVE)}.disabled`,
-                ));
-                await press(page, CANCEL);
-                await page.until(
-                    chatShows(['Rewritten']),
-                    'the chat as it now is, after the 410',
-                );
-                assertStrictEquals(writes.length, 2);
-            });
-        });
+            },
+        );
     },
 );
 
@@ -1985,35 +1980,38 @@ async function resendAfterRewrite(
         writes: readonly ChatRequest[],
     ) => Promise<void>,
 ): Promise<void> {
-    await withMemberPage(async (page, origin) => {
-        await recordingChatWrites(page, async (writes) => {
-            const adminCtx = await adminContext(origin);
-            await openChat(page, origin);
-            await draft(page, 'Draft of mine');
-            const id = await loseSendAnswer(
-                page, await memberToken(),
-            );
-            await editMessage(
-                adminCtx, id,
-                rewrite === 'other text'
-                    ? 'Rewritten since'
-                    : 'Draft of mine',
-            );
-            await page.until(
-                offersWrites(id, false),
-                'the rewrite rung in, no longer hers',
-            );
-            await press(page, SEND);
-            const resent = await answerTo(writes, 1);
-            assertEquals(
-                [resent.method, resent.id, resent.status],
-                ['PUT', id, HTTP_FORBIDDEN],
-            );
-            await then(
-                page, await memberContext(origin), id, writes,
-            );
-        });
-    });
+    await withMemberPage(
+        browser.get(), SECOND_EMAIL,
+        async (page, origin) => {
+            await recordingChatWrites(page, async (writes) => {
+                const adminCtx = await adminContext(origin);
+                await openChat(page, origin);
+                await draft(page, 'Draft of mine');
+                const id = await loseSendAnswer(
+                    page, await memberToken(),
+                );
+                await editMessage(
+                    adminCtx, id,
+                    rewrite === 'other text'
+                        ? 'Rewritten since'
+                        : 'Draft of mine',
+                );
+                await page.until(
+                    offersWrites(id, false),
+                    'the rewrite rung in, no longer hers',
+                );
+                await press(page, SEND);
+                const resent = await answerTo(writes, 1);
+                assertEquals(
+                    [resent.method, resent.id, resent.status],
+                    ['PUT', id, HTTP_FORBIDDEN],
+                );
+                await then(
+                    page, await memberContext(origin), id, writes,
+                );
+            });
+        },
+    );
 }
 
 Deno.test(
@@ -2131,72 +2129,75 @@ Deno.test(
 Deno.test(
     'a delete refused 403 tells it and paints the fresh read',
     async () => {
-        await withMemberPage(async (page, origin) => {
-            await recordingChatWrites(page, async (writes) => {
-                const sarah = memberOf(SECOND_EMAIL);
-                const adminCtx = await adminContext(origin);
-                const sarahCtx = await memberContext(origin);
-                const adminName = memberOf(ADMIN_EMAIL).name;
-                const id = await sendMessage(
-                    sarahCtx, 'Mine to delete',
-                );
-                await openChat(page, origin);
-                assertStrictEquals(
-                    await page.evaluate<string>(nameOn(id)),
-                    sarah.name,
-                );
-                await press(page, rowOf(id) + ' ' + DELETE_OPEN);
-                await page.until(
-                    `${q(DIALOG)}.open === true`, 'the delete dialog',
-                );
-                await withHeldRequests(
-                    page, CHAT_REQUESTS,
-                    (request) => request.method === 'GET',
-                    async (hold) => {
-                        await editMessage(
-                            adminCtx, id, 'Rewritten since',
-                        );
-                        // The ring's read is held, so the
-                        // confirm latches the head she opened
-                        // the dialog on.
-                        await hold.heldAtLeast(1);
-                        await page.click(CONFIRM);
-                        const refused = await answerTo(writes, 0);
-                        assertEquals(
-                            [
-                                refused.method, refused.id,
-                                refused.status,
-                            ],
-                            ['DELETE', id, HTTP_FORBIDDEN],
-                        );
-                        await page.until(
-                            toastSays('Forbidden'), 'the 403 told',
-                        );
-                        assert(!await page.evaluate<boolean>(
-                            `${q(DIALOG)}.open`,
-                        ));
-                        assertStrictEquals(
-                            await page.evaluate<string>(textOn(id)),
-                            'Mine to delete',
-                        );
-                        hold.stopHolding();
-                        await hold.releaseHeld();
-                        await page.until(
-                            `${nameOn(id)} === ${
-                                JSON.stringify(adminName)}`
-                            + ` && ${textOn(id)}`
-                            + ` === 'Rewritten since'`
-                            + ` && ${offersWrites(id, false)}`,
-                            'the fresh read painted',
-                        );
-                    },
-                );
-                assertStrictEquals(
-                    (await storedMessage(adminCtx, id)).text,
-                    'Rewritten since',
-                );
-            });
-        });
+        await withMemberPage(
+            browser.get(), SECOND_EMAIL,
+            async (page, origin) => {
+                await recordingChatWrites(page, async (writes) => {
+                    const sarah = memberOf(SECOND_EMAIL);
+                    const adminCtx = await adminContext(origin);
+                    const sarahCtx = await memberContext(origin);
+                    const adminName = memberOf(ADMIN_EMAIL).name;
+                    const id = await sendMessage(
+                        sarahCtx, 'Mine to delete',
+                    );
+                    await openChat(page, origin);
+                    assertStrictEquals(
+                        await page.evaluate<string>(nameOn(id)),
+                        sarah.name,
+                    );
+                    await press(page, rowOf(id) + ' ' + DELETE_OPEN);
+                    await page.until(
+                        `${q(DIALOG)}.open === true`, 'the delete dialog',
+                    );
+                    await withHeldRequests(
+                        page, CHAT_REQUESTS,
+                        (request) => request.method === 'GET',
+                        async (hold) => {
+                            await editMessage(
+                                adminCtx, id, 'Rewritten since',
+                            );
+                            // The ring's read is held, so the
+                            // confirm latches the head she opened
+                            // the dialog on.
+                            await hold.heldAtLeast(1);
+                            await page.click(CONFIRM);
+                            const refused = await answerTo(writes, 0);
+                            assertEquals(
+                                [
+                                    refused.method, refused.id,
+                                    refused.status,
+                                ],
+                                ['DELETE', id, HTTP_FORBIDDEN],
+                            );
+                            await page.until(
+                                toastSays('Forbidden'), 'the 403 told',
+                            );
+                            assert(!await page.evaluate<boolean>(
+                                `${q(DIALOG)}.open`,
+                            ));
+                            assertStrictEquals(
+                                await page.evaluate<string>(textOn(id)),
+                                'Mine to delete',
+                            );
+                            hold.stopHolding();
+                            await hold.releaseHeld();
+                            await page.until(
+                                `${nameOn(id)} === ${
+                                    JSON.stringify(adminName)}`
+                                + ` && ${textOn(id)}`
+                                + ` === 'Rewritten since'`
+                                + ` && ${offersWrites(id, false)}`,
+                                'the fresh read painted',
+                            );
+                        },
+                    );
+                    assertStrictEquals(
+                        (await storedMessage(adminCtx, id)).text,
+                        'Rewritten since',
+                    );
+                });
+            },
+        );
     },
 );
 
@@ -2406,59 +2407,62 @@ Deno.test(
     'an edit closed on a message no longer mine leaves focus in'
     + ' the composer',
     async () => {
-        await withMemberPage(async (page, origin) => {
-            await recordingChatWrites(page, async (writes) => {
-                const adminCtx = await adminContext(origin);
-                const sarahCtx = await memberContext(origin);
-                const id = await sendMessage(sarahCtx, 'Hers');
-                await openChat(page, origin);
-                await activate(page, rowOf(id) + ' ' + EDIT_OPEN);
-                await page.until(
-                    holdsFocus(EDIT_FIELD), 'the edit open, focus in it',
-                );
-                await fill(page, EDIT_FIELD, 'Second thoughts');
-                await origin.withBellMuted(async () => {
-                    await editMessage(adminCtx, id, 'Rewritten');
+        await withMemberPage(
+            browser.get(), SECOND_EMAIL,
+            async (page, origin) => {
+                await recordingChatWrites(page, async (writes) => {
+                    const adminCtx = await adminContext(origin);
+                    const sarahCtx = await memberContext(origin);
+                    const id = await sendMessage(sarahCtx, 'Hers');
+                    await openChat(page, origin);
+                    await activate(page, rowOf(id) + ' ' + EDIT_OPEN);
+                    await page.until(
+                        holdsFocus(EDIT_FIELD), 'the edit open, focus in it',
+                    );
+                    await fill(page, EDIT_FIELD, 'Second thoughts');
+                    await origin.withBellMuted(async () => {
+                        await editMessage(adminCtx, id, 'Rewritten');
+                    });
+                    await activate(page, SAVE);
+                    const forbidden = await answerTo(writes, 0);
+                    assertEquals(
+                        [forbidden.method, forbidden.status],
+                        ['PUT', HTTP_FORBIDDEN],
+                    );
+                    // Save is closed for good: focus rests on the
+                    // typed text, which the edit keeps.
+                    await page.until(
+                        `${q(SAVE)}?.disabled === true`
+                        + ` && ${holdsFocus(EDIT_FIELD)}`,
+                        'a 403: focus on the edit\'s text',
+                    );
+                    assertStrictEquals(
+                        await page.evaluate<string>(
+                            `${q(EDIT_FIELD)}.value`,
+                        ),
+                        'Second thoughts',
+                    );
+                    await activate(page, CANCEL);
+                    await page.until(
+                        `${q(EDIT_FIELD)} === null`
+                        + ` && ${holdsFocus(COMPOSER)}`,
+                        'Cancel: focus in the composer',
+                    );
+                    // The read the refusal owed paints the row as
+                    // it now is, and focus stays.
+                    await page.until(
+                        `${textOn(id)} === 'Rewritten'`
+                        + ` && ${offersWrites(id, false)}`,
+                        'the row, no longer hers',
+                    );
+                    await stays(page, holdsFocus(COMPOSER), SETTLE_MS);
+                    assert(
+                        await page.evaluate<boolean>(holdsFocus(COMPOSER)),
+                        'focus left the composer',
+                    );
                 });
-                await activate(page, SAVE);
-                const forbidden = await answerTo(writes, 0);
-                assertEquals(
-                    [forbidden.method, forbidden.status],
-                    ['PUT', HTTP_FORBIDDEN],
-                );
-                // Save is closed for good: focus rests on the
-                // typed text, which the edit keeps.
-                await page.until(
-                    `${q(SAVE)}?.disabled === true`
-                    + ` && ${holdsFocus(EDIT_FIELD)}`,
-                    'a 403: focus on the edit\'s text',
-                );
-                assertStrictEquals(
-                    await page.evaluate<string>(
-                        `${q(EDIT_FIELD)}.value`,
-                    ),
-                    'Second thoughts',
-                );
-                await activate(page, CANCEL);
-                await page.until(
-                    `${q(EDIT_FIELD)} === null`
-                    + ` && ${holdsFocus(COMPOSER)}`,
-                    'Cancel: focus in the composer',
-                );
-                // The read the refusal owed paints the row as
-                // it now is, and focus stays.
-                await page.until(
-                    `${textOn(id)} === 'Rewritten'`
-                    + ` && ${offersWrites(id, false)}`,
-                    'the row, no longer hers',
-                );
-                await stays(page, holdsFocus(COMPOSER), SETTLE_MS);
-                assert(
-                    await page.evaluate<boolean>(holdsFocus(COMPOSER)),
-                    'focus left the composer',
-                );
-            });
-        });
+            },
+        );
     },
 );
 

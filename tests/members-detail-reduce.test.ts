@@ -61,7 +61,7 @@ globalThis.window = {
 globalThis.document = { addEventListener: () => {} };
 
 const REMOVABLE: SeatRemoval = {
-    removable: true, isSelf: false,
+    removable: true, isSelf: false, viewerIsOrganizationAdmin: true,
 };
 
 const HUMAN_DRAFT = {

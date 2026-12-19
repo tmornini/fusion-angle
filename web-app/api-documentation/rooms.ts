@@ -4929,7 +4929,7 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         hash: 'get/organizations/id/invitations/membership-id/profile',
         verb: 'GET',
         uri: '/api/organizations/:id/invitations/:membership-id/profile',
-        tier: 'admin',
+        tier: 'member',
         headerSets: [
             {
                 when: '',
@@ -4968,8 +4968,7 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names another organization than your token\'s.'
-                    + ' Exchange the token for that organization first. Or y'
-                    + 'our role is below organization admin.',
+                    + ' Exchange the token for that organization first.',
             },
             {
                 code: '404',

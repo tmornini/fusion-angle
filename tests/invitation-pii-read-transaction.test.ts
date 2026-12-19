@@ -335,43 +335,28 @@ Deno.test(
         + ' profile outside the seat transaction',
     async () => {
         const db = await seated();
-        const note = boundary();
-        const watched = watchAdapter(db, note, true);
-        const listed = await getOrganizationInvitations(
-            watched, [WAYNE], SARAH, WAYNE, ['admin'],
-        );
-        assertOutside(note, 'decoded');
-        assertStrictEquals(listed.kind, 'collection');
-        if (listed.kind !== 'collection') return;
-        assertJoined(listed.reader);
-        const one = await getInvitationOnOrganizationNest(
-            watched,
-            [WAYNE, NAME],
-            SARAH,
-            WAYNE,
-            ['admin'],
-        );
-        assertOutside(note, 'decoded');
-        assertStrictEquals(one.kind, 'document');
-        if (one.kind !== 'document') return;
-        assertJoined(one.reader);
-    },
-);
-
-Deno.test(
-    'a member\'s organization invitation reads read no profile',
-    async () => {
-        const db = await seated();
-        const note = boundary();
-        const watched = watchAdapter(db, note, true);
-        await getOrganizationInvitations(
-            watched, [WAYNE], SARAH, WAYNE, ['member'],
-        );
-        await getInvitationOnOrganizationNest(
-            watched, [WAYNE, NAME], SARAH, WAYNE, ['member'],
-        );
-        assert(note.seatReads.length > 0);
-        assertEquals(note.profileReads, []);
+        for (const roles of [['admin'], ['member']]) {
+            const note = boundary();
+            const watched = watchAdapter(db, note, true);
+            const listed = await getOrganizationInvitations(
+                watched, [WAYNE], SARAH, WAYNE, roles,
+            );
+            assertOutside(note, 'decoded');
+            assertStrictEquals(listed.kind, 'collection');
+            if (listed.kind !== 'collection') return;
+            assertJoined(listed.reader);
+            const one = await getInvitationOnOrganizationNest(
+                watched,
+                [WAYNE, NAME],
+                SARAH,
+                WAYNE,
+                roles,
+            );
+            assertOutside(note, 'decoded');
+            assertStrictEquals(one.kind, 'document');
+            if (one.kind !== 'document') return;
+            assertJoined(one.reader);
+        }
     },
 );
 

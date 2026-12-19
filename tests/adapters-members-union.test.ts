@@ -32,15 +32,18 @@ import {
     getMembers,
     getFormerMembers,
     getMemberMap,
+    humanMemberEmail,
     memberName,
     MEMBER_WITHOUT_PII_NAME,
     queryMembershipEntities,
 } from '../client/members-union.ts';
 import {
+    HumanMember,
     isHumanMember,
     isAIMember,
 } from '../shared/types.ts';
 import type {
+    IdentityPiiEntity,
     MemberId,
     Member,
     MembershipEntity,
@@ -59,6 +62,9 @@ import {
     seedHumanMember,
     seedAIMember,
     firstProviderModel,
+    makeHumanMember,
+    makeRefusedHumanMember,
+    makeUnaddressedHumanMember,
 } from './member-fixtures.ts';
 import {
     seedAdminSchema,
@@ -79,6 +85,7 @@ import {
 import { deleteIdentityPii } from '../client/identities.ts';
 import { FORMER_MEMBER_NAME } from '../shared/types.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
+import { responseMessage } from './fixtures/response-message.ts';
 
 const NULL_STORAGE: Partial<Storage> = {
     getItem: () => null,
@@ -722,4 +729,47 @@ Deno.test(
             ],
         );
     }),
+);
+
+Deno.test(
+    'humanMemberEmail reads the PII, else the roster, else nothing',
+    () => {
+        assertEquals(
+            humanMemberEmail(makeHumanMember('u1', 'A')),
+            { present: true, address: 'u1@example.com' },
+        );
+        assertEquals(
+            humanMemberEmail(
+                makeRefusedHumanMember('hw_9', 'Lisa Wang'),
+            ),
+            { present: true, address: 'hw_9@example.com' },
+        );
+        assertEquals(
+            humanMemberEmail(
+                makeUnaddressedHumanMember('hw_8', 'Ann Lee'),
+            ),
+            { present: false },
+        );
+    },
+);
+
+Deno.test(
+    'humanMemberEmail reads an empty PII address as none',
+    () => {
+        const held = makeHumanMember('u1', 'A');
+        const pii = { name: 'A', email: '', phone: '', bio: '' };
+        const member = new HumanMember(
+            { id: held.idForLink(), type: 'human' },
+            held.profile(),
+            {
+                deleted: false,
+                ...pii,
+                message: responseMessage<IdentityPiiEntity>({
+                    id: held.idForLink(), ...pii,
+                }),
+            },
+            held.membership,
+        );
+        assertEquals(humanMemberEmail(member), { present: false });
+    },
 );

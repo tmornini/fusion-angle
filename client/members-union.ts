@@ -150,6 +150,25 @@ export function humanMemberName(member: HumanMember): string {
         : pii.name;
 }
 
+// A person's address is their PII's where this reader may
+// read it, else the one the roster joined to their seat,
+// else none. An empty PII address is none, as the roster
+// joins no empty one.
+export function humanMemberEmail(
+    member: HumanMember,
+): { present: true; address: string } | { present: false } {
+    const pii = member.pii();
+    if (!pii.deleted) {
+        return pii.email === ''
+            ? { present: false }
+            : { present: true, address: pii.email };
+    }
+    const membership = member.membership.body().toValue();
+    return membership.invitee_email === undefined
+        ? { present: false }
+        : { present: true, address: membership.invitee_email };
+}
+
 export function memberName(
     memberMap: Map<MemberId, Member>,
     memberId: MemberId,

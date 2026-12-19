@@ -1,6 +1,7 @@
 import {
     assertEquals,
     assertMatch,
+    assertNotMatch,
     assertStrictEquals,
 } from '@std/assert';
 import {
@@ -15,9 +16,12 @@ import { responseMessage } from './fixtures/response-message.ts';
 import {
     firstProviderModel,
     makeRefusedHumanMember,
+    makeServiceMember,
+    makeUnaddressedHumanMember,
 } from './member-fixtures.ts';
 import { MEMBER_WITHOUT_PII_NAME } from
     '../client/members-union.ts';
+import { DISPLAY_ABSENT } from '../web-app/app/format.ts';
 import { buildPageUrl } from '../web-app/app/navigation.ts';
 import {
     HumanMemberDetailPresenter,
@@ -32,10 +36,13 @@ import {
     AIMemberDetailEditPresenter,
     aiMemberDraftFromMember,
 } from '../web-app/app/presenters/ai-member-detail.ts';
+import {
+    ServiceMemberDetailPresenter,
+} from '../web-app/app/presenters/service-member-detail.ts';
 
-// None of these four modules reads localStorage (checked
-// against the full product tree); window/document are
-// stubbed because the presenters below walk a real DOM
+// None of the modules imported above reads localStorage
+// (checked against the full product tree); window/document
+// are stubbed because the presenters below walk a real DOM
 // tree via renderShell/mutateSlot.
 globalThis.window = {
     addEventListener: () => {},
@@ -171,7 +178,11 @@ function makeAIMember() {
 }
 
 const REMOVABLE: SeatRemoval = {
-    removable: true, isSelf: false,
+    removable: true, isSelf: false, viewerIsOrganizationAdmin: true,
+};
+
+const PLAIN_CO_MEMBER: SeatRemoval = {
+    removable: true, isSelf: false, viewerIsOrganizationAdmin: false,
 };
 
 Deno.test(
@@ -224,6 +235,36 @@ Deno.test(
                 out.includes(MEMBER_WITHOUT_PII_NAME), false,
             );
         }
+    },
+);
+
+Deno.test(
+    'a co-member\'s panel shows the roster\'s address where'
+    + ' the PII read was refused',
+    () => {
+        const readModeOf = (member: HumanMember): string => {
+            const rec = makeRecordingContainer();
+            new HumanMemberDetailPresenter(member, PLAIN_CO_MEMBER)
+                .renderShell(rec.container);
+            return rec.allHtml();
+        };
+        assertMatch(
+            readModeOf(makeRefusedHumanMember('hw_9', 'Lisa Wang')),
+            /hw_9@example\.com/,
+        );
+        const unaddressed = readModeOf(
+            makeUnaddressedHumanMember('hw_8', 'Ann Lee'),
+        );
+        assertMatch(
+            unaddressed,
+            new RegExp(
+                'Email</p>\\s*<p[^>]*>\\s*'
+                + DISPLAY_ABSENT + '\\s*</p>',
+            ),
+        );
+        assertStrictEquals(
+            unaddressed.includes('@example.com'), false,
+        );
     },
 );
 
@@ -464,7 +505,11 @@ Deno.test(
 Deno.test('the viewer\'s own seat says so in the dialog', () => {
     const rec = makeRecordingContainer();
     new HumanMemberDetailPresenter(
-        makeHumanMember(), { removable: true, isSelf: true },
+        makeHumanMember(),
+        {
+            removable: true, isSelf: true,
+            viewerIsOrganizationAdmin: true,
+        },
     ).renderShell(rec.container);
     assertMatch(rec.allHtml(), /You lose access/);
 });
@@ -472,7 +517,11 @@ Deno.test('the viewer\'s own seat says so in the dialog', () => {
 Deno.test('the last admin seat offers no Remove', () => {
     const rec = makeRecordingContainer();
     new HumanMemberDetailPresenter(
-        makeHumanMember(), { removable: false, isSelf: true },
+        makeHumanMember(),
+        {
+            removable: false, isSelf: true,
+            viewerIsOrganizationAdmin: true,
+        },
     ).renderShell(rec.container);
     const out = rec.allHtml();
     assertStrictEquals(out.includes('confirm-remove'), false);
@@ -480,22 +529,117 @@ Deno.test('the last admin seat offers no Remove', () => {
     assertMatch(out, /data-member-action="edit"/);
 });
 
+Deno.test(
+    'a plain member\'s panel offers no Edit and no Remove;'
+    + ' an organization admin\'s offers both',
+    () => {
+        const readModesOf = (removal: SeatRemoval): string[] => [
+            new HumanMemberDetailPresenter(
+                makeHumanMember(), removal,
+            ),
+            new AIMemberDetailPresenter(makeAIMember(), removal),
+            new ServiceMemberDetailPresenter(
+                makeServiceMember('svc_1', 'CI bot'), removal,
+            ),
+        ].map(presenter => {
+            const rec = makeRecordingContainer();
+            presenter.renderShell(rec.container);
+            return rec.allHtml();
+        });
+        for (const plainViewer of [
+            {
+                removable: true, isSelf: false,
+                viewerIsOrganizationAdmin: false,
+            },
+            {
+                removable: true, isSelf: true,
+                viewerIsOrganizationAdmin: false,
+            },
+        ]) {
+            for (const out of readModesOf(plainViewer)) {
+                for (const control of [
+                    'member-edit-btn',
+                    'member-remove-btn',
+                    'confirm-remove',
+                ]) {
+                    assertStrictEquals(
+                        out.includes(control), false,
+                    );
+                }
+            }
+        }
+        for (const out of readModesOf({
+            removable: true, isSelf: false,
+            viewerIsOrganizationAdmin: true,
+        })) {
+            assertMatch(out, /id="member-edit-btn"/);
+            assertMatch(out, /id="member-remove-btn"/);
+        }
+    },
+);
+
+Deno.test(
+    'a plain member\'s panel draws no Phone and no Bio for a'
+    + ' co-member',
+    () => {
+        const readModeOf = (removal: SeatRemoval): string => {
+            const rec = makeRecordingContainer();
+            new HumanMemberDetailPresenter(
+                makeHumanMember(), removal,
+            ).renderShell(rec.container);
+            return rec.allHtml();
+        };
+        const coMember = readModeOf(PLAIN_CO_MEMBER);
+        assertNotMatch(coMember, /Phone<\/p>/);
+        assertNotMatch(coMember, />Bio<\/p>/);
+        assertNotMatch(coMember, /555-0100/);
+        assertMatch(coMember, /sarah@example\.com/);
+        for (const reader of [
+            {
+                removable: true, isSelf: true,
+                viewerIsOrganizationAdmin: false,
+            },
+            {
+                removable: true, isSelf: false,
+                viewerIsOrganizationAdmin: true,
+            },
+        ]) {
+            const out = readModeOf(reader);
+            assertMatch(out, /Phone<\/p>/);
+            assertMatch(out, /555-0100/);
+            assertMatch(out, />Bio<\/p>/);
+        }
+    },
+);
+
 Deno.test('seatRemovalOf mirrors the last-admin guard', () => {
     assertEquals(
-        seatRemovalOf(['a'], 'a', 'b'),
-        { removable: false, isSelf: false },
+        seatRemovalOf(['a'], 'a', 'b', true),
+        {
+            removable: false, isSelf: false,
+            viewerIsOrganizationAdmin: true,
+        },
     );
     assertEquals(
-        seatRemovalOf(['a', 'b'], 'a', 'a'),
-        { removable: true, isSelf: true },
+        seatRemovalOf(['a', 'b'], 'a', 'a', true),
+        {
+            removable: true, isSelf: true,
+            viewerIsOrganizationAdmin: true,
+        },
     );
     assertEquals(
-        seatRemovalOf(['a'], 'b', 'b'),
-        { removable: true, isSelf: true },
+        seatRemovalOf(['a'], 'b', 'b', false),
+        {
+            removable: true, isSelf: true,
+            viewerIsOrganizationAdmin: false,
+        },
     );
     assertEquals(
-        seatRemovalOf([], 'b', 'a'),
-        { removable: true, isSelf: false },
+        seatRemovalOf([], 'b', 'a', false),
+        {
+            removable: true, isSelf: false,
+            viewerIsOrganizationAdmin: false,
+        },
     );
 });
 
@@ -505,7 +649,11 @@ Deno.test(
         const member = makeHumanMember();
         const read = makeRecordingContainer();
         new HumanMemberDetailPresenter(
-            member, { removable: false, isSelf: false },
+            member,
+            {
+                removable: false, isSelf: false,
+                viewerIsOrganizationAdmin: true,
+            },
         ).renderShell(read.container);
         const edit = makeRecordingContainer();
         new HumanMemberDetailEditPresenter(

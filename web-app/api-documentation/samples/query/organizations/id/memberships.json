@@ -46,7 +46,7 @@
           ],
           [
             "content-length",
-            "818"
+            "950"
           ],
           [
             "content-type",
@@ -70,7 +70,7 @@
               "headers": [
                 [
                   "content-length",
-                  "336"
+                  "468"
                 ],
                 [
                   "content-type",
@@ -108,7 +108,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+sarah.chen@fusionangle.com\",\"invitee_name\":\"Sarah Chen\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+sarah.chen@fusionangle.com\",\"invitee_name\":\"Sarah Chen\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"profile\":{\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"title\":\"Project Lead\"},\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

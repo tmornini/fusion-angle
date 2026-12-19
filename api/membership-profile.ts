@@ -1,9 +1,9 @@
 // The profile beside a membership: what one organization
 // says about the person in one seat. It is the
-// organization's document, read, written, and removed by an
-// organization admin alone (isPermitted names its path),
-// and it outlives the seat's removal and the removal of
-// the identity's PII. Stored at
+// organization's document, read by every member of its
+// organization, and written and removed by an organization
+// admin alone, and it outlives the seat's removal and the
+// removal of the identity's PII. Stored at
 // (`/invitations/<membership-name>/`, `profile`).
 
 import { EntityNotFoundError } from './db.ts';

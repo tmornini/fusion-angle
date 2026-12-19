@@ -9,7 +9,10 @@ import {
     iconBrain,
     iconMonitor,
 } from '../icons.ts';
-import { humanMemberName } from '../../../client/index.ts';
+import {
+    humanMemberEmail,
+    humanMemberName,
+} from '../../../client/index.ts';
 import { mutedEmptyNote } from './empty-note.ts';
 import {
     FormerMember,
@@ -47,12 +50,12 @@ export class HumanMemberRowPresenter {
     }
 
     buildRow(isSelf: boolean = false): SafeHtml {
-        const pii = this.#member.pii();
         const profile = this.#member.profile();
         const name = humanMemberName(this.#member);
-        const email = pii.deleted
-            ? DISPLAY_ABSENT
-            : pii.email;
+        const address = humanMemberEmail(this.#member);
+        const email = address.present
+            ? address.address
+            : DISPLAY_ABSENT;
         return html`
         <div class="${
             'list-detail-row cursor-pointer'

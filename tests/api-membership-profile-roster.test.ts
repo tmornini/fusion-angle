@@ -20,11 +20,10 @@ import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import type { MembershipProfileEntity } from '../shared/types.ts';
 
-// The roster joins each human seat's profile for an
-// organization admin, and for no other caller: the
-// memberships and invitations views, the single-seat read,
-// and the organization QUERY's people parts. A seat with
-// no profile carries no key.
+// The roster joins each human seat's profile for every
+// reader: the memberships and invitations views, the
+// single-seat read, and the organization QUERY's people
+// parts. A seat with no profile carries no key.
 
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
@@ -171,18 +170,54 @@ Deno.test('an organization admin\'s roster joins each seat\'s'
     assertNoProfile(bodyAt(parts, MEMBER_SEAT));
 });
 
-Deno.test('a member reads no profile from any read', async () => {
+Deno.test('a member reads every seat\'s profile from every read',
+async () => {
     const { db, stark, member } = await world();
     await written(db, stark, TONY_SEAT, B);
-    for (const part of await rosterOf(db, member)) {
-        assertNoProfile(part.body().toValue());
-    }
+    const parts = await rosterOf(db, member);
+    assertEquals(bodyAt(parts, TONY_SEAT)['profile'], B);
+    assertNoProfile(bodyAt(parts, MEMBER_SEAT));
     const one = await send(db, 'GET', seatUrl(TONY_SEAT), member);
     assertStrictEquals(one.status, 200);
-    assertNoProfile(await one.json());
-    // A match would be an oracle even with no key served.
+    assertEquals(
+        (await one.json() as Record<string, unknown>)['profile'],
+        B,
+    );
     const searched = await send(
         db, 'QUERY', ROOT, member, { q: 'Chief' },
+    );
+    assertStrictEquals(searched.status, 200);
+    const tony = (await partsOf<Record<string, unknown>>(searched))
+        .find((part) =>
+            part.query('header.content-location').toText()
+                === seatUrl(TONY_SEAT));
+    assert(tony !== undefined, 'the QUERY served no part for Tony');
+    assertEquals(tony.body().toValue()['profile'], B);
+});
+
+Deno.test('a member at one organization joins none of another\'s'
++ ' profiles', async () => {
+    const { db, stark } = await world();
+    const wayneMember = generateIdentifier();
+    await seedSeat(db, WAYNE, wayneMember, 'member');
+    await written(db, stark, TONY_SEAT, B);
+    const wayneAdmin = await organizationToken(TONY, WAYNE);
+    const tonyAtWayne = membershipNameOf(WAYNE, TONY);
+    const profiled = await send(
+        db, 'PUT',
+        '/organizations/' + WAYNE + '/invitations/' + tonyAtWayne
+            + '/profile',
+        wayneAdmin, ANALYST, CREATE,
+    );
+    assertStrictEquals(profiled.status, 201);
+    await profiled.body?.cancel();
+    const wayne = await organizationToken(wayneMember, WAYNE);
+    const parts = await rosterOf(
+        db, wayne, '/organizations/' + WAYNE + '/memberships/',
+    );
+    assertEquals(bodyAt(parts, tonyAtWayne)['profile'], ANALYST);
+    const searched = await send(
+        db, 'QUERY', '/organizations/' + WAYNE, wayne, { q: 'Chief' },
     );
     assertStrictEquals(searched.status, 204);
     await searched.body?.cancel();

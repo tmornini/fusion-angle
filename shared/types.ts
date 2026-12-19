@@ -1411,8 +1411,7 @@ export type InvitationInviterEntity = {
 // declined, revoked) joins the address alone, and a
 // pending one its latest delivery, when one landed. An
 // erased slot or an empty field joins nothing. The seat's
-// profile joins for an organization admin's read when the
-// seat has one; every other read omits it.
+// profile joins when the seat has one.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
     identity_pii: PiiPresence;

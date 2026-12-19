@@ -728,9 +728,9 @@
   <rect class="empty" x="189" y="1245" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <rect class="empty" x="229" y="1245" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <text class="uri" fill="hsl(var(--foreground))" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" x="264" y="1253">/api/organizations/:id/invitations/:membership-id/deliveries/</text>
-  <a href="#get/organizations/id/invitations/membership-id/profile" data-tier="admin">
-    <polygon class="tier-admin" fill="hsl(var(--accent))" points="34,1262 40,1268 34,1274 28,1268"/>
-    <title>GET /api/organizations/:id/invitations/:membership-id/profile &#x2014; organization admin only</title>
+  <a href="#get/organizations/id/invitations/membership-id/profile" data-tier="member">
+    <circle class="tier-member" fill="hsl(var(--primary))" cx="34" cy="1268" r="5"/>
+    <title>GET /api/organizations/:id/invitations/:membership-id/profile &#x2014; member and organization admin</title>
   </a>
   <rect class="empty" x="69" y="1263" width="10" height="10" fill="none" stroke="hsl(var(--muted-foreground))"/>
   <a href="#put/organizations/id/invitations/membership-id/profile" data-tier="admin">

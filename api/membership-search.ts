@@ -87,9 +87,8 @@ export async function membershipSearchJoinsOf(
 
 // A membership's own fields, the join's name, email, and
 // profile when the join served them (a deleted PII or
-// profile is not joined, and the profile joins for an
-// organization admin alone), and its member's AI or
-// service document.
+// profile is not joined), and its member's AI or service
+// document.
 export function membershipSearchFields(
     body: Record<string, unknown>,
     joins: MembershipSearchJoins,

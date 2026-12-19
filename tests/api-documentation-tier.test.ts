@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
+import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
 import { routePatternOf } from '../api/route-surface.ts';
 import { API_DOC_ROOMS } from '../web-app/api-documentation/rooms.ts';
 import type {
@@ -41,7 +42,7 @@ Deno.test('each tier counts its endpoints', () => {
             admin: countOf('admin'),
             none: countOf('none'),
         },
-        { member: 137, admin: 34, none: 5 },
+        { member: 138, admin: 33, none: 5 },
     );
 });
 
@@ -57,6 +58,22 @@ Deno.test('a member reaches its own PII', () => {
             (verb) => tierOf(pii, verb),
         ),
         ['member', 'member', 'member'],
+    );
+});
+
+Deno.test('a member reads a membership profile; only an'
+    + ' organization admin writes it', () => {
+    const profile = routes.find(
+        (row) => routePatternOf(row) === PROFILE_ROUTE_PATTERN,
+    );
+    if (profile === undefined) {
+        throw new Error('no ' + PROFILE_ROUTE_PATTERN + ' route');
+    }
+    assertEquals(
+        (['get', 'put', 'delete'] as const).map(
+            (verb) => tierOf(profile, verb),
+        ),
+        ['member', 'admin', 'admin'],
     );
 });
 

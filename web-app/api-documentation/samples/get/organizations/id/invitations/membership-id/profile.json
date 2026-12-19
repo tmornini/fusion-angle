@@ -14,7 +14,7 @@
   ],
   "exchanges": [
     {
-      "caller": "admin",
+      "caller": "member",
       "request": {
         "method": "GET",
         "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA/profile",
