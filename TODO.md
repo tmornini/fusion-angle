@@ -2751,6 +2751,30 @@ measurement, and internal work.
   is a non-goal of sign-up, and so is this first one.
   Oracle: such a person can make an organization.
   Rank: 3 · IX · C2
+- A chat message takes as much of Unicode as is safe.
+  The operator's aim, stated 2026-12-18 when the
+  "Chats" design was approved. "Chats" ships tight in
+  two places (`docs/superpowers/specs/chats-design.md`,
+  The text rule; Markdown, rendered). Its text rule
+  refuses what the name and Bio rules refuse, a tab
+  excepted (`REFUSED`, `shared/text-rules.ts:34-35`):
+  every format character but ZWNJ and ZWJ, so the marks
+  right-to-left text is written with, LRM, RLM, and
+  ALM, a soft hyphen, and the tag characters of a
+  subdivision flag. And its Markdown adapter shows
+  every character reference as typed, `&copy;` and
+  `&amp;` among them, since `&#x202E;`, `&rlm;`, and
+  `&#8203;` would otherwise render what the rule
+  refuses. Its brainstorm names, for each refused
+  character, the harm that keeps it refused, and admits
+  the rest; a character reference then renders when the
+  character it names is one the rule admits. Loosening
+  strands no stored message. Oracle: `&copy;` and
+  `&amp;` render their characters in a message while
+  `&#x202E;` shows as typed; a text holding a newly
+  admitted mark is 201 and reads back as sent; and each
+  character still refused is pinned with its reason
+  Rank: 3 · IX · C2
 - A DOM-free server universe — `deno.json` is the only
   project and its `lib` includes `dom`, so a `document`
   in `api/` or `server/` type-checks: a `document`
@@ -5298,6 +5322,9 @@ measurement, and internal work.
   worker
 - Chats → "A chat message names a document by a short
   reference" (the reference renders through the chat's
+  Markdown adapter)
+- Chats → "A chat message takes as much of Unicode as
+  is safe" (it loosens the chat's text rule and its
   Markdown adapter)
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
