@@ -25,7 +25,8 @@ argued under "The invitation life":
   place the typed address lives, and the address finds the
   person for every later invitation, for Resend, and for
   their first password. The freeze holds under concurrent
-  writes (B2).
+  writes (B2), with one leg of it open ("The removal's
+  latch").
 - The first password a person sets lands under the
   identity-creation hold, as an invitation and a sign-up do,
   because it writes the address into identity PII (A1).
@@ -74,6 +75,12 @@ section it reaches:
   organization admin's write lands over a document the
   member removed. A member's removal does not bind the
   organization ("Who does what, by seat state").
+
+One call of the controller's is built beside B2: the member
+PII PUT takes the latch the removal takes, so a replace
+judged on an accepted seat never lands on a declined or a
+revoked one ("The operator's decisions", the controller's
+calls).
 
 No question is open for the operator.
 
@@ -233,9 +240,33 @@ to. They are the controller's, not the operator's words:
 - `member-profile-read` builds first, and Render is
   re-seeded once, after both units land.
 
-Open, and the controller's to rule: whether a member PII
-PUT needs a latch against its seat leaving accepted between
-its read and its statement ("The removal's latch", PUT).
+One more call is the controller's. It has not been put to
+the operator and comes to them with this design:
+
+- A member PII PUT is latched as the removal is ("The
+  removal's latch"). Its handler reads the member PII head
+  before the seat, and a request that declares none stands
+  is latched on what that read found: the tombstone's id,
+  or never-written where no pair stands. A stale statement
+  starts again from the read; three attempts, then 409;
+  412 only where the read finds a live document. No latch
+  is taken on the membership head. The reason: the create
+  precondition by itself holds over any tombstone, so a
+  PUT judged on an accepted seat could land on a declined
+  or a revoked one, a state no serial order of the writes
+  leaves, and a known one is not left standing to save a
+  latch. It is one read, judgment, latch, and start again
+  for both verbs, the mechanism the operator confirmed for
+  the removal ("Confirmed, latch the DELETE"). A latch on
+  the membership head would also refuse a PUT whose seat
+  is removed as it lands, which commutes and which no
+  rule refuses.
+
+Open, and the controller's to rule: the removal's latch
+does not hold the freeze on one leg, a person's own DELETE
+from a declined or a revoked seat raced against an
+invitation of that person ("The removal's latch", the
+witness).
 
 ## Where the map and the tree disagree
 
@@ -444,7 +475,11 @@ The rules behind the tables:
   `api/membership-profile.ts:79-125`): 404 where no
   membership stands, 409 where it is not accepted, 409 on a
   service or AI seat. A PUT's name must pass the name rule:
-  the empty name is the invitation's alone.
+  the empty name is the invitation's alone. Under
+  concurrent writes the seat is the one its handler read,
+  and its latch keeps a PUT from a declined or a revoked
+  seat; one judged on an accepted seat may land on a seat
+  removed since ("The removal's latch").
 - **A former member reads and removes their own, and
   replaces nothing** (C1: "Read and remove only"). It
   narrows W1's "reads, replaces, and removes their own
@@ -494,15 +529,22 @@ The rules behind the tables:
 - PUT is conditional, class `required`, as the profile's
   (`api/routes.ts:3366-3377`; API.md `## Conditional
   classes`): `If-Match` the head it replaces, or the create
-  precondition where none stands; neither answers 428; a
-  stale tag answers 412. None stands where the document
-  was never written and where it was removed: a declared
-  genesis may not land over a live document and lands over
-  a tombstone (`isStaleLatch`,
-  `shared/ledger-statement.ts:194-210`), as a removed
-  profile is written again
-  (`tests/api-membership-profile.test.ts:612-623`). That
-  is how C2's write lands.
+  precondition where none stands; neither answers 428.
+  None stands where the document was never written and
+  where it was removed, as a removed profile is written
+  again (`tests/api-membership-profile.test.ts:612-625`).
+  That is how C2's write lands. Its handler latches it
+  ("The removal's latch"), so its 412 answers what the
+  client declared and nothing else: a tag that does not
+  name the head, or the create precondition over a live
+  document. A declared genesis by itself holds over any
+  tombstone (`isStaleLatch`,
+  `shared/ledger-statement.ts:194-210`); the handler's
+  latch names the one it read. So a PUT under the create
+  precondition whose tombstone another removal replaced
+  since its read starts again and lands, or answers 409
+  after three attempts, and is never 412: none still
+  stands.
 - DELETE is conditional, class `optional`, and its handler
   latches it ("The removal's latch"). A document never
   written answers 404; one already removed answers 204 and
@@ -560,6 +602,26 @@ both doors: it latches the head it read.
   become pending since. The same latch keeps B1 under the
   race: a seat leaves accepted or removed for declined or
   revoked only through pending.
+- **Open, and the controller's to rule: that witness fails
+  on one leg.** The ledger skips a row that repeats its
+  head's body, byte for byte (`rawOutcome`,
+  `shared/ledger-statement.ts:215-240`; API.md `##
+  Conditional classes`, the statement rule). On a declined
+  or a revoked seat whose document stands, that document
+  is the pending-era one: the invitation wrote it and
+  nothing has replaced it. An invitation of the seat's
+  person then lands its membership row and stores no
+  member PII pair, so the seat is pending and the head has
+  not moved. The person's own DELETE, judged on the
+  declined or the revoked seat and latched on that head,
+  lands over the pending seat, which is left with no
+  address. The organization's door is not reached, since
+  B1 refuses it on those seats; nor is a removed seat,
+  whose kept head is a member's document, a tombstone, or
+  none, over each of which the invitation's row lands.
+  Until it is ruled no pin claims the freeze for a
+  person's DELETE from a declined or a revoked seat raced
+  against an invitation.
 - **The answers of one attempt**, in order: the 404 and the
   204 above; 409 where the seat's state refuses; 412 where
   the request sent an `If-Match` that does not name the
@@ -590,28 +652,85 @@ both doors: it latches the head it read.
   §15.5.10), which is what a blind write that loses three
   succession races answers today (API.md, the same
   section).
-- **PUT needs none for the freeze.** Its class is
+- **The replace takes the same latch**, by the controller's
+  call. One function runs the attempt for both verbs and
+  both doors: the read in that order, the judgment, the
+  latch on what was read, the statement, and the start
+  again. It is handed what differs by verb and door: the
+  seat states that take the write, what a missing document
+  answers, and the pair it lands.
+- **Why a PUT's own latch is not enough.** Its class is
   `required`, so every PUT carries a latch its client
-  declared: the head it read, or that none stands. Every
-  move into pending writes the document, so a PUT judged on
-  an accepted seat that an invitation has since made
-  pending fails that latch at its statement and answers
-  412, which the client declared. Open, and the
-  controller's to rule: whether a PUT needs a latch against
-  its seat leaving accepted between its read and its
-  statement. "PUT lands on an accepted seat alone" is
-  judged at the read. A move to removed alone commutes with
-  the PUT: it writes no member PII and the PUT writes no
-  membership, as the profile's PUT may outlive its seat
-  (`api/membership-profile.ts:76-78`). The create
-  precondition is wider than one head, though: it holds
-  over any tombstone. So a PUT that declares none stands
-  can land where, inside that gap, the seat was removed,
-  invited again, and declined or revoked, and its person
-  removed the document: a PUT's document on a declined or a
-  revoked seat, which no serial order of those writes
-  leaves. Until it is ruled no pin claims the PUT's rows
-  hold under either race.
+  declared, and an `If-Match` names one pair. The create
+  precondition does not: a declared genesis holds over no
+  pair and over any tombstone
+  (`shared/ledger-statement.ts:205-207`). So a PUT that
+  declares none stands, judged on an accepted seat, could
+  land after its seat was removed, its person invited
+  again, that invitation declined or revoked, and the
+  document removed by its person: a PUT's document on a
+  declined or a revoked seat, which no serial order of
+  those writes leaves.
+- **A PUT's answers of one attempt**, in order: the 404
+  and the 409s of "PUT lands on an accepted seat alone";
+  412 where the request's own precondition does not hold
+  of the head read, an `If-Match` that does not name it or
+  the create precondition over a live document; then the
+  statement. The handler judges that precondition itself,
+  as it judges a DELETE's tag, on the pair as the gate
+  formed it (`isStalePairLatch`,
+  `api/message-pair.ts:822-827`).
+- **A PUT's latch** is what the read found, whatever the
+  request declared: the head's id, a tombstone's as a live
+  document's, or never-written where no pair stands, which
+  is stale over any head
+  (`shared/ledger-statement.ts:202-204`).
+- **Why that closes it.** A pair is never the head again
+  once another follows it, and no pair is deleted
+  (SCHEMA.md `## PII removal is a tombstone`). So a
+  statement that finds the head it read still the head,
+  or still no pair, follows no member PII pair landed
+  since that read. Only an invitation moves a seat into
+  pending, and it moves an accepted seat there only after
+  a removal. Its member PII row then lands: the ledger
+  skips a row only where it repeats its head's body, and
+  what an accepted or a removed seat holds is a member's
+  document, whose name is not empty, a tombstone, or no
+  pair. Where the head read is the pending-era document
+  and the seat is then read accepted, an accept landed
+  between the two reads, and its row replaced that head.
+  So where a PUT's latch holds, its seat has moved since
+  the read only by a removal or a restore, which write no
+  member PII: it is accepted or removed at the statement.
+  A PUT that lands on a seat removed since commutes with
+  that removal, which writes no member PII as the PUT
+  writes no membership, as the profile's PUT may outlive
+  its seat (`api/membership-profile.ts:76-78`). No latch
+  is taken on the membership head: it would refuse that
+  PUT too, and no rule refuses it.
+- **A PUT's lost race** starts again from its read, as a
+  removal's does, and the next read answers for itself:
+  the 409 of a seat that does not take a PUT; 412 where
+  a live document stands against the create precondition,
+  or where the request's tag does not name the head; or
+  the statement again, latched on the new head. A request
+  under the create precondition may land on a later
+  attempt, over a tombstone that replaced the one it read:
+  none still stands, so nothing its client declared has
+  failed. A request with `If-Match` cannot: the pair its
+  tag names is never the head again. Its latch is the
+  client's own, and its next read answers 412, or the 409
+  of a seat that has stopped taking the write, which comes
+  first (§13.2.1). Three attempts, then 409. The
+  statement's own answers to a stale latch never reach the
+  client: 412 for an in-order row, and 410 for a
+  never-written row over a tombstone (`refusalOfRow`,
+  `api/message-pair.ts:945-973`). The latch is the
+  handler's, a witness of its read and no declaration of
+  the client's, and API.md keeps 412 for a latch the
+  client declared ("Refusals say who declared"); a
+  tombstone does not spend a member PII's name, so the 410
+  has no case here.
 
 ### What each caller is answered
 
@@ -639,6 +758,18 @@ On the person's door:
 So a foreign id is 404 and a foreign path is 403, as
 AGENTS.md states, and no answer tells one organization what
 another holds.
+
+On either door, to a caller whose PUT the seat takes, the
+precondition is answered for what the client declared and
+nothing else ("The removal's latch"):
+
+- `If-Match` naming a pair that is not the head: 412.
+- The create precondition over a live document: 412.
+- The create precondition where none stands, over a
+  tombstone that another removal replaced after the
+  handler's read: the PUT starts again and lands, or
+  answers 409 after three attempts. It is never 412: what
+  the client declared, that none stands, is still true.
 
 ### The gate
 
@@ -1529,12 +1660,13 @@ the invitations list reads the address it stops writing.
 
 1. **Add the member PII document.** The document, its
    validator, both doors with the removal's rule by seat
-   state (B1) and its latch (B2), the fence's third case
-   and its memory twin, the invitation's pending-era write,
-   over a kept document too (W2), beside the identity PII
-   it still writes, the accept's statement and form, the
-   seatless self-read, the founder's document at sign-up,
-   and the seeds.
+   state (B1), its latch (B2), and the same latch on the
+   replace, the fence's third case and its memory twin,
+   the invitation's pending-era write, over a kept
+   document too (W2), beside the identity PII it still
+   writes, the accept's statement and form, the seatless
+   self-read, the founder's document at sign-up, and the
+   seeds.
    *At its end:* every pending invitation holds the typed
    address in member PII; every seat accepted, founded, or
    seeded holds a member's document; an invitee is asked
@@ -1626,9 +1758,11 @@ the invitations list reads the address it stops writing.
   "What each caller is answered" is the whole of it.
 - **Follow the RFCs.** 404 never written, 410 removed, 412
   stale, 428 unconditioned, 409 for a seat state that
-  refuses the write, and 409 for a removal that stayed
-  contended. A request that sent no `If-Match` is never
-  answered 412.
+  refuses the write, and 409 for a removal or a replace
+  that stayed contended. A 412 answers a precondition the
+  client declared and no other: a tag that does not name
+  the head, or the create precondition over a live
+  document. A latch the handler took never answers it.
 - **Transaction bodies await only row ops.** Validators,
   the name rules, the hash, and pair forming run before
   each statement: the accept's, the invitation's, and the
@@ -1886,9 +2020,10 @@ The document:
   four keys; a stored body holds no `id`.
 - Each state's row of both tables: the three readers, the
   PUT on each door, and the DELETE on each door. A PUT's
-  row is pinned as the request is judged at its read; none
-  is pinned under a concurrent move of its seat, which is
-  open ("The removal's latch", PUT).
+  rows hold under a concurrent move of its seat, with one
+  exception: a PUT judged on an accepted seat may land on
+  a seat removed since, which commutes ("The removal's
+  latch"). The PUT's pins below name both.
 - A pending seat's member PII refuses PUT and DELETE from
   both doors, 409.
 - On an accepted seat whose member removed their own
@@ -1915,7 +2050,11 @@ The document:
   interleaving, as `interleaved` does,
   `tests/api-set-password.test.ts:471-496`). On the
   person's door from a declined, a revoked, and a removed
-  seat, and on the organization's from a removed one.
+  seat, and on the organization's from a removed one. The
+  legs from a declined and from a revoked seat are open
+  ("The removal's latch", the witness): there the
+  invitation stores no member PII pair, and the DELETE as
+  latched lands.
 - With another write of the document landed between the
   read and the statement, the DELETE lands on its next
   attempt, over the new head. With one landed on each of
@@ -1933,6 +2072,51 @@ The document:
   beside `:1944` 'two organizations invite one new address
   at once…'; `tests/identity-creation-hold.test.ts` is the
   memory twin, where nothing races).
+- A PUT under the create precondition, judged on an
+  accepted seat whose member PII is a tombstone, with four
+  writes landed between its read and its statement: the
+  seat's removal, an invitation of its person, that
+  invitation's revocation, and the person's removal of the
+  document. It stores nothing and answers 409 for the
+  revoked seat, and the seat's member PII is the person's
+  tombstone. The same with a decline for the revocation,
+  and on each door. This is the pin that the four-write
+  corner is refused (by interleaving in memory, as the
+  DELETE's above): with the create precondition as the
+  statement's only latch the PUT lands on the revoked
+  seat.
+- With the document written and removed again between the
+  read and the statement, that PUT lands on its next
+  attempt, over the new tombstone. With that on each of
+  three attempts it answers 409, stores nothing, and is
+  never 412. With a live document written between, it
+  answers 412.
+- The same from a slot never written, as a seed's seat is
+  before its member PII lands: with the document written
+  and removed between the read and the statement, the PUT
+  lands on its next attempt and is never 410.
+- A PUT with `If-Match`, with another write of the
+  document landed between its read and its statement,
+  answers 412. With its seat removed and its person
+  invited again between, it answers the 409 of the pending
+  seat (RFC 9110 §13.2.1).
+- A PUT judged on an accepted seat, with the seat's
+  removal landed between its read and its statement,
+  lands, and the removed seat holds its document: the one
+  race left to commute.
+- No Postgres pin of a PUT's race is owed beside the
+  removal's. The corner is four writes inside one PUT's
+  gap, which no race of two requests reaches, so on either
+  backend it is pinned by staging, and the memory seam
+  stages it exactly. What Postgres adds is its own
+  judgment of a latch, pinned on the statement for a named
+  head and for never-written
+  (`tests/pg-ledger-store.test.ts:1131`, `:1183`,
+  `:1229`), and a read that is not one snapshot, which the
+  removal's Postgres pin meets in the one function both
+  verbs run. A PUT's only race of two requests with its
+  seat is the removal, which commutes: a pin of it would
+  prove nothing of the latch.
 - A PUT with an empty name is 400; each refused name,
   phone, and bio is 400; a non-mailbox address is 400.
 - An AI seat and a service seat take none: GET 404, PUT
@@ -2067,10 +2251,15 @@ form.
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors, a former member's read and
-  removal (C1), what a PUT lands over (C2), and the
-  removal's latch and its answers. `## Conditional classes`
-  (`:483-542`): the member PII DELETE among the latches a
-  handler declares, and its lost race as a 409.
+  removal (C1), what a PUT lands over (C2), and the latch
+  both writes take and its answers. `## Conditional
+  classes` (`:483-542`): the member PII PUT and DELETE
+  among the latches a handler declares; their lost race,
+  which starts again and answers 409 where it stays
+  contended; and under "Refusals say who declared", that
+  the PUT's never-written latch is its handler's witness
+  and answers no 410 over a tombstone, which does not
+  spend a member PII's name.
 - **ARCHITECTURE.md.** `## Tenancy` (`:965-1076`): what an
   organization admin edits of a member, and the
   shared-member paragraph. `## Identity and memberships`
@@ -2215,24 +2404,36 @@ Added, in `## Eventually`:
   `SERVICE_SEAT_PROFILE_REFUSAL`,
   `api/membership-profile.ts`): the pending freeze, the
   organization's door on a declined or a revoked seat, the
-  removal that stayed contended (in the voice of
-  `INVITATION_CONTENDED`,
+  removal and the replace that stayed contended (in the
+  voice of `INVITATION_CONTENDED`,
   `api/invitations-domain.ts:1135-1138`), the accept with
   no `pii`, and `pii` on another request. The two refusals
   by seat state read the state and nothing else.
-- How the removal's latch reaches the statement. The pair
-  and its former input carry `latchedHeadMessagePairId`
+- How the latch reaches the statement, for both verbs. The
+  pair and its former input carry
+  `latchedHeadMessagePairId`
   (`api/message-pair.ts:132-134`, `:203`), and no route
   sets it today: only a sibling does (`formSiblingPair`,
   `:1402-1407`). The gate forms the DELETE's pair with no
   latch (`api/api.ts:1091-1138`) and reads the write's
   answer by the pair it formed
-  (`api/message-pair.ts:1120-1122`). A stale in-order row
-  answers 412 by itself (`staleIfMatchRefusal`,
-  `:975-982`); the removal reads the outcome and starts
-  again, and that 412 never reaches a client that sent no
-  tag. What is fixed above: the read and its order, the
-  latch, the answers, and the three attempts.
+  (`api/message-pair.ts:1120-1122`). It forms a PUT's pair
+  under the create precondition as the client's genesis
+  (`api/api.ts:1108-1123`), which `ifMatchOf` binds ahead
+  of a handler's latch (`api/message-pair.ts:1781-1786`),
+  and a never-written latch ahead of both (`:1778-1780`),
+  which the gate sets for the chat routes alone
+  (`NEVER_WRITTEN_ROUTE_PATTERNS`, `:1952-1957`) and a
+  pair carries only beside a genesis (`:129-131`). So the
+  pair a PUT under the create precondition runs is not the
+  gate's as formed. A stale in-order row answers 412 by
+  itself (`staleIfMatchRefusal`, `:975-982`), and a
+  never-written row over a tombstone 410 (`refusalOfRow`,
+  `:945-973`); the function reads the outcome
+  (`WriteAnswer`, `:770-776`) and starts again, and
+  neither answer reaches the client. What is fixed above:
+  the read and its order, the latch, the answers, and the
+  three attempts.
 - The message of each throw for a state the store cannot
   hold: the accept's and Resend's.
 - Whether the person's door is wired or forms its own
@@ -2259,15 +2460,15 @@ Added, in `## Eventually`:
 ## Size
 
 An estimate, not a measurement. Stage 1 is the largest: a
-module of about 300 lines with the removal's latch, the two
-doors, the fence, the accept's statement and form, the
-seeds, and about 1,100 lines of tests, the removal's race
-pinned on Postgres. Stage 2 moves about thirty call sites
-and as many
+module of about 340 lines with the latch both writes take,
+the two doors, the fence, the accept's statement and form,
+the seeds, and about 1,250 lines of tests, the removal's
+race pinned on Postgres and the replace's by interleaving.
+Stage 2 moves about thirty call sites and as many
 fixtures, and adds little. Stage 3 changes four doors in
 `api/authentication.ts`, `api/password-tickets.ts`,
 `api/sign-up-links.ts`, and `api/invitations-domain.ts`,
 with its races pinned on Postgres: about 300 lines of
 product and 700 of tests. Stage 4 deletes more than it
-adds. In all about 1,350 lines of product and 2,700 of
+adds. In all about 1,400 lines of product and 2,850 of
 tests, over four squashed commits.
