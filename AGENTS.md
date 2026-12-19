@@ -61,6 +61,10 @@ specifiers in them itself. A `node:` specifier is
 therefore not a `node` process: `npm:postgres@4.1.1`
 needs no npm CLI, and a `node:path` import resolves with
 no `node` binary on `PATH` at all.
+The browser's four `npm:` pins, `micromark@4.0.3` and its
+three GFM extensions, are in them too; the adapter,
+`web-app/app/markdown.ts`, is the one file that may import
+them.
 
 **Commit before building, and before testing.** Every
 form of `./bin/test`, `bin/test-postgres`,
