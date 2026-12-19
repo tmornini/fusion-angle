@@ -1570,12 +1570,15 @@ first; this unit corrects that entry and does not fix it.
   own 409 or 412, and throws only where the store is at
   fault: a seat pending under the tag the request names
   whose member PII is not the pending-era document. The
-  reason: it adds no read and no answer. Not taken: one
-  statement for both heads, a read the adapter does not
-  have (`api/db.ts:162-167`); and the tree's order, the
-  head first (`:1569`), with the document judged as H1
-  judges it, whose 409 names a state the handler has not
-  read.
+  reason: it adds no read and no answer, and keeps the
+  head read every membership handler makes. Not taken:
+  one statement for both, the collections' batch read
+  (`api/db.ts:162-167`), which is one snapshot and reads
+  the seat by a filter on its collection, a second shape
+  of read for answers the order already fixes; and the
+  tree's order, the head first (`:1569`), with the
+  document judged as H1 judges it, whose 409 names a
+  state the handler has not read.
 - Call: **the invitee's credential heads choose Resend's
   mail, and its ticket rings nobody** (L2). Resend reads
   the credential heads, as today (`holdsLivePassword`,
