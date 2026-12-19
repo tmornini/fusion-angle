@@ -614,7 +614,7 @@ limit that note already names.
 | D. Core: Ideas Workflow | 45 |
 | E. Core: Projects | 18 |
 | F. Tools | 76 |
-| F2. Workbox | 45 |
+| F2. Workbox | 52 |
 | FS. Flow Statistics | 9 |
 | G. Admin Pages | 46 |
 | H. Reference & System | 2 |
@@ -623,7 +623,7 @@ limit that note already names.
 | R. Records | 32 |
 | J. Teardown | 3 |
 | SV. Server (Deno + Postgres) | 9 |
-| **Total** | **445** |
+| **Total** | **452** |
 
 A3 **is** SV1 — counted once, in A. The explorer
 skips SV1. F is 76 (F1–F78 less F4–F6 and F41–F44,
@@ -631,7 +631,7 @@ plus F37a, F37b, F38a, F38b, F57a).
 
 ### Combined Totals (CLI + Browser)
 
-The per-section table above counts 445 distinct
+The per-section table above counts 452 distinct
 TEST-PLAN cases (A3 is SV1; not counted twice). The
 CLI count is what the most recent `./bin/test` (AT2)
 printed: the summary line of each of its two passes,
@@ -6119,6 +6119,89 @@ for an organization admin, names no current person.
        wears a fill of its own and every text on it holds
        4.5:1); exploratory — the hues of the painted tints
 
+### Workbox — Chat
+
+- [ ] **WB37 — The chat follows the box.** Open a work
+  order. PASS: under it a Chat section reads "No
+  messages yet." and offers a box and Send. Open
+  another. PASS: its own chat shows. Empty the box.
+  PASS: no chat shows.
+  Pin: tests/browser/workbox-chat.test.ts 'the chat follows
+       the box'; tests/presenter-workbox-chat.test.ts 'the
+       empty list reads No messages yet.'
+- [ ] **WB38 — Send.** Type two lines and press Send.
+  PASS: the message shows at once with my name, "just
+  now", and both lines; the composer empties.
+  Pin: tests/browser/workbox-chat.test.ts 'send, edit, and
+       delete paint at once'; tests/browser/workbox-chat.test.ts
+       'two typed lines show as two lines';
+       tests/relative-time.test.ts 'relativeTime names each
+       band of the past' ("just now")
+- [ ] **WB39 — Edit and delete my own.** As a member, edit
+  my message and save. PASS: the new text and
+  "edited". Delete it and confirm. PASS: it is gone;
+  another member's message carries neither button.
+  Pin: tests/browser/workbox-chat.test.ts 'send, edit, and
+       delete paint at once'; tests/presenter-workbox-chat.test.ts
+       'a member sees Edit and Delete on their own alone'
+- [ ] **WB40 — Live, while I type.** Type a value in a
+  field and a draft in the chat, then have another
+  member send a message to this work order. PASS: it
+  appears; the value and the draft are as typed. On an
+  organization admin's page it reads the sender's
+  name; on a plain member's page, "Member without
+  PII", since a plain member may not read another
+  person's personal details.
+  Pin: tests/browser/workbox-chat.test.ts 'a ring keeps the
+       typed values and the draft, focus and selection
+       included' (an organization admin's page);
+       tests/browser/workbox-chat.test.ts 'an organization
+       admin edits another member's message' (a plain
+       member's page names another person as the member
+       map does)
+- [ ] **WB41 — Who wrote it.** A message sent under an AI
+  seat's token, and one from a member since removed.
+  PASS: the seat's name; "Former member".
+  Pin: tests/presenter-workbox-chat.test.ts 'an AI seat's
+       message names the seat';
+       tests/presenter-workbox-chat.test.ts 'a former
+       member's message reads Former member'; exploratory —
+       the live page
+- [ ] **WB42 — An organization admin puts a chat right.**
+  As an organization admin, edit a member's message
+  and save. PASS: the new text under my name, with
+  "edited"; on that member's page it reads "Member
+  without PII", since a plain member may not read my
+  personal details. Delete another member's message
+  and confirm. PASS: it is gone.
+  Pin: tests/browser/workbox-chat.test.ts 'an organization
+       admin edits another member's message';
+       tests/browser/workbox-chat.test.ts 'a ring while the
+       delete dialog asks waits for its close' (the delete);
+       tests/api-chat.test.ts 'work orders: an organization
+       admin deletes a member's message'
+- [ ] **WB43 — Markdown renders.** Send a message holding
+  `**bold**`, a two-item list, a table, a link, and
+  `<b>x</b>`. PASS: bold text, a list, a table, and a
+  link that opens in a new tab; `<b>x</b>` shows as
+  typed.
+  Pin: tests/markdown.test.ts 'emphasis renders';
+       tests/browser/workbox-chat.test.ts 'the chat's list
+       shows no numbers and no indent, and a message's lists
+       keep theirs'; tests/markdown.test.ts 'a table,
+       strikethrough, and a bare URL render';
+       tests/browser/workbox-chat.test.ts 'a link opens in a
+       new tab and the draft stays'; tests/markdown.test.ts
+       'raw HTML shows as text'
+
+(The chat routes on the other five kinds, records, ideas,
+projects, objectives, and flows, are API-only this unit:
+no manual browser case. The automated suite
+(`tests/api-chat.test.ts`, which drives the chat at the API
+for all six kinds, and `tests/api-organization-isolation.test.ts`'s
+"a chat on another organization's path is 403" fence case)
+is the sole coverage for them.)
+
 ---
 
 ## FS. Flow Statistics
@@ -9653,7 +9736,7 @@ Total: <N> cases — PASS X · FAIL Y · BLOCKED Z · DEFERRED D · DRIFT R
 | D | 45 | | | | | |
 | E | 18 | | | | | |
 | F | 76 | | | | | |
-| F2 | 45 | | | | | |
+| F2 | 52 | | | | | |
 | FS | 9 | | | | | |
 | G | 42 | | | | | |
 | H | 2 | | | | | |
