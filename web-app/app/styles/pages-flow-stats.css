@@ -245,7 +245,7 @@ svg.flow-stats-canvas {
 /* off-centre would frame the flow off the designer's.    */
 .flow-stats-edge-label {
     text-anchor: middle;
-    font-size: var(--text-2xs);
+    font-size: 11px;
     fill: hsl(var(--foreground));
 }
 
@@ -305,9 +305,9 @@ svg.flow-stats-canvas
     stroke: hsl(var(--error));
 }
 
-/* The designer's node text. 13px is its NODE_LABEL_FONT, */
-/* which the type scale has no step for; the second line  */
-/* is its NODE_META_FONT, --text-2xs.                      */
+/* The designer's node text: 13px is its NODE_LABEL_FONT  */
+/* and the second line's 11px its NODE_META_FONT. Drawing */
+/* units, so they hold still when the root size grows.    */
 .flow-stats-node-name,
 .flow-stats-node-face {
     text-anchor: middle;
@@ -320,7 +320,7 @@ svg.flow-stats-canvas
 }
 .flow-stats-node-face {
     fill: hsl(var(--gray-300));
-    font-size: var(--text-2xs);
+    font-size: 11px;
 }
 .flow-stats-node-warning {
     color: hsl(var(--warning));

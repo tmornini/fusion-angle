@@ -36,7 +36,7 @@ Deno.test('the overview stands in one column on a phone', () => {
 Deno.test('from 768px the card stands beside the gauges', () => {
     assertEquals(
         cssDeclaration(wideRules, GRID, 'grid-template-columns'),
-        'minmax(260px, 320px) 1fr',
+        'minmax(16.25rem, 20rem) 1fr',
     );
     assertEquals(cssDeclaration(wideRules, CARD, 'height'), '100%');
 });

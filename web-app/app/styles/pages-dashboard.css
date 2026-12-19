@@ -50,7 +50,7 @@
 
 @media (min-width: 768px) {
     .dashboard-overview-grid {
-        grid-template-columns: minmax(260px, 320px) 1fr;
+        grid-template-columns: minmax(16.25rem, 20rem) 1fr;
     }
     .dashboard-overview-objectives .objective-aggregates-card {
         height: 100%;

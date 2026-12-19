@@ -175,8 +175,7 @@ export function buildFlowSaveShape(
     };
 }
 
-// Must match .flow-props-panel width in pages-flow-detail.css
-// (18rem = 288px at 16px root).
+// Must match .flow-props-panel width in pages-flow-detail.css.
 const PANEL_WIDTH_PX = 288;
 
 export class FlowDesignerPresenter {
