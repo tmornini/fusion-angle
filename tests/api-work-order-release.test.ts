@@ -84,7 +84,11 @@ async function latched(
 
 const LOCK_TIMEOUT_SECONDS = 300;
 
-function graphJson(): Record<string, unknown> {
+function graphJson(
+    memberIds: readonly string[] = [
+        'XXZruirZyAOoRpNxaDnpSA', OTHER,
+    ],
+): Record<string, unknown> {
     return {
         name: 'Flow One',
         lockTimeout: LOCK_TIMEOUT_SECONDS,
@@ -95,7 +99,7 @@ function graphJson(): Record<string, unknown> {
             positionY: 0,
             isCreate: false,
             isArchive: false,
-            memberIds: ['XXZruirZyAOoRpNxaDnpSA', OTHER],
+            memberIds,
             attributes: [],
             taskInstructions: '',
         }],
@@ -108,7 +112,9 @@ function graphJson(): Record<string, unknown> {
 // so it carries a genuine organizations/:id/work-orders/:id
 // document message pair —
 // same fixture posture as api-work-order-claim.test.ts.
-async function seededDb(): Promise<MemoryDbAdapter> {
+async function seededDb(
+    memberIds?: readonly string[],
+): Promise<MemoryDbAdapter> {
     const db = memoryDbAdapter();
     await seedAdminSchema(db);
     await seedCurrentMember(db);
@@ -116,7 +122,7 @@ async function seededDb(): Promise<MemoryDbAdapter> {
         organization: STARK_ORGANIZATION,
         id: WO_ID,
         fields: {
-            flow_graph: graphJson(),
+            flow_graph: graphJson(memberIds),
             position: 1,
         },
         flowId: FLOW_ID,
@@ -413,5 +419,315 @@ Deno.test(
         assertStrictEquals(
             (await db.messagePairs.getAll()).length, before,
         );
+    },
+);
+
+const RELEASE_REFUSED = 'only the holder or an organization admin'
+    + ' can release a claim';
+
+const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
+
+type ShownWorkOrder = {
+    claim?: { member_id: string };
+    flow_graph: {
+        nodes: { memberIds: string[] }[];
+    };
+};
+
+function quotedTag(tag: string): string {
+    return '"' + tag + '"';
+}
+
+async function shownWorkOrder(
+    db: MemoryDbAdapter,
+): Promise<ShownWorkOrder> {
+    const read = await GET<ShownWorkOrder>(
+        db, 'organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/'
+            + WO_ID,
+        DEV_TOKEN, operationIdHeader(),
+    );
+    return read.body().toValue();
+}
+
+Deno.test(
+    'a holder releasing their own live claim with a stale'
+    + ' tag is 412',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const stale = quotedTag(await headTag(db));
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            await devToken(OTHER), await latched(db),
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': stale },
+        ));
+        assertStrictEquals(res.status, 412);
+        await res.body?.cancel();
+    },
+);
+
+Deno.test(
+    'an organization admin releasing another member\'s'
+    + ' live claim with a stale tag is 412',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const stale = quotedTag(await headTag(db));
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            await devToken(OTHER), await latched(db),
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, DEV_TOKEN,
+            undefined, { 'If-Match': stale },
+        ));
+        assertStrictEquals(res.status, 412);
+        await res.body?.cancel();
+    },
+);
+
+Deno.test(
+    'any other member releasing a live claim with a stale'
+    + ' tag is refused',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const stale = quotedTag(await headTag(db));
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            DEV_TOKEN, await latched(db),
+        );
+        const tag = await headTag(db);
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': stale },
+        ));
+        assertStrictEquals(res.status, 403);
+        assertEquals(await res.json(), { error: RELEASE_REFUSED });
+        assertStrictEquals(await headTag(db), tag);
+    },
+);
+
+Deno.test(
+    'any other member releasing a live claim naming two'
+    + ' documents is refused',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const prior = quotedTag(await headTag(db));
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            DEV_TOKEN, await latched(db),
+        );
+        const tag = await headTag(db);
+        const twoTags = {
+            'If-Match': quotedTag(tag) + ', ' + prior,
+        };
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, twoTags,
+        ));
+        assertStrictEquals(res.status, 403);
+        assertEquals(await res.json(), { error: RELEASE_REFUSED });
+        assertStrictEquals(await headTag(db), tag);
+    },
+);
+
+Deno.test(
+    'any other member releasing a live claim with no'
+    + ' If-Match is 428',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            DEV_TOKEN, await latched(db),
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+        ));
+        assertStrictEquals(res.status, 428);
+        await res.body?.cancel();
+    },
+);
+
+Deno.test(
+    'any other member releasing a lapsed claim with a'
+    + ' stale tag is 412',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const stale = quotedTag(await headTag(db));
+        await PUT(
+            db, CLAIM_PATH.slice(1), {
+                ...freshClaimBody(),
+                expires_at: '2020-01-01T00:00:00.000000Z',
+            }, DEV_TOKEN, await latched(db),
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': stale },
+        ));
+        assertStrictEquals(res.status, 412);
+        await res.body?.cancel();
+    },
+);
+
+Deno.test(
+    'any other member with no live claim and a stale tag'
+    + ' is 412',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const stale = quotedTag(await headTag(db));
+        const document = '/organizations/AjdvjuECVZEgZoFajaIEkg'
+            + '/work-orders/' + WO_ID;
+        const moved = await handleRequest(db, req(
+            'PUT', document, DEV_TOKEN,
+            { flow_graph: graphJson(), position: 2 },
+            { 'If-Match': stale },
+        ));
+        assertStrictEquals(
+            moved.status, 200,
+            moved.status === 200 ? '' : await moved.text(),
+        );
+        await moved.body?.cancel();
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': stale },
+        ));
+        assertStrictEquals(res.status, 412);
+        await res.body?.cancel();
+    },
+);
+
+Deno.test(
+    'any other member with no live claim and a matching'
+    + ' tag answers the head',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        const tag = await headTag(db);
+        const before = (await db.messagePairs.getAll()).length;
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': quotedTag(tag) },
+        ));
+        assertStrictEquals(res.status, 200);
+        assertStrictEquals(pairIdOf(res), tag);
+        await res.body?.cancel();
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'any other member releasing a lapsed claim with a'
+    + ' matching tag answers the head',
+    async () => {
+        const db = await seededDb();
+        await seedOrganizationMember(db, OTHER);
+        await PUT(
+            db, CLAIM_PATH.slice(1), {
+                ...freshClaimBody(),
+                expires_at: '2020-01-01T00:00:00.000000Z',
+            }, DEV_TOKEN, await latched(db),
+        );
+        const tag = await headTag(db);
+        const before = (await db.messagePairs.getAll()).length;
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(OTHER),
+            undefined, { 'If-Match': quotedTag(tag) },
+        ));
+        assertStrictEquals(res.status, 200);
+        assertStrictEquals(pairIdOf(res), tag);
+        await res.body?.cancel();
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'a holder the step no longer lists releases their own'
+    + ' live claim',
+    async () => {
+        const holder = generateIdentifier();
+        const db = await seededDb([holder]);
+        await seedOrganizationMember(db, holder);
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            await devToken(holder), await latched(db),
+        );
+        const listed = await shownWorkOrder(db);
+        assertStrictEquals(listed.claim?.member_id, holder);
+        assertEquals(
+            listed.flow_graph.nodes[0]?.memberIds, [holder],
+        );
+        const document = '/organizations/AjdvjuECVZEgZoFajaIEkg'
+            + '/work-orders/' + WO_ID;
+        const put = await handleRequest(db, req(
+            'PUT', document, DEV_TOKEN,
+            {
+                flow_graph: graphJson([ADMIN]),
+                position: 1,
+            },
+            await ifMatch(db),
+        ));
+        assertStrictEquals(
+            put.status, 200,
+            put.status === 200 ? '' : await put.text(),
+        );
+        await put.body?.cancel();
+        const shown = await shownWorkOrder(db);
+        assertStrictEquals(shown.claim?.member_id, holder);
+        assertEquals(
+            shown.flow_graph.nodes[0]?.memberIds, [ADMIN],
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, await devToken(holder),
+            undefined, await ifMatch(db),
+        ));
+        assertStrictEquals(res.status, 200);
+        await res.body?.cancel();
+        const released = (await claimEventsFor(db)).find(
+            (event) => event.state === 'claim_released',
+        );
+        assert(released !== undefined);
+        assertStrictEquals(released!.member_id, holder);
+    },
+);
+
+Deno.test(
+    'an organization admin the step does not list releases'
+    + ' another member\'s live claim',
+    async () => {
+        const holder = generateIdentifier();
+        const db = await seededDb([holder]);
+        await seedOrganizationMember(db, holder);
+        await PUT(
+            db, CLAIM_PATH.slice(1), freshClaimBody(),
+            await devToken(holder), await latched(db),
+        );
+        const shown = await shownWorkOrder(db);
+        assertStrictEquals(shown.claim?.member_id, holder);
+        assertEquals(
+            shown.flow_graph.nodes[0]?.memberIds, [holder],
+        );
+        const res = await handleRequest(db, req(
+            'DELETE', CLAIM_PATH, DEV_TOKEN,
+            undefined, await ifMatch(db),
+        ));
+        assertStrictEquals(res.status, 200);
+        await res.body?.cancel();
+        const released = (await claimEventsFor(db)).find(
+            (event) => event.state === 'claim_released',
+        );
+        assert(released !== undefined);
+        assertStrictEquals(released!.member_id, ADMIN);
     },
 );

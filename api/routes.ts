@@ -2031,17 +2031,13 @@ export async function deleteWorkOrderClaimOp(
     const received = requirePair(messagePair);
     await workOrderOperation(
         db, organization, roles, workOrderId, received,
-        ADMIT_EVERY_MEMBER,
-        () => ({
-            eventId: received.id,
-            member: actor,
-            at: received.requestAt,
-            now: received.requestAt,
-        }),
-        (head, release) => {
+        // 403 follows 428 and precedes 412.
+        async (head) => {
             if (
                 head.claim !== undefined
-                && isClaimUnlapsedAt(head.claim, release.now)
+                && isClaimUnlapsedAt(
+                    head.claim, received.requestAt,
+                )
                 && head.claim.member_id !== actor
                 && !roles.includes('admin')
             ) {
@@ -2051,8 +2047,14 @@ export async function deleteWorkOrderClaimOp(
                     HTTP_FORBIDDEN,
                 );
             }
-            return releasedVersion(head, release);
         },
+        () => ({
+            eventId: received.id,
+            member: actor,
+            at: received.requestAt,
+            now: received.requestAt,
+        }),
+        (head, release) => releasedVersion(head, release),
     );
 }
 
