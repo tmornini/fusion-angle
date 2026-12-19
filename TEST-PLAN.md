@@ -5920,9 +5920,10 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   work-orders/:id/claim` answers 412 — a toast carries
   "Failed to claim work order", his box never offers
   "Release", and it re-reads to the holder's name with
-  no button: "Claimed by Tony Stark", the name the
-  roster serves any member (an organization admin's
-  box reads the same name and offers "Release", WB9);
+  no button: "Claimed by Tony Stark". A plain member's
+  page shows the holder's name and no button. An
+  organization admin who does not hold the claim sees
+  that holder's name and Release (WB9);
   the row is in neither of his lists.
   (A claim the server refuses with 409 `work order is
   already claimed` toasts "Someone else holds that work
