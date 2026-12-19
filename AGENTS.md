@@ -992,7 +992,7 @@ op.
 | DESIGN-SYSTEM.md | tokens, heat ramp, breakpoints, CSS |
 | FLOW-CANVAS.md | canvas FSM, camera MUST NOTs, hazards |
 | AUDIT-PLAN.md | doctrine audit runbook |
-| COST-ESTIMATION.md | pre-AI replacement-cost runbook |
+| COST-ESTIMATION.md | replacement-cost estimate at HEAD |
 | TEST-PLAN.md | three layers; the serial walk |
 | TODO.md | current, next, eventually, sequencing |
 

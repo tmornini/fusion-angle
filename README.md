@@ -75,7 +75,7 @@ neither calls `deno` itself.
 | DESIGN-SYSTEM.md | tokens and CSS |
 | FLOW-CANVAS.md | designer canvas |
 | AUDIT-PLAN.md | doctrine audit |
-| COST-ESTIMATION.md | pre-AI replacement-cost runbook |
+| COST-ESTIMATION.md | replacement-cost estimate at HEAD |
 | TEST-PLAN.md | three layers; the serial walk |
 | TODO.md | current, next, eventually, sequencing |
 
