@@ -83,6 +83,13 @@ section it reaches:
   organization admin's write lands over a document the
   member removed. A member's removal does not bind the
   organization ("Who does what, by seat state").
+- **J1.** "1", the option "Always readable by its person
+  (Recommended)": a person reads their own member PII in
+  every seat state, pending included. It says how far pick
+  3a reaches: "3a then keeps it from the organization's
+  plain members, which is what it protects." Pending stays
+  frozen: the person's replace and removal there answer
+  409 ("Who does what, by seat state").
 
 No question is open for the operator.
 
@@ -151,6 +158,8 @@ yes that's what I meant".
 - **3a.** A pending invitation's email comes from a member
   PII the invitation writes with the typed email, readable
   by organization admins only until accepting replaces it.
+  J1, below, says whom that keeps it from: the
+  organization's plain members, and not its person.
 - **4a.** A removed seat's member PII stays, as the profile
   does; the person can remove their own.
 - **5b.** The existing erase of a person's identity PII
@@ -261,6 +270,32 @@ An answer after the third amendment, by dialog, verbatim:
   revoked seat's standing document moves no head, and a
   head is then no witness of the seat.
 
+An answer after the fifth builder check, by dialog,
+verbatim: "1".
+
+- **J1.** Says how far 3a reaches. Asked: "your pick 3a
+  says a pending invitation's member PII is 'readable by
+  organization admins only until accepting replaces it'.
+  That document holds only the address the organization
+  typed, which is the invitee's own. How far does 3a reach
+  for the invitee reading it on their own door? As
+  designed: while pending, their read answers 404 but
+  their replace and removal answer 409 (which tells them
+  it exists); after a decline or a revocation they can
+  read it and remove it. Which rule do you want?" Answer:
+  "1". The option, as put: "Always readable by its person
+  (Recommended)", described as: "A person reads their own
+  member PII in every seat state, pending included. 3a
+  then keeps it from the organization's plain members,
+  which is what it protects. It holds only the person's
+  own address, and their invitations list already shows
+  the invitation. Pending stays frozen: their replace and
+  removal still answer 409. One rule, and the
+  404-against-409 contradiction goes." So the person's
+  GET, PUT, and DELETE on a pending seat answer 200, 409,
+  and 409, and 3a's words stand as the operator chose
+  them.
+
 The controller's calls, put to the operator and not objected
 to. They are the controller's, not the operator's words:
 
@@ -335,10 +370,10 @@ under "Who does what, by seat state", and the rest under
   state the read answers 404, and it never serves an
   empty name, an invitation of the inviter that lands
   between its two reads included (H1). The reasons: a
-  pending seat's document is the organization admins'
-  alone (3a), and a document is served whole or not
-  served (word 2), the inviter's name being the one
-  projection kept.
+  pending seat's document is read by organization admins
+  and by its person, and by no one else (3a, J1), and a
+  document is served whole or not served (word 2), the
+  inviter's name being the one projection kept.
 - **H1.** A read judges the document as well as the seat.
   A pending-era document, known by its empty name, is
   served to an organization admin and to no other reader
@@ -349,12 +384,12 @@ under "Who does what, by seat state", and the rest under
   read answers 404. One function judges for all three.
   The reasons: a read's statements are not one snapshot,
   so a removed member can be invited again between the
-  read of their seat and the read of its document; a
-  pending seat's document is the organization admins'
-  alone (3a), and the address in it can be one the kept
-  document never held; and it is the rule G3 states. The
-  person's own door asks no such judgment: every document
-  it serves names its reader.
+  read of their seat and the read of its document; 3a
+  keeps a pending seat's document from the organization's
+  plain members (J1), and the address in it can be one
+  the kept document never held; and it is the rule G3
+  states. The person's own door asks no such judgment: it
+  serves the person their own in every state (J1).
 
 G2 is a correction and no call: in stage 4 the conjunct
 that reads `MEMBER_DETAIL_WRITES` goes and the guard it
@@ -536,7 +571,7 @@ door.
 
 | Seat | Plain member GET | Organization admin GET | Own GET |
 |---|---|---|---|
-| pending | 404 | 200 | 404 |
+| pending | 404 | 200 | 200 |
 | accepted | 200 | 200 | 200 |
 | declined | 404 | 200 | 200 |
 | revoked | 404 | 200 | 200 |
@@ -573,7 +608,8 @@ The rules behind the tables:
   removed document reaches no caller the seat's row
   refuses: a plain member's GET on a declined or a
   revoked seat answers 404 whether its person removed the
-  document or not.
+  document or not. The person's own door makes no such
+  judgment, since no row refuses them (J1, below).
 - Call: **a read judges the document as well as the seat**
   (H1). A read's statements are not one snapshot ("Under
   READ COMMITTED the reads are not one snapshot",
@@ -581,49 +617,57 @@ The rules behind the tables:
   member can be invited again between a read of their
   seat and the read of its document. The seat then reads
   as removed, which every member reads, and the document
-  read is the pending-era one, which 3a keeps to
-  organization admins and whose address the kept
-  document may never have held. So a pending-era
+  read is the pending-era one, which 3a keeps from the
+  organization's plain members (J1) and whose address the
+  kept document may never have held. So a pending-era
   document, known by its empty name ("Storage and
   body"), is served to an organization admin and to no
   other reader of the organization's door, the roster
   join, or the inviter read, whatever seat was read
-  before it. A plain member's GET that reads one answers
-  what a pending seat answers them, the same 404; the
-  join omits `pii` on that row ("The roster join"); and
-  the inviter read answers its 404 ("What an invitee
-  reads"). One function is the judgment for all three:
-  handed the document read and whether its reader is an
-  organization admin, it says whether the read serves
-  it. On an accepted or a removed seat no other document
-  holds an empty name, so the judgment changes no cell
-  of the tables above. No order of the two reads stands
-  in for it: with the document read first, an accept can
-  land before the seat's read, and the seat then reads
-  accepted over a pending-era document.
-- Call: **the person reads their own in every state but
-  pending.** While pending the document is the
-  organization's note of the address it typed, and 3a keeps
-  it to organization admins; the person's GET answers 404,
-  as for a document that does not exist for them. After a
-  decline or a revocation it holds the person's address and
-  they may remove it, so they may read it. Their door asks
-  no judgment of the document (H1), and is served by the
-  seat's row alone. An invitation that lands between its
-  two reads serves the person the pending-era document
-  under a seat read in another state, and tells them
-  nothing they may not read: the document names its
-  reader, it holds the address the organization typed to
-  reach them and nothing else, a declined or a revoked row
-  serves them a document of the same kind, and their own
-  invitations list shows them the invitation.
+  before it. The person's own door serves them their own
+  in every state (J1). A plain member's GET that reads
+  one answers what a pending seat answers them, the same
+  404; the join omits `pii` on that row ("The roster
+  join"); and the inviter read answers its 404 ("What an
+  invitee reads"). One function is the judgment for all
+  three: handed the document read and whether its reader
+  is an organization admin, it says whether the read
+  serves it. On an accepted or a removed seat no other
+  document holds an empty name, so the judgment changes
+  no cell of the tables above. No order of the two reads
+  stands in for it: with the document read first, an
+  accept can land before the seat's read, and the seat
+  then reads accepted over a pending-era document.
+- **The person reads their own in every seat state,
+  pending included** (J1: "Always readable by its
+  person"). The reasons, as put: "It holds only the
+  person's own address, and their invitations list
+  already shows the invitation." While pending the
+  document is what the invitation wrote, the typed
+  address and three empty keys, and the person's GET
+  serves it whole. The address is the one the
+  organization typed to reach them, and it is their own
+  ("Who holds an address"). 3a "keeps it from the
+  organization's plain members, which is what it
+  protects." So no seat's state changes what the person's
+  GET answers, and it reads the document's head and
+  nothing of the seat: 200 where the document is live,
+  410 where it was removed, and 404 where none was
+  written, which is also the answer for an id that names
+  no seat of theirs, since a member PII is written only
+  for a seat that stands. Their door asks no judgment of
+  the document (H1). It is one read, so no invitation
+  lands inside it.
 - Call: **pending is frozen.** No PUT and no DELETE lands
   while the seat is pending, from either door, by anyone:
   409. The invitation's statement wrote the document and the
   accept's statement replaces it. The reason is under "The
   invitation life": the address in it finds the person.
   The freeze holds under concurrent writes (B2), by "The
-  organization hold" below (D1).
+  organization hold" below (D1). The person's read and
+  their two writes agree there (J1): the GET serves the
+  document that the 409 of the PUT and of the DELETE
+  says stands.
 - Call: **PUT lands on an accepted seat alone**, as the
   profile's does (`putMembershipProfile`,
   `api/membership-profile.ts:79-125`): 404 where no
@@ -1040,8 +1084,31 @@ else:
   organization hold", E1).
 - The person, with no seat anywhere: served. The door is
   fence-exempt.
-- The seat's row of the tables above, a GET's by the seat
-  alone (H1, "Who does what, by seat state").
+- The person's GET, by the document and by nothing of the
+  seat (J1):
+
+  | Seat | Its document | GET |
+  |---|---|---|
+  | pending | the pending-era one | 200 |
+  | declined or revoked | the pending-era one | 200 |
+  | declined or revoked | removed | 410 |
+  | accepted or removed | a member's | 200 |
+  | accepted or removed | removed | 410 |
+
+  Where none was written the GET answers 404, as for an
+  id that names no seat of theirs. The GET answers the
+  same for a person seated in the id's organization, one
+  seated in another, and one with no seat anywhere.
+  Nothing in the gate reads the state of the seat the id
+  names: the exemption is by route pattern
+  (`api/api.ts:650-690`), the role policy by the verb,
+  the path, and the caller's own roles (`isPermitted`,
+  `api/authorization.ts:209-244`), the name gate by the
+  path, and G1's refusal by the actor and the path's
+  identity. A person whose identity PII was never written
+  holds no token and reaches nothing.
+- The person's PUT and DELETE: the seat's row of the
+  tables above.
 
 So a foreign id is 404 and a foreign path is 403, as
 AGENTS.md states, and no answer tells one organization what
@@ -1650,16 +1717,16 @@ page.
   while their seat is removed**, since their document
   stays (4a). Removed and invited again, their seat is
   pending and its document is the pending-era one (W2),
-  whose name is empty and which 3a keeps to organization
-  admins. The read then answers 404, as for a document
-  that does not exist for the invitee, and it still does
-  after that invitation is declined or revoked, whatever
-  the document's head: the seat is judged and the
-  document is not read. Once that invitation is accepted
-  the inviter is named again, by the document their
-  accept wrote. The read never serves `name: ''`. Its
-  reads are not one snapshot ("Under READ COMMITTED the
-  reads are not one snapshot",
+  whose name is empty and which organization admins and
+  its person alone read (3a, J1). The read then answers
+  404, as for a document that does not exist for the
+  invitee, and it still does after that invitation is
+  declined or revoked, whatever the document's head: the
+  seat is judged and the document is not read. Once that
+  invitation is accepted the inviter is named again, by
+  the document their accept wrote. The read never serves
+  `name: ''`. Its reads are not one snapshot ("Under READ
+  COMMITTED the reads are not one snapshot",
   `api/invitations-domain.ts:674-679`), so an invitation
   of a removed inviter can land between the seat's read
   and the document's, and the document read is then the
@@ -1693,6 +1760,10 @@ page.
   stays self-only. PUT and DELETE by a seatless person stay
   403 (`tests/api-pii-tombstone.test.ts:395`); they belong
   to the account page of 1a's later unit.
+- **Their own pending seat's member PII**, on their own
+  door (J1): 200, the typed address and three empty keys.
+  No page reads it: the accept form fills from their
+  identity PII, the read above (word 6).
 
 ## The accept step
 
@@ -1754,8 +1825,10 @@ at once (`:130-145`). After:
   organization.
 - The fill is the person's own identity PII, read when the
   form opens (word 6: "auto-fills it with the identity PII
-  but allows manual override"). A person with none, a 404
-  or a 410, is shown empty fields.
+  but allows manual override"), and not the pending
+  seat's member PII, though the person may read that too
+  (J1). A person with no identity PII, a 404 or a 410, is
+  shown empty fields.
 - "Accept invitation" sends the PUT with what the form
   holds (`postInvitationAcceptance`,
   `client/invitations.ts:328-359`, which takes the `pii`).
@@ -2157,17 +2230,17 @@ the invitations list reads the address it stops writing.
 1. **Add the member PII document.** The document, its
    validator, both doors with the removal's rule by seat
    state (B1), the person's door's refusal at the gate
-   (G1), the judgment of the document every read shares,
-   asked first by the organization's door's GET (H1),
-   each write's read of its seat and the
-   organization hold it then runs under (B2, D1, E1), the
-   branch of `writeEventFor` that names the seat from
-   both doors (F1), the fence's third case and its memory
-   twin, the invitation's pending-era write, over a kept
-   document too (W2), beside the identity PII it still
-   writes, the accept's statement and form, the seatless
-   self-read, the founder's document at sign-up, and the
-   seeds.
+   (G1) and its read in every seat state (J1), the
+   judgment of the document every read shares, asked
+   first by the organization's door's GET (H1), each
+   write's read of its seat and the organization hold it
+   then runs under (B2, D1, E1), the branch of
+   `writeEventFor` that names the seat from both doors
+   (F1), the fence's third case and its memory twin, the
+   invitation's pending-era write, over a kept document
+   too (W2), beside the identity PII it still writes, the
+   accept's statement and form, the seatless self-read,
+   the founder's document at sign-up, and the seeds.
    *At its end:* every pending invitation holds the typed
    address in member PII; every seat accepted, founded, or
    seeded holds a member's document; an invitee is asked
@@ -2543,6 +2616,14 @@ The document:
   name the races.
 - A pending seat's member PII refuses PUT and DELETE from
   both doors, 409.
+- A pending seat's person reads its member PII on their
+  own door, 200 with the pending-era body: the typed
+  address, and an empty name, phone, and bio (J1). For a
+  person seated in another organization and for one with
+  no seat anywhere, and with the same body after a
+  decline and after a revocation. On the organization's
+  door a plain member's GET of that pending seat answers
+  404 and an organization admin's 200.
 - On an accepted seat whose member removed their own
   member PII, an organization admin's PUT under the create
   precondition lands, and the roster names the member by it
@@ -2902,15 +2983,16 @@ form.
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors and whom each refuses
   before it reads (G1), a read's judgment of the document
-  beside the seat (H1), a former member's read and
-  removal (C1), what a PUT lands over (C2), the read of
-  the seat and the organization hold both writes run
-  under, with their answers in order, and whom a write
-  rings (F1). `## Conditional classes` (`:483-542`): the
-  member PII PUT joins the `required` row and its DELETE
-  is one of the `optional` row's (`:499-500`). The unit
-  adds no latch a handler declares and no refusal to that
-  section.
+  beside the seat (H1), the person's read of their own in
+  every seat state, pending included (J1), a former
+  member's read and removal (C1), what a PUT lands over
+  (C2), the read of the seat and the organization hold
+  both writes run under, with their answers in order,
+  and whom a write rings (F1). `## Conditional classes`
+  (`:483-542`): the member PII PUT joins the `required`
+  row and its DELETE is one of the `optional` row's
+  (`:499-500`). The unit adds no latch a handler declares
+  and no refusal to that section.
 - **ARCHITECTURE.md.** `## Tenancy` (`:965-1076`): what an
   organization admin edits of a member, and the
   shared-member paragraph. `## Identity and memberships`
@@ -3032,10 +3114,13 @@ Corrected:
   former member is offered reading and removal and no
   edit (C1), and so is the person a declined or a revoked
   invitation names, whose address only they remove (B1).
-  The entry says a removal does not bind the organization
-  (C2): on an accepted seat an organization admin may
-  write the seat's details again, and the member may
-  remove them again.
+  The person a pending invitation names is offered
+  reading alone (J1): pending is frozen, and their edit
+  and their removal would answer 409. The entry says a
+  removal does not bind the organization (C2): on an
+  accepted seat an organization admin may write the
+  seat's details again, and the member may remove them
+  again.
 
 Added, in `## Eventually`:
 
