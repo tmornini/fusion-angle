@@ -47,6 +47,7 @@ import {
 } from '../../client/index.ts';
 import { sessionContext } from '../app/client.ts';
 import { stepIsMine } from '../app/workbox-next.ts';
+import { refusalMessage } from '../app/workbox-refusal.ts';
 import type {
     Id,
     Member,
@@ -54,7 +55,6 @@ import type {
 } from '../../shared/types.ts';
 import {
     RequestError,
-    HTTP_CONFLICT,
     HTTP_PRECONDITION_FAILED,
 } from '../../shared/http-errors.ts';
 import type { HttpMessage } from
@@ -698,18 +698,6 @@ function activeClaimOf(
             at: workOrder.claim.at,
         }
         : null;
-}
-
-function refusalMessage(
-    err: unknown,
-    releasing: boolean,
-): string {
-    if (err instanceof RequestError && err.status === HTTP_CONFLICT) {
-        return 'Someone else holds that work order';
-    }
-    return releasing
-        ? 'Failed to release work order'
-        : 'Failed to claim work order';
 }
 
 // A control that no longer shows what it was painted with.
