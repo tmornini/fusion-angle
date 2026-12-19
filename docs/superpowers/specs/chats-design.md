@@ -383,7 +383,7 @@ field projection applies: the reader is
 field values by role (`withWorkOrderValueReader`,
 `api/routes.ts:3668`; `instanceReader`, `:3622`), but
 the only roles are `admin` and `member`
-(`MembershipType`, `shared/types.ts:1384`), and "A
+(`MembershipType`, `shared/types.ts:1386`), and "A
 service or an AI is never an organization admin"
 (ARCHITECTURE.md:1002-1003), so an AI seat reads
 nothing a member does not. The one disclosure path is
@@ -868,7 +868,7 @@ sent-on row reopened while `#movingOn` (`:160-171`,
 edit. Every chat read reads the member map beside it,
 in parallel, so a writer seated since the open still
 paints: `memberName` throws on an unknown id
-(`client/members-union.ts:131-141`). A read that lands
+(`client/members-union.ts:153-163`). A read that lands
 after another open paints nothing, as the box's
 sequence guards its own (`:120-122`).
 
@@ -929,13 +929,14 @@ read and reads again.
 
 - the name of whoever wrote its current text, the
   head's requester, through the member map
-  (`memberName`, `client/members-union.ts:129-149`),
+  (`memberName`, `client/members-union.ts:130-166`),
   which names the accepted and the removed seats: a
-  person's name, "Member without PII" for removed PII
-  or PII the reader may not read, an AI seat's or a
-  service's name, "Former member"
-  (`FORMER_MEMBER_NAME`, `shared/types.ts:890`) for a
-  removed seat; a message an organization admin
+  person's name, from their PII where the reader may
+  read it and else from the name the roster joins to
+  the seat for any member, "Member without PII" for
+  removed PII, an AI seat's or a service's name,
+  "Former member" (`FORMER_MEMBER_NAME`,
+  `shared/types.ts:892`) for a removed seat; a message an organization admin
   rewrote names the organization admin. A writer whose
   seat is in neither, invited again after a removal,
   has no name there (TODO.md, "A removed member
@@ -1541,21 +1542,19 @@ in that file's form:
 - **WB40 — Live, while I type.** Type a value in a
   field and a draft in the chat, then have another
   member send a message to this work order. PASS: it
-  appears; the value and the draft are as typed. On an
-  organization admin's page it reads the sender's
-  name; on a plain member's page, "Member without
-  PII", since a plain member may not read another
-  person's personal details.
+  appears; the value and the draft are as typed. It
+  reads the sender's name, on an organization admin's
+  page and on a plain member's, which names another
+  person by the name the roster serves any member.
 - **WB41 — Who wrote it.** A message sent under an AI
   seat's token, and one from a member since removed.
   PASS: the seat's name; "Former member".
 - **WB42 — An organization admin puts a chat right.**
   As an organization admin, edit a member's message
   and save. PASS: the new text under my name, with
-  "edited"; on that member's page it reads "Member
-  without PII", since a plain member may not read my
-  personal details. Delete another member's message
-  and confirm. PASS: it is gone.
+  "edited"; on that member's page it reads my name too.
+  Delete another member's message and confirm. PASS:
+  it is gone.
 - **WB43 — Markdown renders.** Send a message holding
   `**bold**`, a two-item list, a table, a link, and
   `<b>x</b>`. PASS: bold text, a list, a table, and a

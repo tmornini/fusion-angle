@@ -5906,10 +5906,9 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   work-orders/:id/claim` answers 412 — a toast carries
   "Failed to claim work order", his box never offers
   "Release", and it re-reads to the holder's name with
-  no button: "Claimed by Member without PII" for Marcus,
-  who may not read Tony's personal details (an
-  organization admin's box reads "Claimed by Tony
-  Stark"); the row is in neither of his lists.
+  no button: "Claimed by Tony Stark", the name the
+  roster serves any member; the row is in neither of
+  his lists.
   (A claim the server refuses with 409 `work order is
   already claimed` toasts "Someone else holds that work
   order"; a box that read after Tony's claim shows no
@@ -5936,8 +5935,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        specific live drive is unlikely to trigger an
        actual expiry);
        tests/browser/workbox-box.test.ts 'a claim another
-       member took leaves no button'; exploratory —
-       Sarah's live toast and lists
+       member took leaves no button';
+       tests/browser/workbox-box.test.ts 'a plain member's
+       refused claim names the organization admin who holds
+       it' (Marcus's page reads "Claimed by Tony Stark");
+       exploratory — Sarah's live toast and lists
 
 ### Workbox — Personal inbox
 
@@ -6147,18 +6149,16 @@ for an organization admin, names no current person.
 - [ ] **WB40 — Live, while I type.** Type a value in a
   field and a draft in the chat, then have another
   member send a message to this work order. PASS: it
-  appears; the value and the draft are as typed. On an
-  organization admin's page it reads the sender's
-  name; on a plain member's page, "Member without
-  PII", since a plain member may not read another
-  person's personal details.
+  appears; the value and the draft are as typed. It
+  reads the sender's name, on an organization admin's
+  page and on a plain member's, which names another
+  person by the name the roster serves any member.
   Pin: tests/browser/workbox-chat.test.ts 'a ring keeps the
        typed values and the draft, focus and selection
        included' (an organization admin's page);
        tests/browser/workbox-chat.test.ts 'an organization
        admin edits another member's message' (a plain
-       member's page names another person as the member
-       map does)
+       member's page names another person)
 - [ ] **WB41 — Who wrote it.** A message sent under an AI
   seat's token, and one from a member since removed.
   PASS: the seat's name; "Former member".
@@ -6170,10 +6170,9 @@ for an organization admin, names no current person.
 - [ ] **WB42 — An organization admin puts a chat right.**
   As an organization admin, edit a member's message
   and save. PASS: the new text under my name, with
-  "edited"; on that member's page it reads "Member
-  without PII", since a plain member may not read my
-  personal details. Delete another member's message
-  and confirm. PASS: it is gone.
+  "edited"; on that member's page it reads my name too.
+  Delete another member's message and confirm. PASS:
+  it is gone.
   Pin: tests/browser/workbox-chat.test.ts 'an organization
        admin edits another member's message';
        tests/browser/workbox-chat.test.ts 'a ring while the
@@ -6486,7 +6485,9 @@ FSM, unlike `flows/detail`).
 > an **org admin** (Tony Stark after mock seed). The
 > Members list fills names via `getSeatedHumanMembers` —
 > nested `GET identities/:id/pii` (self or organization admin) for
-> each seat whose read joins `identity_pii: 'held'` — and
+> each seat whose read joins `identity_pii: 'held'`, and the
+> `invitee_name` the roster joins where that read is refused
+> (`humanMemberName`) — and
 > reads each seat's title and department from the
 > `profile` the roster joins for an organization admin
 > alone; a member's roster carries none. A
