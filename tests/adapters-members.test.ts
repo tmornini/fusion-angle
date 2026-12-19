@@ -101,7 +101,6 @@ Deno.test(
                     title: 'Lead',
                     department: 'Product',
                     strengths: [],
-                    team_dimensions: {},
                 },
             },
         );
@@ -125,7 +124,6 @@ const SEEDED_PROFILE = {
     title: 'product_manager',
     department: 'Product',
     strengths: [],
-    team_dimensions: {},
 };
 
 Deno.test('getHumanMembers returns each seat\'s profile as read',
@@ -278,7 +276,6 @@ const MEMBER_DETAIL = {
     title: 'Lead',
     department: 'Product',
     strengths: [],
-    team_dimensions: {},
 };
 
 // The address is frozen, so a save keeps the one it read.

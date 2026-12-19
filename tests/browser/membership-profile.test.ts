@@ -61,12 +61,9 @@ Deno.test(
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                // The seeded profile carries dimensions, which
-                // the save's whole-body replace must keep.
                 const before = await profileAt(
                     origin, STARK_ORGANIZATION,
                 );
-                assertNotEquals(before.team_dimensions, {});
                 await page.navigate(registryUrl(
                     origin.baseUrl,
                     'members',
@@ -119,6 +116,12 @@ Deno.test(
                     { ...before, title: EDITED_TITLE },
                 );
                 assertEquals(
+                    Object.keys(await profileAt(
+                        origin, STARK_ORGANIZATION,
+                    )).sort(),
+                    ['department', 'id', 'strengths', 'title'],
+                );
+                assertEquals(
                     await profileTitleAt(
                         origin, ORGANIZATION_TWO,
                     ),
@@ -140,7 +143,6 @@ function createdProfile(title: string): MembershipProfileEntity {
         title,
         department: '',
         strengths: [],
-        team_dimensions: {},
     };
 }
 

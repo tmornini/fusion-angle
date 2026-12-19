@@ -487,7 +487,6 @@ async () => {
                 title: 'CEO',
                 department: 'Product',
                 strengths: ['Leadership'],
-                team_dimensions: { driver: 60 },
             },
             headers: { 'If-None-Match': '*' },
         }),

@@ -1112,7 +1112,7 @@ export function identityPersonSeedBody():
     return identityDocumentBodyOf('person');
 }
 
-// A human seat's profile: its member's four values, but
+// A human seat's profile: its member's three values, but
 // for the organization admin's title, which differs at
 // each of its organizations (spec decision 13). The one
 // construction pass 1 forms the pair from and pass 2
@@ -1127,7 +1127,6 @@ export function membershipProfileSeedBody(
             : member.title,
         department: member.department,
         strengths: member.strengths,
-        team_dimensions: member.team_dimensions,
     };
 }
 
@@ -1143,12 +1142,6 @@ export function bootstrapCurrentProfileBody():
             'Data Analysis',
             'Stakeholder Management',
         ],
-        team_dimensions: {
-            driver: 80,
-            analytical: 80,
-            expressive: 80,
-            amiable: 80,
-        },
     };
 }
 

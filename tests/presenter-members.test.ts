@@ -157,7 +157,7 @@ Deno.test(
             { present: false } as const,
             {
                 present: true, title: '', department: '',
-                strengths: [], team_dimensions: {},
+                strengths: [],
             } as const,
         ]) {
             const bare = new HumanMember(

@@ -439,7 +439,6 @@ Deno.test(
                 title: 'product_manager',
                 department: 'Product',
                 strengths: [],
-                team_dimensions: {},
             },
         });
     }),

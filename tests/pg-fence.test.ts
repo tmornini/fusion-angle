@@ -2367,7 +2367,6 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                 title,
                 department: 'Product',
                 strengths: ['Strategic Planning'],
-                team_dimensions: { drive: 80 },
             },
             headers,
         }));

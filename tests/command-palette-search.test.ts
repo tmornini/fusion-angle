@@ -145,7 +145,6 @@ function buildHumanMember(
             title,
             department,
             strengths: [],
-            team_dimensions: {},
         },
         {
             deleted: false,

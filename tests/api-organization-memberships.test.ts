@@ -439,7 +439,6 @@ function humanBody(id: string, email: string) {
             title: 'Engineer',
             department: 'Product',
             strengths: [],
-            team_dimensions: {},
         },
         pii: { name: 'Ada', email, phone: '', bio: '' },
     };

@@ -20,9 +20,6 @@ import {
     humanMemberName,
 } from '../../../client/index.ts';
 import { HumanMember } from '../../../shared/types.ts';
-import {
-    WorkingStylesPresenter,
-} from './working-styles.ts';
 import { buildReadonlyField } from './detail-field.ts';
 import {
     buildMemberEditActions,
@@ -104,7 +101,7 @@ export function humanMemberDraftFromMember(
 
 export function humanMemberPatchFromDraft(
     draft: HumanMemberDraftFields,
-): Omit<HumanMemberDraft, 'team_dimensions' | 'email'> {
+): Omit<HumanMemberDraft, 'email'> {
     return {
         name: draft.name,
         phone: draft.phone,
@@ -445,15 +442,6 @@ function buildEditableStrengthChips(
     })}`;
 }
 
-function buildTeamDimensionsCard(
-    member: HumanMember,
-): SafeHtml {
-    const profile = member.profile();
-    return new WorkingStylesPresenter(
-        profile.present ? profile.team_dimensions : {},
-    ).buildCard();
-}
-
 export class HumanMemberDetailPresenter {
     readonly #member: HumanMember;
     readonly #removal: SeatRemoval;
@@ -498,9 +486,6 @@ export class HumanMemberDetailPresenter {
                     buildReadonlyPersonalInfoBody(
                         this.#member,
                     ),
-                )}
-                ${buildTeamDimensionsCard(
-                    this.#member,
                 )}
                 ${buildStrengthsCard(
                     buildSelectedStrengthChips(
@@ -553,8 +538,7 @@ export class HumanMemberDetailEditPresenter {
             '.member-actions-slot',
             buildMemberEditActions(),
         );
-        // Strengths are editable; Working Styles are
-        // not. Keep the chips with the other edit
+        // Keep the strength chips with the other edit
         // fields so they stay in the viewport.
         mutateSlot(
             container,
@@ -570,9 +554,6 @@ export class HumanMemberDetailEditPresenter {
                     buildEditableStrengthChips(
                         this.#draft.strengths,
                     ),
-                )}
-                ${buildTeamDimensionsCard(
-                    this.#member,
                 )}`,
         );
     }

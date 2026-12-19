@@ -37,7 +37,6 @@ const B = {
     title: 'Chief Executive Officer',
     department: 'Product',
     strengths: ['Strategic Planning'],
-    team_dimensions: { drive: 80 },
 };
 const CONTRACTOR = { ...B, title: 'Contractor' };
 const CREATE = { 'If-None-Match': '*' };
@@ -313,13 +312,33 @@ Deno.test('a PUT missing a key is 400', async () => {
             {
                 title: B.title,
                 department: B.department,
-                strengths: B.strengths,
             },
             CREATE,
         ),
         400,
-        'missing required key "team_dimensions" for'
+        'missing required key "strengths" for'
             + ' MembershipProfileEntity',
+    );
+});
+
+Deno.test('a PUT naming a key the profile does not hold is 400'
++ ' and stores nothing', async () => {
+    const { db, stark } = await world();
+    await assertError(
+        await send(
+            db, 'PUT', profilePath(STARK, TONY), stark,
+            { ...B, team_dimensions: { drive: 80 } },
+            CREATE,
+        ),
+        400,
+        'unexpected key "team_dimensions" for'
+            + ' MembershipProfileEntity',
+    );
+    assertStrictEquals(
+        await profilePairCount(
+            db, membershipNameOf(STARK, TONY),
+        ),
+        0,
     );
 });
 

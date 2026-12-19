@@ -762,27 +762,18 @@ async function saveHumanMember(
     const container = pageContainer;
     const memberId = s.member.idForLink();
     const ctx = sessionContext();
-    const profile = s.member.profile();
     const patch = trimStrings(
         humanMemberPatchFromDraft(s.draft),
     );
     const {
         name, phone, bio, ...detailPatch
     } = patch;
-    // The form edits no dimensions: a replace keeps the ones
-    // its read carried, and a create starts with none.
-    const nextDetail = {
-        ...detailPatch,
-        team_dimensions: profile.present
-            ? { ...profile.team_dimensions }
-            : {},
-    };
     const changed = changedFields(patch, s.member);
     let saved;
     try {
         saved = await putMembershipProfile(
             ctx, memberId,
-            { latch: s.profileLatch, body: nextDetail },
+            { latch: s.profileLatch, body: detailPatch },
         );
     } catch (err) {
         reportSaveFault(

@@ -125,7 +125,7 @@ Deno.test('an admin cannot round-trip a membership-less'
     );
 });
 
-// The identity is its kind alone: each of the four keys a
+// The identity is its kind alone: each of the three keys a
 // membership's profile carries is refused on it, and the
 // refusal stores nothing.
 Deno.test('an identity body naming a profile key is refused',
@@ -134,7 +134,6 @@ async (t) => {
         title: 'x',
         department: 'x',
         strengths: ['x'],
-        team_dimensions: { x: 1 },
     };
     for (const [key, value] of Object.entries(profile)) {
         await t.step(key, async () => {

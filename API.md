@@ -751,13 +751,13 @@ A member token is 403. An `ai` or `service` body with
 `organizations/:id/invitations/:membership-id/profile`:
 what one organization says about the person in one seat,
 the organization's own document beside the membership.
-The body is `{ title, department, strengths,
-team_dimensions }`, all four required, and a GET serves
+The body is `{ title, department, strengths }`, all
+three required, and a GET serves
 it with `id`, the membership name. It is stored at
 `('/invitations/<organization-id>:<identity-id>/',
 'profile')`, as PII is stored at
 `('/identities/<id>/', 'pii')`. The identity document is
-`{ kind }` alone, and the gate refuses the four profile
+`{ kind }` alone, and the gate refuses the three profile
 keys on it. GET is 200, 404 for a profile never written,
 and 410 after a removal. PUT is `required`:
 If-None-Match: * creates and answers 201, If-Match
@@ -1049,7 +1049,7 @@ only if its `identity_kind` is `'person'`. A read of a
 seat with no identity document answers 500, which
 signals a store bug. A caller holding the `admin`
 role also reads `profile: { title, department,
-strengths, team_dimensions }` joined onto a seat that has
+strengths }` joined onto a seat that has
 one, only a human seat can, on those three reads and in
 the organization QUERY's people parts; no other caller's
 read carries the key, and a seat with no profile

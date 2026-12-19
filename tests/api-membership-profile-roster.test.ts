@@ -12,6 +12,8 @@ import {
     partsOf,
 } from './http-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { ledgerFields } from './ledger-row.ts';
+import { generateIdentifier } from '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import type { HttpMessage } from
@@ -39,13 +41,11 @@ const B = {
     title: 'Chief Executive Officer',
     department: 'Product',
     strengths: ['Strategic Planning'],
-    team_dimensions: { drive: 80 },
 };
 const ANALYST = {
     title: 'Analyst',
     department: 'Finance',
     strengths: ['Modeling'],
-    team_dimensions: { focus: 70 },
 };
 const CREATE = { 'If-None-Match': '*' };
 
@@ -313,4 +313,40 @@ async () => {
         )).map((part) => part.body().toValue()['id']);
     assertEquals(await matched('New Title'), [seat]);
     assertEquals(await matched('Old Title'), []);
+});
+
+// A stored body the gate would refuse is refused on the way
+// out too: the roster serves no part of it.
+Deno.test('a roster read refuses a stored profile with a key'
++ ' the body does not name', async () => {
+    const { db, stark } = await world();
+    const id = generateIdentifier();
+    const path = '/invitations/' + TONY_SEAT + '/';
+    const text = JSON.stringify({
+        id: TONY_SEAT, ...B, team_dimensions: { drive: 80 },
+    });
+    await db.messagePairs.append(id, await ledgerFields({
+        id,
+        path,
+        name: 'profile',
+        requester_identity_id: TONY,
+        method: 'PUT',
+        response_at: AT,
+        request: 'PUT ' + path + 'profile HTTP/1.1\r\n\r\n',
+        response: 'HTTP/1.1 200 OK\r\n'
+            + 'content-type: application/json\r\n'
+            + 'content-length: ' + String(text.length)
+            + '\r\n\r\n'
+            + text,
+        operation_id: '0123456789ABCDEFGHIJKw',
+        supersedes: id,
+    }));
+    const response = await send(db, 'GET', MEMBERSHIPS, stark);
+    assertStrictEquals(response.status, 400);
+    const served = await response.text();
+    assertEquals(JSON.parse(served), {
+        error: 'unexpected key "team_dimensions" for'
+            + ' MembershipProfileEntity',
+    });
+    assert(!served.includes('drive'), served);
 });

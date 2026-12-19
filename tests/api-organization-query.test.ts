@@ -139,7 +139,7 @@ async function humanAtId(
         path: '/organizations/' + ORGANIZATION + '/invitations/'
             + membershipNameOf(ORGANIZATION, id) + '/profile',
         token: await organizationToken(TONY, ORGANIZATION),
-        body: { ...profile, strengths: [], team_dimensions: {} },
+        body: { ...profile, strengths: [] },
         headers: { 'If-None-Match': '*' },
     }), 201);
     return {

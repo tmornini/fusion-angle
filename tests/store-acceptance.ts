@@ -836,7 +836,6 @@ export function defineStoreAcceptance(
             title: 'Engineer',
             department: 'Product',
             strengths: [],
-            team_dimensions: {},
         };
         await seedPersonIdentity(db, member, {
             name: 'Kestrel Moss',

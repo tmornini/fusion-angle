@@ -41,7 +41,6 @@ const PROFILE = {
     title: 'Analyst',
     department: 'Finance',
     strengths: ['Modeling'],
-    team_dimensions: { focus: 70 },
 };
 
 interface Boundary {

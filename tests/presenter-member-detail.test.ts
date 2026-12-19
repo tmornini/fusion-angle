@@ -99,10 +99,6 @@ const ENGINEER: MembershipProfile = {
     title: 'Engineer',
     department: 'Engineering',
     strengths: ['Leadership'],
-    team_dimensions: {
-        driver: 60, analytical: 40,
-        expressive: 30, amiable: 50,
-    },
 };
 
 function makeHumanMember() {
@@ -250,7 +246,7 @@ Deno.test(
             { present: false } as const,
             {
                 present: true, title: '', department: '',
-                strengths: [], team_dimensions: {},
+                strengths: [],
             } as const,
         ]) {
             const out = titleSectionOf(profile);
@@ -270,7 +266,6 @@ Deno.test(
         const out = titleSectionOf({
             present: true, title: 'Engineer',
             department: '', strengths: [],
-            team_dimensions: {},
         });
         assertMatch(
             out,
@@ -286,7 +281,6 @@ Deno.test(
         const out = titleSectionOf({
             present: true, title: '',
             department: 'Engineering', strengths: [],
-            team_dimensions: {},
         });
         assertMatch(
             out,
@@ -504,3 +498,28 @@ Deno.test('seatRemovalOf mirrors the last-admin guard', () => {
         { removable: true, isSelf: false },
     );
 });
+
+Deno.test(
+    'the human member panel draws two cards, read and edited',
+    () => {
+        const member = makeHumanMember();
+        const read = makeRecordingContainer();
+        new HumanMemberDetailPresenter(
+            member, { removable: false, isSelf: false },
+        ).renderShell(read.container);
+        const edit = makeRecordingContainer();
+        new HumanMemberDetailEditPresenter(
+            member, humanMemberDraftFromMember(member),
+        ).renderShell(edit.container);
+        for (const out of [read.allHtml(), edit.allHtml()]) {
+            const headings = [
+                ...out.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g),
+            ].map(match =>
+                match[1]!.replace(/<[^>]*>/g, '').trim(),
+            );
+            assertEquals(
+                headings, ['Personal Information', 'Strengths'],
+            );
+        }
+    },
+);

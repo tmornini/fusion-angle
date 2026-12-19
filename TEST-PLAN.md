@@ -987,15 +987,13 @@ the second organization.
   names them (`?id=`). Read mode shows
   avatar, name, title • department subtitle, Personal
   Information card (Name, Email, Phone, Title,
-  Department, Bio), Working Styles card, and Strengths
-  card.
+  Department, Bio), and Strengths card.
   Pin: tests/presenter-member-detail.test.ts
        'HumanMemberDetailPresenter renders the name,
        title, department, and personal-info card'
        (decides the read-mode card renders name, title,
        department, email, and a strength);
-       exploratory — the live avatar and Working
-       Styles card
+       exploratory — the live avatar
 - [ ] **AA8a** From the Members list, click a seeded AI
   member's row (e.g. Claude Sonnet 4.6). PASS:
   the panel holds that AI. Read mode
@@ -7337,10 +7335,7 @@ FSM, unlike `flows/detail`).
   title • department subtitle, Personal Information card
   (Name, Email, Phone, Title, Department,
   Bio; the address is read-only text, `—` where there is
-  none), Working Styles card (4-axis dimensions surfaced
-  under presentation labels Mover / Shaker / Prover /
-  Maker, backed by data keys `driver` / `analytical` /
-  `expressive` / `amiable`), and Strengths card.
+  none), and Strengths card.
   Pin: tests/presenter-member-detail.test.ts
        'HumanMemberDetailPresenter renders the name,
        title, department, and personal-info card'
@@ -7349,16 +7344,15 @@ FSM, unlike `flows/detail`).
        fixture's `title` leaves this same test green
        because `/Engineer/` is also satisfied by the
        department "Engineering", so title itself is not
-       decided here); exploratory — the live avatar,
-       the title field, and the Working Styles card
+       decided here); exploratory — the live avatar and
+       the title field
 - [ ] **G20** Click Edit. PASS: header swaps Edit for
   Cancel/Save; Personal Information card switches to
   inputs (Name text, Phone text, Title text, Department
   select, Bio textarea); Email stays read-only text
   and shows `—` where the person holds no address;
-  Strengths card switches to a tag picker. Working
-  Styles card stays read-only. The Department select
-  opens with "(none)", where the member holds no
+  Strengths card switches to a tag picker. The Department
+  select opens with "(none)", where the member holds no
   department (Jordan Rivera from AA5), and a save
   keeps none; choosing "(none)" for a member who holds
   one clears it, and read mode shows `—`.
