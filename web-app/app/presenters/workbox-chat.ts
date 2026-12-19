@@ -60,30 +60,34 @@ function buildChatMessage(
     const edited = message.at !== message.sentAt
         ? html` · <span>edited</span>`
         : html``;
-    const body = view.editing !== null
-        && view.editing.id === message.id
-        ? buildChatEdit(view.editing, view.busy)
+    const editing = view.editing;
+    const open = editing !== null && editing.id === message.id;
+    const body = open
+        ? buildChatEdit(editing, view.busy)
         : html`<div class="chat-message-text">${
             markdownHtmlOf(message.text)
-        }</div>${buildChatControls(message, view)}`;
+        }</div>`;
+    const controls = open ? html`` : buildChatControls(message, view);
     return html`<li class="chat-message py-3 border-b"
         data-chat-message-id="${message.id}">
-        <div class="chat-message-meta text-sm text-muted"
-            ><span class="font-semibold">${
+        <div class="chat-message-meta flex flex-wrap items-center
+            gap-2 text-sm text-muted"
+            ><span><span class="font-semibold">${
                 memberName(view.members, message.writerId)
             }</span> · <span>${
                 relativeTime(message.sentAt)
-            }</span>${edited}</div>
+            }</span>${edited}</span>${controls}</div>
         ${body}
     </li>`;
 }
 
 // Edit and Delete on the messages I wrote, and on every
-// message when I am an organization admin. Both wait while
-// a write is in flight, and while an edit is open on another
-// row: an open edit is typed input, which no other row's
-// button drops, and it holds the chat's reads, so a row
-// deleted beside it would stay shown.
+// message when I am an organization admin, at the right of
+// the name's line, or under it where the line is too narrow.
+// Both wait while a write is in flight, and while an edit is
+// open on another row: an open edit is typed input, which no
+// other row's button drops, and it holds the chat's reads,
+// so a row deleted beside it would stay shown.
 function buildChatControls(
     message: ChatMessage,
     view: ChatView,
@@ -94,7 +98,7 @@ function buildChatControls(
     const disabledAttr = view.busy || view.editing !== null
         ? trusted('disabled')
         : html``;
-    return html`<div class="flex justify-end gap-3 mt-2">
+    return html`<div class="flex gap-3 ml-auto">
         <button type="button"
             class="btn btn-ghost btn-xs"
             data-chat-edit-open

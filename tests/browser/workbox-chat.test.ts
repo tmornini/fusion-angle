@@ -1,5 +1,6 @@
 import {
     assert,
+    assertAlmostEquals,
     assertEquals,
     assertNotStrictEquals,
     assertStrictEquals,
@@ -40,6 +41,7 @@ import { TEST_COMMIT } from '../fixtures/running-commit.ts';
 import {
     ADMIN_EMAIL,
     SECOND_EMAIL,
+    VIEWPORT,
     adminToken,
     fill,
     recordRequests,
@@ -596,6 +598,13 @@ Deno.test('the chat follows the box', async () => {
             `${q(CHAT)}.hidden === true`
             + ` && !${q(CHAT)}.checkVisibility()`,
             'the chat hidden',
+        );
+        // No rule of the section's own outranks its hidden.
+        assertStrictEquals(
+            await page.evaluate<string>(
+                `getComputedStyle(${q(CHAT)}).display`,
+            ),
+            'none',
         );
     });
 });
@@ -2739,6 +2748,445 @@ Deno.test('an image loads nothing', async () => {
             );
         } finally {
             recorded.off();
+        }
+    });
+});
+
+// A block's line boxes, read from its text: a block's own
+// client rects are its one box, so the rects are a range's
+// over its contents, one per line a text runs on. Each line
+// box is the block's line-height tall.
+type Lines = {
+    readonly tops: readonly number[];
+    readonly lineHeight: number;
+    readonly height: number;
+};
+
+function linesOf(selector: string): string {
+    return `(() => { const block = ${q(selector)};`
+        + ` const range = document.createRange();`
+        + ` range.selectNodeContents(block);`
+        + ` const tops = [...new Set([...range.getClientRects()]`
+        + `.filter((r) => r.width > 0)`
+        + `.map((r) => Math.round(r.top)))].sort((a, b) => a - b);`
+        + ` return JSON.stringify({ tops,`
+        + ` lineHeight: parseFloat(getComputedStyle(block)`
+        + `.lineHeight),`
+        + ` height: block.getBoundingClientRect().height }); })()`;
+}
+
+// The block shows `count` lines, each directly under the
+// last: no empty line between, before, or after them.
+async function assertLines(
+    page: Page, selector: string, count: number,
+): Promise<void> {
+    const lines: Lines = JSON.parse(
+        await page.evaluate<string>(linesOf(selector)),
+    );
+    assertStrictEquals(lines.tops.length, count, selector);
+    lines.tops.slice(1).forEach((top, index) => {
+        assertAlmostEquals(
+            top - lines.tops[index]!, lines.lineHeight, 1,
+            'line ' + (index + 2) + ' directly under',
+        );
+    });
+    assertAlmostEquals(
+        lines.height, count * lines.lineHeight, 1, 'its height',
+    );
+}
+
+// The open work order's chat, holding the message sent
+// through the API before it opened.
+async function openWith(
+    page: Page, origin: Origin, text: string,
+): Promise<string> {
+    const id = await sendMessage(await adminContext(origin), text);
+    await openChat(page, origin);
+    await page.until(`${q(rowOf(id))} !== null`, 'the message');
+    return id;
+}
+
+Deno.test('two typed lines show as two lines', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const id = await openWith(
+            page, origin, 'First line\nSecond line',
+        );
+        await assertLines(page, rowOf(id) + ' .chat-message-text p', 2);
+    });
+});
+
+Deno.test(
+    'two paragraphs show no blank line beyond their margin',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await openWith(
+                page, origin, 'One paragraph\n\nAnother',
+            );
+            const paragraphs = rowOf(id) + ' .chat-message-text p';
+            await assertLines(page, paragraphs, 1);
+            const parted = JSON.parse(await page.evaluate<string>(
+                `(() => { const [first, second] =`
+                + ` document.querySelectorAll(`
+                + `${JSON.stringify(paragraphs)});`
+                + ` return JSON.stringify([`
+                + ` second.getBoundingClientRect().top`
+                + ` - first.getBoundingClientRect().bottom,`
+                + ` Math.max(`
+                + ` parseFloat(getComputedStyle(first).marginBottom),`
+                + ` parseFloat(getComputedStyle(second).marginTop))`
+                + `]); })()`,
+            )) as [number, number];
+            // Margins collapse: the gap is the larger of the
+            // two, and nothing drawn between them adds to it.
+            assertAlmostEquals(parted[0], parted[1], 1, 'the gap');
+        });
+    },
+);
+
+Deno.test('a hard break shows one break, not two', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const blanks = await openWith(
+            page, origin, 'Two blanks  \nend it',
+        );
+        await assertLines(
+            page, rowOf(blanks) + ' .chat-message-text p', 2,
+        );
+        const backslash = await openWith(
+            page, origin, 'A backslash\\\nends it',
+        );
+        await assertLines(
+            page, rowOf(backslash) + ' .chat-message-text p', 2,
+        );
+    });
+});
+
+Deno.test(
+    'a soft break in a tight list item adds no line',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await openWith(
+                page, origin, '- one\n  more\n- two',
+            );
+            await assertLines(
+                page, rowOf(id) + ' .chat-message-text li', 1,
+            );
+        });
+    },
+);
+
+Deno.test(
+    'the chat\'s list shows no numbers and no indent, and a'
+    + ' message\'s lists keep theirs',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const id = await openWith(
+                page, origin, '- a point\n\n1. a step',
+            );
+            const shown = JSON.parse(await page.evaluate<string>(
+                `(() => { const style = (selector) =>`
+                + ` getComputedStyle(document.querySelector(`
+                + `selector));`
+                + ` const left = (selector) => document`
+                + `.querySelector(selector)`
+                + `.getBoundingClientRect().left;`
+                + ` const chat = ${JSON.stringify(CHAT)};`
+                + ` const text = ${JSON.stringify(
+                    rowOf(id) + ' .chat-message-text')};`
+                + ` return JSON.stringify([`
+                + ` style(chat + ' [data-chat-messages]')`
+                + `.listStyleType,`
+                + ` left(chat + ' [data-chat-message-id]')`
+                + ` - left(chat)`
+                + ` - parseFloat(style(chat).paddingLeft)`
+                + ` - parseFloat(style(chat).borderLeftWidth),`
+                + ` style(text + ' ul').listStyleType,`
+                + ` style(text + ' ol').listStyleType,`
+                + ` left(text + ' ul > li') - left(text),`
+                + ` left(text + ' ol > li') - left(text),`
+                + ` ]); })()`,
+            )) as [string, number, string, string, number, number];
+            assertEquals(
+                shown.slice(0, 4), ['none', 0, 'disc', 'decimal'],
+            );
+            assert(shown[4] > 0, 'the bullet list indented');
+            assert(shown[5] > 0, 'the numbered list indented');
+        });
+    },
+);
+
+Deno.test('a heading in a message has the text\'s face', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const id = await openWith(
+            page, origin, '# A heading\n\nA paragraph',
+        );
+        const faceOf = (tag: string): Promise<string> =>
+            page.evaluate<string>(
+                `(() => { const style = getComputedStyle(${
+                    q(rowOf(id) + ' .chat-message-text ' + tag)});`
+                + ` return JSON.stringify([style.fontFamily,`
+                + ` style.letterSpacing]); })()`,
+            );
+        assertEquals(
+            JSON.parse(await faceOf('h1')),
+            JSON.parse(await faceOf('p')),
+        );
+    });
+});
+
+// The panel's width against what it would scroll: equal
+// when nothing in it is wider than the panel.
+const PANEL_WIDTHS = `JSON.stringify([`
+    + `document.getElementById('work-order-box').scrollWidth,`
+    + ` document.getElementById('work-order-box').clientWidth])`;
+
+async function assertPanelFits(page: Page, what: string): Promise<void> {
+    const [scroll, client] = JSON.parse(
+        await page.evaluate<string>(PANEL_WIDTHS),
+    ) as [number, number];
+    assertStrictEquals(scroll, client, what + ' widens the panel');
+}
+
+Deno.test('a wide table scrolls inside its message', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const columns = Array.from(
+            { length: 12 }, (_, n) => 'Column heading ' + (n + 1),
+        );
+        const id = await openWith(page, origin, [
+            '| ' + columns.join(' | ') + ' |',
+            '|' + columns.map(() => ' --- |').join(''),
+            '|' + columns.map(() => ' a value |').join(''),
+        ].join('\n'));
+        await assertPanelFits(page, 'the table');
+        const table = q(rowOf(id) + ' .chat-message-text table');
+        assert(
+            await page.evaluate<boolean>(
+                `${table}.scrollWidth > ${table}.clientWidth`,
+            ),
+            'the table scrolls in its own box',
+        );
+    });
+});
+
+Deno.test(
+    'a long code line, a long word, and a deep quote keep the'
+    + ' panel\'s width',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const code = await openWith(
+                page, origin,
+                '```\n' + 'const line = 1; '.repeat(25) + '\n```',
+            );
+            await assertPanelFits(page, 'a code line');
+            // The code block scrolls, not the message around it.
+            const codeText = q(rowOf(code) + ' .chat-message-text');
+            const pre = q(rowOf(code) + ' .chat-message-text pre');
+            assert(
+                await page.evaluate<boolean>(
+                    `${pre}.scrollWidth > ${pre}.clientWidth`,
+                ),
+                'the code block scrolls in its own box',
+            );
+            assert(
+                await page.evaluate<boolean>(
+                    `${codeText}.scrollWidth === ${codeText}.clientWidth`,
+                ),
+                'the message text does not scroll',
+            );
+            const word = await openWith(page, origin, 'w'.repeat(300));
+            await assertPanelFits(page, 'a word');
+            // The word breaks onto lines of the message's width.
+            const text = q(rowOf(word) + ' .chat-message-text');
+            assert(
+                await page.evaluate<boolean>(
+                    `${text}.scrollWidth === ${text}.clientWidth`,
+                ),
+                'the word wraps',
+            );
+            // 3,000 characters, the most a message holds, each
+            // a quote nested in the last. Empty, the quotes
+            // draw nothing wider than the panel; with a word at
+            // their depth, they would.
+            const deep = await openWith(page, origin, '>'.repeat(3000));
+            assert(
+                await page.evaluate<boolean>(
+                    `${q(rowOf(deep) + ' blockquote')} !== null`,
+                ),
+                'the quote painted',
+            );
+            await assertPanelFits(page, 'a deep quote');
+            const deepest = await openWith(
+                page, origin, '>'.repeat(2996) + ' end',
+            );
+            assertStrictEquals(
+                await page.evaluate<string>(textOn(deepest)), 'end',
+            );
+            await assertPanelFits(page, 'a word in a deep quote');
+            await draft(page, 'Still typing');
+            assertStrictEquals(await composerHolds(page), 'Still typing');
+        });
+    },
+);
+
+// A message's row, its meta line, the name's part of that
+// line, its text, and its Edit and Delete, each as its box on
+// the page.
+type Box = {
+    readonly top: number;
+    readonly bottom: number;
+    readonly left: number;
+    readonly right: number;
+};
+
+type ActionBoxes = {
+    readonly row: Box;
+    readonly rowContentRight: number;
+    readonly meta: Box;
+    readonly name: Box;
+    readonly text: Box;
+    readonly edit: Box;
+    readonly delete: Box;
+};
+
+function actionBoxesOf(id: string): string {
+    return `(() => { const row = ${q(rowOf(id))};`
+        + ` const box = (el) => { const b = el`
+        + `.getBoundingClientRect(); return { top: b.top,`
+        + ` bottom: b.bottom, left: b.left, right: b.right }; };`
+        + ` const style = getComputedStyle(row);`
+        + ` return JSON.stringify({ row: box(row),`
+        + ` rowContentRight: row.getBoundingClientRect().right`
+        + ` - parseFloat(style.paddingRight)`
+        + ` - parseFloat(style.borderRightWidth),`
+        + ` meta: box(row.querySelector('.chat-message-meta')),`
+        + ` name: box(row.querySelector(`
+        + `'.chat-message-meta > span')),`
+        + ` text: box(row.querySelector('.chat-message-text')),`
+        + ` edit: box(row.querySelector(${JSON.stringify(EDIT_OPEN)})),`
+        + ` delete: box(row.querySelector(`
+        + `${JSON.stringify(DELETE_OPEN)})) }); })()`;
+}
+
+Deno.test('a message\'s actions sit on its name\'s line', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const id = await openWith(page, origin, 'Thanks, sending it on.');
+        const wide: ActionBoxes = JSON.parse(
+            await page.evaluate<string>(actionBoxesOf(id)),
+        );
+        for (const [name, button] of [
+            ['Edit', wide.edit], ['Delete', wide.delete],
+        ] as const) {
+            assert(
+                button.top >= wide.meta.top
+                && button.bottom <= wide.meta.bottom,
+                name + ' within the meta line',
+            );
+        }
+        assertAlmostEquals(
+            wide.delete.right, wide.rowContentRight, 1,
+            'Delete at the row\'s right',
+        );
+        assert(wide.text.top >= wide.meta.bottom, 'the text below');
+        // A phone too narrow for the line: the page lays out
+        // afresh at its width, and the buttons wrap under the
+        // name, still at the right.
+        await page.setViewport(300, VIEWPORT.height, false);
+        await openChat(page, origin);
+        await assertPanelFits(page, 'the actions');
+        const narrow: ActionBoxes = JSON.parse(
+            await page.evaluate<string>(actionBoxesOf(id)),
+        );
+        for (const [name, button] of [
+            ['Edit', narrow.edit], ['Delete', narrow.delete],
+        ] as const) {
+            assert(
+                button.left >= narrow.row.left
+                && button.right <= narrow.row.right
+                && button.top >= narrow.row.top
+                && button.bottom <= narrow.row.bottom,
+                name + ' inside the row',
+            );
+            assert(
+                button.top >= narrow.name.bottom,
+                name + ' under the name',
+            );
+        }
+        assertAlmostEquals(
+            narrow.delete.right, narrow.rowContentRight, 1,
+            'Delete at the row\'s right, wrapped',
+        );
+    });
+});
+
+// The focused element's ring, as its box grown by the
+// outline's offset and width on each side, beside the client
+// box of the message text that holds it.
+const FOCUS_RING = `(() => { const el = document.activeElement;`
+    + ` const text = el.closest('.chat-message-text');`
+    + ` const style = getComputedStyle(el);`
+    + ` const grow = parseFloat(style.outlineOffset)`
+    + ` + parseFloat(style.outlineWidth);`
+    + ` const r = el.getBoundingClientRect();`
+    + ` const t = text.getBoundingClientRect();`
+    + ` const left = t.left + text.clientLeft;`
+    + ` const top = t.top + text.clientTop;`
+    + ` return JSON.stringify({ outline: style.outlineStyle,`
+    + ` visible: el.matches(':focus-visible'),`
+    + ` ring: [r.left - grow, r.top - grow,`
+    + ` r.right + grow, r.bottom + grow],`
+    + ` box: [left, top, left + text.clientWidth,`
+    + ` top + text.clientHeight] }); })()`;
+
+type FocusRing = {
+    readonly outline: string;
+    readonly visible: boolean;
+    readonly ring: readonly [number, number, number, number];
+    readonly box: readonly [number, number, number, number];
+};
+
+Deno.test('focus shows inside a message', async () => {
+    await withAdminPage(browser.get(), async (page, origin) => {
+        const ctx = await adminContext(origin);
+        const code = await sendMessage(
+            ctx, '```\n' + 'const line = 1; '.repeat(25) + '\n```',
+        );
+        const columns = Array.from(
+            { length: 12 }, (_, n) => 'Column heading ' + (n + 1),
+        );
+        const table = await sendMessage(ctx, [
+            '| ' + columns.join(' | ') + ' |',
+            '|' + columns.map(() => ' --- |').join(''),
+        ].join('\n'));
+        const link = await sendMessage(
+            ctx, '[the docs](https://example.com/docs) say so',
+        );
+        await openChat(page, origin);
+        for (const [id, target] of [
+            [code, 'pre'], [table, 'table'], [link, 'a'],
+        ] as const) {
+            // The keyboard's way in: Tab from the row's own
+            // Delete, the control before its text.
+            await page.evaluate(
+                `${q(rowOf(id) + ' ' + DELETE_OPEN)}.focus()`,
+            );
+            await page.key('Tab');
+            await page.until(
+                holdsFocus(rowOf(id) + ' .chat-message-text ' + target),
+                'focus on the ' + target,
+            );
+            const shown: FocusRing = JSON.parse(
+                await page.evaluate<string>(FOCUS_RING),
+            );
+            assert(shown.visible, target + ' matches :focus-visible');
+            assertNotStrictEquals(shown.outline, 'none');
+            const [left, top, right, bottom] = shown.ring;
+            const [boxLeft, boxTop, boxRight, boxBottom] = shown.box;
+            assert(
+                left >= boxLeft - 0.5 && top >= boxTop - 0.5
+                && right <= boxRight + 0.5
+                && bottom <= boxBottom + 0.5,
+                `the ${target}'s ring ${JSON.stringify(shown.ring)}`
+                + ` inside ${JSON.stringify(shown.box)}`,
+            );
         }
     });
 });

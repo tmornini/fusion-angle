@@ -352,6 +352,42 @@ Deno.test(
     },
 );
 
+// A row's meta line, from its opening tag through the close
+// that matches it.
+function metaOf(row: string): string {
+    const start = row.indexOf('<div class="chat-message-meta');
+    assert(start >= 0, 'no meta line in ' + row);
+    const rest = row.slice(start);
+    let depth = 0;
+    for (const tag of rest.matchAll(/<div\b|<\/div>/g)) {
+        depth += tag[0] === '</div>' ? -1 : 1;
+        if (depth === 0) {
+            return rest.slice(0, tag.index + tag[0].length);
+        }
+    }
+    throw new Error('unclosed meta line in ' + row);
+}
+
+Deno.test('a message\'s actions sit on its name\'s line', () => {
+    const open = sent(TONY, 'Open for edit.');
+    const shown = sent(TONY, 'Shown.');
+    const list = buildChatMessages({
+        messages: [open, shown],
+        members: MEMBERS,
+        me: TONY,
+        isAdmin: false,
+        editing: { id: open.id, text: 'Half typed', locked: false },
+        busy: false,
+    }).toString();
+    const meta = metaOf(rowOf(list, shown.id));
+    assertStringIncludes(meta, 'Tony Stark');
+    assertStringIncludes(meta, EDIT_OPEN);
+    assertStringIncludes(meta, DELETE_OPEN);
+    const editedRow = rowOf(list, open.id);
+    assert(!editedRow.includes(EDIT_OPEN), editedRow);
+    assert(!editedRow.includes(DELETE_OPEN), editedRow);
+});
+
 Deno.test('the section frames the list, composer, and dialog', () => {
     const section = buildChatSection().toString();
     assertMatch(section, /<h3[^>]*>Chat<\/h3>/);
