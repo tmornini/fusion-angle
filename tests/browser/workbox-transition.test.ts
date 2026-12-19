@@ -1,16 +1,8 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
-    getRecordInstance,
-    getWorkOrders,
-    postWorkOrderTransition,
     putWorkOrderClaim,
     type RequestContext,
-    type WorkOrder,
 } from '../../client/index.ts';
-import { createWorkOrderFromFlow } from
-    '../../web-app/app/work-order-creation.ts';
-import { generateIdentifier } from
-    '../../shared/identifier.ts';
 import { inPageContext } from '../in-page-facade.ts';
 import {
     adminToken,
@@ -25,20 +17,19 @@ import {
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import {
+    COMPANY_NAME_ID,
+    CONTACT_EMAIL_ID,
+    ONBOARDING_FLOW_ID,
+    SUBMIT_EDGE_ID,
+    submittedToReview,
+    workOrderOf,
+} from './onboarding-review.ts';
 
 const browser = useBrowser();
-const ONBOARDING_FLOW_ID =
-    'esKujtyQFYUJaVSXWwavzA';
-// Data Capture → Review: Review does not list the admin.
-const SUBMIT_EDGE_ID =
-    'JZJrLAteZStrqAvzZiamtA';
 // Review → Data Capture: Data Capture lists the admin.
 const REVISION_EDGE_ID =
     'DYcnMktqUpTdZuEBnLBppw';
-const COMPANY_NAME_ID =
-    'CPJmMPXRaBIiNdGBofUPVg';
-const CONTACT_EMAIL_ID =
-    'oeqelDVElwxHYWkWRVTCYw';
 const REVIEWER_NOTES_ID =
     'ElVKgkCreTEHQXJZPBJDKw';
 // A seeded Customer Onboarding work order at Data Capture,
@@ -53,50 +44,6 @@ async function adminContext(
     origin: Origin,
 ): Promise<RequestContext> {
     return inPageContext(origin.db, await adminToken());
-}
-
-async function workOrderOf(
-    ctx: RequestContext,
-    workOrderId: string,
-): Promise<WorkOrder> {
-    const found = (await getWorkOrders(ctx)).find(
-        (wo) => wo.id === workOrderId,
-    );
-    assert(found !== undefined, workOrderId);
-    return found;
-}
-
-// Through the API: a fresh Customer Onboarding work order,
-// filled at Data Capture and submitted to Review, where the
-// admin is not on the roster; the move released the
-// admin's birth claim.
-async function submittedToReview(
-    ctx: RequestContext,
-): Promise<string> {
-    const workOrderId = generateIdentifier();
-    await createWorkOrderFromFlow(ctx, {
-        workOrderId,
-        flowLinkId: generateIdentifier(),
-        flowId: ONBOARDING_FLOW_ID,
-    });
-    const created = await workOrderOf(ctx, workOrderId);
-    assert(
-        created.instanceId !== undefined
-        && created.recordTypeId !== undefined,
-    );
-    const instance = await getRecordInstance(
-        ctx, created.recordTypeId, created.instanceId,
-    );
-    await postWorkOrderTransition(ctx, {
-        workOrder: created,
-        edgeId: SUBMIT_EDGE_ID,
-        values: {
-            [COMPANY_NAME_ID]: 'Acme Corp',
-            [CONTACT_EMAIL_ID]: 'ops@acme.example',
-        },
-        instance: instance.message,
-    });
-    return workOrderId;
 }
 
 function addressId(page: Page): Promise<string | null> {
