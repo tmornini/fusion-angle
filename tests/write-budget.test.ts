@@ -1118,6 +1118,41 @@ Deno.test('an organization admin past their own budget is refused'
     assertStrictEquals(own.status, 201);
 }));
 
+// A busy writer meets the day's end in a chat as anywhere:
+// the send under a live idea is refused before its
+// statement, and nothing is stored.
+Deno.test('a spent day refuses a chat send 429 with Retry-After',
+    () => withNoonClock(async () => {
+    const db = await servedDb();
+    const established = generateIdentifier();
+    const admin = await seededPerson(db, 'Admin');
+    await seedSeat(db, established, admin, 'admin');
+    const adminToken = await adminTokenOf(admin, established);
+    const idea = '/organizations/' + established + '/ideas/'
+        + generateIdentifier();
+    const landed = await call(db, apiRequest({
+        method: 'PUT',
+        path: idea,
+        token: adminToken,
+        body: ideaOf('p'),
+    }));
+    assertStrictEquals(landed.status, 201);
+    await captureConsole('warn', async () => {
+        assertRefused((await spendWith(
+            db, established, adminToken,
+        )).refusal);
+        const before = await pairCount(db);
+        assertRefused(await call(db, apiRequest({
+            method: 'PUT',
+            path: idea + '/chat/' + generateIdentifier(),
+            token: adminToken,
+            body: { text: 'Hello', sent_at: OLDER, at: OLDER },
+            headers: { 'If-None-Match': '*' },
+        })));
+        assertStrictEquals(await pairCount(db), before);
+    });
+}));
+
 // ---- the rule's edges, through the API ----
 
 // A burst far larger than the writes one member's budget

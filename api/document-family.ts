@@ -3,11 +3,20 @@ import type {
     DbAdapter,
     VisiblePair,
 } from './db.ts';
-import { EntityNotFoundError } from './db.ts';
+import { EntityNotFoundError, RetiredEntityError } from './db.ts';
 import type { Id } from '../shared/types.ts';
 import type { MessagePair } from './message-pair.ts';
-import { canonicalPath } from './message-pair.ts';
-import { familyRegistration } from './family-registry.ts';
+import {
+    attemptFor,
+    canonicalPath,
+    requirePair,
+    runWrite,
+} from './message-pair.ts';
+import {
+    CHAT_MESSAGES_TABLE,
+    familyRegistration,
+} from './family-registry.ts';
+import { ApiError, HTTP_FORBIDDEN } from '../shared/http-errors.ts';
 import { missedReadError } from './derive-states.ts';
 import {
     headDocumentOf,
@@ -25,6 +34,7 @@ import { entitiesOf, liveHeadId, messageStore } from
     './message-store.ts';
 import { flowStoredEntityOf } from './derive-flows.ts';
 import {
+    isDeletedHead,
     selectHeadsAtPath,
     selectVersionAt,
     selectVersionsAt,
@@ -455,6 +465,209 @@ export function documentVersionSelectRoute(
             );
         },
     };
+}
+
+// The document a chat nests under: its route segments, the
+// read that refuses a parent absent at the fenced path (404)
+// or deleted (410), and the stored path of its chat.
+export interface ChatParent {
+    readonly segments: readonly string[];
+    probe(
+        db: DbAdapter,
+        params: string[],
+        organization: Id,
+    ): Promise<void>;
+    chatPathOf(params: string[], organization: Id): string;
+}
+
+// A wired family's document as a chat's parent. The probe is
+// documentSelect's read with the 410 decided here, since the
+// gate answers 410 only for the head a selection serves.
+export function documentChatParent(
+    wiring: DocumentFamilyWiring,
+): ChatParent {
+    return {
+        segments: entitySegments(wiring),
+        probe: async (db, params, organization) => {
+            const id = entityIdParam(wiring, params);
+            const head = await db.messagePairs.getHeadPair(
+                canonicalPath(
+                    organization, '/' + wiring.family + '/',
+                ),
+                id,
+            );
+            if (head === null) {
+                throw await throwDocumentMiss(
+                    wiring, db, organization, id,
+                );
+            }
+            if (isDeletedHead(head, wiring.lifecycle)) {
+                throw new RetiredEntityError(
+                    wiring.notFoundTable, id,
+                );
+            }
+        },
+        chatPathOf: (params, organization) => canonicalPath(
+            organization,
+            '/' + wiring.family + '/'
+                + entityIdParam(wiring, params) + '/chat/',
+        ),
+    };
+}
+
+// Whose a chat message is: whoever wrote its current text,
+// or an organization admin.
+export const CHAT_MESSAGE_FORBIDDEN =
+    'forbidden: a message is its writer\'s or an organization'
+    + ' admin\'s';
+
+// A chat write, after the gate has judged the body and the
+// precondition's form: the parent first, then the message's
+// head. A tombstone is Gone whoever writes and whatever the
+// precondition, so a deleted message never comes back; a
+// live head takes a write from its writer or an organization
+// admin alone, ahead of any latch (RFC 9110 §13.2.1). The
+// statement judges every latch.
+async function guardChatWrite(
+    parent: ChatParent,
+    db: DbAdapter,
+    params: string[],
+    organization: Id,
+    roles: readonly string[],
+    pair: MessagePair,
+): Promise<void> {
+    await parent.probe(db, params, organization);
+    const head = await db.messagePairs.getHeadPair(
+        pair.path, pair.name,
+    );
+    if (head?.method === 'DELETE') {
+        throw new RetiredEntityError(CHAT_MESSAGES_TABLE, pair.name);
+    }
+    if (
+        head !== null
+        && head.requester_identity_id !== pair.requesterIdentityId
+        && !roles.includes('admin')
+    ) {
+        throw new ApiError(CHAT_MESSAGE_FORBIDDEN, HTTP_FORBIDDEN);
+    }
+    await runWrite(db, attemptFor([pair]), [pair]);
+}
+
+// The chat under a parent: the chat, a message, and the
+// message's versions, in the versions routes' voice. Every
+// route reads its parent before anything of the chat's,
+// reads and writes alike. No probe is inherited: a parent's
+// own nested collections do not probe it, and a chat that
+// did not would answer 204 for a parent never written and
+// take a message for it (spec "The parent probe"). A
+// message never written is the chat's own 404.
+export function chatRoutes(parent: ChatParent): Route[] {
+    const messageIndex = parent.segments.filter(
+        (segment) => segment.startsWith(':'),
+    ).length;
+    const messageSegments = [
+        ...parent.segments, 'chat', ':message-id',
+    ];
+    return [
+        {
+            segments: [...parent.segments, 'chat', ''],
+            select: async (db, params, _actor, organization) => {
+                const organizationId = requireOrganization(
+                    organization,
+                );
+                await parent.probe(db, params, organizationId);
+                return selectHeadsAtPath(
+                    db,
+                    parent.chatPathOf(params, organizationId),
+                    'stateless',
+                );
+            },
+        },
+        {
+            segments: messageSegments,
+            select: async (db, params, _actor, organization) => {
+                const organizationId = requireOrganization(
+                    organization,
+                );
+                await parent.probe(db, params, organizationId);
+                const id = param(params, messageIndex);
+                const head = await db.messagePairs.getHeadPair(
+                    parent.chatPathOf(params, organizationId), id,
+                );
+                if (head === null) {
+                    throw new EntityNotFoundError(
+                        CHAT_MESSAGES_TABLE, id,
+                    );
+                }
+                return wholeHeadSelection(
+                    head, 'stateless', CHAT_MESSAGES_TABLE, id,
+                );
+            },
+            put: (
+                db, params, _body, _actor, messagePair,
+                organization, roles,
+            ) => guardChatWrite(
+                parent, db, params,
+                requireOrganization(organization), roles,
+                requirePair(messagePair),
+            ),
+            delete: (
+                db, params, _actor, messagePair, organization,
+                roles,
+            ) => guardChatWrite(
+                parent, db, params,
+                requireOrganization(organization), roles,
+                requirePair(messagePair),
+            ),
+        },
+        {
+            segments: [...messageSegments, 'versions', ''],
+            select: async (db, params, _actor, organization) => {
+                const organizationId = requireOrganization(
+                    organization,
+                );
+                await parent.probe(db, params, organizationId);
+                const id = param(params, messageIndex);
+                return selectVersionsAt(
+                    db,
+                    parent.chatPathOf(params, organizationId),
+                    id,
+                    'stateless',
+                    CHAT_MESSAGES_TABLE,
+                    { sees: 'whole' },
+                    async () => {
+                        throw new EntityNotFoundError(
+                            CHAT_MESSAGES_TABLE, id,
+                        );
+                    },
+                );
+            },
+        },
+        {
+            segments: [...messageSegments, 'versions', ':etag'],
+            select: async (db, params, _actor, organization) => {
+                const organizationId = requireOrganization(
+                    organization,
+                );
+                await parent.probe(db, params, organizationId);
+                const id = param(params, messageIndex);
+                return selectVersionAt(
+                    db,
+                    parent.chatPathOf(params, organizationId),
+                    id,
+                    param(params, messageIndex + 1),
+                    'stateless',
+                    CHAT_MESSAGES_TABLE,
+                    { sees: 'whole' },
+                    async () => {
+                        throw new EntityNotFoundError(
+                            CHAT_MESSAGES_TABLE, id,
+                        );
+                    },
+                );
+            },
+        },
+    ];
 }
 
 // The generic per-family list derivation: a family's live

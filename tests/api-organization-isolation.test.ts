@@ -134,6 +134,34 @@ Deno.test('a facade into a non-member org is 403', async () => {
     assertStrictEquals(res.status, 403);
 });
 
+// The fence answers a chat as it answers its parent: the
+// path's organization is not the token's.
+Deno.test("a chat on another organization's path is 403",
+async () => {
+    const { db, organizationA, organizationB } = await twoOrganizations();
+    const token = await organizationToken(
+        'XXZruirZyAOoRpNxaDnpSA', organizationA,
+    );
+    const chat = '/organizations/' + organizationB
+        + '/ideas/UQTJZvCoKlFjEoDlDUwekw/chat/';
+    const read = await handleRequest(db, req('GET', chat, token));
+    assertStrictEquals(read.status, 403);
+    await read.body?.cancel();
+    const sent = await handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: chat + generateIdentifier(),
+        token,
+        body: {
+            text: 'Hello',
+            sent_at: '2026-01-01T00:00:00.000000Z',
+            at: '2026-01-01T00:00:00.000000Z',
+        },
+        headers: { 'If-None-Match': '*' },
+    }));
+    assertStrictEquals(sent.status, 403);
+    await sent.body?.cancel();
+});
+
 Deno.test('a facade PUT stamps the bound org over a forged body',
 async () => {
     const { db, organizationA, organizationB } = await twoOrganizations();

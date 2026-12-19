@@ -57,6 +57,7 @@ import {
     validateIdeaDocumentBody,
     validateIdentityDocumentBody,
     validateMembershipProfileEntity,
+    validateChatMessageEntity,
     validateCredentialRevocationBody,
     validateObjectiveCreateBody,
     validateObjectiveDocumentBody,
@@ -208,6 +209,7 @@ import {
     INSTANCE_VERSION_PATTERN,
     CREDENTIALS_COLLECTION_PATTERN,
     CREDENTIAL_DETAIL_PATTERN,
+    CHAT_MESSAGE_PATTERNS,
 } from './family-registry.ts';
 import {
     deriveDocumentsAt,
@@ -315,6 +317,9 @@ import {
     documentVersionsSelectRoute,
     documentWriteResponseSpec,
     registerDocumentFamilyWiring,
+    chatRoutes,
+    documentChatParent,
+    type ChatParent,
     liveDocumentIdsOf,
     organizationDocumentsRead,
     type DocumentFamilyWiring,
@@ -3370,6 +3375,24 @@ export const WRITE_RESPONSE_SPECS:
         },
         delete: { conditional: 'optional' },
     },
+    // A chat message, under each of its parents. Class B: a
+    // send declares its genesis, an edit names the head it
+    // replaces. Its id is the last param. DELETE is a
+    // tombstone, its precondition optional.
+    ...Object.fromEntries(CHAT_MESSAGE_PATTERNS.map(
+        (pattern): [string, PerVerbWriteResponseSpec] => [pattern, {
+            put: {
+                conditional: 'required',
+                successBody: (params, body) => ({
+                    id: param(params, params.length - 1),
+                    ...validateChatMessageEntity(
+                        withoutId(body ?? {}),
+                    ),
+                }),
+            },
+            delete: { conditional: 'optional' },
+        }],
+    )),
     // The state holds no secret (spec decision 6). Over
     // the wire it is a revocation; a set is server-formed.
     [CREDENTIAL_DETAIL_PATTERN]: {
@@ -3600,6 +3623,34 @@ export async function postInstanceDeleteOp(
         db, attemptFor([messagePair]), [messagePair],
     );
 }
+
+// A record instance as a chat's parent: its type, then its
+// head under the type, read as the instance's own routes
+// read them. A DELETE head is Gone.
+const instanceChatParent: ChatParent = {
+    segments: INSTANCE_DETAIL_PATTERN.split('/'),
+    probe: async (db, params, organization) => {
+        const typeId = param(params, 1);
+        const instanceId = param(params, 2);
+        await requireRecordTypeExists(db, organization, typeId);
+        const head = await db.messagePairs.getHeadPair(
+            instancesUriPrefix(organization, typeId), instanceId,
+        );
+        if (head === null) {
+            throw await missedReadError(
+                db, instanceId, organization, 'record_instances',
+            );
+        }
+        if (head.method === 'DELETE') {
+            throw new RetiredEntityError(
+                'record_instances', instanceId,
+            );
+        }
+    },
+    chatPathOf: (params, organization) =>
+        instancesUriPrefix(organization, param(params, 1))
+            + param(params, 2) + '/chat/',
+};
 
 // Org WOs whose CURRENT bind names `instanceId` AND
 // whose current node is non-terminal in that WO's own
@@ -4729,6 +4780,7 @@ export const routes: Route[] = [
     },
     documentVersionsSelectRoute(FLOWS_WIRING),
     documentVersionSelectRoute(FLOWS_WIRING),
+    ...chatRoutes(documentChatParent(FLOWS_WIRING)),
     // Undo-as-replay (Phase 14 Task 8): the restored state,
     // graphDelta/revivals server-computed into it
     // (SIDECAR-KEEP → deriveFlowGraphStates), lands through
@@ -4850,6 +4902,7 @@ export const routes: Route[] = [
     withWorkOrderValueReader(
         documentVersionSelectRoute(WORK_ORDERS_WIRING),
     ),
+    ...chatRoutes(documentChatParent(WORK_ORDERS_WIRING)),
     // PUT claims and DELETE releases: operations on the work
     // order, answering its state. Member-tier via MEMBER_VERBS
     // GET/PUT/DELETE on /work-orders.
@@ -5350,6 +5403,7 @@ export const routes: Route[] = [
             return selection;
         },
     }),
+    ...chatRoutes(instanceChatParent),
     // Nested instance detail (Task 20): public PUT is
     // 405. A PATCH with If-None-Match: * declares a new
     // instance; one with If-Match names the head it
@@ -5666,6 +5720,7 @@ export const routes: Route[] = [
     documentEntityRoute(IDEAS_WIRING),
     documentVersionsSelectRoute(IDEAS_WIRING),
     documentVersionSelectRoute(IDEAS_WIRING),
+    ...chatRoutes(documentChatParent(IDEAS_WIRING)),
     // Absorbed (Phase 4 Task 2) into the generic
     // documentEntityRoute — see the ideas/:id entry above for
     // the shared rationale; the Decision-7/MEMBER_ID-CAVEAT
@@ -5673,6 +5728,7 @@ export const routes: Route[] = [
     documentEntityRoute(PROJECTS_WIRING),
     documentVersionsSelectRoute(PROJECTS_WIRING),
     documentVersionSelectRoute(PROJECTS_WIRING),
+    ...chatRoutes(documentChatParent(PROJECTS_WIRING)),
     // GET serves the stored heads through the generic
     // collectionSelect. POST stays this hand-written
     // create — objectives' own create lands the document PLUS
@@ -5752,6 +5808,7 @@ export const routes: Route[] = [
     documentEntityRoute(OBJECTIVES_WIRING),
     documentVersionsSelectRoute(OBJECTIVES_WIRING),
     documentVersionSelectRoute(OBJECTIVES_WIRING),
+    ...chatRoutes(documentChatParent(OBJECTIVES_WIRING)),
     documentCollectionRoute(AI_AGENTS_WIRING),
     route('organizations/:id/ai-agents/:id', {
         select: documentSelect(AI_AGENTS_WIRING),
