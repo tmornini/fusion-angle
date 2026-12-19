@@ -232,6 +232,7 @@ export class WorkboxDetailPresenter {
         { memberId: Id; at: string } | null;
     readonly #memberMap: Map<Id, Member>;
     readonly #currentMemberId: string;
+    readonly #claimable: boolean;
 
     constructor(
         workOrder: WorkOrder,
@@ -246,6 +247,7 @@ export class WorkboxDetailPresenter {
             { memberId: Id; at: string } | null,
         memberMap: Map<Id, Member>,
         currentMemberId: string,
+        claimable: boolean,
         attributeMap: ReadonlyMap<
             string, RecordAttribute
         >,
@@ -265,6 +267,7 @@ export class WorkboxDetailPresenter {
         this.#activeClaim = activeClaim;
         this.#memberMap = memberMap;
         this.#currentMemberId = currentMemberId;
+        this.#claimable = claimable;
 
         const head = this.#flowGraph.nodes.find(
             (n) => n.id === workOrder.nodeId,
@@ -466,17 +469,22 @@ export class WorkboxDetailPresenter {
     }
 
     // The claim's one place: Claim while the work order is
-    // unclaimed, my name and Release while I hold it, the
-    // holder's name while another member does, nothing once
-    // it is archived. A lapsed claim is no claim: the page
-    // passes none.
+    // unclaimed and its step admits me, words naming no one
+    // while it is unclaimed and does not, my name and Release
+    // while I hold it, the holder's name while another member
+    // does, nothing once it is archived. A lapsed claim is no
+    // claim: the page passes none.
     #buildClaimPlace(): SafeHtml {
         if (this.isArchive()) {
             return html``;
         }
         const claim = this.#activeClaim;
         if (claim === null) {
-            return buildClaimButton(null);
+            return this.#claimable
+                ? buildClaimButton(null)
+                : html`<span
+                    id="work-order-claim"
+                    class="text-sm text-muted">Not assigned to you</span>`;
         }
         const label = 'Claimed by '
             + memberName(this.#memberMap, claim.memberId);

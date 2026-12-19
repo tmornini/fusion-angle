@@ -5270,7 +5270,7 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   by me and how many there are; "Claimed by Me" and
   "Archived by Me" each end in one count. Each pill's
   accessible name says what its numbers mean
-  ("Customer Onboarding: 2 claimed by me of 7", "5 work
+  ("Customer Onboarding: 2 claimed by me of 4", "5 work
   orders claimed by me"). Press Customer Onboarding.
   PASS: both lists narrow to that flow — the claimed
   list holds `claimed` rows and the two hold `total` —
@@ -5563,12 +5563,17 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 
 - [ ] **WB28 — The claim place.** Open, in turn, an
   unclaimed work order, one I claim, one another member
-  claims, and an archived one. PASS: a "Claim" button;
-  the words "Claimed by <me>" and a "Release" button;
-  the words "Claimed by <them>" and no button; nothing.
-  A lapsed claim reads as no claim.
+  claims, an archived one, and an unclaimed one not
+  assigned to me. PASS: a "Claim" button; the words
+  "Claimed by <me>" and a "Release" button; the words
+  "Claimed by <them>" and no button; nothing; the words
+  "Not assigned to you" and no button. A lapsed claim
+  reads as no claim.
   Pin: tests/presenter-workbox-detail.test.ts 'an
        unclaimed work order offers Claim';
+       tests/presenter-workbox-detail.test.ts 'an
+       unclaimed work order I may not claim shows Not
+       assigned to you and no Claim';
        tests/presenter-workbox-detail.test.ts 'my claim
        shows my name and Release';
        tests/presenter-workbox-detail.test.ts 'another
@@ -5608,33 +5613,37 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   POSTs `work-orders/:id/transition` (200) and the
   "Transition complete" toast shows. Review does not list
   Tony Stark, so the box moves on: once the lists
-  refresh — the row now in available-to-me, its claim
-  released by the move — it opens the topmost claimed
+  refresh — the row gone from my lists, since Review is
+  not my step — it opens the topmost claimed
   work order or, with none, the topmost available one,
   never this one, and the address's `?id=` follows. The
   page does not navigate, and no "Work order detail
   refresh failed" toast shows.
   Pin: tests/browser/workbox-transition.test.ts 'fill
        and submit moves the box to my next work (WB11)'
-- [ ] **WB30 — After a transition.** (a) Claim a Review
-  work order — Review's roster does not list Tony
-  Stark — fill Reviewer Notes, scroll to "needs
-  revision", and click it. PASS: Data Capture lists
-  Tony, so the box stays on the work order, now at Data
-  Capture, its claim place offering "Claim". (b) Claim
+- [ ] **WB30 — After a transition.** (a) In the flow
+  designer, add Tony Stark to Customer Onboarding's
+  Review members and save. A work order keeps the graph
+  it was born with, so create a Customer Onboarding
+  work order, submit it to Review, and claim it there.
+  Fill Reviewer Notes, scroll to "needs revision", and
+  click it. PASS: Data Capture lists Tony, so the box
+  stays on the work order, now at Data Capture, its
+  claim place offering "Claim". Then remove Tony from
+  Review's members again, so the seeded roster stands
+  for the cases after. (b) Claim
   one work order, then submit a Data Capture one. PASS:
   the box opens the topmost claimed work order. (c)
   Press "Claimed by Me" while holding one claim, and
   submit it. PASS: the box empties — no available list is
   drawn to fall back to. (d) Search for one work order's
-  id and submit it. PASS: it shows in available-to-me,
-  and the box empties rather than reopen it. The roster
-  decides only where the box goes: the lists still show
-  every unclaimed work order (TODO.md, "Assigned
-  workbox pool").
-  Pin: tests/workbox-next.test.ts 'a step whose roster
-       lists me is mine'; tests/workbox-next.test.ts 'an
-       archive node is never mine';
+  id and submit it. PASS: it leaves my lists,
+  and the box empties rather than reopen it. The step's
+  list decides both the lists and where the box goes.
+  Pin: tests/step-claimants.test.ts 'a current member
+       the step names in memberIds may claim';
+       tests/step-claimants.test.ts 'no one may claim at
+       an archive step';
        tests/workbox-next.test.ts 'the work order sent on
        never opens'; tests/workbox-next.test.ts 'under
        Claimed by Me there is no available row to fall
@@ -5721,9 +5730,12 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   available row and press "Claim", "Release", and
   "Claim" again. PASS: the message
   plane carries `claimed` → `claim_released` →
-  `claimed`. On a seeded work order, its first claim
-  records `claim_expired` for its creator's lapsed
-  birth claim, then `claimed`.
+  `claimed`. On a seeded work order born claimed —
+  `pJ3ifccWP7aUR3G66Wv8Dg`, at Negotiation, claimed as
+  Sarah Chen in a second jar, since Negotiation lists
+  her — its first claim records `claim_expired` for Lisa
+  Wang's lapsed birth claim, then `claimed`. The seeded
+  rows in Tony's lists are born unclaimed.
   Pin: tests/browser/workbox-box.test.ts 'the claim
        button claims and releases';
        tests/api-work-order-claim.test.ts 'a released
@@ -5754,10 +5766,11 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        invariant, not a single assertion)
 - [ ] **WB19a — Two-tab 412 in the box.**
   Subject: the same bound Active WO from WB11–WB13,
+  now at Review, driven as Sarah Chen in her second jar,
   claimed by "Claim" (or already claimed-by-me). Drive
   before WB14. If the WO is already archived,
   DEFERRED on WB14 — not FAIL. Open it in the box
-  in two tabs.
+  in two tabs of her jar.
   In tab 1, type a value into a field first and leave
   it unsent: a shown tab repaints on the bell and a
   hidden one reads once when shown, so a value typed
@@ -5791,11 +5804,12 @@ gesture pans instead of dragging, marquee-ing, or connecting.
        two-tab drive
 - [ ] **WB19b — Direct instance PATCH vs transition 412
   convergence.** Subject: the same bound Active WO from
-  WB11–WB13. Drive before WB14. If the WO is already
+  WB11–WB13, now at Review, driven as Sarah Chen in her
+  second jar. Drive before WB14. If the WO is already
   archived, DEFERRED on WB14 — not FAIL. With a bound
   WO open in the box and a value typed in it, unsent
   (WB19a's order), PATCH the same
-  instance from the Records page (save) so the
+  instance from the Records page (her save) so the
   head advances; then attempt a value-bearing
   transition in the stale box. PASS: same 412
   recovery shape as WB19a. Conversely, after a successful
@@ -5836,7 +5850,9 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 - [ ] **WB14** Drive WB14 only after WB19a and WB19b
   have scored lines in the checkpoint: this case
   archives their subject. If either has no line yet,
-  drive it now, then come back. If the work order is
+  drive it now, then come back. Its subject is WB11's
+  work order, now at Review, driven as Sarah Chen in her
+  second jar. If the work order is
   not claimed-by-me, first press "Claim"
   (WB13a): without a live claim its transition buttons
   are disabled (WB10b). Transition it to the completion
@@ -5848,8 +5864,8 @@ gesture pans instead of dragging, marquee-ing, or connecting.
   Me" lists it, its count one higher.
   Pin: tests/workbox-inbox.test.ts 'this member's archive
        transition is archived-by-me';
-       tests/workbox-next.test.ts 'an archive node is
-       never mine'; exploratory — the live transition and
+       tests/step-claimants.test.ts 'no one may claim at
+       an archive step'; exploratory — the live transition and
        the box's move
 - [ ] **WB15** Press "Archived by Me" and click a
   completed row. PASS: the box shows the read-only view
@@ -5880,19 +5896,20 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 
 - [ ] **WB18** Open the same unclaimed work order in the
   box as two members in two cookie jars: Tony Stark in
-  the walk's tab, and Sarah Chen in a second jar minted
-  as SV6 does (Driving notes, SV6/SV7/SV10). In Tony's
-  tab, press "Claim". Opening inspects. In Sarah's,
-  still offering "Claim", press it.
-  PASS: Sarah's claim is refused — her box latched the
+  the walk's tab, and Marcus Johnson in a second jar
+  minted as SV6 does (Driving notes, SV6/SV7/SV10), at
+  a work order at Data Capture, which lists both. In
+  Tony's tab, press "Claim". Opening inspects. In
+  Marcus's, still offering "Claim", press it.
+  PASS: Marcus's claim is refused — his box latched the
   head from before Tony's claim, so `PUT
   work-orders/:id/claim` answers 412 — a toast carries
-  "Failed to claim work order", her box never offers
+  "Failed to claim work order", his box never offers
   "Release", and it re-reads to the holder's name with
-  no button: "Claimed by Member without PII" for Sarah, who
-  may not read Tony's personal details (an organization
-  admin's box reads "Claimed by Tony Stark"); the row is
-  in neither of her lists.
+  no button: "Claimed by Member without PII" for Marcus,
+  who may not read Tony's personal details (an
+  organization admin's box reads "Claimed by Tony
+  Stark"); the row is in neither of his lists.
   (A claim the server refuses with 409 `work order is
   already claimed` toasts "Someone else holds that work
   order"; a box that read after Tony's claim shows no
@@ -5924,19 +5941,20 @@ gesture pans instead of dragging, marquee-ing, or connecting.
 
 ### Workbox — Personal inbox
 
-The inbox is personal. Available-to-me is the org pool
-(every unclaimed or released active work order, any
-node). Assigned-pool (current node `memberIds`) is
-TODO.md's "Assigned workbox pool". TODO.md's
-"Processes" rewrite keeps all-see-all as the default.
+The inbox is personal. Available-to-me is the work at
+a step where I may claim (`mayClaim`,
+`shared/step-claimants.ts`): every unclaimed or
+released active work order whose step names me, or,
+for an organization admin, names no current person.
 
 - [ ] **WB20** As the demo user, navigate to `workbox/`.
   PASS: the left box lists this member's live claims
   under "Work Orders claimed by me" and, below them,
   available-to-me (unclaimed or released, not
-  `isArchive`, any node), each oldest last transition
-  first. Another member's live claim is omitted. No row
-  draws in both lists. Rows do not name a claimant.
+  `isArchive`, at a step where I may claim), each
+  oldest last transition first. Another member's live
+  claim is omitted. No row draws in both lists. Rows do
+  not name a claimant.
   Pin: tests/workbox-inbox.test.ts 'an unclaimed active
        work order is available';
        tests/workbox-inbox.test.ts 'this member's live
@@ -5944,7 +5962,28 @@ TODO.md's "Assigned workbox pool". TODO.md's
        tests/workbox-inbox.test.ts 'another member's
        live claim is omitted';
        tests/workbox-inbox.test.ts 'buildInboxItems still
-       sorts'
+       sorts';
+       tests/workbox-inbox.test.ts 'a step listing only
+       Sarah is in her Available, not in an organization
+       admin's';
+       tests/workbox-inbox.test.ts 'a step that lists
+       nobody is in an organization admin's Available,
+       not in a member's';
+       tests/workbox-inbox.test.ts 'where a step lists
+       only a person who has left, an organization admin
+       sees the row and a member does not';
+       tests/workbox-inbox.test.ts 'a departed person and
+       a current AI seat: an organization admin sees the
+       row, the AI seat sees it, a member does not';
+       tests/workbox-inbox.test.ts 'work under a lapsed
+       claim at a step that lists me is available to me';
+       tests/workbox-inbox.test.ts 'a work order born with
+       two births at a step that lists LISTED is in their
+       Available';
+       tests/workbox-inbox.test.ts 'a search answer's
+       rows split by the rule, with the current members
+       of the last full read: a matched row at a step
+       that does not admit me is in no list'
 - [ ] **WB21** Press "Archived by Me". PASS: only work
   this member last transitioned onto an `isArchive`
   node is listed. Another member's archive is omitted.
@@ -5954,16 +5993,17 @@ TODO.md's "Assigned workbox pool". TODO.md's
        archive is omitted'
 - [ ] **WB22** Inspect
   `web-app/app/presenters/workbox-inbox.ts`. PASS:
-  `buildInboxItems` takes three parameters —
-  `(workOrders, activeClaimsByWo, currentMemberId)` —
-  and returns `{ available, claimed, archivedByMe }`.
+  `buildInboxItems` takes four parameters —
+  `(workOrders, activeClaimsByWo, currentMemberIds,
+  claimant)` — and returns
+  `{ available, claimed, archivedByMe }`.
   Its exports include `InboxItem`, `InboxListKind`,
   `InboxLists`, `ActiveClaim`, `InboxSection`,
   `buildInboxItems`, `inboxSectionsOf`, and
   `buildInboxLists`. There is no `InboxMode`, no
   `WorkboxInboxPresenter`, and no item `position`.
   Pin: tests/workbox-inbox.test.ts calls
-       `buildInboxItems` with exactly these three
+       `buildInboxItems` with exactly these four
        arguments, so AT1's `deno check` rejects any
        further required parameter
 - [ ] **WB23** Open the holder's work order in the box in
@@ -6264,13 +6304,17 @@ FSM, unlike `flows/detail`).
 - [ ] **FS9** Data-shape regression: heat fractions sum to
   ~100% across non-special nodes on the flagship flow. WIP
   counts in the card match the WOs currently sitting in each
-  node (cross-check against the Workbox). Direct navigation
+  node (cross-check against `GET
+  organizations/:id/work-orders/`, which serves every
+  work order to every member; the Workbox lists only the
+  work each member may claim). Direct navigation
   to `flows/stats.html` with no `flowId` redirects to
   `flows/index.html`.
   Pin: tests/flow-stats-aggregate.test.ts 'attributes
        sojourns and computes heatPct + heatT';
        exploratory — the cross-check of the card's
-       WIP count against the Workbox, and the redirect
+       WIP count against `GET
+       organizations/:id/work-orders/`, and the redirect
        when `flowId` is absent
 
 ---

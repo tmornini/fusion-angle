@@ -33,6 +33,7 @@ import type {
     FlowRecordEntity,
     IdentityCredentialKind,
     MembershipProfileEntity,
+    MembershipType,
     OrganizationEntity,
 } from '../../shared/types.ts';
 import {
@@ -78,7 +79,11 @@ import {
     validateRecordWriteBody,
     validateObjectiveCreateBody,
 } from '../validators.ts';
-import { asStoredGraph } from '../../shared/flow-graph-body.ts';
+import {
+    asStoredGraph,
+    asWorkOrderFlowGraph,
+} from '../../shared/flow-graph-body.ts';
+import { mayClaim } from '../../shared/step-claimants.ts';
 import { membershipNameOf } from
     '../../shared/membership-name.ts';
 import {
@@ -921,9 +926,12 @@ export function seedWorkOrderTraces(
 
 // The live POST work-orders/ body this work order's birth
 // would have carried (spec §2): its fields, its one flow
-// join, and three births — the trace's first two events
-// and its creator's claim at the second's moment, which
-// keeps the version's chain monotonic in time.
+// join, and the trace's first two events. Where the claim
+// rule, asked with the seeded Stark memberships and the
+// creator's seeded type, admits the creator at the
+// post-start step, a third birth follows: the creator's
+// claim at the second's moment, which keeps the version's
+// chain monotonic in time. Otherwise it is born unclaimed.
 export function workOrderCreateSeedBody(
     row: Omit<WorkOrderFieldsEntity, 'organization_id'>
         & { readonly organization_id?: string },
@@ -932,16 +940,36 @@ export function workOrderCreateSeedBody(
 ): Record<string, unknown> {
     const start = trace[0]!;
     const node = trace[1]!;
+    const admitted = mayClaim(
+        asWorkOrderFlowGraph(row.flow_graph, row.id).nodes,
+        node.state,
+        seededStarkMemberIds(),
+        {
+            identityId: start.member_id,
+            isOrganizationAdmin:
+                seededMembershipTypeOf(start.member_id)
+                    === 'admin',
+        },
+    );
+    const births = [
+        start,
+        node,
+        ...(admitted
+            ? [{
+                id: workOrderClaimEventId(row.id),
+                at: node.at,
+                state: 'claimed',
+            }]
+            : []),
+    ];
     return {
         id: row.id,
         workOrder: workOrderDocumentSeedBody(row),
         flowWorkOrderId: join.id,
         flowWorkOrder: flowWorkOrderJoinSeedBody(join),
-        stateEventIds: [
-            start.id, node.id, workOrderClaimEventId(row.id),
-        ],
-        stateEventAts: [start.at, node.at, node.at],
-        states: [start.state, node.state, 'claimed'],
+        stateEventIds: births.map((birth) => birth.id),
+        stateEventAts: births.map((birth) => birth.at),
+        states: births.map((birth) => birth.state),
     };
 }
 
@@ -963,7 +991,8 @@ function flowWorkOrderJoinSeedBody(
 // seedSetFor; fv row ids retire); every other transition keeps
 // the LEGACY fieldValues body forever (event fidelity; empty
 // bags on pure moves). release is null — a trace's moves keep
-// its creator's lapsed birth claim.
+// the creator's birth claim, where the create took one, until
+// it lapses.
 export function transitionSeedBody(
     event: StateEntity,
 ): Record<string, unknown> {
@@ -1250,6 +1279,32 @@ export function seatOrganizationsOf(
         : [assignOrganization(index)];
 }
 
+// A seeded seat's type, the same at every organization it
+// holds: 'XXZruirZyAOoRpNxaDnpSA' is the organization admin,
+// every other seat a member. Pass 1's memberships, pass 2's,
+// and the roles the rehearsal hands an op all read it.
+export function seededMembershipTypeOf(
+    identityId: Id,
+): MembershipType {
+    return identityId === 'XXZruirZyAOoRpNxaDnpSA'
+        ? 'admin'
+        : 'member';
+}
+
+// The identities the seed seats at Stark: each human
+// seatOrganizationsOf seats there, and every AI seat. The
+// seed's creates ask the claim rule with them.
+export function seededStarkMemberIds(): ReadonlySet<Id> {
+    return new Set([
+        ...buildMembers()
+            .filter((member, index) =>
+                seatOrganizationsOf(member.id, index)
+                    .includes(STARK_ORGANIZATION))
+            .map((member) => member.id),
+        ...buildAiMembers().map((member) => member.id),
+    ]);
+}
+
 // Every member's PRIMARY organization: its first seat. The
 // identity_default_organizations seed (Task 8) needs this
 // SAME "first org" value the membership loop's own
@@ -1385,9 +1440,7 @@ export function buildMockDataInvocations():
         seatOrganizationsOf(member.id, index).forEach((
             organization, n,
         ) => {
-            const type = member.id === 'XXZruirZyAOoRpNxaDnpSA'
-                ? 'admin' as const
-                : 'member' as const;
+            const type = seededMembershipTypeOf(member.id);
             const membershipKey = seedMessagePairKey(
                 MEMBERSHIP_ITEM_ROUTE,
                 member.id + '-' + n,

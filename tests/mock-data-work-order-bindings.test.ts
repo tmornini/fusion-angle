@@ -21,6 +21,7 @@ import { getRecordInstance } from
     '../client/record-instances.ts';
 import { customerProfileRecordId } from
     '../api/mock-data/records.ts';
+import type { Id } from '../shared/types.ts';
 
 // A seeded work order waiting at a step that takes values
 // is one a person can claim, fill, and send on, as one made
@@ -33,10 +34,12 @@ const AT_DATA_CAPTURE = 'gButmqAicxcpsNuiTYQNKA';
 const COMPANY_NAME = 'CPJmMPXRaBIiNdGBofUPVg';
 const CONTACT_EMAIL = 'oeqelDVElwxHYWkWRVTCYw';
 const REVIEWER_NOTES = 'ElVKgkCreTEHQXJZPBJDKw';
+const TONY = 'XXZruirZyAOoRpNxaDnpSA';
+const SARAH = 'MQFcPtrZPIGjMCRAXtZUnA';
 
-async function seededContext(): Promise<RequestContext> {
+async function seededContext(identity: Id): Promise<RequestContext> {
     return inPageContext(
-        await seededMockDb(), await organizationToken(),
+        await seededMockDb(), await organizationToken(identity),
     );
 }
 
@@ -72,7 +75,7 @@ Deno.test(
     + ' values is bound, but the gate-violation work order',
     async () => {
         const waiting = (await getWorkOrders(
-            await seededContext(),
+            await seededContext(TONY),
         )).filter(takesValues);
         assert(waiting.length > 1, 'no seeded step takes values');
         assertEquals(
@@ -88,7 +91,7 @@ Deno.test(
     'each bound seeded work order waiting at a step has an'
     + ' empty Customer Profile instance of its own',
     async () => {
-        const ctx = await seededContext();
+        const ctx = await seededContext(TONY);
         const bound = (await getWorkOrders(ctx)).filter(
             (wo) => takesValues(wo) && wo.instanceId !== undefined,
         );
@@ -113,7 +116,7 @@ Deno.test(
     'a seeded work order at Review is claimed, given its'
     + ' Reviewer Notes, and approved',
     async () => {
-        const ctx = await seededContext();
+        const ctx = await seededContext(SARAH);
         const claimed = await putWorkOrderClaim(
             ctx, await getWorkOrder(ctx, AT_REVIEW),
         );
@@ -138,7 +141,7 @@ Deno.test(
     'a seeded work order at Data Capture is claimed, given'
     + ' its Company Name and Contact Email, and submitted',
     async () => {
-        const ctx = await seededContext();
+        const ctx = await seededContext(TONY);
         const claimed = await putWorkOrderClaim(
             ctx, await getWorkOrder(ctx, AT_DATA_CAPTURE),
         );

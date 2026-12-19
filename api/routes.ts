@@ -38,6 +38,7 @@ import type {
     TransitionFieldValueEntity,
     AttributeType,
     Constraint,
+    GraphNode,
     StoredGraph,
 } from '../shared/types.ts';
 import {
@@ -141,6 +142,7 @@ import {
     generateIdentifier,
 } from '../shared/identifier.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
+import { mayClaim } from '../shared/step-claimants.ts';
 import { withWorkOrderSearch } from './work-order-search.ts';
 import { withMembershipSearch } from './membership-search.ts';
 import { organizationSearch } from './organization-search.ts';
@@ -349,6 +351,7 @@ import {
     selectMembershipProfile,
 } from './membership-profile.ts';
 import {
+    currentMemberIdsAt,
     headsAdmitting,
     membershipOfHead,
     organizationMembershipHeads,
@@ -1731,22 +1734,28 @@ function birthBindingOf(
     return { kind: 'bound', ...instance.binding };
 }
 
-// Work-order creation (§5): one version carrying its three
-// births (start, post-start, and the creator's claim), the
-// flow join, and — on a flow that names a record type —
-// the empty instance the work order is born bound to, in
-// one statement. Each declares its genesis, so a resent
-// create answers 409 and stores nothing, and so does one
-// whose instance id is already written; a retired
-// instance name stays retired (410). The flow's record
-// joins and the type are read before the statement. Every
-// event is authored by the verified caller.
+// Work-order creation (§5): one version carrying its two
+// births, start and post-start, and the creator's claim
+// when the body carries a third, the flow join, and — on a
+// flow that names a record type — the empty instance the
+// work order is born bound to, in one statement. Each
+// declares its genesis, so a resent create answers 409 and
+// stores nothing, and so does one whose instance id is
+// already written; a retired instance name stays retired
+// (410). The creator's claim asks the claim's rule of the
+// post-start step in the body's own graph: refused, the
+// create is 403 and stores nothing, before the statement,
+// so a refused create sent again is 403 again. The flow's
+// record joins, the type, and the memberships are read
+// before the statement. Every event is authored by the
+// verified caller.
 export async function postWorkOrderCreationOp(
     db: DbAdapter,
     body: Record<string, unknown>,
     actor: Id,
     messagePair: MessagePair | undefined,
     organization: Id | undefined,
+    roles: readonly string[],
 ): Promise<void> {
     const org = requireOrganization(organization);
     const b = validateWorkOrderCreateBody(body);
@@ -1767,6 +1776,11 @@ export async function postWorkOrderCreationOp(
     if (binding.kind === 'bound') {
         await requireRecordTypeExists(
             db, org, binding.recordTypeId,
+        );
+    }
+    if (b.states.length === 3) {
+        await admitClaimant(
+            db, org, roles, actor, graph.nodes, b.states[1]!,
         );
     }
     await runStateWrite(db, {
@@ -1840,21 +1854,55 @@ export async function postWorkOrderCreationOp(
     });
 }
 
+// Whether the caller may operate on the head it is given;
+// it refuses by throwing.
+type WorkOrderAdmission = (head: WorkOrderVersion) => Promise<void>;
+
+const ADMIT_EVERY_MEMBER: WorkOrderAdmission = async () => {};
+
+// The claim's admission, and the create's when it carries
+// the creator's claim: the one rule, asked of the step on
+// the organization's accepted memberships as read now.
+async function admitClaimant(
+    db: DbAdapter,
+    organization: Id,
+    roles: readonly string[],
+    actor: Id,
+    nodes: readonly GraphNode[],
+    nodeId: Id,
+): Promise<void> {
+    const admitted = mayClaim(
+        nodes, nodeId,
+        await currentMemberIdsAt(db, organization),
+        {
+            identityId: actor,
+            isOrganizationAdmin: roles.includes('admin'),
+        },
+    );
+    if (!admitted) {
+        throw new ApiError(
+            'work order is not assigned to you', HTTP_FORBIDDEN,
+        );
+    }
+}
+
 // Claim, release, and binding (§5): each reads the head,
 // matches the client's tag to it, and lands the next
 // version in order on that head. The statement judges the
 // latch. `validate` forms the operation's input once the
 // fence has passed, so a malformed body answers 400 whatever
-// its tag; `next` may refuse from the head it is given. A
-// tag naming another head was read from a head this one
-// replaced: the statement refuses it, so no rule of this
-// head is asked.
+// its tag; `next` may refuse from the head it is given.
+// `admit` judges the caller on the head it read, after the
+// 428 and before either 412, so a refused caller is 403
+// whatever its tag (RFC 9110 §13.2.1). A tag naming another
+// head is then refused by the statement.
 async function workOrderOperation<Input>(
     db: DbAdapter,
     organization: Id,
     roles: readonly string[],
     workOrderId: Id,
     messagePair: MessagePair,
+    admit: WorkOrderAdmission,
     validate: () => Input,
     next: (
         head: WorkOrderVersion,
@@ -1880,6 +1928,7 @@ async function workOrderOperation<Input>(
             HTTP_PRECONDITION_REQUIRED,
         );
     }
+    await admit(head.version);
     if (latches.kind === 'extra') {
         throw new ApiError(
             'If-Match names no document this operation'
@@ -1922,6 +1971,13 @@ export async function postWorkOrderClaimOp(
     const received = requirePair(messagePair);
     await workOrderOperation(
         db, organization, roles, workOrderId, received,
+        (version) => admitClaimant(
+            db, organization, roles, actor,
+            asWorkOrderFlowGraph(
+                version.flow_graph, 'work_orders.flow_graph',
+            ).nodes,
+            version.state,
+        ),
         () => claim,
         (head) => {
             const change = claimedVersion(head, {
@@ -1967,6 +2023,7 @@ export async function deleteWorkOrderClaimOp(
     const received = requirePair(messagePair);
     await workOrderOperation(
         db, organization, roles, workOrderId, received,
+        ADMIT_EVERY_MEMBER,
         () => ({
             eventId: received.id,
             member: actor,
@@ -2385,6 +2442,7 @@ export async function postWorkOrderBindingOp(
     await workOrderOperation(
         db, organization, roles, workOrderId,
         requirePair(messagePair),
+        ADMIT_EVERY_MEMBER,
         () => validateWorkOrderBindingBody(body),
         async (head, bind) => {
             const instance = await deriveInstanceHead(
@@ -4769,8 +4827,9 @@ export const routes: Route[] = [
             select: collectionSelect(WORK_ORDERS_WIRING),
             post: (
                 db, _p, body, actor, messagePair, organization,
+                roles,
             ) => postWorkOrderCreationOp(
-                db, body, actor, messagePair, organization,
+                db, body, actor, messagePair, organization, roles,
             ),
         },
     ))),

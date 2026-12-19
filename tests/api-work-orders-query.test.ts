@@ -23,6 +23,7 @@ import {
     DEFAULT_ATTRIBUTE_ACL_ROLES,
     DEFAULT_LOCK_TIMEOUT,
     nowUtc,
+    type Id,
 } from '../shared/types.ts';
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
@@ -202,7 +203,7 @@ async function seedOrder(
                     positionY: 0,
                     isCreate: true,
                     isArchive: false,
-                    memberIds: [],
+                    memberIds: [ADMIN_IDENTITY, MEMBER_IDENTITY],
                     attributes: [],
                     taskInstructions: order.taskInstructions,
                 }],
@@ -459,14 +460,18 @@ Deno.test('a lapsed claim\'s member does not match', async () => {
 });
 
 // A work order the member with `token` created: its last
-// transition is that member's.
+// transition is that member's. The step it is born at
+// lists the creator in `slot`.
 async function seedOrderBy(
     w: World,
     token: string,
+    creatorId: Id,
+    slot: 'memberIds' | 'agentIds',
 ): Promise<string> {
     const flowId = generateIdentifier();
     await seedFlow(w, flowId, 'Intake');
     const id = generateIdentifier();
+    const nodeId = generateIdentifier();
     await seedCreatedWorkOrder(w.db, {
         organization: ORGANIZATION,
         id,
@@ -474,13 +479,27 @@ async function seedOrderBy(
             flow_graph: {
                 name: 'Intake',
                 lockTimeout: DEFAULT_LOCK_TIMEOUT,
-                nodes: [],
+                nodes: [{
+                    id: nodeId,
+                    name: 'Intake',
+                    positionX: 0,
+                    positionY: 0,
+                    isCreate: false,
+                    isArchive: false,
+                    memberIds:
+                        slot === 'memberIds' ? [creatorId] : [],
+                    ...(slot === 'agentIds'
+                        ? { agentIds: [creatorId] }
+                        : {}),
+                    attributes: [],
+                    taskInstructions: '',
+                }],
                 edges: [],
             },
             position: 1,
         },
         flowId,
-        births: [generateIdentifier(), generateIdentifier()],
+        births: [generateIdentifier(), nodeId],
         at: AT,
         token,
         claim: 'released',
@@ -491,7 +510,9 @@ async function seedOrderBy(
 Deno.test('matches by the last transition\'s member name',
 async () => {
     const w = await world();
-    const id = await seedOrderBy(w, w.memberToken);
+    const id = await seedOrderBy(
+        w, w.memberToken, MEMBER_IDENTITY, 'memberIds',
+    );
     assertEquals(
         await matchedIds(w.db, w.adminToken, 'quartermaine'),
         [id],
@@ -503,6 +524,7 @@ Deno.test('matches by an AI member\'s name', async () => {
     await seedAIMember(w.db, AI_IDENTITY, 'Calliope Assistant');
     const id = await seedOrderBy(
         w, await organizationToken(AI_IDENTITY, ORGANIZATION),
+        AI_IDENTITY, 'agentIds',
     );
     assertEquals(
         await matchedIds(w.db, w.adminToken, 'calliope'),

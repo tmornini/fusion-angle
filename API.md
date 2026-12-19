@@ -574,6 +574,12 @@ statement.
 The handler declares each created document's genesis,
 so a resent create answers 409 and stores nothing. The
 201 answers the created document's state. A work-order
+create carries two births, start and post-start, and
+is born unclaimed, or a third, the creator's claim with
+state `'claimed'`, which the claim's rule judges at the
+post-start step: refused, the create is 403 and stores
+nothing, after the body's 400s and the record type's 404
+and before the statement's 409 and 410. A work-order
 create on a flow that names a record type carries
 `instance` (`instance_id`, `record_type_id`) and lands
 that empty instance as a third genesis, never-written:
@@ -836,10 +842,19 @@ its state. A value-bearing transition also lands the
 bound instance's revision, and its If-Match names both
 heads, the work order's first. A live claim by another
 member and a rebind to another instance are 409 from
-the head. A resent claim, a release with no live claim,
+the head. A claim is refused 403 unless the rule admits
+the caller at the work order's step, judged on the
+organization's accepted memberships as read for that
+claim. The rule admits a current member the step names
+in `memberIds` or `agentIds`, or an organization admin
+who is a current member, where `memberIds` names no
+current member. At an archive step it admits no one. A
+claim answers 400, 404, 428, 403, 412, then 409. A
+resent claim, a release with no live claim,
 and the same binding again are no-ops. The document PUT
 supersedes only; a work order is born by `POST
-…/work-orders/`. History is `…/work-orders/:id/versions/`.
+…/work-orders/` (two births, or three with the
+creator's claim). History is `…/work-orders/:id/versions/`.
 
 **Memberships.** `/invitations/` is backing storage.
 The document still lives there, named

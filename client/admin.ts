@@ -1,6 +1,7 @@
 import {
     ideaIsVisible,
     assertIdeaState,
+    type Id,
     type OrganizationEntity,
     type MembershipReadEntity,
 } from '../shared/types.ts';
@@ -54,6 +55,16 @@ export async function getOrganizationSeats(
             { at: right.at, id: right.identity_id },
         );
     });
+}
+
+// The identities of the seats read now: every kind,
+// accepted only, as getOrganizationSeats reads them.
+export function currentMemberIdsOf(
+    seats: readonly HttpMessage<MembershipReadEntity>[],
+): ReadonlySet<Id> {
+    return new Set(
+        seats.map((seat) => seat.body().toValue().identity_id),
+    );
 }
 
 export interface OrganizationStats {

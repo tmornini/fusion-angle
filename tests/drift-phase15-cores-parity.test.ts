@@ -173,7 +173,7 @@ function workOrderFlowGraph(
             {
                 id: N_FINISH, name: 'Finish',
                 positionX: 0, positionY: 0,
-                isCreate: false, isArchive: true,
+                isCreate: false, isArchive: false,
                 memberIds: [], attributes: [],
                 taskInstructions: '',
             },

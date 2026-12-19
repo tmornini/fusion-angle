@@ -35,6 +35,7 @@ const AT = '2026-01-01T00:00:00.000000Z';
 const ORGANIZATION = 'AjdvjuECVZEgZoFajaIEkg';
 const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const MEMBER = 'nkgaOHZISTQrILTfPThWCA';
+const UNLISTED = generateIdentifier();
 const FLOW_ID = generateIdentifier();
 const WO_ID = generateIdentifier();
 const TYPE_ID = generateIdentifier();
@@ -76,7 +77,11 @@ function req(
 
 function nodeJson(
     id: string,
-    opts: { isCreate?: boolean, required?: string[] } = {},
+    opts: {
+        isCreate?: boolean,
+        required?: string[],
+        memberIds?: string[],
+    } = {},
 ): Record<string, unknown> {
     return {
         id,
@@ -85,7 +90,7 @@ function nodeJson(
         positionY: 0,
         isCreate: opts.isCreate === true,
         isArchive: false,
-        memberIds: [],
+        memberIds: opts.memberIds ?? [],
         attributes: (opts.required ?? []).map(
             (attributeId) => ({
                 attribute_id: attributeId,
@@ -105,7 +110,10 @@ function flowGraph(): Record<string, unknown> {
         lockTimeout: DEFAULT_LOCK_TIMEOUT,
         nodes: [
             nodeJson(NODE_CREATE, { isCreate: true }),
-            nodeJson(NODE_STEP, { required: [ATTR_ID] }),
+            nodeJson(NODE_STEP, {
+                required: [ATTR_ID],
+                memberIds: [ADMIN, MEMBER],
+            }),
             nodeJson(NODE_TARGET),
         ],
         edges: [
@@ -603,5 +611,52 @@ Deno.test('a create naming a retired type is refused as the'
             { flowId: strayFlow },
         ),
         direct.status, directError.error,
+    );
+});
+
+// The creator's claim is judged after the body and the
+// type: a member the post-start step does not list, who is
+// no organization admin, sending the claim's birth, hears
+// the 400 and the 404 first.
+Deno.test('an unlisted creator\'s claiming create without the'
+    + ' instance is 400 before 403', async () => {
+    const { db } = await joined();
+    await seedSeat(db, ORGANIZATION, UNLISTED, 'member', AT);
+    const unlistedToken = await organizationToken(
+        UNLISTED, ORGANIZATION,
+    );
+    await refused(
+        db, unlistedToken, createBody(undefined), 400,
+        'WorkOrderCreateBody.instance is required:'
+            + ' the flow names a record type',
+    );
+});
+
+Deno.test('an unlisted creator\'s claiming create naming a'
+    + ' retired type is 404 before 403', async () => {
+    const { db, adminToken } = await unjoined();
+    await seedSeat(db, ORGANIZATION, UNLISTED, 'member', AT);
+    const unlistedToken = await organizationToken(
+        UNLISTED, ORGANIZATION,
+    );
+    const strayFlow = generateIdentifier();
+    await seedType(db, adminToken, OTHER_TYPE_ID);
+    await joinFlowTo(db, adminToken, OTHER_TYPE_ID, strayFlow);
+    const retired = await handleRequest(db, req(
+        'DELETE', typePath(OTHER_TYPE_ID), adminToken,
+    ));
+    assertStrictEquals(retired.status, 204);
+    const direct = await createInstance(
+        db, adminToken, OTHER_TYPE_ID, generateIdentifier(),
+    );
+    const directError = await direct.json() as { error: string };
+    assertStrictEquals(direct.status, 404);
+    await refused(
+        db, unlistedToken,
+        createBody(
+            bound(INSTANCE_ID, OTHER_TYPE_ID),
+            { flowId: strayFlow },
+        ),
+        404, directError.error,
     );
 });

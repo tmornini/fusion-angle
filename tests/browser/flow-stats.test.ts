@@ -3,6 +3,8 @@ import {
     assertStrictEquals,
 } from '@std/assert';
 import { buildMembers } from '../../api/mock-data/members.ts';
+import { seedAddress } from
+    '../../api/mock-data/seed-address.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 import { SEED_RECORD_TYPE_ID } from
@@ -51,6 +53,7 @@ import { registryUrl } from
 import { pollUntil } from
     '../../web-app/app/cdp-client.ts';
 import { MIN_ZOOM } from '../../web-app/app/flow-camera.ts';
+import { REVIEW_NODE_ID } from './onboarding-review.ts';
 
 const browser = useBrowser();
 const CARD_HOLD_MS = 500;
@@ -840,8 +843,11 @@ async () => {
 });
 
 // A seeded Customer Onboarding work order at Data Capture,
-// available to every member.
+// available to the members Data Capture lists.
 const DATA_CAPTURE = 'gButmqAicxcpsNuiTYQNKA';
+// Marcus Johnson, the member besides the organization
+// admin whom Data Capture lists.
+const DATA_CAPTURE_MEMBER_EMAIL = seedAddress('marcus.johnson');
 // The camera's arithmetic runs in float64 from one viewBox to
 // the next; a step differs in the last places.
 const UNIT_TOLERANCE = 1e-6;
@@ -849,13 +855,13 @@ const UNIT_TOLERANCE = 1e-6;
 // Another member claims a work order of the flow behind the
 // page, which rings it.
 async function claimBehindThePage(origin: Origin): Promise<void> {
-    const sarah = buildMembers().find(
-        (m) => m.email === SECOND_EMAIL,
+    const marcus = buildMembers().find(
+        (m) => m.email === DATA_CAPTURE_MEMBER_EMAIL,
     );
-    assert(sarah !== undefined, SECOND_EMAIL);
+    assert(marcus !== undefined, DATA_CAPTURE_MEMBER_EMAIL);
     const ctx = inPageContext(
         origin.db,
-        await organizationToken(sarah.id, STARK_ORGANIZATION),
+        await organizationToken(marcus.id, STARK_ORGANIZATION),
     );
     const held = (await getWorkOrders(ctx)).find(
         (wo) => wo.id === DATA_CAPTURE,
@@ -927,18 +933,19 @@ const TWO_REVISIONS = [
 ];
 
 // A new work order taken to Archive by `edges`, through the
-// product's own claim and transition, as a person would:
-// each step claims, then moves.
+// product's own claim and transition, as people would: each
+// step claims, then moves. The reviewer, whom Review lists,
+// works Review; the organization admin works every other step.
 async function completeAlong(
-    ctx: RequestContext, flowId: string,
-    edges: readonly string[],
+    admin: RequestContext, reviewer: RequestContext,
+    flowId: string, edges: readonly string[],
 ): Promise<void> {
     const id = generateIdentifier();
-    await createWorkOrderFromFlow(ctx, {
+    await createWorkOrderFromFlow(admin, {
         workOrderId: id, flowLinkId: generateIdentifier(), flowId,
     });
     const current = async () => {
-        const found = (await getWorkOrders(ctx)).find(
+        const found = (await getWorkOrders(admin)).find(
             (wo) => wo.id === id,
         );
         assert(found !== undefined, id);
@@ -946,6 +953,9 @@ async function completeAlong(
     };
     for (const edge of edges) {
         let workOrder = await current();
+        const ctx = workOrder.nodeId === REVIEW_NODE_ID
+            ? reviewer
+            : admin;
         if (!(isClaimedAndUnlapsed(workOrder.claim)
             && workOrder.claim.memberId === ctx.identity.id)) {
             await putWorkOrderClaim(ctx, workOrder);
@@ -991,6 +1001,14 @@ Deno.test('a ring keeps the selected path when the paths reorder',
 async () => {
     await withAdminPage(browser.get(), async (page, origin) => {
         const ctx = inPageContext(origin.db, await adminToken());
+        const sarah = buildMembers().find(
+            (m) => m.email === SECOND_EMAIL,
+        );
+        assert(sarah !== undefined, SECOND_EMAIL);
+        const reviewer = inPageContext(
+            origin.db,
+            await organizationToken(sarah.id, STARK_ORGANIZATION),
+        );
         const flowId = await flowIdNamed(origin, ONBOARDING);
         const { model } = await getFlowStats(ctx, flowId, Date.now());
         const [, second, third] = model.pathEntries;
@@ -1006,7 +1024,9 @@ async () => {
         const overtaking = second.path.workOrderCount
             - third.path.workOrderCount + 1;
         for (let i = 0; i < overtaking; i += 1) {
-            await completeAlong(ctx, flowId, TWO_REVISIONS);
+            await completeAlong(
+                ctx, reviewer, flowId, TWO_REVISIONS,
+            );
         }
         const expected = await labelOf(
             ctx, flowId, second.path.nodeIds,

@@ -6,6 +6,8 @@ import {
     type RequestContext,
     type WorkOrder,
 } from '../../client/index.ts';
+import { getFlowGraph } from '../../client/flow-queries.ts';
+import { putFlow } from '../../client/flow-mutations.ts';
 import { createWorkOrderFromFlow } from
     '../../web-app/app/work-order-creation.ts';
 import { generateIdentifier } from
@@ -13,7 +15,10 @@ import { generateIdentifier } from
 
 export const ONBOARDING_FLOW_ID =
     'esKujtyQFYUJaVSXWwavzA';
-// Data Capture → Review: Review does not list the admin.
+// The seed lists Sarah Chen and Emily Rodriguez at Review.
+export const REVIEW_NODE_ID =
+    'xmghdGZDgLKilxByetrBoA';
+// Data Capture → Review: Review does not list the organization admin.
 export const SUBMIT_EDGE_ID =
     'JZJrLAteZStrqAvzZiamtA';
 export const COMPANY_NAME_ID =
@@ -32,10 +37,29 @@ export async function workOrderOf(
     return found;
 }
 
+// The flow saved behind the page with the caller listed at
+// Review too. A work order keeps the graph it was born
+// with, so only work orders created after this take it.
+export async function listTheCallerAtReview(
+    ctx: RequestContext,
+): Promise<void> {
+    const graph = await getFlowGraph(ctx, ONBOARDING_FLOW_ID);
+    await putFlow(ctx, ONBOARDING_FLOW_ID, {
+        name: graph.name,
+        isLocked: graph.isLocked,
+        isAutoLayout: graph.isAutoLayout,
+        isAutoFit: graph.isAutoFit,
+        lockTimeout: graph.lockTimeout,
+        nodes: graph.nodes.map((n) => n.id === REVIEW_NODE_ID
+            ? { ...n, memberIds: [...n.memberIds, ctx.identity.id] }
+            : n),
+        edges: graph.edges,
+    });
+}
+
 // Through the API: a fresh Customer Onboarding work order,
-// filled at Data Capture and submitted to Review, where the
-// admin is not on the roster; the move released the
-// admin's birth claim.
+// filled at Data Capture and submitted to Review; the move
+// released the organization admin's birth claim.
 export async function submittedToReview(
     ctx: RequestContext,
 ): Promise<string> {

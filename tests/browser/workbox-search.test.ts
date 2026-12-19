@@ -24,6 +24,10 @@ import {
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import {
+    listTheCallerAtReview,
+    submittedToReview,
+} from './onboarding-review.ts';
 
 const browser = useBrowser();
 
@@ -39,7 +43,10 @@ const TERM = 'capture';
 const CAPTURED = [
     'gButmqAicxcpsNuiTYQNKA', 'AbRcGuaSMFbUfPAexnegfw',
 ];
-const NOT_CAPTURED = 'cHhNpUQxX6iZyLZ6N6PLzQ';
+// prc06, at Layout Test's Decision, which lists nobody: an
+// organization admin may claim it, and "capture" does not
+// match it.
+const NOT_CAPTURED = 'FCEBEWzmelSFTOlqcZsbdQ';
 const WRITE_TIMEOUT_MS = 10_000;
 
 function adminId(): string {
@@ -192,6 +199,10 @@ async function openRow(page: Page, id: string): Promise<void> {
 Deno.test('the search narrows both lists', async () => {
     await withAdminPage(browser.get(), async (page, origin) => {
         const ctx = await adminContext(origin);
+        // A Review row the organization admin may claim, which "capture"
+        // does not match, keeps one in Available to narrow.
+        await listTheCallerAtReview(ctx);
+        await submittedToReview(ctx);
         await claim(ctx, CAPTURED[0]!);
         await claim(ctx, NOT_CAPTURED);
         await openWorkbox(page, origin);

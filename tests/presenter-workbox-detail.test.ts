@@ -53,8 +53,9 @@ import { responseMessage } from './fixtures/response-message.ts';
 // WorkboxDetailPresenter is pure: the constructor
 // takes the work order, transition events, per-event
 // field values, the active claim (or null), a
-// memberMap, the current member id, and the
-// attribute map; buildPage() returns SafeHtml.
+// memberMap, the current member id, whether the
+// rule lets that member claim, and the attribute
+// map; buildPage() returns SafeHtml.
 // The work order arrives as the parsed domain model
 // — the adapter already validated the flow graph.
 
@@ -238,6 +239,7 @@ function makePresenter(
         activeClaim?:
             { memberId: Id; at: string } | null;
         currentMemberId?: string;
+        claimable: boolean;
         attributes?: RecordAttribute[];
         instanceValues?:
             ReadonlyMap<string, string> | null;
@@ -253,7 +255,7 @@ function makePresenter(
             }[];
         }[];
         conflictNotice?: string | null;
-    } = {},
+    },
 ): WorkboxDetailPresenter {
     const graph = args.graph ?? makeFlowGraph();
     const workOrder =
@@ -281,6 +283,7 @@ function makePresenter(
         args.activeClaim ?? null,
         MEMBER_MAP,
         args.currentMemberId ?? 'pjQzgITAPDQVyvCVpzpIfQ',
+        args.claimable,
         makeAttributeMap(attributes),
         instanceValues,
         binding,
@@ -370,6 +373,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             attributes: [attr],
             instanceValues: new Map([
@@ -398,6 +402,7 @@ Deno.test(
 
 Deno.test('the binding badge links to its instance', () => {
     const out = makePresenter({
+        claimable: true,
         binding: {
             instanceId: 'inst-xyz',
             recordTypeId: 'rt-cust',
@@ -445,6 +450,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             attributes: [attr],
             instanceValues: new Map([
@@ -624,7 +630,7 @@ Deno.test(
     'WorkboxDetailPresenter exposes id and flow'
     + ' name from the work order',
     () => {
-        const presenter = makePresenter();
+        const presenter = makePresenter({ claimable: true });
         assertStrictEquals(presenter.idValue(), 'wo-1');
         assertStrictEquals(
             presenter.flowNameText(),
@@ -672,6 +678,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             attributes: [amountAttr, noteAttr],
         });
@@ -727,6 +734,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             attributes: [attr],
             instanceValues: new Map([
@@ -774,6 +782,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             activeClaim: {
                 memberId: 'pjQzgITAPDQVyvCVpzpIfQ',
@@ -800,6 +809,7 @@ Deno.test(
     () => {
         const graph = makeFlowGraph();
         const presenter = makePresenter({
+            claimable: true,
             graph,
             workOrder: makeWorkOrder(
                 graph, { nodeId: 'n-2' },
@@ -829,7 +839,7 @@ Deno.test(
     'buildPage shows a single Created -> Triage'
     + ' history row for a freshly created work order',
     () => {
-        const presenter = makePresenter();
+        const presenter = makePresenter({ claimable: true });
         const out = presenter.buildPage('review').toString();
         assertMatch(out, /History/);
         assertMatch(out, /Created/);
@@ -872,6 +882,7 @@ Deno.test(
             }]],
         ]);
         const presenter = makePresenter({
+            claimable: true,
             graph,
             workOrder: makeWorkOrder(
                 graph, { nodeId: 'n-2' },
@@ -924,6 +935,7 @@ Deno.test(
             ],
         });
         const presenter = makePresenter({
+            claimable: true,
             graph,
             workOrder: makeWorkOrder(
                 graph, { nodeId: 'n-3' },
@@ -987,6 +999,7 @@ Deno.test(
             }],
         }];
         const presenter = makePresenter({
+            claimable: true,
             graph,
             transitions: [makeCreation()],
             fieldValues:
@@ -1009,6 +1022,7 @@ Deno.test(
     + ' reported as claimed with byCurrentMember',
     () => {
         const presenter = makePresenter({
+            claimable: true,
             activeClaim: {
                 memberId: 'pjQzgITAPDQVyvCVpzpIfQ',
                 at: nowUtc(),
@@ -1030,6 +1044,7 @@ Deno.test(
     + ' but not by the current member',
     () => {
         const presenter = makePresenter({
+            claimable: true,
             activeClaim: {
                 memberId: 'pnKMhTzcIZVQQBIoQlyAfw',
                 at: nowUtc(),
@@ -1051,6 +1066,7 @@ Deno.test(
     + ' unclaimed',
     () => {
         const presenter = makePresenter({
+            claimable: true,
             activeClaim: null,
         });
         assertStrictEquals(
@@ -1074,6 +1090,7 @@ Deno.test(
             attributeType: 'date',
         });
         const presenter = makePresenter({
+            claimable: true,
             attributes: [amount, due],
         });
         const violations: ConstraintViolation[] = [
@@ -1113,6 +1130,7 @@ Deno.test(
     + ' an attribute absent from the Record',
     () => {
         const presenter = makePresenter({
+            claimable: true,
             attributes: [],
         });
         assertThrows(
@@ -1132,6 +1150,7 @@ Deno.test(
 Deno.test('the detail reads its node from the head', () => {
     const graph = makeFlowGraph();
     const presenter = makePresenter({
+        claimable: true,
         graph,
         workOrder: makeWorkOrder(graph, { nodeId: 'n-2' }),
         transitions: [],
@@ -1172,7 +1191,8 @@ Deno.test(
 Deno.test(
     'the header labels the work order by its id',
     () => {
-        const out = makePresenter().buildPage('review').toString();
+        const out = makePresenter({ claimable: true })
+            .buildPage('review').toString();
         assertMatch(
             out,
             /Work order <code class="displayed-id">wo-1<\/code>/,
@@ -1212,7 +1232,8 @@ function claimPlaceOf(out: string): string | null {
 }
 
 Deno.test('the box has no close or back control', () => {
-    const out = makePresenter().buildPage('review').toString();
+    const out = makePresenter({ claimable: true })
+        .buildPage('review').toString();
     assert(!out.includes('work-order-close'));
     assert(!out.includes('work-order-back-btn'));
     assert(!out.includes('aria-label="Back"'));
@@ -1222,7 +1243,7 @@ Deno.test(
     'an unclaimed work order offers Claim',
     () => {
         const place = claimPlaceOf(
-            makePresenter({ activeClaim: null })
+            makePresenter({ activeClaim: null, claimable: true })
                 .buildPage('review').toString(),
         );
         assert(place !== null);
@@ -1234,6 +1255,7 @@ Deno.test(
 
 Deno.test('my claim shows my name and Release', () => {
     const place = claimPlaceOf(makePresenter({
+        claimable: true,
         activeClaim: {
             memberId: 'pjQzgITAPDQVyvCVpzpIfQ',
             at: nowUtc(),
@@ -1250,6 +1272,7 @@ Deno.test(
     'another member\'s claim names them with no button',
     () => {
         const place = claimPlaceOf(makePresenter({
+            claimable: true,
             activeClaim: {
                 memberId: 'pnKMhTzcIZVQQBIoQlyAfw',
                 at: nowUtc(),
@@ -1265,6 +1288,7 @@ Deno.test(
 Deno.test('an archived work order has no claim place', () => {
     const graph = makeFlowGraph();
     const out = makePresenter({
+        claimable: true,
         graph,
         workOrder: makeWorkOrder(graph, { nodeId: 'n-2' }),
         transitions: [
@@ -1279,8 +1303,36 @@ Deno.test('an archived work order has no claim place', () => {
     assert(!out.includes('work-order-claim-btn'));
 });
 
+Deno.test(
+    'an unclaimed work order I may not claim shows Not'
+    + ' assigned to you and no Claim',
+    () => {
+        const out = makePresenter({
+            activeClaim: null,
+            claimable: false,
+        }).buildPage('review').toString();
+        const place = claimPlaceOf(out);
+        assert(place !== null);
+        assertStringIncludes(place, 'Not assigned to you');
+        assert(!out.includes('work-order-claim-btn'));
+        assertMatch(out, /data-edge-id="e-1"[^>]*disabled/);
+    },
+);
+
+Deno.test(
+    'an unclaimed work order I may claim offers Claim',
+    () => {
+        const place = claimPlaceOf(makePresenter({
+            activeClaim: null,
+            claimable: true,
+        }).buildPage('review').toString());
+        assert(place !== null);
+        assertStringIncludes(place, 'data-claim="claim"');
+    },
+);
+
 Deno.test('the box shows one of its two views', () => {
-    const presenter = makePresenter();
+    const presenter = makePresenter({ claimable: true });
     const review = presenter.buildPage('review').toString();
     assertMatch(
         review, /class="list-detail-tab active"\s+data-tab="review"/,
@@ -1300,6 +1352,7 @@ const COMPLETE_NOTE = 'This work order is complete';
 Deno.test('a complete work order\'s Review view says so', () => {
     const graph = makeFlowGraph();
     const complete = makePresenter({
+        claimable: true,
         graph,
         workOrder: makeWorkOrder(graph, { nodeId: 'n-2' }),
         transitions: [
@@ -1313,6 +1366,7 @@ Deno.test('a complete work order\'s Review view says so', () => {
         ),
         COMPLETE_NOTE,
     );
-    const open = makePresenter().buildPage('review').toString();
+    const open = makePresenter({ claimable: true })
+        .buildPage('review').toString();
     assert(!open.includes(COMPLETE_NOTE));
 });

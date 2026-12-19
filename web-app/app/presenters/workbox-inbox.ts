@@ -14,6 +14,10 @@ import {
     MS_PER_SECOND,
 } from '../../../shared/types.ts';
 import type { Id } from '../../../shared/types.ts';
+import {
+    type Claimant,
+    mayClaim,
+} from '../../../shared/step-claimants.ts';
 import type { PressedPill } from './workbox-pills.ts';
 import { formatMinAscending } from '../duration-units.ts';
 import { FLOW_STATS_WINDOW_DAYS } from '../flow-stats-aggregate.ts';
@@ -501,12 +505,14 @@ function byAtDesc(
 
 // Each work order into the list its membership rules name,
 // in the order given: a QUERY answer keeps its best match
-// first.
+// first. An unclaimed work order is available only where
+// the rule lets the claimant claim it.
 export function partitionInboxItems(
     workOrders: readonly WorkOrder[],
     activeClaimsByWo:
         ReadonlyMap<Id, ActiveClaim>,
-    currentMemberId: Id,
+    currentMemberIds: ReadonlySet<Id>,
+    claimant: Claimant,
 ): InboxLists {
     const available: InboxItem[] = [];
     const claimed: InboxItem[] = [];
@@ -515,7 +521,7 @@ export function partitionInboxItems(
         if (archiveNode(wo)) {
             if (
                 wo.transition.memberId
-                    === currentMemberId
+                    === claimant.identityId
             ) {
                 archivedByMe.push(toItem(wo));
             }
@@ -523,12 +529,17 @@ export function partitionInboxItems(
         }
         const live = activeClaimsByWo.get(wo.id);
         if (live) {
-            if (live.memberId === currentMemberId) {
+            if (live.memberId === claimant.identityId) {
                 claimed.push(toItem(wo));
             }
             continue;
         }
-        available.push(toItem(wo));
+        if (mayClaim(
+            wo.flowGraph.nodes, wo.nodeId,
+            currentMemberIds, claimant,
+        )) {
+            available.push(toItem(wo));
+        }
     }
     return { available, claimed, archivedByMe };
 }
@@ -537,10 +548,12 @@ export function buildInboxItems(
     workOrders: readonly WorkOrder[],
     activeClaimsByWo:
         ReadonlyMap<Id, ActiveClaim>,
-    currentMemberId: Id,
+    currentMemberIds: ReadonlySet<Id>,
+    claimant: Claimant,
 ): InboxLists {
     const lists = partitionInboxItems(
-        workOrders, activeClaimsByWo, currentMemberId,
+        workOrders, activeClaimsByWo,
+        currentMemberIds, claimant,
     );
     return {
         available: lists.available.toSorted(byAtAsc),

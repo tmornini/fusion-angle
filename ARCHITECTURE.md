@@ -1526,10 +1526,12 @@ Five operations each land one version through the
 former, answering the work order's state:
 
 - **Create** (`POST work-orders/`): a genesis version
-  whose `events` are three births — the start node,
-  the post-start node, and the creator's claim —
-  beside the flow's join document. A flow that names
-  a record type requires the body's `instance`
+  whose `events` are two births — the start node and
+  the post-start node — or those and a third, the
+  creator's claim, which the rule
+  (`shared/step-claimants.ts`) must admit — beside the
+  flow's join document. A flow that names a record type
+  requires the body's `instance`
   (`instance_id`, `record_type_id`): the same
   statement lands that fresh, empty instance, and
   the version is born bound to it. A flow that names
@@ -1537,7 +1539,8 @@ former, answering the work order's state:
 - **Claim** (`PUT …/claim`): `claim` becomes the
   requester. A lapsed prior claim is recorded first as
   `claim_expired`, authored by its holder. A live claim
-  by another member is 409.
+  by another member is 409. A caller the rule
+  (`shared/step-claimants.ts`) does not admit is 403.
 - **Release** (`DELETE …/claim`): `claim` goes and
   `claim_released` is recorded. With no live claim
   nothing lands.
@@ -1572,15 +1575,17 @@ whether a prior claim lapsed. The workbox page reads a
 claim's liveness from the head's `claim.expires_at`,
 judging the stored claim against the clock.
 
-The workbox inbox is personal. `buildInboxItems` in
-`presenters/workbox-inbox.ts` takes the current
-member id and splits heads into available-to-me,
-claimed-by-me, and archived-by-me. Another member's
-live claim is omitted. Another member's archive is
-omitted. TODO.md's "Processes" rewrite keeps
-all-see-all as the default; its "Assigned
-workbox pool" is the assigned pool (current
-node `memberIds`).
+The workbox inbox is personal and assigned.
+`buildInboxItems` takes the current members and the
+claimant and splits heads into available-to-me,
+claimed-by-me, and archived-by-me. Available holds
+an unclaimed work order only where `mayClaim`
+(`shared/step-claimants.ts`) admits me: its step
+names me, or, for an organization admin, names no
+current person. Another member's live claim is
+omitted. Another member's archive is omitted.
+Reads stay all-see-all: every member reads every
+work order.
 
 ## Conventions
 

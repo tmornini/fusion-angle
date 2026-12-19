@@ -732,7 +732,7 @@ Deno.test('a seeded work-order document message pair sits at its'
 + ' org-nested entity document, its first version carrying'
 + ' the work order\'s state', async () => {
     const db = await sharedMockDb();
-    const firstWorkOrder = buildWorkOrders()[0]!;
+    const firstWorkOrder = buildLeadToCloseWorkload().workOrders[0]!;
     const requests = await db.messagePairs.getAll();
     const row = requests.find(
         r => r.name === firstWorkOrder.id && r.method === 'PUT',
@@ -1224,8 +1224,8 @@ Deno.test('a bootstrap seed populates exactly nine balanced,'
     }
 });
 
-Deno.test('the seed mints one distinct claim birth per'
-+ ' work order', () => {
+Deno.test('the claim birth id is distinct for each work order'
++ ' and from every trace event id', () => {
     const traces = [
         ...buildWorkOrderStateEvents(),
         ...buildLeadToCloseWorkload().stateEvents,
@@ -1247,9 +1247,9 @@ Deno.test('claiming a seeded work order expires its birth'
 + ' claim', async () => {
     const db = await seededMockDb();
     const path = '/organizations/' + STARK_ORGANIZATION
-        + '/work-orders/xqcXYHXBJJXcLkRYkRngKA';
+        + '/work-orders/pJ3ifccWP7aUR3G66Wv8Dg';
     const token = await organizationToken(
-        'XXZruirZyAOoRpNxaDnpSA', STARK_ORGANIZATION,
+        'MQFcPtrZPIGjMCRAXtZUnA', STARK_ORGANIZATION,
     );
     const head = await handleRequest(db, apiRequest({
         method: 'GET', path, token,
@@ -1277,6 +1277,6 @@ Deno.test('claiming a seeded work order expires its birth'
     ]);
     assertStrictEquals(
         version.events[0]!.member_id,
-        'MQFcPtrZPIGjMCRAXtZUnA',
+        'RPzLGrWcstxLaHoBcViPLQ',
     );
 });

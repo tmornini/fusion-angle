@@ -7809,7 +7809,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names another organization than your token\'s.'
-                    + ' Exchange the token for that organization first.',
+                    + ' Exchange the token for that organization first. Or t'
+                    + 'he create claims a step not assigned to you.',
             },
             {
                 code: '404',
@@ -10969,7 +10970,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 code: '403',
                 line:
                     'The path names another organization than your token\'s.'
-                    + ' Exchange the token for that organization first.',
+                    + ' Exchange the token for that organization first. Or t'
+                    + 'he work order is not assigned to you.',
             },
             {
                 code: '404',

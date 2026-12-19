@@ -1,5 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import {
+    isClaimedAndUnlapsed,
     putWorkOrderClaim,
     type RequestContext,
 } from '../../client/index.ts';
@@ -21,7 +22,9 @@ import {
     COMPANY_NAME_ID,
     CONTACT_EMAIL_ID,
     ONBOARDING_FLOW_ID,
+    REVIEW_NODE_ID,
     SUBMIT_EDGE_ID,
+    listTheCallerAtReview,
     submittedToReview,
     workOrderOf,
 } from './onboarding-review.ts';
@@ -35,6 +38,14 @@ const REVIEWER_NOTES_ID =
 // A seeded Customer Onboarding work order at Data Capture,
 // available to the admin, its last move long past.
 const DATA_CAPTURE = 'gButmqAicxcpsNuiTYQNKA';
+// A seeded Customer Onboarding work order at Review, which
+// lists Sarah Chen and Emily Rodriguez; no one claimed it.
+const AT_REVIEW = 'HxoTWjMKYqZWVZZGzxYjXA';
+// prc06, at Layout Test's Decision; no one claimed it. No
+// step of that flow lists anyone.
+const AT_DECISION = 'FCEBEWzmelSFTOlqcZsbdQ';
+// Decision → Approved, which is not an archive.
+const APPROVE_EDGE_ID = 'ZjLKMAcMolimouzQXSsirw';
 const EMPTY_BOX = 'No work order is open';
 const RETRY_BUTTON = '#work-order-box [data-retry-btn]';
 // How long the box's re-reads are failed for Try Again.
@@ -57,6 +68,18 @@ function boxHolds(id: string): string {
         + `'#work-order-box #work-order-header .badge-neutral')`
         + `?.textContent.includes(${JSON.stringify(id)})`
         + ` === true`;
+}
+
+// A row sent on to a step that is not mine leaves my
+// lists once they have read again. A list is still
+// drawn: a failed read paints an error state, which
+// draws none.
+function leftMyLists(id: string): string {
+    return `document.querySelector(`
+        + `'#work-order-lists [data-inbox-list]') !== null`
+        + ` && document.querySelector(`
+        + `'#work-order-lists [data-work-order-card="${id}"]'`
+        + `) === null`;
 }
 
 const BOX_EMPTY = `document.getElementById('work-order-box')`
@@ -231,10 +254,14 @@ Deno.test(
                 page, origin.baseUrl,
             );
             await submitToReview(page);
-            // The move released the claim: once the lists
-            // have refreshed the row is available again.
-            await page.waitFor(
-                `#available-list [data-work-order-card="${id}"]`,
+            // Review does not list me: once the lists have
+            // read again, the row has left them, and other
+            // work of mine is available.
+            await page.until(
+                `(${leftMyLists(id)}) && document.querySelector(`
+                + `'#available-list [data-work-order-card]')`
+                + ` !== null`,
+                'the row gone from my lists, other work available',
             );
             assertStrictEquals(
                 await page.evaluate<number>(
@@ -273,6 +300,7 @@ Deno.test(
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             const ctx = await adminContext(origin);
+            await listTheCallerAtReview(ctx);
             const id = await submittedToReview(ctx);
             await putWorkOrderClaim(ctx, await workOrderOf(ctx, id));
             await page.navigate(registryUrl(
@@ -318,6 +346,80 @@ Deno.test(
 );
 
 Deno.test(
+    'an organization admin is not assigned a step that lists'
+    + ' another current member',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const held = await workOrderOf(
+                await adminContext(origin), AT_REVIEW,
+            );
+            assertStrictEquals(held.nodeId, REVIEW_NODE_ID);
+            assert(!isClaimedAndUnlapsed(held.claim));
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'workbox', 'id=' + AT_REVIEW,
+            ));
+            await page.ready('workbox');
+            assert(await page.until<boolean>(
+                `(${boxHolds(AT_REVIEW)})`
+                + ` && document.getElementById(`
+                + `'work-order-claim')?.textContent.trim()`
+                + ` === 'Not assigned to you'`
+                + ` && document.getElementById(`
+                + `'work-order-claim-btn') === null`,
+                'Not assigned to you, no button',
+            ));
+        });
+    },
+);
+
+Deno.test(
+    'a transition to a step that lists nobody keeps an'
+    + ' organization admin\'s box on the work order',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const ctx = await adminContext(origin);
+            await putWorkOrderClaim(
+                ctx, await workOrderOf(ctx, AT_DECISION),
+            );
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'workbox', 'id=' + AT_DECISION,
+            ));
+            await page.ready('workbox');
+            await page.until(
+                `(${boxHolds(AT_DECISION)})`
+                + ` && document.querySelector(`
+                + `'[data-edge-id="${APPROVE_EDGE_ID}"]')`
+                + `?.disabled === false`,
+                'approve enabled',
+            );
+            await clickEdge(page, APPROVE_EDGE_ID);
+            await untilToast(page, 'Transition complete');
+            assert(await page.until<boolean>(
+                `document.querySelector(`
+                + `'#work-order-header .badge-info')`
+                + `?.textContent.trim() === 'Approved'`,
+                'the box at Approved',
+            ));
+            // The move released the claim: the claim place
+            // offers Claim again.
+            assert(await page.until<boolean>(
+                `document.getElementById(`
+                + `'work-order-claim-btn')`
+                + `?.dataset.claim === 'claim'`
+                + ` && document.getElementById(`
+                + `'work-order-claim').textContent.trim()`
+                + ` === 'Claim'`,
+                'the button offers Claim',
+            ));
+            assert(await page.evaluate<boolean>(
+                boxHolds(AT_DECISION),
+            ));
+            assertStrictEquals(await addressId(page), AT_DECISION);
+        });
+    },
+);
+
+Deno.test(
     'a transition to a step that is not mine opens my'
     + ' topmost claimed work order',
     async () => {
@@ -337,8 +439,8 @@ Deno.test(
             assertStrictEquals(
                 await addressId(page), DATA_CAPTURE,
             );
-            await page.waitFor(
-                `#available-list [data-work-order-card="${id}"]`,
+            await page.until(
+                leftMyLists(id), 'the row gone from my lists',
             );
         });
     },
@@ -380,7 +482,7 @@ Deno.test(
                 page, origin.baseUrl,
             );
             // Searching for its id draws this work order
-            // alone, so after the move it is the only row.
+            // alone, so after the move no row is drawn.
             await page.evaluate(`(() => {
                 const box = document.getElementById(
                     'workbox-search');
@@ -397,8 +499,8 @@ Deno.test(
                 'the search draws this work order alone',
             );
             await submitToReview(page);
-            await page.waitFor(
-                `#available-list [data-work-order-card="${id}"]`,
+            await page.until(
+                leftMyLists(id), 'the row gone from my lists',
             );
             assert(await page.until<boolean>(
                 BOX_EMPTY, 'the box closed',
@@ -487,6 +589,7 @@ async function openClaimedReview(
     page: Page, origin: Origin,
 ): Promise<string> {
     const ctx = await adminContext(origin);
+    await listTheCallerAtReview(ctx);
     const id = await submittedToReview(ctx);
     await putWorkOrderClaim(ctx, await workOrderOf(ctx, id));
     await page.navigate(registryUrl(
@@ -535,9 +638,9 @@ Deno.test(
                 await untilToast(page, 'Transition complete');
             });
             // The bell's refresh has painted once the sent-on
-            // work order is available again.
-            await page.waitFor(
-                `#available-list [data-work-order-card="${id}"]`,
+            // work order has left my lists.
+            await page.until(
+                leftMyLists(id), 'the row gone from my lists',
             );
             assert(await page.evaluate<boolean>(openOn(other)));
             await stays(page, openOn(other), SETTLE_MS);

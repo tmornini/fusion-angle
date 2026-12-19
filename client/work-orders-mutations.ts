@@ -12,6 +12,10 @@ import {
 } from '../shared/types.ts';
 import { asStoredGraph } from '../shared/flow-graph-body.ts';
 import {
+    mayClaim,
+    type Claimant,
+} from '../shared/step-claimants.ts';
+import {
     addUtcSeconds,
 } from '../shared/work-order-claims.ts';
 import {
@@ -83,11 +87,16 @@ export type WorkOrderCreationInstance =
 
 // A creation the app has judged ready, at the position it
 // chose: the flow as read is frozen into the work order.
+// The current members and the claimant are the caller's to
+// read, since this module reads no roles: the rule judges
+// whether the creator claims the post-start step.
 export interface WorkOrderCreation
     extends WorkOrderCreationInput {
     readonly flow: HttpMessage<FlowWithGraph>;
     readonly position: number;
     readonly instance: WorkOrderCreationInstance;
+    readonly currentMemberIds: ReadonlySet<Id>;
+    readonly claimant: Claimant;
 }
 
 export async function postWorkOrderCreation(
@@ -138,16 +147,26 @@ export async function postWorkOrderCreation(
 
     const flowGraphField =
         storedWorkOrderFlowGraph(flowGraph);
-    // The work-order row, its flow-link join row, and the three
-    // initial state events (start, post-start, claimed) write as
-    // ONE named operation, and so does the empty instance a
+    // The work-order row, its flow-link join row, and the
+    // initial state events (start, post-start, and claimed
+    // only where the rule lets the creator claim the
+    // post-start step; otherwise it is born unclaimed) write
+    // as ONE named operation, and so does the empty instance a
     // work order is born bound to when its flow names a record
     // type. The work-order body OMITS
     // organization_id — the org fence stamps it from the verified
-    // token; the join row derives org from its flow. The three
+    // token; the join row derives org from its flow. The
     // event ids and the instance id are minted client-side so a
     // retry hits the same rows; their authorship is stamped
     // server-side from the token, never the body.
+    const births = mayClaim(
+        graph.nodes,
+        postStartNodeId,
+        creation.currentMemberIds,
+        creation.claimant,
+    )
+        ? [startNode.id, postStartNodeId, 'claimed']
+        : [startNode.id, postStartNodeId];
     await ctx.POST(
         organizationCollection(ctx, 'work-orders'),
         {
@@ -162,20 +181,12 @@ export async function postWorkOrderCreation(
             work_order_id: creation.workOrderId,
             at: now,
         },
-        stateEventIds: [
-            generateIdentifier(),
-            generateIdentifier(),
-            generateIdentifier(),
-        ],
-        // Three separate nowUtc() calls — strictly monotonic,
-        // so [0] < [1] < [2] is guaranteed; latest-wins on
+        stateEventIds: births.map(() => generateIdentifier()),
+        // One nowUtc() call per birth — strictly monotonic,
+        // so each stamp follows the one before; latest-wins on
         // entity state is therefore deterministic.
-        stateEventAts: [nowUtc(), nowUtc(), nowUtc()],
-        states: [
-            startNode.id,
-            postStartNodeId,
-            'claimed',
-        ],
+        stateEventAts: births.map(() => nowUtc()),
+        states: births,
         ...(creation.instance.kind === 'minted'
             ? {
                 instance: {

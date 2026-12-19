@@ -255,6 +255,9 @@ interface Facts {
 }
 
 const VERSIONS_COLLECTION = '/versions/';
+const WORK_ORDER_CLAIM_PATTERN =
+    'organizations/:id/work-orders/:id/claim';
+const WORK_ORDERS_PATTERN = 'organizations/:id/work-orders/';
 const AUTHORIZE_PATTERN = 'authentication/authorize';
 const INVITATIONS_COLLECTION = 'organizations/:id/invitations/';
 const RESEND_PATTERN =
@@ -640,9 +643,16 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             return provokedBy(HTTP_FORBIDDEN, 'You are no member of'
                 + ' this organization.' + role);
         }
+        const assigned = facts.verb === 'put'
+                && facts.pattern === WORK_ORDER_CLAIM_PATTERN
+            ? ' Or the work order is not assigned to you.'
+            : facts.verb === 'post'
+                && facts.pattern === WORK_ORDERS_PATTERN
+            ? ' Or the create claims a step not assigned to you.'
+            : '';
         return provokedBy(HTTP_FORBIDDEN, 'The path names another'
             + ' organization than your token\'s. Exchange the token'
-            + ' for that organization first.' + role);
+            + ' for that organization first.' + role + assigned);
     }
     if (facts.nest === IDENTITIES && facts.owned) {
         const seated = seatedElsewhereOf(facts);

@@ -100,7 +100,7 @@ function flowGraph(): Record<string, unknown> {
             {
                 id: NODE_FINISH, name: 'Done',
                 positionX: 0, positionY: 0,
-                isCreate: false, isArchive: true,
+                isCreate: false, isArchive: false,
                 memberIds: [], attributes: [],
                 taskInstructions: '',
             },

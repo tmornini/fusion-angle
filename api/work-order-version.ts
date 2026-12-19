@@ -131,7 +131,7 @@ export function createdVersion(input: {
     readonly binding: BirthBinding,
 }): WorkOrderVersion {
     const node = input.births[1]!;
-    const claimed = input.births[2]!;
+    const claimed = input.births[2];
     return ordered({
         id: input.id,
         organization_id: input.organization_id,
@@ -144,13 +144,17 @@ export function createdVersion(input: {
                 record_type_id: input.binding.recordTypeId,
             }
             : {}),
-        claim: {
-            member_id: input.creator,
-            at: claimed.at,
-            expires_at: addUtcSeconds(
-                claimed.at, input.lockTimeoutSeconds,
-            ),
-        },
+        ...(claimed !== undefined
+            ? {
+                claim: {
+                    member_id: input.creator,
+                    at: claimed.at,
+                    expires_at: addUtcSeconds(
+                        claimed.at, input.lockTimeoutSeconds,
+                    ),
+                },
+            }
+            : {}),
         events: input.births.map((birth) => event(
             birth.id, birth.state, input.creator, birth.at, [],
         )),

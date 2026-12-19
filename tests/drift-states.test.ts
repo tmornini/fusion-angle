@@ -30,10 +30,9 @@ import {
     ORGANIZATION_TWO,
 } from '../api/mock-data/seed-constants.ts';
 import { buildFlows } from '../api/mock-data/flows.ts';
-import {
-    buildWorkOrderStateEvents,
-    buildWorkOrders,
-} from '../api/mock-data/work-orders.ts';
+import { buildWorkOrders } from '../api/mock-data/work-orders.ts';
+import { buildLeadToCloseWorkload } from
+    '../api/mock-data/lead-to-close-flow.ts';
 import {
     workOrderClaimEventId,
 } from '../api/mock-data/seed-message-pairs.ts';
@@ -384,7 +383,7 @@ const CASE_2_FAMILY_ENTITY_IDS: readonly {
         family: 'work-order',
         routeFamily: 'organizations/'
             + STARK_ORGANIZATION + '/work-orders',
-        id: buildWorkOrders()[0]!.id,
+        id: buildLeadToCloseWorkload().workOrders[0]!.id,
     },
 ];
 
@@ -404,9 +403,8 @@ async () => {
             // moment; an event names no work order (the path
             // does), so each is compared on id, state,
             // member_id and at.
-            const trace = buildWorkOrderStateEvents().filter(
-                (event) => event.entity_id === id,
-            );
+            const trace = buildLeadToCloseWorkload().stateEvents
+                .filter((event) => event.entity_id === id);
             const expected = [
                 trace[0]!,
                 trace[1]!,
@@ -474,10 +472,8 @@ async () => {
             family,
         );
     }
-    // The work order carries its 4-event hand-authored trace
-    // and its claim birth — a non-vacuous, multi-event leg
-    // (case 6 below reuses this SAME entity for the
-    // field-values join proof).
+    // The work order carries its 9-event generated trace and
+    // its claim birth — a non-vacuous, multi-event leg.
     const workOrderEntry = CASE_2_FAMILY_ENTITY_IDS.find(
         (e) => e.family === 'work-order',
     )!;
@@ -485,7 +481,7 @@ async () => {
         (await getWorkOrderEvents(
             db, token, STARK_ORGANIZATION, workOrderEntry.id,
         )).length,
-        5,
+        10,
     );
 });
 
@@ -612,7 +608,7 @@ async () => {
         'XXZruirZyAOoRpNxaDnpSA', STARK_ORGANIZATION,
     );
     // WO02 (buildWorkOrders()[1]) — a DIFFERENT seeded work order
-    // than case 2's own WO01, so this leg stays orthogonal.
+    // than case 2's own, so this leg stays orthogonal.
     const seededWorkOrderId = buildWorkOrders()[1]!.id;
     const lifecycle = await getWorkOrderEvents(
         db, token, STARK_ORGANIZATION, seededWorkOrderId,
@@ -893,7 +889,7 @@ async () => {
                     WORKORDERID_EV3,
                 ],
                 ats: [nowUtc(), nowUtc(), nowUtc()],
-                states: [N_START, N_MIDDLE, N_FINISH],
+                states: [N_START, N_MIDDLE, 'claimed'],
             },
             nowUtc(),
         ),
@@ -938,7 +934,7 @@ async () => {
     assertEquals(
         afterRelease.map((row) => row.state),
         [
-            N_START, N_MIDDLE, N_FINISH,
+            N_START, N_MIDDLE, 'claimed',
             'claimed', 'claim_released',
         ],
     );
@@ -975,7 +971,7 @@ async () => {
     assertEquals(
         derived.map((row) => row.state),
         [
-            N_START, N_MIDDLE, N_FINISH,
+            N_START, N_MIDDLE, 'claimed',
             'claimed', 'claim_released', 'claimed',
         ],
     );

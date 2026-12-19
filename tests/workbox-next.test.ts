@@ -2,7 +2,6 @@ import { assertEquals, assertStrictEquals } from '@std/assert';
 import {
     firstWorkOrder,
     nextWorkOrder,
-    stepIsMine,
 } from '../web-app/app/workbox-next.ts';
 import {
     inboxSectionsOf,
@@ -12,47 +11,6 @@ import {
 } from '../web-app/app/presenters/workbox-inbox.ts';
 import { NO_PILL } from
     '../web-app/app/presenters/workbox-pills.ts';
-import {
-    DEFAULT_LOCK_TIMEOUT,
-    type GraphNode,
-    type WorkOrderFlowGraph,
-} from '../shared/types.ts';
-
-const ME = 'XXZruirZyAOoRpNxaDnpSA';
-const OTHER = 'MQFcPtrZPIGjMCRAXtZUnA';
-
-function node(
-    id: string,
-    overrides: Partial<GraphNode>,
-): GraphNode {
-    return {
-        id,
-        name: id,
-        positionX: 0,
-        positionY: 0,
-        isCreate: false,
-        isArchive: false,
-        memberIds: [],
-        attributes: [],
-        taskInstructions: '',
-        ...overrides,
-    };
-}
-
-const GRAPH: WorkOrderFlowGraph = {
-    name: 'Onboarding',
-    lockTimeout: DEFAULT_LOCK_TIMEOUT,
-    nodes: [
-        node('mine', { memberIds: [OTHER, ME] }),
-        node('theirs', { memberIds: [OTHER] }),
-        node('done', { isArchive: true, memberIds: [ME] }),
-    ],
-    edges: [],
-};
-
-function at(nodeId: string) {
-    return { flowGraph: GRAPH, nodeId };
-}
 
 function placed(id: string, flowName: string): InboxItem {
     return {
@@ -101,22 +59,6 @@ const LISTS: InboxLists = {
     ],
     archivedByMe: [placed('r-1', 'Onboarding')],
 };
-
-Deno.test('a step whose roster lists me is mine', () => {
-    assertStrictEquals(stepIsMine(at('mine'), ME), true);
-});
-
-Deno.test('a step whose roster leaves me out is not mine', () => {
-    assertStrictEquals(stepIsMine(at('theirs'), ME), false);
-});
-
-Deno.test('an archive node is never mine', () => {
-    assertStrictEquals(stepIsMine(at('done'), ME), false);
-});
-
-Deno.test('a node the graph no longer holds is not mine', () => {
-    assertStrictEquals(stepIsMine(at('gone'), ME), false);
-});
 
 Deno.test('the topmost claimed row opens next', () => {
     assertEquals(

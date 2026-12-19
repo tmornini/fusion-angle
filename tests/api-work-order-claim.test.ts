@@ -98,7 +98,19 @@ function graphJson(): Record<string, unknown> {
     return {
         name: 'Flow One',
         lockTimeout: LOCK_TIMEOUT_SECONDS,
-        nodes: [],
+        nodes: [{
+            id: N_CREATE,
+            name: 'Work',
+            positionX: 0,
+            positionY: 0,
+            isCreate: false,
+            isArchive: false,
+            memberIds: [
+                'XXZruirZyAOoRpNxaDnpSA', OTHER, PRIOR_HOLDER,
+            ],
+            attributes: [],
+            taskInstructions: '',
+        }],
         edges: [],
     };
 }

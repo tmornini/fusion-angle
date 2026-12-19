@@ -42,8 +42,10 @@ import { NO_PILL } from
     '../web-app/app/presenters/workbox-pills.ts';
 import {
     getInboxRows,
+    queryInboxRows,
     type InboxRows,
 } from '../web-app/app/workbox-inbox-rows.ts';
+import type { Claimant } from '../shared/step-claimants.ts';
 import {
     DEFAULT_LOCK_TIMEOUT,
     nowUtc,
@@ -51,11 +53,14 @@ import {
 import type {
     GraphNode,
     GraphEdge,
+    Id,
     StoredGraph,
 } from '../shared/types.ts';
 import {
+    seedAIMember,
     seedHumanMember,
 } from './member-fixtures.ts';
+import { seedCreatedWorkOrder } from './work-order-fixtures.ts';
 import {
     seedAdminSchema,
 } from './test-fixtures.ts';
@@ -105,9 +110,11 @@ function buildEdge(
     };
 }
 
-function buildLinearGraph(): StoredGraph {
-    // n-middle carries one member so the flow
-    // passes the publish gate (zero-member nodes
+function buildLinearGraph(
+    middleMemberIds: readonly Id[],
+): StoredGraph {
+    // n-middle carries the members the caller names, so
+    // the flow passes the publish gate (zero-member nodes
     // would mark the flow Not Ready).
     return {
         nodes: [
@@ -115,7 +122,7 @@ function buildLinearGraph(): StoredGraph {
                 isCreate: true,
             }),
             buildNode(N_MIDDLE, 'Doing work', {
-                memberIds: ['XXZruirZyAOoRpNxaDnpSA'],
+                memberIds: [...middleMemberIds],
             }),
             buildNode(N_FINISH, 'Done', {
                 isArchive: true,
@@ -178,7 +185,9 @@ async function setupOneWorkOrder(): Promise<{
     await seedAdminSchema(db);
     await seedHumanMember(db, 'XXZruirZyAOoRpNxaDnpSA', 'Demo Test');
     const ctx = inPageContext(db, await organizationToken());
-    await seedFlow(db, 'ZOousbbnzpqlxJExVAruYQ', buildLinearGraph());
+    await seedFlow(
+        db, 'ZOousbbnzpqlxJExVAruYQ', buildLinearGraph([DEMO]),
+    );
     const woId = generateIdentifier();
     await createWorkOrderFromFlow(ctx, {
         workOrderId: woId,
@@ -191,14 +200,86 @@ async function setupOneWorkOrder(): Promise<{
 
 const DEMO = 'XXZruirZyAOoRpNxaDnpSA';
 
+function member(identityId: Id): Claimant {
+    return { identityId, isOrganizationAdmin: false };
+}
+
+function admin(identityId: Id): Claimant {
+    return { identityId, isOrganizationAdmin: true };
+}
+
 function listsOf(
     workOrders: readonly WorkOrder[],
     claims: ReadonlyMap<string, { memberId: string; at: string }>,
-    memberId: string,
+    currentMemberIds: ReadonlySet<Id>,
+    claimant: Claimant,
 ): InboxLists {
     return buildInboxItems(
-        workOrders, claims, memberId,
+        workOrders, claims, currentMemberIds, claimant,
     );
+}
+
+// A work order born at the step `step` describes, created
+// by one the rule admits there, its claim released: no
+// claim holds it.
+async function bornAt(
+    db: MemoryDbAdapter,
+    creator: Id,
+    name: string,
+    step: Partial<GraphNode>,
+): Promise<Id> {
+    const id = generateIdentifier();
+    await seedCreatedWorkOrder(db, {
+        organization: 'AjdvjuECVZEgZoFajaIEkg',
+        id,
+        fields: {
+            flow_graph: {
+                name,
+                lockTimeout: DEFAULT_LOCK_TIMEOUT,
+                nodes: [
+                    buildNode(N_START, 'Start', {
+                        isCreate: true,
+                    }),
+                    buildNode(N_MIDDLE, 'Doing work', step),
+                    buildNode(N_FINISH, 'Done', {
+                        isArchive: true,
+                    }),
+                ],
+                edges: [],
+            },
+            position: 1,
+        },
+        flowId: generateIdentifier(),
+        births: [N_START, N_MIDDLE],
+        at: nowUtc(),
+        token: await organizationToken(creator),
+        claim: 'released',
+    });
+    return id;
+}
+
+// Tony, the organization admin, seated as a member, and
+// each person named, seated as a member.
+async function seatedWorld(
+    people: readonly Id[],
+): Promise<MemoryDbAdapter> {
+    const db = memoryDbAdapter();
+    await seedAdminSchema(db);
+    await seedHumanMember(db, DEMO, 'Demo Test');
+    for (const id of people) {
+        await seedHumanMember(db, id, 'Seated Member');
+    }
+    return db;
+}
+
+async function removeMember(
+    db: MemoryDbAdapter,
+    id: Id,
+): Promise<void> {
+    const ctx = inPageContext(db, await organizationToken());
+    const seat = await getHumanMember(ctx, id);
+    assert(seat !== null);
+    await postMembershipRemoval(ctx, seat.member);
 }
 
 function ids(
@@ -214,7 +295,7 @@ Deno.test(
     + ' when there are no work orders',
     () => {
         const lists = buildInboxItems(
-            [], new Map(), DEMO,
+            [], new Map(), new Set([DEMO]), admin(DEMO),
         );
         assertEquals(lists.available, []);
         assertEquals(lists.claimed, []);
@@ -231,7 +312,7 @@ Deno.test(
             workOrders, memberMap,
         } = await tables();
         const lists = listsOf(
-            workOrders, new Map(), DEMO,
+            workOrders, new Map(), new Set([DEMO]), admin(DEMO),
         );
         assertStrictEquals(
             lists.available.length, 1,
@@ -267,7 +348,7 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO]), admin(DEMO),
         );
         assertEquals(ids(lists.available), []);
         assertEquals(ids(lists.claimed), [woId]);
@@ -287,7 +368,7 @@ Deno.test(
         );
         await seedFlow(
             db, 'ZOousbbnzpqlxJExVAruYQ',
-            buildLinearGraph(),
+            buildLinearGraph([DEMO, otherId]),
         );
         const other = inPageContext(
             db, await organizationToken(otherId),
@@ -302,7 +383,7 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO, otherId]), admin(DEMO),
         );
         assertEquals(ids(lists.available), []);
         assertEquals(ids(lists.claimed), []);
@@ -336,7 +417,7 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO]), admin(DEMO),
         );
         assertEquals(ids(lists.available), []);
         assertEquals(ids(lists.claimed), []);
@@ -360,7 +441,7 @@ Deno.test(
         );
         await seedFlow(
             db, 'ZOousbbnzpqlxJExVAruYQ',
-            buildLinearGraph(),
+            buildLinearGraph([DEMO, otherId]),
         );
         const other = inPageContext(
             db, await organizationToken(otherId),
@@ -391,7 +472,7 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO, otherId]), admin(DEMO),
         );
         assertEquals(ids(lists.available), []);
         assertEquals(ids(lists.claimed), []);
@@ -418,7 +499,7 @@ Deno.test(
         const lists = listsOf(
             [placed, unplaced],
             new Map(),
-            DEMO,
+            new Set([DEMO]), admin(DEMO),
         );
         assertEquals(
             lists.available.map(i => [i.id, i.kind]),
@@ -443,7 +524,7 @@ Deno.test(
         );
         await seedFlow(
             db, 'ZOousbbnzpqlxJExVAruYQ',
-            buildLinearGraph(),
+            buildLinearGraph([DEMO]),
         );
         const first = generateIdentifier();
         const second = generateIdentifier();
@@ -459,7 +540,7 @@ Deno.test(
         });
         const t = await collectTables(db);
         const lists = listsOf(
-            t.workOrders, new Map(), DEMO,
+            t.workOrders, new Map(), new Set([DEMO]), admin(DEMO),
         );
         assertEquals(ids(lists.available), [
             first, second,
@@ -479,7 +560,7 @@ Deno.test(
         );
         await seedFlow(
             db, 'ZOousbbnzpqlxJExVAruYQ',
-            buildLinearGraph(),
+            buildLinearGraph([DEMO]),
         );
         const older = generateIdentifier();
         const newer = generateIdentifier();
@@ -522,7 +603,7 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO]), admin(DEMO),
         );
         assertEquals(ids(lists.archivedByMe), [
             newer, older,
@@ -569,7 +650,7 @@ Deno.test(
         });
         const t = await collectTables(db);
         const lists = listsOf(
-            t.workOrders, new Map(), DEMO,
+            t.workOrders, new Map(), new Set([DEMO]), admin(DEMO),
         );
         assert(lists.available[0]!.kind === 'placed');
         assertStrictEquals(
@@ -587,7 +668,7 @@ Deno.test(
             await setupOneWorkOrder();
         const t = await tables();
         const lists = listsOf(
-            t.workOrders, new Map(), DEMO,
+            t.workOrders, new Map(), new Set([DEMO]), admin(DEMO),
         );
         assert(lists.available[0]!.kind === 'placed');
         assertStrictEquals(
@@ -602,7 +683,7 @@ Deno.test(
     async () => {
         const { ctx, tables } =
             await setupOneWorkOrder();
-        const graph = buildLinearGraph();
+        const graph = buildLinearGraph([DEMO]);
         await putFlow(
             ctx, 'ZOousbbnzpqlxJExVAruYQ',
             {
@@ -642,7 +723,7 @@ Deno.test(
         const t = await tables();
         assertStrictEquals(t.workOrders.length, 2);
         const lists = listsOf(
-            t.workOrders, new Map(), DEMO,
+            t.workOrders, new Map(), new Set([DEMO]), admin(DEMO),
         );
         assertStrictEquals(
             lists.available.length, 2,
@@ -702,7 +783,8 @@ Deno.test(
         const lists = listsOf(
             t.workOrders,
             t.activeClaimsByWo,
-            DEMO,
+            new Set([DEMO]),
+            { identityId: DEMO, isOrganizationAdmin: true },
         );
         assertEquals(lists.available, []);
         assertEquals(lists.claimed, []);
@@ -734,7 +816,7 @@ Deno.test(
             w => w.id === woId,
         )!;
         const lists = listsOf(
-            [wo], t.activeClaimsByWo, DEMO,
+            [wo], t.activeClaimsByWo, new Set([DEMO]), admin(DEMO),
         );
         const item = lists.claimed[0]!;
         const node = wo.flowGraph.nodes.find(
@@ -759,9 +841,9 @@ Deno.test(
         );
         await seedFlow(
             db, 'ZOousbbnzpqlxJExVAruYQ',
-            buildLinearGraph(),
+            buildLinearGraph([DEMO]),
         );
-        const graph = buildLinearGraph();
+        const graph = buildLinearGraph([DEMO]);
         await putFlow(ctx, 'ZOousbbnzpqlxJExVAruYQ', {
             name: 'Test flow',
             isLocked: false,
@@ -786,7 +868,7 @@ Deno.test(
             t.activeClaimsByWo.has(woId), false,
         );
         const lists = listsOf(
-            [wo], t.activeClaimsByWo, DEMO,
+            [wo], t.activeClaimsByWo, new Set([DEMO]), admin(DEMO),
         );
         assertEquals(ids(lists.available), [woId]);
         assertEquals(ids(lists.claimed), []);
@@ -813,7 +895,7 @@ Deno.test(
         const lists = listsOf(
             [placed, unplaced],
             new Map(),
-            DEMO,
+            new Set([DEMO]), admin(DEMO),
         );
         const items = [
             ...lists.available,
@@ -929,7 +1011,7 @@ Deno.test(
         const { workOrders, claims } =
             await reversedWorkOrders();
         const lists = partitionInboxItems(
-            workOrders, claims, DEMO,
+            workOrders, claims, new Set([DEMO]), admin(DEMO),
         );
         assertEquals(
             ids(lists.available),
@@ -952,7 +1034,7 @@ Deno.test(
         const { workOrders, claims } =
             await reversedWorkOrders();
         const lists = buildInboxItems(
-            workOrders, claims, DEMO,
+            workOrders, claims, new Set([DEMO]), admin(DEMO),
         );
         assertEquals(
             ids(lists.available),
@@ -966,5 +1048,218 @@ Deno.test(
             ids(lists.archivedByMe),
             ['ar-1', 'ar-2', 'ar-3'],
         );
+    },
+);
+
+// -- The rule ---------------------------------
+// Available holds an unclaimed work order only at a step
+// where the rule (shared/step-claimants.ts) lets me claim,
+// judged on the full read's own roster.
+
+// The ids in a claimant's Available.
+function availableTo(t: WoTables, claimant: Claimant): string[] {
+    return ids(listsOf(
+        t.workOrders, t.activeClaimsByWo,
+        t.currentMemberIds, claimant,
+    ).available);
+}
+
+Deno.test(
+    'a step listing only Sarah is in her Available, not in'
+    + ' an organization admin\'s',
+    async () => {
+        const sarah = generateIdentifier();
+        const db = await seatedWorld([sarah]);
+        const woId = await bornAt(
+            db, sarah, 'Test flow', { memberIds: [sarah] },
+        );
+        const t = await collectTables(db);
+        assertEquals(availableTo(t, member(sarah)), [woId]);
+        assertEquals(availableTo(t, admin(DEMO)), []);
+    },
+);
+
+Deno.test(
+    'a step that lists nobody is in an organization admin\'s'
+    + ' Available, not in a member\'s',
+    async () => {
+        const lisa = generateIdentifier();
+        const db = await seatedWorld([lisa]);
+        const woId = await bornAt(
+            db, DEMO, 'Test flow', { memberIds: [] },
+        );
+        const t = await collectTables(db);
+        assertEquals(availableTo(t, admin(DEMO)), [woId]);
+        assertEquals(availableTo(t, member(lisa)), []);
+    },
+);
+
+Deno.test(
+    'where a step lists only a person who has left, an'
+    + ' organization admin sees the row and a member does not',
+    async () => {
+        const gone = generateIdentifier();
+        const lisa = generateIdentifier();
+        const db = await seatedWorld([gone, lisa]);
+        await removeMember(db, gone);
+        const woId = await bornAt(
+            db, DEMO, 'Test flow', { memberIds: [gone] },
+        );
+        const t = await collectTables(db);
+        assertEquals(availableTo(t, admin(DEMO)), [woId]);
+        assertEquals(availableTo(t, member(lisa)), []);
+    },
+);
+
+Deno.test(
+    'a departed person and a current AI seat: an organization'
+    + ' admin sees the row, the AI seat sees it, a member does'
+    + ' not',
+    async () => {
+        const gone = generateIdentifier();
+        const lisa = generateIdentifier();
+        const ai = generateIdentifier();
+        const db = await seatedWorld([gone, lisa]);
+        await seedAIMember(db, ai, 'Claude');
+        await removeMember(db, gone);
+        const woId = await bornAt(db, DEMO, 'Test flow', {
+            memberIds: [gone],
+            agentIds: [ai],
+        });
+        const t = await collectTables(db);
+        assertEquals(availableTo(t, admin(DEMO)), [woId]);
+        assertEquals(availableTo(t, member(ai)), [woId]);
+        assertEquals(availableTo(t, member(lisa)), []);
+    },
+);
+
+Deno.test(
+    'work under a lapsed claim at a step that lists me is'
+    + ' available to me',
+    async () => {
+        const sarah = generateIdentifier();
+        const lisa = generateIdentifier();
+        const jessica = generateIdentifier();
+        const db = await seatedWorld([sarah, lisa, jessica]);
+        const graph = buildLinearGraph([sarah, lisa]);
+        await seedFlow(db, 'ZOousbbnzpqlxJExVAruYQ', graph);
+        await putFlow(
+            inPageContext(db, await organizationToken()),
+            'ZOousbbnzpqlxJExVAruYQ',
+            {
+                name: 'Test flow',
+                isLocked: false,
+                isAutoLayout: true,
+                isAutoFit: true,
+                lockTimeout: 0,
+                nodes: graph.nodes,
+                edges: graph.edges,
+            },
+        );
+        const woId = generateIdentifier();
+        await createWorkOrderFromFlow(
+            inPageContext(db, await organizationToken(sarah)),
+            {
+                workOrderId: woId,
+                flowLinkId: generateIdentifier(),
+                flowId: 'ZOousbbnzpqlxJExVAruYQ',
+            },
+        );
+        const t = await collectTables(db);
+        const wo = t.workOrders.find((w) => w.id === woId)!;
+        assertStrictEquals(wo.claim.state, 'claimed');
+        assertEquals(t.activeClaimsByWo.has(woId), false);
+        assertEquals(availableTo(t, member(lisa)), [woId]);
+        assertEquals(availableTo(t, member(jessica)), []);
+    },
+);
+
+Deno.test(
+    'my live claim at a step that lists only Sarah stays in my'
+    + ' Claimed and is in nobody\'s Available',
+    async () => {
+        const sarah = generateIdentifier();
+        const lisa = generateIdentifier();
+        const db = await seatedWorld([sarah, lisa]);
+        const woId = await bornAt(
+            db, sarah, 'Test flow', { memberIds: [sarah] },
+        );
+        const t = await collectTables(db);
+        const mine = new Map([
+            [woId, { memberId: lisa, at: nowUtc() }],
+        ]);
+        const lists = listsOf(
+            t.workOrders, mine, t.currentMemberIds, member(lisa),
+        );
+        assertEquals(ids(lists.claimed), [woId]);
+        assertEquals(ids(lists.available), []);
+        for (const claimant of [member(sarah), admin(DEMO)]) {
+            assertEquals(ids(listsOf(
+                t.workOrders, mine, t.currentMemberIds, claimant,
+            ).available), []);
+        }
+    },
+);
+
+Deno.test(
+    'a work order born with two births at a step that lists'
+    + ' LISTED is in their Available',
+    async () => {
+        const listed = generateIdentifier();
+        const creator = generateIdentifier();
+        const db = await seatedWorld([listed, creator]);
+        await seedFlow(
+            db, 'ZOousbbnzpqlxJExVAruYQ',
+            buildLinearGraph([listed]),
+        );
+        const woId = generateIdentifier();
+        await createWorkOrderFromFlow(
+            inPageContext(db, await organizationToken(creator)),
+            {
+                workOrderId: woId,
+                flowLinkId: generateIdentifier(),
+                flowId: 'ZOousbbnzpqlxJExVAruYQ',
+            },
+        );
+        const t = await collectTables(db);
+        const wo = t.workOrders.find((w) => w.id === woId)!;
+        assertStrictEquals(wo.claim.state, 'unclaimed');
+        assertEquals(availableTo(t, member(listed)), [woId]);
+        assertEquals(availableTo(t, member(creator)), []);
+    },
+);
+
+Deno.test(
+    'a search answer\'s rows split by the rule, with the'
+    + ' current members of the last full read: a matched row'
+    + ' at a step that does not admit me is in no list',
+    async () => {
+        const sarah = generateIdentifier();
+        const db = await seatedWorld([sarah]);
+        const mine = await bornAt(
+            db, DEMO, 'Intake', { memberIds: [DEMO] },
+        );
+        const hers = await bornAt(
+            db, sarah, 'Intake', { memberIds: [sarah] },
+        );
+        const ctx = inPageContext(db, await organizationToken());
+        const all = await getInboxRows(ctx);
+        const rows = await queryInboxRows(
+            ctx, 'intake', all.memberMap, all.currentMemberIds,
+        );
+        assertStrictEquals(
+            rows.currentMemberIds, all.currentMemberIds,
+        );
+        assertEquals(
+            ids(rows.workOrders).toSorted(),
+            [mine, hers].toSorted(),
+        );
+        const lists = partitionInboxItems(
+            rows.workOrders, rows.activeClaimsByWo,
+            rows.currentMemberIds, admin(DEMO),
+        );
+        assertEquals(ids(lists.available), [mine]);
+        assertEquals(ids(lists.claimed), []);
+        assertEquals(ids(lists.archivedByMe), []);
     },
 );

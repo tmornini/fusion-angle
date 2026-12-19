@@ -363,6 +363,19 @@ export async function organizationMembershipHeads(
     return headsAdmitting(heads, query);
 }
 
+// The identities of the organization's accepted
+// memberships, of every kind, read now.
+export async function currentMemberIdsAt(
+    db: DbAdapter, organizationId: Id,
+): Promise<ReadonlySet<Id>> {
+    const heads = await organizationMembershipHeads(
+        db, organizationId, { kind: 'state', state: 'accepted' },
+    );
+    return new Set(
+        heads.map((head) => membershipOfHead(head).identity_id),
+    );
+}
+
 export async function identityMembershipHeads(
     db: DbAdapter,
     identityId: Id,
