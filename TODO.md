@@ -1126,6 +1126,28 @@ Each entry carries its oracle.
   fails the first lists GET, answers its retry, and
   finds the rows marked by their steps' usual times
   Rank: 2 · XII · C2
+- A chat message names a document by a short reference.
+  The operator placed this here on 2026-12-18, out of
+  the "Chats" brainstorm
+  (`docs/superpowers/specs/chats-design.md`, Non-goals).
+  As GitHub's `#12` names a pull request, a reference
+  typed in a message renders as a link to a work order,
+  a record, an idea, a project, a flow, or an
+  objective. The Markdown library takes it: a micromark
+  syntax extension of some fifty lines, run at
+  micromark 4.0.3, turned `#name` into a link and left
+  headings, code, links, and `a#b` alone; its token
+  names must not be micromark's own, `reference` among
+  them. Its brainstorm settles what the library cannot:
+  an identifier is sixteen random bytes
+  (`generateIdentifier`, `shared/identifier.ts:81`), not
+  a short number, so what a person types after the
+  mark, how it names its kind, and what a reference
+  shows to a reader who may not see its document.
+  Oracle: a message holding a reference renders a link
+  to that document's page; the same text inside a code
+  span, inside a link, and mid-word renders as typed
+  Rank: 3 · V · C2
 - Instances and bound work orders name the record-type
   version they were written against. An instance's state
   is `{ id, organization_id, record_type_id, values }`
@@ -5274,6 +5296,9 @@ measurement, and internal work.
   full check that "Table migrations" reuses)
 - Chats → Processes; Chats and Processes → Headless AI
   worker
+- Chats → "A chat message names a document by a short
+  reference" (the reference renders through the chat's
+  Markdown adapter)
 - The claim-expiry event, succeeding
   `isClaimUnlapsedAt`'s request-stamp judgment, lands
   before any multi-process deployment
