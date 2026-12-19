@@ -990,7 +990,7 @@ op.
 | AUDIT-PLAN.md | doctrine audit runbook |
 | COST-ESTIMATION.md | pre-AI replacement-cost runbook |
 | TEST-PLAN.md | three layers; the serial walk |
-| TODO.md | critical path, later work, sequencing |
+| TODO.md | current, next, eventually, sequencing |
 
 ## How we got here
 

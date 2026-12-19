@@ -18,7 +18,7 @@ and the two drivers read their URL from
 
 None of these gates anything. `./bin/test validate` neither
 lints nor type-checks this directory. The ledger sweep in
-TODO.md's `## Later work` is their successor.
+TODO.md's `## Eventually` is their successor.
 
 ## succession/ (2026-09-21)
 

@@ -1,7 +1,6 @@
 # Chats
 
-Branch and worktree `chats`. TODO.md, `## Critical
-product path`, "Chats".
+Branch and worktree `chats`. TODO.md, `## Current`, "Chats".
 
 ## Intent
 

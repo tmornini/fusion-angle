@@ -736,7 +736,7 @@ under `FA_SHA_RESULT_CACHE_ROOT`.
   `*.md` other than TODO.md and this file, unless the
   line names TODO.md; on a `## Later work` heading in
   ARCHITECTURE.md, or other than one `## KNOWN seams`
-  there or one `## Critical product path` in TODO.md;
+  there or one `## Current` in TODO.md;
   and on a `tests/…` path this file cites that does not
   exist.
   Pin: exploratory — the command is its own witness

@@ -235,10 +235,10 @@ ARCHITECTURE.md: '## Later work' count must be 0
 ARCHITECTURE.md: '## KNOWN seams' count must be 1
 "
     fi
-    if [ "$(grep -c '^## Critical product path' TODO.md)" \
+    if [ "$(grep -c '^## Current$' TODO.md)" \
         != "1" ]; then
         LATER_HOME_FAIL="${LATER_HOME_FAIL}\
-TODO.md: '## Critical product path' count must be 1
+TODO.md: '## Current' count must be 1
 "
     fi
     LATER_PATTERN='later work|\(later\)|not built'

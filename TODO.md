@@ -6,7 +6,7 @@ entry's title is its name: a product item's bold lead,
 any other entry's first sentence. Cite an entry by its
 title, never by a number or a position.
 
-The two critical paths and Later work are each ordered
+Current, Next, and Eventually are each ordered
 by one key. A hard dependency overrides everything:
 nothing sits above what it waits on. Then harm, then
 Commandment, then cost, then the order the entries
@@ -58,14 +58,14 @@ The key replaces the order the operator first proposed:
 each entry's Article of Faith number minus its
 Abomination number, lowest first. Measured on
 2026-12-02, of 193 entries 29 carried both numbers and
-60 neither; the top twelve of Later work were all
+60 neither; the top twelve of Eventually were all
 Obscurity cleanups at −20, and the two security seams
 ranked 109 and 110 of 160. The Church ranks its
 Commandments and neither of those lists, so the key
 puts harm first and the Commandment second. The
 operator's score waits on the Church ranking both.
 
-## Critical product path
+## Current
 
 Spec-sized new capability or operability the product
 needs, each its own brainstorm → spec → plan → ship
@@ -349,10 +349,10 @@ processes" as a dependency.
   `/status` is not 200 or the error rate rises.
   Rank: 1L · I · C3
 
-## Critical functionality path
+## Next
 
 Fixes to shipped behavior at harm 1 or 1L, and the
-entries the operator has put ahead of Later work.
+entries the operator has put ahead of Eventually.
 Each entry carries its oracle.
 
 - The Send Back feedback textarea is discarded.
@@ -1253,7 +1253,7 @@ Each entry carries its oracle.
   before
   Rank: 4 · XI · C1
 
-## Later work
+## Eventually
 
 Everything else: fixes at harm 2 and below,
 capabilities, work that waits on a trigger or a
@@ -4965,7 +4965,7 @@ measurement, and internal work.
   replay stages and 15 direct `postMockDataLoad` or
   `rehearseMockData` calls. The seed's own cost is the
   synchronous digest's entry under
-  `## Critical functionality path`, measured again with
+  `## Next`, measured again with
   per-file seeding in place.
   The earlier medians came from
   `measurements/probes/seed/rehearsal.ts`, which no
