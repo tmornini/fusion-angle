@@ -340,8 +340,23 @@ processes" as a dependency.
 
 Fixes to shipped behavior at harm 1 or 1L, and the
 entries the operator has put ahead of Eventually.
-Each entry carries its oracle.
+Each entry carries its oracle. The operator placed
+"The mock seed lands no chat message." first.
 
+- The mock seed lands no chat message. "Chats"
+  shipped with no seed (call m,
+  `docs/superpowers/specs/chats-design.md`, Seed),
+  so a seeded sign-in opens every chat empty. Land
+  a few messages under parents the walk already
+  opens, work orders first. Each message is an
+  ordinary chat document. Oracle: the mock seed's
+  pair count moves with them,
+  `EXPECTED_MESSAGE_PAIR_COUNT`
+  (`tests/mock-data-pairs.test.ts`) and the count
+  API.md names under Seed pair formation, and a
+  seeded work order the walk opens carries a
+  message.
+  Rank: 3 · III · C1
 - The Send Back feedback textarea is discarded.
   `web-app/app/presenters/idea.ts:425-440` renders
   `<textarea id="approval-send-back-feedback">` in the
