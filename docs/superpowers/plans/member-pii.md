@@ -194,7 +194,7 @@ it (Decisions, below).
   gate; so do the accept's and the invitation's.
 - **No compatibility code for stored data.** No migration, no tolerant
   reader, no branch on a stored seat lacking its document. The stored
-  database is cured by the wipe and re-seed (Task 24's operator step).
+  database is cured by the wipe and re-seed (Task 23's operator step).
 - **Required env is never logged.** This unit reads no environment and
   logs no address, name, or token.
 - **Voice.**
@@ -232,7 +232,7 @@ Most likely to bite first. Each line names the test its task adds.
 1. **A refusal that tells what is stored.** A co-member's DELETE on the
    person's door reaches the DELETE table, which answers 404 or 204 by
    the person's document, before any handler could refuse it. A
-   reasonable person expects one 403 whatever is stored. Task 11 adds
+   reasonable person expects one 403 whatever is stored. Task 10 adds
    `tests/api-member-pii-gate.test.ts` "a co-member's DELETE on the
    person's door reads nothing of the person's".
 2. **The organization's door told by its refusals.** Each refusal of a
@@ -259,14 +259,14 @@ Most likely to bite first. Each line names the test its task adds.
    invitation of the removed seat answers 404" (Postgres).
 6. **A document served in part, or with an `id`.** Task 8 adds "a PUT
    lands on an accepted seat and answers the stored four keys".
-7. **An accept that lands half.** Task 15 adds
+7. **An accept that lands half.** Task 14 adds
    `tests/api-invitation-accept-pii.test.ts` "an accept lands the seat
    and the member PII in one statement" and "a stale accept lands
    neither".
 8. **The person's GET judged by the seat.** Task 10 adds
    `tests/api-member-pii-own.test.ts` "the person reads their own in
    every seat state, seated anywhere or nowhere".
-9. **A ring that names the caller's organization.** Task 12 adds
+9. **A ring that names the caller's organization.** Task 11 adds
    `tests/operation-bell.test.ts` "a member PII write on the person's
    door rings the seat's organization".
 
@@ -285,11 +285,11 @@ From the spec's "Left to the builder", each made once:
 | Handler names | `selectMemberPiiOnOrganizationNest`, `selectMemberPiiOnIdentityNest`, `putMemberPii` (both doors), `deleteMemberPiiOnOrganizationNest`, `deleteMemberPiiOnIdentityNest` | 5, 8, 10 |
 | The write under the hold | `writeMemberPiiUnderHold(db: DbAdapter, write: MemberPiiWrite): Promise<void>`, module-private, `MemberPiiWrite = { name, takes, refusalOf, judgesKind, pair }` | 9 |
 | Refusal words | `unacceptedMemberPiiRefusal(state)` 'member PII is written for an accepted membership; this one is ' + state; `SERVICE_SEAT_MEMBER_PII_REFUSAL` 'member PII is for a human seat; an AI or a service member has its own document'; `unremovableMemberPiiRefusal(state)` 'an organization admin removes the member PII of an accepted or a removed membership; this one is ' + state; `PENDING_MEMBER_PII_REFUSAL` 'member PII stays as its invitation wrote it while the membership is pending' | 5, 8, 10 |
-| Accept refusals | `ACCEPT_WITHOUT_PII` 'an accept carries "pii", the details its organization shows its members'; `PII_BESIDE_ANOTHER_REQUEST` '"pii" rides an invitee\'s accept alone'; `PII_NOT_AN_OBJECT` '"pii" is an object of name, email, phone, and bio' | 15 |
-| Throw words | 'membership-id reached a handler unparsed'; 'a live member PII names no seat: ' + name; 'a seat stood before its member PII write and not under the hold: ' + name; 'no identity document for ' + id; 'a pending seat holds no live member PII: ' + name | 5, 9, 15 |
+| Accept refusals | `ACCEPT_WITHOUT_PII` 'an accept carries "pii", the details its organization shows its members'; `PII_BESIDE_ANOTHER_REQUEST` '"pii" rides an invitee\'s accept alone'; `PII_NOT_AN_OBJECT` '"pii" is an object of name, email, phone, and bio' | 14 |
+| Throw words | 'membership-id reached a handler unparsed'; 'a live member PII names no seat: ' + name; 'a seat stood before its member PII write and not under the hold: ' + name; 'no identity document for ' + id; 'a pending seat holds no live member PII: ' + name | 5, 9, 14 |
 | The H1 judgment | `memberPiiServes(document: VisiblePair, readerIsOrganizationAdmin: boolean): boolean` in `api/membership-gate.ts`, beside `memberSeesState`, where stage 2's join and inviter read reach it with no import cycle | 7 |
 | `visibleHead` | exported from `api/invitations-domain.ts`, unchanged | 8 |
-| The G1 set | `PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string>` in `api/api.ts`, beside `SELF_ONLY_TOKEN_ROUTES`; body `'forbidden: ' + method + ' ' + pathname + ' answers its own identity alone'` | 11 |
+| The G1 set | `PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string>` in `api/api.ts`, beside `SELF_ONLY_TOKEN_ROUTES`; body `'forbidden: ' + method + ' ' + pathname + ' answers its own identity alone'` | 10 |
 | Role policy row | `'/identities/:id/invitations/:membership-id/pii': ['GET', 'PUT', 'DELETE']` in `MEMBER_VERBS` | 10 |
 | The memory backend that logs reads and calls | `callLogBackend(inner)` in `tests/fixtures/call-log-backend.ts`; the hold's pin and G1's oracle pin both use it | 4 |
 | The memory seam between a write's reads and its transaction | `pausedBeforeTransactions`, lifted to `tests/fixtures/paused-before-transactions.ts` from its two copies, as its third use | 2 |
@@ -297,12 +297,12 @@ From the spec's "Left to the builder", each made once:
 | Postgres seams | one seam, `pausedAfterSeatRead(inner, name, within: 'read' \| 'transaction')`, for the GET (`'read'`) and both writes (`'transaction'`); client names `PAUSED_MEMBER_PII` and `PAUSED_READ` beside `PAUSED_FLOW` | 8, 9 |
 | The hold's comments | `api/db.ts:239-244` and `api/organization-hold.ts:9-16` name the member PII write beside the flow write | 9 |
 | Tony Stark's second seat | `ORGANIZATION_ADMIN_CONTACT_AT_ORGANIZATION_TWO = { phone: '+1 (555) 010-2400', bio: 'Advises on product strategy under contract.' }` in `api/mock-data/members.ts`, beside his titles | 5 |
-| Accept form | in the card; presenter types `AcceptField`, `AcceptForm`; `acceptFieldOf(error)`; markup below | 16 |
-| Accept fill | `acceptFillOf(ctx: RequestContext): Promise<MemberPiiBody>`, module-private in `web-app/invitations/index.ts`, from `getMemberPii(ctx, ctx.identity.id, 'held')` | 15 |
+| Accept form | in the card; presenter types `AcceptField`, `AcceptForm`; `acceptFieldOf(error)`; markup below | 15 |
+| Accept fill | `acceptFillOf(ctx: RequestContext): Promise<MemberPiiBody>`, module-private in `web-app/invitations/index.ts`, from `getMemberPii(ctx, ctx.identity.id, 'held')` | 14 |
 | Tier counts and the seed count | from their red tests: tier `{ member: 142, admin: 35, none: 5 }`; seed 2585 + 12 + 1 = 2598; bootstrap 10 | 5, 6, 8, 10 |
-| Walk case | V14 after V13 (`TEST-PLAN.md:7240`) | 22 |
-| Commit order | lifts and the body; the seed; the invitation; the judgment; the organization's door; the hold; the person's door; G1; rings; fence; the seatless read; the accept; its form; sign-up; documents | all |
-| Squash | one commit, "Add the member PII document" (spec "Stages": one squashed commit per stage) | 24 |
+| Walk case | V14 after V13 (`TEST-PLAN.md:7240`) | 21 |
+| Commit order | lifts and the body; the seed; the invitation; the judgment; the organization's door; the hold; the person's door with G1; rings; fence; the seatless read; the accept; its form; sign-up; documents | all |
+| Squash | one commit, "Add the member PII document" (spec "Stages": one squashed commit per stage) | 23 |
 
 Seeded people in Layer 1 pins: Tony Stark, `XXZruirZyAOoRpNxaDnpSA`, an
 organization admin at Stark (`AjdvjuECVZEgZoFajaIEkg`) and at
@@ -316,7 +316,7 @@ member at Stark. `organizationToken(sub, organization)` and
 
 ### Task 1: Move the address refusal to the mailbox module
 
-The accept form (Task 16) shows each refusal under its field, so the
+The accept form (Task 15) shows each refusal under its field, so the
 browser needs the address refusal's words. It lives in `api/`, which
 the browser does not import.
 
@@ -330,11 +330,11 @@ the browser does not import.
 
 **Interfaces:**
 - Produces: `ADDRESS_MALFORMED: string` exported from
-  `shared/mailbox.ts`. Tasks 3 and 16 import it there.
+  `shared/mailbox.ts`. Tasks 3 and 15 import it there.
 
 - [ ] **Step 1: Move the constant and its comment.** Nothing else
   changes.
-- [ ] **Step 2: Grep.** `git grep -n ADDRESS_MALFORMED -- api shared
+- [ ] **Step 2: Grep.** `git grep -nw ADDRESS_MALFORMED -- api shared
   tests web-app client` lists `shared/mailbox.ts` (the definition),
   `api/validators.ts` (import and use), and `tests/address-shape.test.ts`
   (import and two uses).
@@ -464,7 +464,7 @@ third time.
 
 ### Task 4: Add a backend that logs each read and call
 
-The hold's order (Task 9) and G1's oracle (Task 11) are pinned on the
+The hold's order (Task 9) and G1's oracle (Task 10) are pinned on the
 reads a write makes and what its transaction calls, on the memory
 backend, in the form of `recordingBackend`
 (`tests/fixtures/recording-backend.ts:19-50`), which keeps only
@@ -516,7 +516,9 @@ statements.
   const mark = log.calls().length;
   await db.messagePairs.getHeadPair('/invitations/', 'a:b');
   await log.backend.transaction('readwrite', async (tx) => {
-      await tx.holdOrganization('nowhere').catch(() => {});
+      // The memory hold refuses an organization with no
+      // document; the log keeps the call either way.
+      await assertRejects(() => tx.holdOrganization('nowhere'));
       await tx.getHead('/invitations/', 'a:b');
   });
   assertEquals(
@@ -621,6 +623,10 @@ registered yet: the seed calls the handler.
   ): Record<string, unknown>;
   ```
 
+  The write spec's `body ?? {}` is the profile's own spec's
+  (`api/routes.ts:3391`), and stays: the validator refuses an absent
+  body by its missing keys, so the `{}` supplies no value.
+
   `putMemberPii`, for this task: `param(params, 1)` is the membership
   name; `parsedMembershipName` of it, or throw 'membership-id reached a
   handler unparsed'; one `db.readTransaction` reads the seat's head at
@@ -681,6 +687,9 @@ registered yet: the seed calls the handler.
 - [ ] **Step 5: Regenerate** the API documentation and check it.
 - [ ] **Step 6: Commit**, subject "Seed a member PII for every human
   seat". Then `./bin/test validate --syntax`.
+- [ ] **Step 7: Run `./bin/test postgres` on this commit.** Expect
+  green; a red is a test that counts the seed's rows: state the new
+  count, amend.
 
 ---
 
@@ -818,6 +827,9 @@ tombstone included; skipped by the ledger where it repeats that head
 - [ ] **Step 7: Regenerate** the API documentation and check it.
 - [ ] **Step 8: Commit**, subject "Write the invitee's address in
   member PII". Then `./bin/test validate --syntax`.
+- [ ] **Step 9: Run `./bin/test postgres` on this commit.** Expect
+  green; a red is a test that counts this statement's rows: state the
+  new count, amend.
 
 ---
 
@@ -995,10 +1007,10 @@ transaction, as the PUT is; Task 9 moves both under the hold, red first.
     `SERVICE_SEAT_MEMBER_PII_REFUSAL`, nothing stored.
   - "a plain member is answered a pending seat's 404 for a pending-era
     document" (H1): a removed seat whose slot holds `PENDING_ERA`, a
-    state the fixture lands past the doors. Sarah's GET's
-    `wholeAnswerOf` equals her GET of a pending seat's (both bodies
-    `Not found: invitations/<name>`, the names mapped by `named`); Tony's
-    GET serves `PENDING_ERA` whole.
+    state the fixture lands past the doors. Sarah's GET answers 404 `{
+    error: 'Not found: invitations/' + name }`, asserted as a literal,
+    and its `wholeAnswerOf` equals her GET of a pending seat's (the
+    names mapped by `named`); Tony's GET serves `PENDING_ERA` whole.
   - "a plain member's GET of a declined or a revoked seat is 404 whether
     its document stands or not": the same 404 with `PENDING_ERA` live
     and after a removal.
@@ -1010,8 +1022,25 @@ transaction, as the PUT is; Task 9 moves both under the hold, red first.
     (`forbidden: path organization does not match the token
     organization`); Sarah's PUT and DELETE 403 (`role(method, path)`, as
     the profile's file words it); Tony's request on Stark's path with a
-    Wayne id 403 (`half(name)`). Each `wholeAnswerOf` is equal across the
-    three document states.
+    Wayne id 403 (`half(name)`). Each answer's status and body are
+    asserted as literals, and each `wholeAnswerOf` is equal across the
+    three document states: with the route unmatched every answer is one
+    router 404, so the literals are what make this red before the door.
+  - "an organization admin's DELETE on a declined or a revoked seat
+    tells nothing of its person" (B1): for `declined` and for
+    `revoked`, two seats at Stark, each holding its `PENDING_ERA`: one
+    whose person an invitation to a new address made (the mail door,
+    `mailHandler(alwaysSent)`, no credential), one whose person is an
+    account (`seedPersonIdentity`, with a password credential). Tony's
+    DELETE on each, with `If-Match` and without: 409
+    `unremovableMemberPiiRefusal(state)`; `wholeAnswerOf` of the two is
+    equal, each seat's name and address mapped by `named`;
+    `ownerPairsOf(db)` is as it was.
+  - "the organization's door answers 401 with no bearer and 400 for an
+    id that does not parse": a GET with no `Authorization`, 401; a GET
+    on `.../invitations/not-a-membership-id/pii` as Tony, 400; each
+    body the gate's literal as `tests/api-membership-profile.test.ts`
+    pins it for the profile.
   - "a removed member's member PII stays readable, and a restore writes
     nothing": accepted seat with `MEMBER_BODY`; Tony removes the seat
     (`PUT .../invitations/<name>` `{ state: 'removed', at }` under its
@@ -1054,18 +1083,21 @@ transaction, as the PUT is; Task 9 moves both under the hold, red first.
   answers 200 with the pending-era body.
 - [ ] **Step 3: Run `api-member-pii`.** Expect red: every request 404
   `Not found: /organizations/...`, the route unmatched.
-- [ ] **Step 4: Export `visibleHead`, write the two handlers, register
+- [ ] **Step 4: Commit the tests alone** under this task's subject
+  (sandbox off). Run `./bin/test postgres`. Expect red: "the paused
+  write answered 404 before its pause" (`racedUnderPause`,
+  `tests/pg-races.test.ts:1106-1111`), and no other red.
+- [ ] **Step 5: Export `visibleHead`, write the two handlers, register
   the route, and add the recipes, the lines, the fresh-id case, and the
   tier counts.**
-- [ ] **Step 5: Run `api-member-pii`, `api-membership-profile`,
+- [ ] **Step 6: Run `api-member-pii`, `api-membership-profile`,
   `api-documentation-tier`, `api-documentation-answers`,
   `api-documentation-story`.** Expect green.
-- [ ] **Step 6: Regenerate** the API documentation and check it.
-- [ ] **Step 7: Commit**, subject "Serve member PII on the
-  organization's door". Then `./bin/test validate --syntax`.
-- [ ] **Step 8: Run the Postgres loop** for the pin of Step 2. Seen red
-  before Step 4 it reads "the paused write answered 404 before its
-  pause" (`racedUnderPause`, `:1106-1111`); green after.
+- [ ] **Step 7: Regenerate** the API documentation and check it.
+- [ ] **Step 8: Amend the commit** (`git commit --amend --no-edit`,
+  sandbox off), subject "Serve member PII on the organization's door".
+  Then `./bin/test validate --syntax`.
+- [ ] **Step 9: Run `./bin/test postgres`.** Expect green.
 
 ---
 
@@ -1114,9 +1146,10 @@ pair, and has no loop (spec "The organization hold").
 
   In order: `parsedMembershipName(write.name)` or throw 'membership-id
   reached a handler unparsed'; `db.messagePairs.getHeadPair(MEMBERSHIPS_PATH,
-  name)`; null is `EntityNotFoundError('invitations', name)` for a PUT
-  and a throw 'a live member PII names no seat: ' + name for a DELETE,
-  and no transaction opens; `backedWrite(db).backend.transaction('readwrite',
+  name)`; null is `EntityNotFoundError('invitations', name)` where
+  `write.pair.method` is `'PUT'` and a throw 'a live member PII names
+  no seat: ' + name where it is `'DELETE'` (the pair's method is the one
+  field that tells them), and no transaction opens; `backedWrite(db).backend.transaction('readwrite',
   async (tx) => { … })`, whose body awaits `tx.holdOrganization(organizationId)`,
   then on `backed.clientOn(tx)` the seat's head (null throws 'a seat
   stood before its member PII write and not under the hold: ' + name)
@@ -1189,19 +1222,24 @@ pair, and has no loop (spec "The organization hold").
     racing write removes the seat; `blocked` is true; the PUT 200; the
     removal 200; the PUT's pair's `response_at` precedes the removal's;
     Tony's GET afterwards serves the PUT's body.
-- [ ] **Step 3: Run `api-member-pii-hold`.** Expect red: no
-  `holdOrganization` call; the PUT on the seat removed in the gap lands
-  200; each between never ran, since no write opens a transaction.
-- [ ] **Step 4: Write `writeMemberPiiUnderHold`** and the comments.
-- [ ] **Step 5: Run `api-member-pii-hold`, `api-member-pii`,
+- [ ] **Step 3: Run `api-member-pii-hold`.** Expect red: the
+  hold-order pin finds no `holdOrganization` call and no read-write
+  transaction. That pin is the one whose red is named; a gap pin whose
+  between already lands before the read transaction Task 5's PUT opens
+  may be green here, a guard of the judgment under the hold.
+- [ ] **Step 4: Commit the tests alone** under this task's subject
+  (sandbox off). Run `./bin/test postgres`. Expect red: each paused
+  write answers before its pause, since it opens no read-write
+  transaction; and the refused removal lands its tombstone.
+- [ ] **Step 5: Write `writeMemberPiiUnderHold`** and the comments.
+- [ ] **Step 6: Run `api-member-pii-hold`, `api-member-pii`,
   `mock-data-pairs`, `ledger-seed`.** Expect green: the seeds land
   through the hold, inside the rehearsal's one transaction
   (`api/ledger-seed.ts:190-204`), as a seeded flow's write does.
-- [ ] **Step 6: Commit**, subject "Hold the organization under a member
-  PII write". Then `./bin/test validate --syntax`.
-- [ ] **Step 7: Run the Postgres loop** for Step 2's pins. Seen red
-  before Step 4: the paused write answers before its pause, since it
-  opens no transaction; and the refused removal lands its tombstone.
+- [ ] **Step 7: Amend the commit** (`git commit --amend --no-edit`,
+  sandbox off), subject "Hold the organization under a member PII
+  write". Then `./bin/test validate --syntax`.
+- [ ] **Step 8: Run `./bin/test postgres`.** Expect green.
 
 ---
 
@@ -1211,7 +1249,14 @@ pair, and has no loop (spec "The organization hold").
 own in every seat state (J1), replaces it on an accepted seat, and
 removes it in every state but pending (4a, C1). The door is
 fence-exempt, so a person with no seat anywhere is served. This task
-does not yet refuse another caller (Task 11).
+lands the refusal of every other caller with the door (G1): no commit
+serves the door without it. Every actor who is not the path's identity
+is answered 403 on GET, PUT, and DELETE, before anything of the person
+is read: after the 401, the 400 of an id that does not parse, the role
+policy, and the name gate; before `membershipOf`, the body's parse,
+the 428, the DELETE table, pair forming, and the handlers. The
+handlers hold no `requireSelf` (`api/invitations-domain.ts:176-184`):
+the refusal is the gate's alone.
 
 **Files:**
 - Modify: `api/message-pair.ts`: `IDENTITY_MEMBER_PII_ROUTE_PATTERN`
@@ -1226,6 +1271,10 @@ does not yet refuse another caller (Task 11).
 - Modify: `api/member-pii.ts`: the GET and the person's DELETE
 - Modify: `api/api.ts:650-688`: the fence's exempt list gains
   `IDENTITY_MEMBER_PII_ROUTE_PATTERN`, every verb
+- Modify: `api/api.ts`: `PATH_IDENTITY_ONLY_ROUTES` after
+  `SELF_ONLY_TOKEN_ROUTES` (`:437-441`); the refusal first inside the
+  identity fence's `pathIdentity !== actor` branch (`:840-843`), before
+  `membershipOf` (`:844-848`)
 - Modify: `api/authorization.ts` `MEMBER_VERBS`, after
   `'/identities/:id/invitations'` (`:170`):
   `'/identities/:id/invitations/:membership-id/pii': ['GET', 'PUT',
@@ -1239,17 +1288,69 @@ does not yet refuse another caller (Task 11).
 - Modify: `web-app/app/api-documentation-answers.ts`: the person's door
   joins Task 8's 404 and PUT 409 lines; its DELETE 409: 'The seat is
   pending: its member PII stays as the invitation wrote it until the
-  invitation is answered.'
+  invitation is answered.' And `forbiddenOf` (`:650`), inside the
+  `IDENTITIES` branch before the `:membership-id` branch (`:676`), with
+  no `seatedElsewhereOf` suffix:
+
+  ```ts
+  if (facts.pattern === IDENTITY_MEMBER_PII_ROUTE_PATTERN) {
+      return provokedBy(HTTP_FORBIDDEN, 'The path names an'
+          + ' identity other than yours: this door answers its'
+          + ' own person alone. An organization admin reads and'
+          + ' writes a member\'s member PII on the organization\'s'
+          + ' door.');
+  }
+  ```
+
+  Without it the door falls into the invitation's sentence ("only the
+  invitee reads or answers an invitation"), and its PUT and DELETE gain
+  `seatedElsewhereOf`'s "An organization admin is refused too when…",
+  which G1 makes false.
 - Modify: `tests/api-documentation-answers.test.ts`:
   `SEAT_DOCUMENT_PATTERNS` gains the pattern
 - Modify: `tests/write-response-spec-shape.test.ts` `DUMMY_BODIES`: the
   pattern, as Task 5's
 - Modify: `tests/api-documentation-tier.test.ts:44`: `{ member: 142,
   admin: 35, none: 5 }`
-- Test: `tests/api-member-pii-own.test.ts` (new); `tests/pg-races.test.ts`
+- Test: `tests/api-member-pii-own.test.ts` (new);
+  `tests/api-member-pii-gate.test.ts` (new);
+  `tests/api-member-pii-hold.test.ts`; `tests/pg-races.test.ts`
 
 **Interfaces:**
+- Consumes: `writeMemberPiiUnderHold`, `MemberPiiWrite` (Task 9);
+  `putMemberPii`, `MEMBER_PII_TABLE`, `unacceptedMemberPiiRefusal`
+  (Task 5); `callLogBackend` (Task 4); `pausedBeforeTransactions`
+  (Task 2); `pausedAfterSeatRead`, `PAUSED_MEMBER_PII` (Task 8).
 - Produces:
+
+  ```ts
+  // api/api.ts, module-private
+  // Routes the identity fence refuses to every caller but the
+  // path's identity, on every verb, before it reads anything of
+  // that identity: one status and one body for every caller it
+  // refuses. An organization admin's door to a member's member
+  // PII is the organization's.
+  const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> = new Set([
+      IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+  ]);
+  ```
+
+  Inside the branch, first, in the shape of the refusal beside it
+  (`api/api.ts:850-859`):
+
+  ```ts
+  if (PATH_IDENTITY_ONLY_ROUTES.has(routePattern)) {
+      return Response.json(
+          {
+              error: 'forbidden: ' + method + ' ' + pathname
+                  + ' answers its own identity alone',
+          },
+          { status: HTTP_FORBIDDEN },
+      );
+  }
+  ```
+
+  (`routePattern`, `api/api.ts:807`.)
 
   ```ts
   // api/message-pair.ts
@@ -1328,63 +1429,21 @@ does not yet refuse another caller (Task 11).
     DELETE": revoked seat holding `PENDING_ERA`; the DELETE runs over
     `pausedBeforeTransactions(db, [invite])`; 409
     `PENDING_MEMBER_PII_REFUSAL`; no tombstone.
-- [ ] **Step 2: Write the Postgres pins** in `tests/pg-races.test.ts`,
-  in the shape of Task 9's first: "an invitation under the person's
-  paused removal of a declined seat's member PII lands after it", the
-  same from a revoked seat, and from a removed seat on the person's
-  door; each: the DELETE 204, the invitation 201, the slot's head the
-  pending-era PUT in order on the tombstone, the seat pending.
-- [ ] **Step 3: Run `api-member-pii-own`.** Expect red: every request
-  404, the route unmatched.
-- [ ] **Step 4: Add the pattern, the set, the route, the handlers, the
-  exemption, the policy row, the recipe, the lines, and the counts.**
-- [ ] **Step 5: Run `api-member-pii-own`, `api-member-pii`,
-  `api-member-pii-hold`, `api-identity-fence`, `api-invitation-nests`,
-  `api-documentation-tier`, `api-documentation-answers`,
-  `api-documentation-story`, `write-response-spec-shape`.** Expect
-  green.
-- [ ] **Step 6: Regenerate** the API documentation and check it.
-- [ ] **Step 7: Commit**, subject "Open the person's door to their
-  member PII". Then `./bin/test validate --syntax`.
-- [ ] **Step 8: Run the Postgres loop** for Step 2's pins (red before
-  Step 4: the paused write answers 404 before its pause).
-
----
-
-### Task 11: Refuse the person's door to everyone else
-
-G1. Every actor who is not the path's identity is answered 403 on GET,
-PUT, and DELETE, before anything of the person is read: after the 401,
-the 400 of an id that does not parse, the role policy, and the name
-gate; before `membershipOf`, the body's parse, the 428, the DELETE
-table, pair forming, and the handlers.
-
-**Files:**
-- Modify: `api/api.ts`: the set after `SELF_ONLY_TOKEN_ROUTES`
-  (`:437-441`); the refusal first inside the identity fence's
-  `pathIdentity !== actor` branch (`:840-843`), before `membershipOf`
-  (`:844-848`)
-- Test: `tests/api-member-pii-gate.test.ts` (new)
-
-**Interfaces:**
-- Produces:
-
-  ```ts
-  // Routes the identity fence refuses to every caller but the
-  // path's identity, on every verb, before it reads anything of
-  // that identity: one status and one body for every caller it
-  // refuses. An organization admin's door to a member's member
-  // PII is the organization's.
-  const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> = new Set([
-      IDENTITY_MEMBER_PII_ROUTE_PATTERN,
-  ]);
-  ```
-
-  Inside the branch: `if (PATH_IDENTITY_ONLY_ROUTES.has(routePattern))
-  return errorJson('forbidden: ' + method + ' ' + pathname + ' answers
-  its own identity alone', HTTP_FORBIDDEN);`.
-
-- [ ] **Step 1: Write the failing tests** in
+  - "the person's PUT with an empty name is 400 on their door": over a
+    live document, over a removed one, and on an empty slot, each 400
+    `PERSON_NAME_REFUSED`; each stores nothing.
+  - "the person's door answers 401 with no bearer and 400 for an id
+    that does not parse": a GET with no `Authorization`, 401; a GET of
+    `own('not-a-membership-id')`, 400; each body the gate's literal as
+    `tests/api-membership-profile.test.ts` pins it for the profile.
+- [ ] **Step 2: Write the hold's pin for this door** in
+  `tests/api-member-pii-hold.test.ts`: "each member PII write on the
+  person's door holds the organization before it reads the seat again":
+  Task 9's five assertions, for the person's PUT under `If-Match` and
+  their DELETE on their accepted Stark seat, with the token naming
+  `ELSEWHERE`: the hold's argument is `[STARK]`, the seat's
+  organization, never the token's.
+- [ ] **Step 3: Write the gate's tests** in
   `tests/api-member-pii-gate.test.ts`. `PERSON` accepted at Stark and
   at Wayne, a live member PII at Stark; callers: Sarah (plain member,
   Stark), a plain member of Wayne, Tony at Stark, Tony at Wayne, a
@@ -1405,19 +1464,52 @@ table, pair forming, and the handlers.
     after the mark holds `PERSON` in its args
     (`!JSON.stringify(calls().slice(mark)).includes(PERSON)`); the
     owner's pairs are unchanged.
-- [ ] **Step 2: Run `api-member-pii-gate`.** Expect red: Tony's GET is
-  200, a co-member's DELETE of a document never written is 404 and of a
-  removed one 204, and the seatless caller's body names "an identity
-  outside this organization".
-- [ ] **Step 3: Add the set and the refusal.**
-- [ ] **Step 4: Run `api-member-pii-gate`, `api-member-pii-own`,
-  `api-identity-fence`, `api-pii-tombstone`.** Expect green.
-- [ ] **Step 5: Commit**, subject "Refuse the person's door to everyone
-  else". Then `./bin/test validate --syntax`.
+- [ ] **Step 4: Write the documentation's pin** in
+  `tests/api-documentation-answers.test.ts`: "the person's door's 403
+  names the person alone": for GET, PUT, and DELETE on
+  `IDENTITY_MEMBER_PII_ROUTE_PATTERN`, the 403 line equals `'The path
+  names an identity other than yours: this door answers its own person
+  alone. An organization admin reads and writes a member\'s member PII
+  on the organization\'s door.'`
+- [ ] **Step 5: Write the Postgres pins** in `tests/pg-races.test.ts`,
+  in the shape of Task 9's first: "an invitation under the person's
+  paused removal of a declined seat's member PII lands after it", the
+  same from a revoked seat, and from a removed seat on the person's
+  door; each: the DELETE 204, the invitation 201, the slot's head the
+  pending-era PUT in order on the tombstone, the seat pending.
+- [ ] **Step 6: Run `api-member-pii-own`, `api-member-pii-gate`,
+  `api-member-pii-hold`, and `api-documentation-answers`.** Expect red:
+  every request on the door 404, the route unmatched; the
+  documentation's pin finds no row for the pattern.
+- [ ] **Step 7: Commit the tests alone** under this task's subject
+  (sandbox off). Run `./bin/test postgres`. Expect red: each paused
+  write answered 404 before its pause (`racedUnderPause`,
+  `tests/pg-races.test.ts:1106-1111`).
+- [ ] **Step 8: Add the pattern, the set, the route, the handlers, the
+  exemption, the policy row, the recipe, the lines, and the counts.**
+  Not `PATH_IDENTITY_ONLY_ROUTES` yet.
+- [ ] **Step 9: Run `api-member-pii-gate`.** Expect red: Tony's GET is
+  200, a co-member's DELETE of a document never written is 404 and of
+  a removed one 204, and the seatless caller's body names "an identity
+  outside this organization". This red is the refusal's own; nothing
+  is committed in this state.
+- [ ] **Step 10: Add `PATH_IDENTITY_ONLY_ROUTES`, the refusal, and the
+  `forbiddenOf` branch.**
+- [ ] **Step 11: Run `api-member-pii-own`, `api-member-pii-gate`,
+  `api-member-pii`, `api-member-pii-hold`, `api-identity-fence`,
+  `api-pii-tombstone`, `api-invitation-nests`,
+  `api-documentation-tier`, `api-documentation-answers`,
+  `api-documentation-story`, `write-response-spec-shape`.** Expect
+  green.
+- [ ] **Step 12: Regenerate** the API documentation and check it.
+- [ ] **Step 13: Amend the commit** (`git commit --amend --no-edit`,
+  sandbox off), subject "Open the person's door to their member PII".
+  Then `./bin/test validate --syntax`.
+- [ ] **Step 14: Run `./bin/test postgres`.** Expect green.
 
 ---
 
-### Task 12: Ring the seat on each member PII write
+### Task 11: Ring the seat on each member PII write
 
 F1. For the two member PII patterns `writeEventFor` answers
 `membershipEventFor` of the membership id's two halves and the actor,
@@ -1435,7 +1527,13 @@ answers as it stands, the profile's included.
 
   ```ts
   if (MEMBER_PII_ROUTE_PATTERNS.has(routePattern)) {
-      const seat = parsedMembershipName(params[1] ?? '');
+      const name = params[1];
+      if (name === undefined) {
+          throw new Error(
+              'membership-id reached writeEventFor unparsed',
+          );
+      }
+      const seat = parsedMembershipName(name);
       if (seat === undefined) {
           throw new Error(
               'membership-id reached writeEventFor unparsed',
@@ -1449,7 +1547,10 @@ answers as it stands, the profile's included.
 
   Its comment gains: "A member PII write rings its seat, as its
   membership's writes do: the seat's organization, the seat's identity,
-  and the actor, from either door."
+  and the actor, from either door." `params` is read by index, not
+  through `param` (`api/document-family.ts:61`), which takes a mutable
+  `string[]` where `writeEventFor` holds a `readonly` one; no `?? ''`
+  stands in for an absent id.
 
 - [ ] **Step 1: Write the failing tests** in `tests/operation-bell.test.ts`:
   - beside 'writeEventFor names the route identity and the actor'
@@ -1470,8 +1571,9 @@ answers as it stands, the profile's included.
     token naming `ORGANIZATION_TWO`: `[scoped([STARK], [ADMIN])]`; and
     Sarah's with `reachableToken(MEMBER, [])`: `[scoped([STARK],
     [MEMBER])]`.
-  - "a seeded member PII rings nobody": a member PII pair formed by the
-    seed (`formSeedMessagePair`) carries `EVENT_FOR_NOBODY`.
+  - "a seeded member PII rings nobody": land a seed-formed member PII
+    pair (`formSeedMessagePair`) through `putMemberPii` on
+    `recordedWorld()`; `rungOf` names nobody. A guard: green at once.
 - [ ] **Step 2: Run `operation-bell`.** Expect red: the organization's
   door rings `[STARK], [ADMIN]`; the person's door rings the token's
   organization.
@@ -1480,10 +1582,13 @@ answers as it stands, the profile's included.
   `api-member-pii-own`.** Expect green.
 - [ ] **Step 5: Commit**, subject "Ring the seat on each member PII
   write". Then `./bin/test validate --syntax`.
+- [ ] **Step 6: Run `./bin/test postgres` on this commit.** Expect
+  green; a red is a test that pins what a statement rings: state the
+  new ring, amend.
 
 ---
 
-### Task 13: Hide a removed member PII from fa_api
+### Task 12: Hide a removed member PII from fa_api
 
 The fence gains a third erasable case, `name = 'pii' AND left(path, 13)
 = '/invitations/'`, in the view and the policy, and the memory twin
@@ -1495,7 +1600,10 @@ gains it.
 - Modify: `api/backend-buffer-tx.ts:82-114`: the comment names three
   cases; `isErased` gains `|| (name === PII_DOCUMENT_NAME &&
   path.startsWith(INVITATIONS_PREFIX))`
-- Regenerate: `SCHEMA.svg` (`./bin/generate-schema-svg`, then `--check`)
+- Check: `SCHEMA.svg` (`./bin/generate-schema-svg --check`). Expect
+  no diff: the drawing's fence words come from `POLICY_CAPTION` by
+  policy name (`web-app/app/schema-svg.ts:541-545`), "hides a pii or
+  profile pair older than its DELETE", already true of a member PII
 - Test: `tests/ledger-fence-memory.test.ts`, after the profile's cases
   (`:487-673`); `tests/pg-fence.test.ts`, after the profile's
   (`:2344-2510`)
@@ -1517,18 +1625,21 @@ gains it.
     after the member PII's removal.
 - [ ] **Step 2: Run `ledger-fence-memory`.** Expect red: the first PUT
   is visible.
-- [ ] **Step 3: Add the case to the view, the policy, and the twin;
-  regenerate `SCHEMA.svg`.**
-- [ ] **Step 4: Run `ledger-fence-memory` and `schema-svg-visibility`.**
+- [ ] **Step 3: Commit the tests alone** under this task's subject
+  (sandbox off). Run `./bin/test postgres`. Expect red: `pg-fence`'s
+  three find the api login reads the first PUT.
+- [ ] **Step 4: Add the case to the view, the policy, and the twin.**
+  Run `./bin/generate-schema-svg --check`; expect exit 0.
+- [ ] **Step 5: Run `ledger-fence-memory` and `schema-svg-visibility`.**
   Expect green.
-- [ ] **Step 5: Commit**, subject "Hide a removed member PII from
-  fa_api". Then `./bin/test validate --syntax`.
-- [ ] **Step 6: Run the Postgres loop** for `pg-fence`'s three (red
-  before Step 3: the api login reads the first PUT).
+- [ ] **Step 6: Amend the commit** (`git commit --amend --no-edit`,
+  sandbox off), subject "Hide a removed member PII from fa_api". Then
+  `./bin/test validate --syntax`.
+- [ ] **Step 7: Run `./bin/test postgres`.** Expect green.
 
 ---
 
-### Task 14: Let a seatless person read their own PII
+### Task 13: Let a seatless person read their own PII
 
 A first-time invitee's `GET identities/<self>/pii` is 403 `forbidden:
 identity has no organization`: the route is not fence-exempt. GET on
@@ -1561,7 +1672,7 @@ by a seatless person stay 403 (`tests/api-pii-tombstone.test.ts:395`).
 
 ---
 
-### Task 15: Accept an invitation with its member PII
+### Task 14: Accept an invitation with its member PII
 
 The accept stays `PUT identities/:id/invitations/:membership-id`; its
 body gains `pii`, required exactly when the invitee's request names
@@ -1586,24 +1697,49 @@ head.
 - Modify: `tests/membership-fixtures.ts`: `ACCEPT_PII` and
   `acceptBodyOf`
 - Modify, the flips: every invitee accept on the identity nest sends
-  `pii` (spec "Tests that flip"). The candidates, by `grep -l
-  "'accepted'"` over files that name `identities/…/invitations/` or
-  `postInvitationAcceptance`: `tests/adapters-invitations.test.ts`,
-  `tests/adapters-shared-recovery.test.ts:627`,
-  `tests/api-identity-fence.test.ts`, `tests/api-invitation-address.test.ts:801`,
-  `tests/api-invitation-document.test.ts`, `tests/api-invitation-expiry.test.ts`,
-  `tests/api-invitation-names.test.ts`, `tests/api-invitation-nests.test.ts`,
-  `tests/api-invitations-fence.test.ts`, `tests/api-memberships.test.ts`,
-  `tests/api-organization-member-seat.test.ts`, `tests/api-sign-up.test.ts`,
+  `pii` (spec "Tests that flip"). A path is often composed (`nest +
+  '/invitations/' + name`, `tests/api-identity-default-organization.test.ts:438`),
+  so the search is on the body, not the path:
+
+  ```bash
+  grep -lE "state: *'accepted'|membershipStateBody\('accepted'\)|postInvitationAcceptance" \
+      tests/*.test.ts tests/tz/*.test.ts tests/browser/*.test.ts tests/*.ts \
+      | xargs grep -lE "invitations/|postInvitationAcceptance|/identities/"
+  ```
+
+  At this plan's commit it lists: `tests/adapters-invitations.test.ts`,
+  `tests/adapters-members-union.test.ts`, `tests/adapters-members.test.ts`,
+  `tests/adapters-shared-recovery.test.ts` (`:627`),
+  `tests/api-identity-default-organization.test.ts` (`:490-500`),
+  `tests/api-identity-fence.test.ts`,
+  `tests/api-invitation-address.test.ts` (`:801`),
+  `tests/api-invitation-document.test.ts`,
+  `tests/api-invitation-expiry.test.ts`,
+  `tests/api-invitation-names.test.ts`,
+  `tests/api-invitation-nests.test.ts`,
+  `tests/api-invitations-fence.test.ts`,
+  `tests/api-membership-profile-roster.test.ts`,
+  `tests/api-memberships-query.test.ts`, `tests/api-memberships.test.ts`,
+  `tests/api-organization-member-seat.test.ts`,
+  `tests/api-organization-memberships.test.ts`,
+  `tests/api-sign-up.test.ts`,
   `tests/derive-invitation-lifecycle-for.test.ts`,
   `tests/derive-invitation-op-state.test.ts`,
-  `tests/derive-states-union.test.ts`,
+  `tests/derive-states-union.test.ts`, `tests/drift-identities.test.ts`,
+  `tests/drift-roster.test.ts` (`acceptAs`, `:495-506`),
+  `tests/drift-states.test.ts` (`:1149-1156`),
   `tests/identity-invitation-absent-organization.test.ts`,
-  `tests/invitation-surfaces.test.ts`,
+  `tests/invitation-surfaces.test.ts`, `tests/member-fixtures.ts`,
+  `tests/memberships.test.ts`,
   `tests/mock-data-unaffiliated-identity.test.ts`,
-  `tests/pin-invitation-client-rehome-parity.test.ts`, and
-  `tests/pg-fence.test.ts`. An organization admin's `{ state:
-  'accepted' }` (a restore) sends none.
+  `tests/pin-invitation-write-path-parity.test.ts` (`:107-117`),
+  `tests/presenter-invitation-list.test.ts`, and
+  `tests/write-budget.test.ts`. It is a superset: a hit may be an
+  organization admin's restore (`{ state: 'accepted' }` on the
+  organization nest), which sends no `pii`, or a stored row's body. No
+  `tests/pg-*.test.ts` file sends an accept (the one hit,
+  `tests/pg-explain.test.ts:222`, is a stored row). The whole memory
+  suite (Step 5) is the net under the list.
 - Test: `tests/api-invitation-accept-pii.test.ts` (new)
 
 **Interfaces:**
@@ -1645,7 +1781,21 @@ head.
       at: string,
   ): Record<string, unknown>;
   // { state: 'accepted', at, pii: ACCEPT_PII }
+
+  // web-app/invitations/index.ts, module-private
+  // The accept's fill: the person's own identity PII, or four
+  // empty keys where they hold none.
+  async function acceptFillOf(
+      ctx: RequestContext,
+  ): Promise<MemberPiiBody>;
   ```
+
+  `acceptFillOf` reads `getMemberPii(ctx, ctx.identity.id, 'held')`
+  (`client/identities.ts:141-168`; `ctx.identity.id`,
+  `client/request-context.ts:142`): `deleted` answers `{ name: '',
+  email: '', phone: '', bio: '' }`; else its four keys and nothing else
+  of it (not `message`). Task 14 sends its answer at once; Task 15
+  fills the form with it.
 
   The validator: `assertOnlyKeys(body, MEMBERSHIP_REQUEST_KEYS,
   'MembershipRequest', ['type', 'pii'])`, then `state`, `type`, `at` as
@@ -1662,9 +1812,9 @@ head.
   is `{ method: 'PUT', path, name: PII_DOCUMENT_NAME, state: {
   ...request.pii }, condition: { kind: 'in-order', head: head.id } }`.
   The client sends `{ state: 'accepted', at: nowUtc(), pii }`. The page,
-  for this task, sends at once what `acceptFillOf` reads: the person's
-  own identity PII's four keys, or four `''` where `getMemberPii`
-  answers deleted (Task 16 puts the form in between).
+  for this task, sends at once what `acceptFillOf` answers (Task 15 puts
+  the form in between). The new test file copies `landedBy` and
+  `requestIdOf` from `tests/api-invitation-address.test.ts:305-321`.
 
 - [ ] **Step 1: Write the failing tests** in
   `tests/api-invitation-accept-pii.test.ts`, over a pending seat an
@@ -1698,22 +1848,36 @@ head.
 - [ ] **Step 2: Flip** `tests/api-invitation-address.test.ts:740` 'that
   link with a name, then sign-in, then Accept, makes a member the roster
   names': its accept (`:801`) sends `acceptBodyOf(acceptedAt)`. Then
-  each candidate file above: run it; each red that is an invitee's
-  accept sends `pii` (`acceptBodyOf` or `ACCEPT_PII`); each call of
-  `postInvitationAcceptance` passes `ACCEPT_PII`.
+  each candidate file: every PUT on the identity nest whose body names
+  `accepted`, whoever sends it, sends `pii` (`acceptBodyOf` or
+  `ACCEPT_PII`); the validator runs before `requireInvitee`
+  (`api/invitations-domain.ts:1800`, then `:1810`), so a test that pins
+  another caller's accept as 403 sends `pii` too, or it answers 400.
+  Each call of `postInvitationAcceptance` passes `ACCEPT_PII`. Where the
+  pending seat was landed by a fixture (`landMembership`,
+  `tests/membership-fixtures.ts:33-110`) and not by an invitation, land
+  its pending-era document first (`landMemberPii(db, organization,
+  identity, { name: '', email, phone: '', bio: '' })`). The accept's
+  throw on an empty slot is right: add no genesis branch.
 - [ ] **Step 3: Run `api-invitation-accept-pii`.** Expect red: an
   accept with `pii` is 400 'unexpected key "pii" for MembershipRequest'.
 - [ ] **Step 4: Write the validator, the statement, the client verb,
   the page's interim send, the recipe, and the fixtures.**
-- [ ] **Step 5: Run `api-invitation-accept-pii` and every candidate
-  file.** Expect green.
+- [ ] **Step 5: Run `api-invitation-accept-pii`. Then run the edit
+  loop's command over `tests/*.test.ts` in place of one file** (and
+  over `tests/tz/*.test.ts` with `TZ=Pacific/Honolulu`). Expect green.
+  A red that is an accept on the identity nest is this task's: fix it
+  by the rule in Step 2. Any other red is reported, not fixed here.
 - [ ] **Step 6: Regenerate** the API documentation and check it.
 - [ ] **Step 7: Commit**, subject "Accept an invitation with its member
   PII". Then `./bin/test validate --syntax`.
+- [ ] **Step 8: Run `./bin/test postgres` on this commit.** Expect
+  green; a red is a test that counts this statement's rows: state the
+  new count, amend.
 
 ---
 
-### Task 16: Ask the invitee for their details at accept
+### Task 15: Ask the invitee for their details at accept
 
 Accept opens a form in the invitation's card (spec "The page"). Fields
 Name (required), Email, Phone, Bio; a line says who reads them. The
@@ -1739,7 +1903,7 @@ sends nothing.
 **Interfaces:**
 - Consumes: `ADDRESS_MALFORMED` (Task 1); `PERSON_NAME_REFUSED`,
   `PHONE_REFUSED`, `BIO_REFUSED`; `postInvitationAcceptance(ctx,
-  invitation, pii)` and `acceptFillOf` (Task 15).
+  invitation, pii)` and `acceptFillOf` (Task 14).
 - Produces:
 
   ```ts
@@ -1789,7 +1953,9 @@ sends nothing.
   `acceptFieldOf` names sets that refusal and rerenders; an
   `InvitationChangedError` closes the form and `repaintChanged`. Cancel
   closes the form and rerenders. `rerender` passes `form`, so a ring's
-  repaint keeps the form and what it holds.
+  repaint keeps the form and what it holds. A repaint whose rows hold
+  no row of `form.id` (a revocation, an expiry) sets `form` to
+  `undefined`: the form closes with its row.
 
 - [ ] **Step 1: Write the failing tests.**
   - `tests/presenter-invitation-list.test.ts`: "an open accept form
@@ -1809,8 +1975,12 @@ sends nothing.
     sign-in): Accept opens the form with Name 'Riley Okafor' and
     Riley's address; clearing Name and sending shows
     `PERSON_NAME_REFUSED` under it and sends no PUT; typing Phone, then
-    a ring (an organization admin's write that rings Riley's identity),
-    leaves the form open with that phone; typing Name 'Riley O.' and
+    a ring, leaves the form open with that phone. The ring is Tony's
+    Resend of Riley's invitation (`postInvitationDelivery`,
+    `api/invitations-domain.ts:1539-1631`), which rings
+    `membershipEventFor(organization, Riley, Tony)` (`:1596`) and lands
+    only a delivery event (`:1617-1629`), so the membership head the
+    accept latches does not move; typing Name 'Riley O.' and
     sending toasts "Invitation accepted"; the organization's door's GET
     as Tony serves `name: 'Riley O.'` and the phone typed.
 - [ ] **Step 2: Run `presenter-invitation-list`.** Expect red: no
@@ -1824,7 +1994,7 @@ sends nothing.
 
 ---
 
-### Task 17: Give a sign-up's founder their member PII
+### Task 16: Give a sign-up's founder their member PII
 
 Sign-up seats its founder, accepted, in its statement
 (`api/authentication.ts:2533-2546`). It also lands the founder's member
@@ -1859,10 +2029,13 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 - [ ] **Step 4: Run `api-sign-up` and `sign-up-links`.** Expect green.
 - [ ] **Step 5: Commit**, subject "Give a sign-up's founder their member
   PII". Then `./bin/test validate --syntax`.
+- [ ] **Step 6: Run `./bin/test postgres` on this commit.** Expect
+  green; a red is a test that counts this statement's rows: state the
+  new count, amend.
 
 ---
 
-### Task 18: Document member PII in API.md
+### Task 17: Document member PII in API.md
 
 **Files:**
 - Modify: `API.md`
@@ -1908,7 +2081,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 19: Document member PII in ARCHITECTURE.md
+### Task 18: Document member PII in ARCHITECTURE.md
 
 **Files:**
 - Modify: `ARCHITECTURE.md`
@@ -1930,7 +2103,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 20: Document member PII in SCHEMA.md
+### Task 19: Document member PII in SCHEMA.md
 
 **Files:**
 - Modify: `SCHEMA.md`
@@ -1951,7 +2124,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 21: Name member PII's rules in AGENTS.md
+### Task 20: Name member PII's rules in AGENTS.md
 
 **Files:**
 - Modify: `AGENTS.md`
@@ -1979,7 +2152,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 22: Walk the accept's member PII
+### Task 21: Walk the accept's member PII
 
 **Files:**
 - Modify: `TEST-PLAN.md`
@@ -2005,7 +2178,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 23: Correct TODO.md for member PII
+### Task 22: Correct TODO.md for member PII
 
 **Files:**
 - Modify: `TODO.md`
@@ -2047,7 +2220,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 
 ---
 
-### Task 24: Squash and run the gates
+### Task 23: Squash and run the gates
 
 - [ ] **Step 1: Rebase** onto master if it moved: `git rebase master`.
 - [ ] **Step 2: Squash stage 1 to one commit.** Every commit before
@@ -2060,7 +2233,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
   TIP=$(git rev-parse HEAD)
   FIRST=$(git log --format=%H -1 master..HEAD \
       --grep='^Move the address refusal to the mailbox module$')
-  test -n "$FIRST" || echo 'anchor missing'
+  test -n "$FIRST" || { echo 'anchor missing'; exit 1; }
   ONE=$(git commit-tree "$TIP^{tree}" -p "$FIRST^" \
       -m 'Add the member PII document' -m "$T1
   $T2")
@@ -2078,7 +2251,7 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 - [ ] **Step 4: Layer 2.** Run `./bin/test validate browser`. Fix the
   same way.
 - [ ] **Step 5: The Postgres suite.** Run `./bin/test postgres`. It
-  holds Tasks 8, 9, 10, and 13's pins. It needs 127.0.0.1:5432 free.
+  holds Tasks 8, 9, 10, and 12's pins. It needs 127.0.0.1:5432 free.
 - [ ] **Step 6: Report** the branch name and its commits, and each
   gate's last line. Then state the operator's step below. Do not run
   it.
@@ -2105,30 +2278,30 @@ then `./bin/deploy --render TOKEN --commit SHA --postgres mock-data`
 
 - **Spec coverage, stage 1** (spec "Stages", 1):
   - the document and its validator: Tasks 3, 5; both doors with B1:
-    Tasks 8, 10; G1: Task 11; J1: Task 10; H1: Tasks 7, 8; each
+    Tasks 8, 10; G1: Task 10; J1: Task 10; H1: Tasks 7, 8; each
     write's read of its seat and the hold (B2, D1, E1): Task 9, with
-    the person's legs in Task 10; F1: Task 12; the fence and its twin:
-    Task 13; the invitation's pending-era write over a kept document
+    the person's legs in Task 10; F1: Task 11; the fence and its twin:
+    Task 12; the invitation's pending-era write over a kept document
     (W2) beside the identity PII it still writes: Task 6; the accept's
-    statement and form: Tasks 15, 16; the seatless self-read: Task 14;
-    the founder's document: Task 17; the seeds: Tasks 5, 6.
+    statement and form: Tasks 14, 15; the seatless self-read: Task 13;
+    the founder's document: Task 16; the seeds: Tasks 5, 6.
   - End state: every pending invitation holds the typed address in
-    member PII (Task 6); every seat accepted (Task 15), founded (Task
-    17), or seeded (Task 5) holds a member's document; an invitee is
-    asked for their details (Task 16). No page reads member PII.
-  - New pins, stage 1's: the document's (Tasks 8–12), the fence's (Task
-    13), the seatless read (Task 14), the invitation and the accept's
-    (Tasks 6, 15, 16), sign-up's (Task 17). Left for stage 2: the
+    member PII (Task 6); every seat accepted (Task 14), founded (Task
+    16), or seeded (Task 5) holds a member's document; an invitee is
+    asked for their details (Task 15). No page reads member PII.
+  - New pins, stage 1's: the document's (Tasks 8–11), the fence's (Task
+    12), the seatless read (Task 13), the invitation and the accept's
+    (Tasks 6, 14, 15), sign-up's (Task 16). Left for stage 2: the
     roster's naming by member PII in C2's pin, the Members Edit form's
     pin, the join's H1 pins and its Postgres race, the inviter read's
     G3 pins and race. Left for stage 3 and 4: the "6b" and "closing"
     pins.
-  - Tests that flip, stage 1's: Tasks 5, 6, 8, 10, 15, 17; the
-    browser files that accept, Task 16.
-  - Documents, stage 1's share: API.md (Task 18), ARCHITECTURE.md (Task
-    19), SCHEMA.md and `SCHEMA.svg` (Tasks 13, 20), AGENTS.md (Task
-    21), TEST-PLAN.md (Task 22), the generated documentation (Tasks 5,
-    6, 8, 10, 15), TODO.md (Task 23).
+  - Tests that flip, stage 1's: Tasks 5, 6, 8, 10, 14, 16; the
+    browser files that accept, Task 15.
+  - Documents, stage 1's share: API.md (Task 17), ARCHITECTURE.md (Task
+    18), SCHEMA.md and `SCHEMA.svg` (Tasks 12, 19), AGENTS.md (Task
+    20), TEST-PLAN.md (Task 21), the generated documentation (Tasks 5,
+    6, 8, 10, 14), TODO.md (Task 22).
 - **Interfaces.** These names are the same in every task that uses
   them: `MemberPiiBody`, `validateMemberPiiEntity`,
   `validateMemberPiiWrite`, `ORGANIZATION_MEMBER_PII_ROUTE_PATTERN`,
@@ -2149,7 +2322,11 @@ then `./bin/deploy --render TOKEN --commit SHA --postgres mock-data`
   `tests/write-response-spec-shape.test.ts`'s `DUMMY_BODIES` and
   `tests/api-documentation-answers.test.ts`'s fresh-id case each need
   the member PII patterns (Tasks 5, 8, 10), and `pausedBeforeTransactions`
-  exists twice, lifted in Task 2.
-- **Proportion.** 23 commits before the squash, one after it. The
-  spec's size estimate puts stage 1 at about 280 lines of module and
-  1,440 lines of tests; Tasks 8–11 hold most of both.
+  exists twice, lifted in Task 2. The documentation's `forbiddenOf`
+  would give the person's door the invitation's 403 sentence; Task 10
+  gives it G1's.
+- **Proportion.** 22 commits before the squash, one after it. The
+  person's door and its refusal (G1) land in one commit, so no commit
+  serves the door to another caller. The spec's size estimate puts
+  stage 1 at about 280 lines of module and 1,440 lines of tests; Tasks
+  8–10 hold most of both.
