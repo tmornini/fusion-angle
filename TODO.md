@@ -838,7 +838,7 @@ Each entry carries its oracle.
 - A removed member invited again leaves their chat
   messages unnamed. The member map reads
   `memberships/?state=accepted` and `?state=removed`
-  (`client/members-union.ts:82-97`, `:114-127`). An
+  (`client/members-union.ts:83-98`, `:115-128`). An
   organization admin may invite a removed member again
   (`api/memberships.ts:154-155`): the seat's head is
   then `pending`, later perhaps `declined` or
@@ -1270,6 +1270,25 @@ Each entry carries its oracle.
   import graph stays free of `node:`, and `./bin/test`
   measured the same way takes at most 0.86 of its time
   before
+  Rank: 4 · XI · C1
+- A plain member's page asks for PII it is refused. The
+  member map reads each seated person's PII where the
+  roster says it is held (`getSeatedHumanMembers`,
+  `client/members.ts:149-173`; `getMemberPii`,
+  `client/identities.ts:141-168`), whoever reads, and a
+  plain member may GET no co-member's
+  `identities/:id/pii`: the 403 reads as removed PII,
+  and `humanMemberName` names the person from the
+  roster's joined name instead
+  (`client/members-union.ts:144-151`).
+  Measured 2026-12-19 on the seed, signed in as Sarah
+  Chen: one member-map read sends ten requests, six of
+  them PII GETs, five refused 403 and her own answered
+  200; every chat read on her page reads the map again.
+  Oracle: a member-map read on a plain member's page
+  sends one PII GET, her own, and none is refused; an
+  organization admin's page reads every seated person's
+  PII as it does
   Rank: 4 · XI · C1
 
 ## Eventually
