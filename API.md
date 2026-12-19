@@ -317,7 +317,8 @@ Status ladder:
 - **201** — a genesis: a landed PUT with no live
   head, including a PUT after a DELETE (never a work
   order's or an organization's document PUT, which
-  supersede only); a POST
+  supersede only, nor a chat message's, which a
+  tombstone refuses 410); a POST
   create, with `Location`; an instance create
 - **204** — DELETE success (landed, or already-gone);
   a collection GET that selects none, including a
@@ -329,6 +330,19 @@ Status ladder:
   `:membership-id` (not two identifiers joined by one
   colon); a bad `?state=` or any other query
   parameter on a view
+- **403** — among the gate's refusals, a foreign path
+  at the organization fence (`forbidden: path
+  organization does not match the token
+  organization`) and a caller the route policy refuses
+  (`ROUTE_POLICY`, `api/authorization.ts`); Dispatch
+  order walks the gate in its order. Among a handler's
+  own refusals of what is not the caller's, a
+  notification stream not its token's identity's
+  (`forbidden: a stream is its own identity's`), and a
+  chat message's PUT or DELETE by a member who did not
+  write its current text and is no organization admin
+  (`forbidden: a message is its writer's or an
+  organization admin's`), before any latch is judged
 - **404** — authenticated unmatched; DELETE
   never-written; genuine absence, as a GET of a name
   never written; a conditional work-order PUT on a work
@@ -359,7 +373,14 @@ Status ladder:
   there, the same as a DELETE head. Beside it, a
   retired record instance's PATCH and a create over
   its tombstone (the create's body: `Document is gone
-  at <path><name>`)
+  at <path><name>`); a chat message's PUT over its
+  tombstone, a send among them, whoever sends it
+  (`Gone: chat_messages/<id>`), or the statement's
+  `Document is gone at <path><name>` where the
+  tombstone landed after the handler read the head;
+  and every chat route under a deleted parent, the
+  parent's own `Gone`, but a DELETE the gate's table
+  answers first
 - **411** — A request body requires Content-Length.
   The same sentence answers a Transfer-Encoding
 - **412** — a stale If-Match
@@ -476,7 +497,7 @@ through E are the write shapes the spec audits
 | Conditional | Takes | Routes |
 |---|---|---|
 | `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release, the membership profile's included |
-| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile` |
+| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile`; the chat message PUTs `…/chat/:message-id` |
 | `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, the identity-nest membership PUTs (accept and decline), and Resend, `organizations/:id/invitations/:membership-id/deliveries/`, whose If-Match names the invitation's head and holds when any tag of its list names it (RFC 9110 §13.1.1) |
 | `none` | no conditional | class D POST creates; class E operations: the invitation POST, token rotation and revocation |
 
@@ -503,11 +524,16 @@ fails (RFC 9110 §13.2.2).
 If-Match tag is an in-order latch, stale unless it names
 the current head. A declared genesis is the *nil latch*:
 stale over a live PUT head, and it lands over no head or
-a tombstone. The instance create alone uses the
-*never-written latch*: stale over any head, live or
-tombstone, so a retired name never comes back. A blind
-row has no latch; a blind write that loses three
-succession races answers 409.
+a tombstone. The *never-written latch* is stale over
+any head, live or tombstone, so a retired name never
+comes back. A client's If-None-Match: * carries it on
+the instance create and a chat message's send, and on
+the organization-nest membership item, whose written
+head it is refused over; a handler declares it for the
+instance a work-order create lands and for each
+password ticket it mints. A blind row has no latch; a
+blind write that loses three succession races answers
+409.
 
 **Refusals say who declared.** A stale in-order latch is
 412. A refused genesis is 412 when the client declared
@@ -755,6 +781,103 @@ member's. The profile outlives the membership's removal
 and the removal of the identity's PII. Removing it hides
 its earlier pairs from the `fa_api` login (SCHEMA.md
 `## The fence`); `fa_owner` reads them all.
+
+**Chats.**
+`…/:id/chat/`, `…/:id/chat/:message-id`, and the
+message's `versions/` and `versions/:etag`, under each
+of six parents: an idea, a project, a flow, an
+objective, and a work order
+(`organizations/:id/<family>/:id`), and a record
+instance (`organizations/:id/record-types/:id/instances/:id`).
+One builder makes the four at each (`chatRoutes`,
+`api/document-family.ts`; `CHAT_PARENT_PATTERNS`,
+`api/family-registry.ts`). A message is a stateless
+document at its parent's own path,
+`…/<parent-id>/chat/`, named its message id; a
+collection read is of one exact path, so the parent's
+family never lists it. The body is `{ text, sent_at,
+at }`, all three required, and a read serves it with
+`id`, the message id. `text` is Markdown source, never
+judged as Markdown, and stored as sent, untrimmed. It
+holds at most 3,000 code points
+(`CHAT_TEXT_MAX_LENGTH`), with at least one visible
+character, and no control or format character, line or
+paragraph separator, or lone surrogate but a tab, a
+line feed, U+200C, and U+200D (`chatTextOf`,
+`shared/text-rules.ts`). A refusal is 400 `a chat
+message is 1 to 3,000 characters that show something,
+with no formatting characters but a tab and a line
+feed` (`CHAT_TEXT_REFUSED`). `sent_at` is when the
+message was first sent and `at` when this version was
+written, each RFC-3339 zulu with six fraction digits,
+and the server compares them to nothing. A message is
+its current text's writer's: the head's
+`requester-identity-id`, which every read serves.
+Every route reads its parent before anything of the
+chat's, reads and writes alike, but for a DELETE of a
+message never written or already deleted, which the
+gate's DELETE table meets first and answers (below): a
+parent never written, and another organization's id
+under the caller's own path, are 404 with the parent's
+miss (`Not found: <table>/<id>` for one never written),
+and so is an instance whose record type is absent or
+deleted; a deleted idea, project, flow, objective, or
+instance is 410 with its own `Gone: <table>/<id>`. A
+work order has no DELETE, so its chat takes a send at
+every node, its Archive node included.
+The chat's GET is 200, `multipart/mixed` of the live
+messages, or 204 when none is live. A message's GET and
+its two version routes are 404 for a message never
+written and 410 once it is deleted; a tag that names no
+PUT of a live message is 404. Every verb is a member's.
+The route policy admits a member's DELETE in the chat
+under an idea, a project, a flow, or an objective
+(`MEMBER_VERBS`, `api/authorization.ts`), and a
+member's DELETE of the document itself stays 403. PUT
+is `required`: a send is If-None-Match: * on an id the
+client minted and answers 201, an edit is If-Match on
+the head and answers 200, a body equal to the head's
+stores nothing and answers 200, and neither is 428. A
+PUT is answered in this order:
+
+| Order | Answer | When |
+|---|---|---|
+| 1 | 400 | a malformed `:message-id` |
+| 2 | 403 | a foreign path; the route policy |
+| 3 | 400 | bad JSON |
+| 4 | 412, 400, 428 | the precondition's form: both headers; a malformed one; neither |
+| 5 | 400 | the body |
+| 6 | 404, 410 | the parent |
+| 7 | 410 | a tombstone, whoever sends it and whatever its precondition: `Gone: chat_messages/<id>` |
+| 8 | 403 | a live head another wrote, to a caller without the `admin` role: `forbidden: a message is its writer's or an organization admin's` |
+| 9 | 429 | the day's writes spent |
+| 10 | 412, 409, 410 | the statement: a stale If-Match; a send over a live message, `Document already exists at <path><name>`, storing nothing; a send refused twice with no head stated, the same words; a send over a tombstone landed after step 7, `Document is gone at <path><name>` |
+| 11 | 201, 200 | landed: a send; an edit |
+
+Steps 7 and 8 come before every latch, as RFC 9110
+§13.2.1 has a server ignore preconditions where the
+request without them would fail. DELETE lands a
+tombstone and answers 204; its conditional is
+`optional`. It meets steps 1, 2, and 4 (none is not
+refused), then the gate's DELETE table, which reads the
+message's head and not the parent, before any handler:
+a message never written is 404 with its own miss,
+`Not found: <path><name>`, whatever the parent, absent,
+foreign, or deleted, and one already deleted is 204 and
+stores nothing, its parent deleted or not. Only a live
+message's DELETE reaches the handler, which reads the
+parent, 404 or 410; then the 403 of step 8; 429; and
+the statement, 412 for a stale If-Match. An
+organization admin who edits a member's message writes
+its text, and the message reads as theirs from then
+on: its first writer is refused like any other member,
+and each version keeps its own writer. A send carries
+the never-written latch, not a document PUT's nil
+latch, which lands over a tombstone, so a late resend
+of a deleted message is refused; and step 7 refuses an
+If-Match that names the tombstone itself, which no
+latch calls stale. A deleted message never comes back,
+whoever asks, an organization admin included.
 
 **Organization member documents.**
 `organizations/:id/ai-agents/` and

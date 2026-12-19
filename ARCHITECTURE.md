@@ -551,6 +551,14 @@ dashboard link to revoke the key.
 
 postgres.js 4.1.1 is embedded behind
 `api/postgres-client.ts` only (named exception).
+micromark 4.0.3 and three of its GFM extensions,
+tables, strikethrough, and literal autolinks, reach the
+browser behind `web-app/app/markdown.ts` only (named
+exception): `markdownHtmlOf` answers a chat message's
+text as `SafeHtml`, with raw HTML escaped, a link's
+unsafe protocol dropped, and images and character
+references turned off. `tests/markdown-import-graph.test.ts`
+fails any other product file that imports micromark.
 localStorage holds UI preferences only — sidebar, log
 level, active organization id — never data.
 
@@ -1587,6 +1595,36 @@ omitted. Another member's archive is omitted.
 Reads stay all-see-all: every member reads every
 work order.
 
+A work order holds a chat, and so do an idea, a
+project, a flow, an objective, and a record instance
+(API.md, Chats). A message is its parent's child
+document, stateless, stored at the parent's own path
+under `chat/` (`chatRoutes`, `api/document-family.ts`).
+Every chat route reads the parent first, so a parent
+absent here is 404 and a deleted one 410, and neither
+takes a message; only a DELETE the gate's DELETE table
+answers before any handler skips it, a message never
+written (404) or already deleted (204), since that
+table reads the message's head alone. A live message's
+DELETE reads the parent in the handler. A message
+names whoever wrote its current text, the head's
+`requester_identity_id`: that one writes over it, and
+so does an organization admin, whose edit makes it
+theirs. Any other member is 403, ahead of every latch.
+A deleted message, a tombstone like any other
+document's, never comes back: a send is never-written,
+so its latch refuses the tombstone, and the handler,
+once the parent is read, refuses a PUT over a
+tombstone 410 before the writer and the latch are
+judged, an edit whose If-Match names the tombstone
+itself included, which no latch would refuse; a DELETE
+over a tombstone is the gate's 204. The Workbox is the
+one page that shows a chat: the open work order's, in
+a section of its own
+(`web-app/workbox/work-order-chat.ts`), its text
+rendered as Markdown. The other five are served at the
+API alone.
+
 ## Conventions
 
 Every `PAGE_REGISTRY` page module exports `init()`.
@@ -1728,7 +1766,18 @@ filled from the held read holds the next read until it
 closes, so its save names the head it was filled from. A
 dialog drawn in the panel, or a control moved and not
 saved, holds the paint alone, so a confirm names the
-newest head. A write refused with 412, where `reportFault`
+newest head. The Workbox's chat reads on a channel of
+its own (`subscribeWorkOrderChatChanges`,
+`client/work-orders-chat.ts`), so a message arrives
+whatever the work order's form holds: an edit open in
+place holds its read, and the delete dialog its paint.
+A chat write's answer enters the held read before the
+chat is read again, a 201's or a 200's message taken
+in and a 204's deleted message taken out, so the paint
+at once shows what the server stored and the next
+write latches it; a read that answer overtook is
+dropped, and the ring that brought the answer reads
+again. A write refused with 412, where `reportFault`
 tells it, says "this changed since you opened it"; the
 ideas save toasts only its own failure, and the member
 form's save says in words of its own which half landed
