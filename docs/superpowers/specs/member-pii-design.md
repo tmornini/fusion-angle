@@ -84,10 +84,7 @@ section it reaches:
   member removed. A member's removal does not bind the
   organization ("Who does what, by seat state").
 
-No question is open for the operator. One is open for the
-controller: how a PUT on the person's door is answered 404
-before the hold, where its id names an organization that
-has no document ("The organization hold", the last bullet).
+No question is open for the operator.
 
 ## Intent
 
@@ -281,10 +278,27 @@ how a replace is kept from a seat that does not take it:
 the PUT runs under the hold the DELETE runs under, and
 neither carries a latch of its handler's.
 
-Open, and the controller's to rule: how a PUT on the
-person's door is answered 404 before the hold, where its
-id names an organization that has no document ("The
-organization hold", the last bullet).
+Three calls have not been put to the operator and come to
+them with this design. The first is the controller's; the
+other two are this design's, and the controller keeps
+them. Each is argued under "The organization hold":
+
+- **E1.** A member PII write reads its seat before its
+  transaction, with no hold. Where no membership stands a
+  PUT answers 404 and no transaction opens. A seat that
+  stands says its organization has a document, so the
+  hold is asked only where it can be taken. The read
+  under the hold is the one judged. One function does it,
+  on both doors and for both verbs. The reason: on the
+  person's door the id's organization half is the
+  client's, and the hold throws for an organization that
+  has no document, where the rule's answer is 404.
+- A DELETE whose tag another removal overtook answers 412,
+  the tree's answer for every `optional` DELETE sent with
+  a tag.
+- The gate's table answers a document never written and
+  one already removed before the transaction, outside the
+  hold.
 
 ## Where the map and the tree disagree
 
@@ -594,20 +608,25 @@ as a flow write holds the roster its law reads.
 
 - **The transaction.** One function runs the write, for
   both verbs and both doors, as `postFlowDocumentOp` runs a
-  flow's (`api/routes.ts:1440-1493`). It opens one
-  read-write transaction and, in this order:
-  1. calls `tx.holdOrganization` with the seat's
-     organization (`:1470`; `api/db.ts:239-244`), the
+  flow's (`api/routes.ts:1440-1493`). In this order, it:
+  1. reads the seat's membership head, before any
+     transaction and with no hold (E1, the Call that ends
+     this section). Where no membership stands, a PUT
+     answers 404 and no transaction opens;
+  2. opens one read-write transaction and calls
+     `tx.holdOrganization` with the seat's organization
+     (`api/routes.ts:1470`; `api/db.ts:239-244`), the
      first half of the membership id on either door
      (`parsedMembershipName`,
      `shared/membership-name.ts:21-37`);
-  2. reads the seat's membership head on the
+  3. reads the seat's membership head again, on the
      transaction's view, and for a PUT the kind of its
      identity after it, the order the profile's PUT reads
      them in (`api/membership-profile.ts:91-103`);
-  3. judges the seat by the tables above, and answers a
-     404 or a 409 by throwing, which stores nothing;
-  4. runs the statement: the pair as the gate formed it,
+  4. judges the seat by the tables above, on the read of
+     step 3 and never on the read of step 1, and answers
+     a 409 by throwing, which stores nothing;
+  5. runs the statement: the pair as the gate formed it,
      under the request's own precondition (`runWrite`, as
      at `api/routes.ts:1486-1490`).
 
@@ -653,8 +672,8 @@ as a flow write holds the roster its law reads.
   transactions run at, pinned for the identity-creation
   hold (`tests/pg-races.test.ts:2491`) and for this one by
   the pin of a DELETE under a paused invitation. No seat
-  move lands between the read of the seat and the
-  statement.
+  move lands between the read of the seat under the hold
+  and the statement.
 - **What that closes.** The freeze, on every leg: no
   invitation lands between a write's judgment and its
   statement, whether the invitation's member PII row lands
@@ -730,9 +749,8 @@ as a flow write holds the roster its law reads.
   under the hold would change the gate for one route and
   close no race.
 - **A PUT's answers**, in order:
-  1. 404 where no membership stands, by the read under
-     the hold. The last bullet is the case that read does
-     not reach.
+  1. 404 where no membership stands, by the read before
+     the transaction (E1).
   2. Under the hold, the 409s of "PUT lands on an accepted
      seat alone": a seat that is not accepted, and a
      service or an AI seat.
@@ -776,36 +794,54 @@ as a flow write holds the roster its law reads.
   the same document. The unit adds no 409 of its own for
   a write that stayed contended, and no words for one.
 - **States the store cannot hold stay throws.** A DELETE
-  whose document is live and whose seat does not stand,
-  and a PUT whose seat's identity has no document, as the
-  profile's PUT throws for it
-  (`api/membership-profile.ts:113-118`): no branch answers
-  either. The hold itself throws for an organization that
-  has no document (`noOrganizationDocument`,
-  `api/organization-hold.ts:34-41`), and a seat that
-  stands has one.
-- **Open, and the controller's to rule: an id whose
-  organization half names no organization.** On the
-  organization's door that half is the path's, which the
-  fence has matched to the token's, and a token names an
+  whose document is live and whose seat does not stand, at
+  its read before the transaction; a seat that stood at
+  that read and does not under the hold, for either verb,
+  since the ledger only appends; and a PUT whose seat's
+  identity has no document, as the profile's PUT throws
+  for it (`api/membership-profile.ts:113-118`): no branch
+  answers any of them. The hold itself throws for an
+  organization that has no document
+  (`noOrganizationDocument`,
+  `api/organization-hold.ts:34-41`), and it is asked only
+  of a seat that stands, which has one (E1, below).
+- Call: **the seat is read before the transaction** (E1),
+  with no hold, by the one function, on both doors and for
+  both verbs. The hold throws for an organization that has
+  no document. On the organization's door the id's
+  organization half is the path's, which the fence has
+  matched to the token's, and a token names an
   organization that has a document. On the person's door
   it is the client's: the name gate judges the identity
   half alone (`membershipNameGate`, `api/api.ts:388-431`).
-  A DELETE does not reach the hold with such an id, since
-  the table has answered 404. A PUT does, and there the
-  hold throws. The answer is fixed: 404, as where no
-  membership stands, with nothing held and nothing stored.
-  How the handler knows before the hold is the open part.
-  The ways, best first:
-  1. read the seat's membership head before the
-     transaction, where none answers 404 and one that
-     stands says its organization has a document; the
-     read under the hold is still the one that is judged;
-  2. read the organization's own head there, on the
-     person's door alone;
-  3. have the hold answer where it throws, which changes
-     what both flow writes call and what a test pins
-     (`tests/store-acceptance.ts:1159-1177`).
+  So a PUT there may name an organization that has no
+  document, and the rule's answer is 404, as wherever no
+  membership stands, whether or not the organization
+  exists. The read gives it before anything is held: no
+  membership head, so 404, no transaction, and nothing
+  stored. A seat that stands says its organization has a
+  document, and for good. The store refuses a membership
+  row whose organization has no genesis row, unless the
+  row's own statement lands that genesis
+  (`takeOrganizations`, `api/backend-postgres.ts:498-517`;
+  `api/backend-memory.ts:223-234`), and the ledger only
+  appends, so the row the hold reads never changes
+  (`api/organization-hold.ts:9-16`). So the hold is asked
+  only where it can be taken. The read decides nothing
+  else: a seat may move before the hold is taken, so its
+  state is judged on the read under the hold. A DELETE's
+  read finds a seat, since the table has answered a
+  document never written and a live document is a seat's.
+  It is the order the membership's own PUT keeps, which
+  reads its seat, answers 404 where none stands, and takes
+  its lock at its statement (`putMembership`,
+  `api/invitations-domain.ts:1824-1825`), and it is one
+  shape on both doors. It costs one read of a head per
+  write. The hold is not made to answer where it throws:
+  both flow writes call it, a test pins that it refuses
+  (`tests/store-acceptance.ts:1159-1177`), and the tree
+  says why: "A hold that found no row would be no hold at
+  all" (`api/organization-hold.ts:34`).
 
 ### What each caller is answered
 
@@ -829,7 +865,7 @@ On the person's door:
   404 (`membershipNameGate`).
 - The person, with an id that names no seat of theirs, an
   organization that has no document included: 404 ("The
-  organization hold", the last bullet).
+  organization hold", E1).
 - The person, with no seat anywhere: served. The door is
   fence-exempt.
 
@@ -1720,7 +1756,8 @@ TODO.md records all of it in one entry, in `## Eventually`:
   documents for one person; his name is the same at both.
 - **The hold in a seed.** A seeded member PII lands through
   the handler, so inside the rehearsal's one transaction,
-  which the handler's own re-enters (`RehearsalBackend`,
+  which the handler's read of the seat and its own
+  transaction both re-enter (`RehearsalBackend`,
   `api/ledger-seed.ts:190-204`). The hold there is the
   memory backend's, the check that the organization's
   document landed in an earlier wave, as it is for a
@@ -1764,13 +1801,13 @@ the invitations list reads the address it stops writing.
 
 1. **Add the member PII document.** The document, its
    validator, both doors with the removal's rule by seat
-   state (B1), each write under the organization hold (B2,
-   D1), the fence's third case and its memory twin,
-   the invitation's pending-era write, over a kept
-   document too (W2), beside the identity PII it still
-   writes, the accept's statement and form, the seatless
-   self-read, the founder's document at sign-up, and the
-   seeds.
+   state (B1), each write's read of its seat and the
+   organization hold it then runs under (B2, D1, E1), the
+   fence's third case and its memory twin, the
+   invitation's pending-era write, over a kept document
+   too (W2), beside the identity PII it still writes, the
+   accept's statement and form, the seatless self-read,
+   the founder's document at sign-up, and the seeds.
    *At its end:* every pending invitation holds the typed
    address in member PII; every seat accepted, founded, or
    seeded holds a member's document; an invitee is asked
@@ -2150,18 +2187,20 @@ The document:
   person's own DELETE on each lands.
 - An organization admin's DELETE on an accepted seat and on
   a removed seat lands.
-- The hold's order, on a backend that records what a
-  write's transaction calls, in the form of
+- The hold's order, on a backend that records a write's
+  reads and what its transaction calls, in the form of
   `recordingBackend`
   (`tests/fixtures/recording-backend.ts:19-50`): a member
-  PII PUT and a member PII DELETE each call
-  `holdOrganization` with the seat's organization first,
-  read the seat's membership head after it, and run their
-  statement on that transaction, on each door. It is the
-  memory suite's pin of the hold. A memory transaction
-  admits no other write, and the statement runs on the
-  transaction's own view, so no memory seam lands a write
-  between a judgment and its statement, `interleaved`
+  PII PUT and a member PII DELETE each read the seat's
+  membership head before their transaction opens, call
+  `holdOrganization` with the seat's organization first
+  in it, read the seat's membership head again after the
+  hold, and run their statement on that transaction, on
+  each door. It is the memory suite's pin of the hold. A
+  memory transaction admits no other write, and the
+  statement runs on the transaction's own view, so no
+  memory seam lands a write between a judgment and its
+  statement, `interleaved`
   (`tests/api-set-password.test.ts:471-496`) included. The
   races are Postgres's, below.
 - A member PII DELETE paused in its transaction after its
@@ -2187,14 +2226,17 @@ The document:
   holds the typed address. On Postgres, beside `:1466` 'a
   flow PUT under a paused seat removal is refused or
   precedes it'. It is also the pin that the read under the
-  hold sees what committed while the hold waited.
-- A member PII PUT paused after its read of an accepted
-  seat, with that seat's removal started under the pause:
-  the removal waits and lands after the PUT, whose pair
-  precedes the removal's, and the removed seat holds the
-  PUT's document. On Postgres, beside
-  `tests/pg-races.test.ts:1391`. This is the pin of the
-  four-write corner. Its four writes are the seat's
+  hold is the one judged (E1): the DELETE's read before
+  its transaction sees the seat the invitation has not
+  yet moved, and the read under the hold sees what
+  committed while the hold waited.
+- A member PII PUT paused in its transaction after its
+  read of an accepted seat, with that seat's removal
+  started under the pause: the removal waits and lands
+  after the PUT, whose pair precedes the removal's, and
+  the removed seat holds the PUT's document. On Postgres,
+  beside `tests/pg-races.test.ts:1391`. This is the pin of
+  the four-write corner. Its four writes are the seat's
   removal, an invitation of its person, that invitation's
   decline or revocation, and the person's removal of the
   document; the first of them does not land inside the
@@ -2213,6 +2255,13 @@ The document:
   and one sent with `If-Match` answers 412. By a seam that
   runs its write before the handler's transaction opens,
   the one gap a memory test reaches.
+- In that gap, with a seat move landed after the handler's
+  first read of the seat: a DELETE on the person's door
+  from a revoked seat whose document stands, its person
+  invited in the gap, answers 409 and stores no tombstone;
+  a PUT on an accepted seat, the seat removed in the gap,
+  answers 409 and stores nothing. The read under the hold
+  is the one judged (E1).
 - A DELETE whose `If-Match` names a head that is not the
   document's answers 412; on a pending seat it answers the
   409 first (RFC 9110 §13.2.1). So does a PUT on a seat
@@ -2220,8 +2269,8 @@ The document:
   under the create precondition over a live document
   answers 412.
 - A PUT on the person's door whose id names an
-  organization that has no document answers 404 and stores
-  nothing.
+  organization that has no document answers 404, opens no
+  transaction, and stores nothing (E1).
 - A PUT with an empty name is 400; each refused name,
   phone, and bio is 400; a non-mailbox address is 400.
 - An AI seat and a service seat take none: GET 404, PUT
@@ -2364,13 +2413,13 @@ form.
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors, a former member's read and
-  removal (C1), what a PUT lands over (C2), and the
-  organization hold both writes run under, with their
-  answers in order. `## Conditional classes` (`:483-542`):
-  the member PII PUT joins the `required` row and its
-  DELETE is one of the `optional` row's (`:499-500`). The
-  unit adds no latch a handler declares and no refusal to
-  that section.
+  removal (C1), what a PUT lands over (C2), and the read
+  of the seat and the organization hold both writes run
+  under, with their answers in order. `## Conditional
+  classes` (`:483-542`): the member PII PUT joins the
+  `required` row and its DELETE is one of the `optional`
+  row's (`:499-500`). The unit adds no latch a handler
+  declares and no refusal to that section.
 - **ARCHITECTURE.md.** `## Tenancy` (`:965-1076`): what an
   organization admin edits of a member, and the
   shared-member paragraph. `## Identity and memberships`
@@ -2522,27 +2571,31 @@ Added, in `## Eventually`:
   two refusals by seat state read the state and nothing
   else.
 - The name of the function that runs a write under the
-  hold, and what it is handed. What is fixed above: one
-  read-write transaction, the hold first, the seat's read
-  on that transaction's view, the judgment, the statement
-  under the request's own precondition, and the answers in
-  their order. The gate forms the pair and reads the
-  write's answer by it (`api/api.ts:1091-1138`;
+  hold, and what it is handed. What is fixed above: the
+  seat's read before the transaction, one read-write
+  transaction, the hold first in it, the seat's read on
+  that transaction's view, the judgment on that read, the
+  statement under the request's own precondition, and the
+  answers in their order. The gate forms the pair and
+  reads the write's answer by it (`api/api.ts:1091-1138`;
   `api/message-pair.ts:1120-1122`), and the handler changes
   nothing of it: the pair's `latchedHeadMessagePairId`
   (`:132-134`) stays unset, as on every route.
 - The Postgres seam that pauses a member PII write after
-  its read of the seat, in the shape of
+  its read of the seat under the hold, in the shape of
   `pausedAfterRosterRead`
   (`tests/pg-races.test.ts:389-457`), its client's name
-  beside `PAUSED_FLOW` (`:145`), and the memory backend
-  that records a transaction's calls.
+  beside `PAUSED_FLOW` (`:145`), the memory backend that
+  records a write's reads and its transaction's calls, and
+  the memory seam that runs a write between the two reads
+  of the seat.
 - The comments that name who takes the hold
   (`api/db.ts:239-244`; `api/organization-hold.ts:9-16`),
   which gain the member PII write.
 - The message of each throw for a state the store cannot
-  hold: the accept's, Resend's, and a DELETE's whose seat
-  does not stand.
+  hold: the accept's, Resend's, a DELETE's whose seat does
+  not stand, and a write's whose seat stood before its
+  transaction and does not under the hold.
 - Whether the person's door is wired or forms its own
   pairs, as the membership's PUT does; the event is fixed
   above either way. A door that forms its own gives the
@@ -2571,15 +2624,16 @@ Added, in `## Eventually`:
 ## Size
 
 An estimate, not a measurement. Stage 1 is the largest: a
-module of about 270 lines with the hold both writes run
-under, the two doors, the fence, the accept's statement
-and form, the seeds, and about 1,150 lines of tests, the
-hold pinned on Postgres against a roster write in each
-order. Stage 2 moves about thirty call sites and as many
-fixtures, and adds little. Stage 3 changes four doors in
-`api/authentication.ts`, `api/password-tickets.ts`,
-`api/sign-up-links.ts`, and `api/invitations-domain.ts`,
-with its races pinned on Postgres: about 300 lines of
-product and 700 of tests. Stage 4 deletes more than it
-adds. In all about 1,330 lines of product and 2,750 of
-tests, over four squashed commits.
+module of about 280 lines with the read of the seat and
+the hold both writes run under, the two doors, the fence,
+the accept's statement and form, the seeds, and about
+1,190 lines of tests, the hold pinned on Postgres against
+a roster write in each order. Stage 2 moves about thirty
+call sites and as many fixtures, and adds little. Stage 3
+changes four doors in `api/authentication.ts`,
+`api/password-tickets.ts`, `api/sign-up-links.ts`, and
+`api/invitations-domain.ts`, with its races pinned on
+Postgres: about 300 lines of product and 700 of tests.
+Stage 4 deletes more than it adds. In all about 1,340
+lines of product and 2,790 of tests, over four squashed
+commits.
