@@ -207,6 +207,9 @@ export interface WriteMessagePairInput {
     // The id the server minted for this request. Missing throws.
     readonly requestId: string;
     readonly genesis?: GenesisDeclarer;
+    // The never-written latch; set by the gate for the routes
+    // NEVER_WRITTEN_ROUTE_PATTERNS names.
+    readonly neverWritten?: true;
     // The stored request is zero bytes. buildRequestModel
     // is not called. Callers that received a request leave
     // this unset.
@@ -464,6 +467,9 @@ export async function formWriteMessagePair(
         event: input.event,
         ...(input.genesis !== undefined
             ? { genesis: input.genesis }
+            : {}),
+        ...(input.neverWritten !== undefined
+            ? { neverWritten: input.neverWritten }
             : {}),
         ...(input.latchedHeadMessagePairId !== undefined
             ? { latchedHeadMessagePairId: input.latchedHeadMessagePairId }
