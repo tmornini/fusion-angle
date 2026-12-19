@@ -84,7 +84,9 @@ section it reaches:
   member removed. A member's removal does not bind the
   organization ("Who does what, by seat state").
 
-No question is open for the operator.
+No question is open for the operator. One is open for the
+controller: where a member PII write's event is named, so
+that both doors ring the seat ("Rings", the last bullet).
 
 ## Intent
 
@@ -278,10 +280,11 @@ how a replace is kept from a seat that does not take it:
 the PUT runs under the hold the DELETE runs under, and
 neither carries a latch of its handler's.
 
-Three calls have not been put to the operator and come to
-them with this design. The first is the controller's; the
+Four calls have not been put to the operator and come to
+them with this design. E1 and F1 are the controller's; the
 other two are this design's, and the controller keeps
-them. Each is argued under "The organization hold":
+them. F1 is argued under "Rings" and the rest under "The
+organization hold":
 
 - **E1.** A member PII write reads its seat before its
   transaction, with no hold. Where no membership stands a
@@ -299,6 +302,18 @@ them. Each is argued under "The organization hold":
 - The gate's table answers a document never written and
   one already removed before the transaction, outside the
   hold.
+- **F1.** Every write of the document rings the seat's
+  organization, the seat's identity, and the actor, from
+  either door, as a membership's own writes ring. The
+  reason: a shown tab is rung where a write names its
+  identity or its organization (AGENTS.md, A write
+  repaints every shown tab), and this write names both;
+  and one document rings one way from both its doors.
+
+Open, and the controller's to rule: where that event is
+named. F1 has the one write function set it, and the tree
+does not carry that as it stands ("Rings", the last
+bullet).
 
 ## Where the map and the tree disagree
 
@@ -337,7 +352,8 @@ The tree wins in each.
 - A generic write on the identity nest rings the caller's
   claim organization (`writeEventFor`,
   `api/write-events.ts:15-34`), not the seat's. The map
-  does not say so; the person's door forms its own event.
+  does not say so; a member PII write on the person's door
+  rings the seat's ("Rings").
 - The map calls the seatless self-read "a new read". The
   route exists; one exemption opens it, and the identity
   fence (`api/api.ts:832-894`) already refuses a seatless
@@ -908,22 +924,89 @@ answers it ("The organization hold"):
 - **Self-only.** The person's handlers refuse an actor who
   is not the path's identity, as `requireInvitee` does for
   the membership.
-- **Pair wiring.** The organization's door is a wired route
-  with a write spec, as the profile is
+- **Pair wiring.** Both doors are wired routes with a write
+  spec, as the profile is
   (`MESSAGE_PAIR_WIRED_ROUTE_PATTERNS`,
-  `api/message-pair.ts:1925-1926`; `storedPathAndNameOf`,
-  `:300-329`), so the seeds reach it.
+  `api/message-pair.ts:1925-1926`), so the seeds reach the
+  organization's. Each names the one document: the
+  membership name is the fourth segment of either door's
+  path, as it is of the profile's (`storedPathAndNameOf`,
+  `:300-329`; `:289-290`). The person's door is wired
+  because it takes a DELETE. The gate answers a DELETE on
+  a route exempt from wiring 204 by itself and takes no
+  answer from its handler (`api/api.ts:1357-1374`;
+  `DeleteHandler`, `api/routes.ts:733-741`), so such a
+  door could not give the statement's answer, and no
+  route exempt from wiring takes a DELETE.
 
 ### Rings
 
 Every write of the document rings the seat's organization,
 the seat's identity, and the actor:
 `membershipEventFor(<organization half>, <identity half>,
-actor)` (`api/write-events.ts:38-48`), from either door. A
-write on the person's door must not ring the caller's claim
-organization, which `writeEventFor` would. Shown pages of
-the organization then read their roster again
-(ARCHITECTURE.md `## How a change reaches a page`).
+actor)` (`api/write-events.ts:38-48`), from either door
+(F1), as a membership's own writes ring. Shown pages of
+the organization then read their roster again, and so do
+the person's own (ARCHITECTURE.md `## How a change reaches
+a page`). A write that is refused lands no row and rings
+nobody.
+
+The gate's former does not ring so. A wired route's pair
+takes `writeEventFor` (`api/api.ts:1103-1105`;
+`api/write-events.ts:15-34`):
+
+- on the organization's door it names the fenced
+  organization and the actor, and no seat identity
+  (`identityTargetsFor`, `shared/notifications.ts:28-37`);
+- on the person's door it names the path's identity and
+  the caller's claim organization, or no organization for
+  a seatless caller, and never the seat's where that is
+  another.
+
+So the seat's event has to be named:
+
+- **Open, and the controller's to rule: where the seat's
+  event is named.** F1 has the one write function set the
+  pair's event, and the tree does not carry that as it
+  stands. A pair's event is `readonly`
+  (`api/message-pair.ts:135-137`). The statement rings
+  what the row it is handed carries (`bindOf`,
+  `:1588-1612`). And the gate reads a write's answer by
+  the pair it formed, the object itself (`writeAnswerOf`,
+  `ownWireOf`, `:778-791`; `requireWrite`,
+  `api/api.ts:165-177`). So a copy of the gate's pair
+  under the seat's event lands the same row and rings the
+  seat, and leaves the gate's own pair with no answer,
+  where the gate throws. No caller runs a gate-formed pair
+  under another event. The ways, best first:
+  1. `writeEventFor` names the seat for the two member PII
+     patterns, from the membership id in its `params`,
+     which the gate has parsed and the name gate has
+     judged before the pair forms (`api/api.ts:357-368`,
+     `:827-830`, `:1091`): the seat's two halves are
+     known there. The event stays named "where its pair
+     is formed" (`api/write-events.ts:8-9`;
+     ARCHITECTURE.md `:1669-1672`), the handler changes
+     nothing of the pair, and a seed's pair rings nobody
+     as the seed formed it.
+  2. A function beside `runWrite`
+     (`api/message-pair.ts:855-893`) that lands the gate's
+     pair under an event its caller names and registers
+     the answer under the gate's pair, as `landStateWrite`
+     registers under the received pair what a copy of it
+     answered (`:1196-1210`; `completedPair`,
+     `:1417-1443`). The write function calls it with the
+     seat's event, and a seed's call names nobody. It is
+     F1's mechanism with the code it needs. "The handler
+     changes nothing of the pair" then reads "nothing but
+     its event" in "The organization hold" and "Left to
+     the builder", and ARCHITECTURE.md's "where its pair
+     is formed" gains this write as its exception.
+
+  Fixed whichever way: the rule, that both doors are
+  wired, and the pins; and `api/api.ts`,
+  `identityTargetsFor`, and the profile's rings do not
+  change.
 
 ### Removal, survival, and the erase
 
@@ -1763,7 +1846,9 @@ TODO.md records all of it in one entry, in `## Eventually`:
   document landed in an earlier wave, as it is for a
   seeded flow (`api/mock-data.ts:1005-1018`). The
   statement runs the pair as the seed formed it, and its
-  row lands: the seat's slot holds no pair before it.
+  row lands: the seat's slot holds no pair before it. It
+  rings nobody, as the seed's formed pairs do
+  (`EVENT_FOR_NOBODY`, `shared/notifications.ts:16-22`).
 - **The seeded invitation** (Stark invites Riley Okafor,
   `api/mock-data.ts:797`) writes the pending-era member PII
   in its own statement. Riley keeps his identity PII: he is
@@ -1803,11 +1888,12 @@ the invitations list reads the address it stops writing.
    validator, both doors with the removal's rule by seat
    state (B1), each write's read of its seat and the
    organization hold it then runs under (B2, D1, E1), the
-   fence's third case and its memory twin, the
-   invitation's pending-era write, over a kept document
-   too (W2), beside the identity PII it still writes, the
-   accept's statement and form, the seatless self-read,
-   the founder's document at sign-up, and the seeds.
+   seat's event from both doors (F1), the fence's third
+   case and its memory twin, the invitation's pending-era
+   write, over a kept document too (W2), beside the
+   identity PII it still writes, the accept's statement
+   and form, the seatless self-read, the founder's
+   document at sign-up, and the seeds.
    *At its end:* every pending invitation holds the typed
    address in member PII; every seat accepted, founded, or
    seeded holds a member's document; an invitee is asked
@@ -2285,7 +2371,20 @@ The document:
 - A former member with no seat anywhere reads and removes
   their own, and cannot replace it (C1).
 - A write on the person's door rings the seat's
-  organization and not the caller's claim organization.
+  organization and not the caller's claim organization. A
+  seatless caller's write rings the seat's organization
+  too.
+- A write on the organization's door rings the seat's
+  identity, beside the organization and the actor (F1).
+  Each of these by what the statement's inserted rows
+  rang (`rungOf`,
+  `tests/fixtures/recording-backend.ts:54-65`), for a PUT
+  and for a DELETE.
+- A seeded member PII, landed by the document's own write
+  with the pair the seed formed, rings nobody. The seeded
+  invitation's rows carry the invitation's event, as they
+  do today (`postSeedInvitation`,
+  `api/invitations-domain.ts:1114-1121`).
 - Erasing identity PII leaves every member PII of that
   person as it was (5b).
 - Removing a member (`accepted` to `removed`) leaves their
@@ -2413,13 +2512,14 @@ form.
   (`:1026-1042`); the first password (`:1232-1248`); sign-up
   (`:1276`); and a new composition, Member PII, with the
   two state tables, both doors, a former member's read and
-  removal (C1), what a PUT lands over (C2), and the read
-  of the seat and the organization hold both writes run
-  under, with their answers in order. `## Conditional
-  classes` (`:483-542`): the member PII PUT joins the
-  `required` row and its DELETE is one of the `optional`
-  row's (`:499-500`). The unit adds no latch a handler
-  declares and no refusal to that section.
+  removal (C1), what a PUT lands over (C2), the read of
+  the seat and the organization hold both writes run
+  under, with their answers in order, and whom a write
+  rings (F1). `## Conditional classes` (`:483-542`): the
+  member PII PUT joins the `required` row and its DELETE
+  is one of the `optional` row's (`:499-500`). The unit
+  adds no latch a handler declares and no refusal to that
+  section.
 - **ARCHITECTURE.md.** `## Tenancy` (`:965-1076`): what an
   organization admin edits of a member, and the
   shared-member paragraph. `## Identity and memberships`
@@ -2430,7 +2530,10 @@ form.
   PII's address is free (`:1292-1312`); sign-up
   (`:1345-1366`); the identity nest (`:1368-1371`).
   `## A response is one unit` (`:1418`): the rule covers
-  member PII; the inviter's name is its exception.
+  member PII; the inviter's name is its exception. `## How
+  a change reaches a page` (`:1667-1685`): a member PII
+  write names its seat's organization, its seat's
+  identity, and its actor, as a membership does (F1).
 - **SCHEMA.md.** `## Secrets` (`:223-253`): what a ticket's
   redemption reads. `## The fence` (`:293-300`): three
   cases. `## PII removal is a tombstone` (`:335-366`): who
@@ -2596,13 +2699,10 @@ Added, in `## Eventually`:
   hold: the accept's, Resend's, a DELETE's whose seat does
   not stand, and a write's whose seat stood before its
   transaction and does not under the hold.
-- Whether the person's door is wired or forms its own
-  pairs, as the membership's PUT does; the event is fixed
-  above either way. A door that forms its own gives the
-  table's two answers itself, before the transaction, and
-  lands its write inside it, as a flow's creation lands
-  one formed before its transaction (`landStateWrite`,
-  `api/routes.ts:4756-4766`).
+- How `storedPathAndNameOf` names the one document from
+  each door's path, and each door's write spec. That both
+  doors are wired is fixed above ("The gate"), and so is
+  whom a write rings ("Rings").
 - The shape of the holder read: one function, two sources,
   called by the invitation, the hold, and sign-up.
 - What `deno check` and a grep find with no caller after
@@ -2624,16 +2724,16 @@ Added, in `## Eventually`:
 ## Size
 
 An estimate, not a measurement. Stage 1 is the largest: a
-module of about 280 lines with the read of the seat and
-the hold both writes run under, the two doors, the fence,
-the accept's statement and form, the seeds, and about
-1,190 lines of tests, the hold pinned on Postgres against
-a roster write in each order. Stage 2 moves about thirty
-call sites and as many fixtures, and adds little. Stage 3
-changes four doors in `api/authentication.ts`,
-`api/password-tickets.ts`, `api/sign-up-links.ts`, and
-`api/invitations-domain.ts`, with its races pinned on
-Postgres: about 300 lines of product and 700 of tests.
-Stage 4 deletes more than it adds. In all about 1,340
-lines of product and 2,790 of tests, over four squashed
-commits.
+module of about 290 lines with the read of the seat and
+the hold both writes run under, the two doors and their
+ring, the fence, the accept's statement and form, the
+seeds, and about 1,240 lines of tests, the hold pinned on
+Postgres against a roster write in each order. Stage 2
+moves about thirty call sites and as many fixtures, and
+adds little. Stage 3 changes four doors in
+`api/authentication.ts`, `api/password-tickets.ts`,
+`api/sign-up-links.ts`, and `api/invitations-domain.ts`,
+with its races pinned on Postgres: about 300 lines of
+product and 700 of tests. Stage 4 deletes more than it
+adds. In all about 1,350 lines of product and 2,840 of
+tests, over four squashed commits.
