@@ -4193,7 +4193,7 @@ Each choice "Left to the builder" that stage 3 needs, made once.
 | `lacksName` in the window | `holder === undefined`, or source `member-pii`, or an identity PII holder whose `pii.name` is `''`; from Task 44 the first two alone. The held name is destructured (`tests/request-header-ban.test.ts` reads `.name ===` as a header compared by name) | 39, 44 |
 | The verdict's shape | live carries `address: TicketAddress`, `{ source: 'identity-pii' }` or `{ source: 'member-pii', email }`; in the window the first also carries `piiHeadId` and `pii` | 40, 44 |
 | The name rule's answer | `nameRuling(body, address)` answers `{ ok: true, identityPii: Omit<IdentityPiiEntity, 'id'> \| undefined }`: the identity PII the statement writes, formed by `validateIdentityPiiEntity` before the transaction, or none | 40 |
-| One former of an identity PII genesis | `identityPiiGenesisSibling(identityId, pii): StateSibling` in `api/authentication.ts`, a handler genesis at `(identityPrefixFor(identityId), PII_DOCUMENT_NAME)` storing the four keys without `id`, as sign-up stores today; the first password and both sign-up standings call it | 40, 41, 42 |
+| One former of an identity PII genesis | `identityPiiGenesisSibling(identityId, pii): StateSibling` in `api/authentication.ts`, a handler's genesis latched never-written (`{ kind: 'never-written', declarer: 'handler' }`: stale over any head, a tombstone included, because the slot is a person's and not a fresh name; Task 40 built it with the nil latch `HANDLER_GENESIS`, which lands over a tombstone, and its fix round corrected it) at `(identityPrefixFor(identityId), PII_DOCUMENT_NAME)` storing the four keys without `id`, as sign-up stores today; the first password and both sign-up standings call it | 40, 41, 42 |
 | How a first password lands | `formStateWrite` of the same `grantWrite`, then `landHoldingAddress(backed, address.email, identityId, formed)`; `'diverged'`, `stale`, and `refused` start the next attempt; three attempts, then 409 `set-password contended`, as today. A person who holds identity PII lands by `runStateWrite` as today, outside the hold | 40 |
 | Resend's store-fault check | after the 412, before the credential read and the cap, so a fault spends nothing; words `'a pending invitation holds no pending-era member PII: ' + name`; the pending-era document is a PUT whose `name`, `phone`, and `bio` are `''` and whose `email` is not | 37 |
 | Resend's name hint | `latestPasswordCredential(heads) === null` on the one credential read that also decides the ticket (design L2) | 37 |
@@ -4806,7 +4806,9 @@ a sign-in address (A1).
   `undefined` (or `NAME_ALREADY_SET` where `'name' in body`).
   `identityPiiGenesisSibling` forms `{ method: 'PUT', path:
   identityPrefixFor(identityId), name: PII_DOCUMENT_NAME, state: {
-  ...pii }, condition: HANDLER_GENESIS }`. `redemptionSiblings` takes
+  ...pii }, condition: { kind: 'never-written', declarer: 'handler' }
+  }` (first built with `HANDLER_GENESIS`; corrected in the task's fix
+  round, see Decisions). `redemptionSiblings` takes
   `identityPii` in place of `name`: for `member-pii` its fifth row is
   `identityPiiGenesisSibling`; for `identity-pii` with `identityPii`
   set, the successor in order on `piiHeadId`, as today.
@@ -4819,7 +4821,7 @@ a sign-in address (A1).
   where the result is not `'diverged'` and its outcome is `land`. The
   function's comment: one statement of four rows for a person who
   holds identity PII, or five for one who holds none, the fifth their
-  identity PII as a handler genesis, landed under the
+  identity PII as a handler's never-written genesis, landed under the
   identity-creation hold, whose read again finds them the address's
   holder or starts the next attempt; the blank name's successor is
   the window's and goes in Task 44.
@@ -5305,7 +5307,8 @@ numbers are this plan's commit's; find each by its words.
   person who holds identity PII who sends `name` is 400 `the name is
   already set`; on success one statement lands four rows, or five for
   a person with no identity PII, the fifth their identity PII, `{
-  name, email, phone: '', bio: '' }`, a handler genesis, the address
+  name, email, phone: '', bio: '' }`, a handler's genesis latched
+  never-written (stale over any head, a tombstone too), the address
   the one their seats' member PII hold, under the identity-creation
   hold, whose holder read again starts the next attempt where it is
   not this person. "Only the PII of a person with no name …" becomes:

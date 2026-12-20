@@ -1715,7 +1715,10 @@ alone ("What an invitation writes"), and `signUpSiblings`
 forms the identity PII genesis itself, beside it. So both
 standings write one row, formed in one place: the identity
 PII, a handler's genesis, `{ name: <typed>, email: <the
-link's address>, phone: '', bio: '' }`. A free address adds
+link's address>, phone: '', bio: '' }`. Its latch is the
+never-written one, as the first password's is: stale over
+any head, a tombstone included, so a removal that lands
+first is never written over. A free address adds
 the identity's own row before it, and an unclaimed person's
 identity already stands.
 
