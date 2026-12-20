@@ -5864,7 +5864,7 @@ Each choice "Left to the builder" that stage 4 needs, made once.
 | The documentation's 403 words | `forbiddenOf` answers the person's-door words for every route in `PATH_IDENTITY_ONLY_ROUTES`, exported from `api/api.ts`: "The path names an identity other than yours: this door answers its own person alone. An organization admin reads and writes a member's member PII on the organization's door." `seatedElsewhereOf` keeps its sentence for every write and no exception | 54 |
 | The presence join | `identityPiiJoin` (`api/routes.ts`) goes, and `deriveIdentityPiiOf`, `identityPiiHistories`, and `identityPiiFromHistories` (`api/derive-identity-spine.ts`), which lose their only caller; `GET identities/` serves `wholeCollectionSelection(listed, 'stateless')` and `GET identities/:id` `documentSelect(IDENTITIES_WIRING)`, each the stored `{ id, kind }`. `PiiPresence` and `IdentityReadEntity` (`shared/types.ts`) go; the client reads `IdentityEntity`. `identityJoinReader` (`tests/http-fixtures.ts`) goes; its two callers pass `{ sees: 'whole' }` | 53 |
 | The client's identity PII verbs | `getIdentityPii(ctx: RequestContext): Promise<IdentityPii>` reads `identities/${ctx.identity.id}/pii` and maps 404 and 410 to `{ deleted: true }`; a 403 throws. `deleteIdentityPii(ctx: RequestContext, current: IdentityPii): Promise<void>` deletes the caller's own. Neither takes an id: no page asks for another's. Their callers are the accept form's fill (`web-app/invitations/index.ts`) and the Identities page's own card. The design's "Left to the builder" names the rename's own commit; no rename is made | 52 |
-| The Identities list | one read, `getOrganizationSeats(ctx)` (`client/admin.ts`), the accepted roster with `identity_kind` and `pii` joined: a person row is `{ kind: 'person', id, pii: MemberPii }` from the seat, a service row as today. The list keeps the seats' grant order, the Members list's (open: see report) | 52 |
+| The Identities list | one read, `getOrganizationSeats(ctx)` (`client/admin.ts`), the accepted roster with `identity_kind` and `pii` joined: a person row is `{ kind: 'person', id, pii: MemberPii }`, its `pii` the seat's through `memberPiiOf(pii: MemberPiiBody \| undefined): MemberPii`, exported from `client/members.ts`, which that file's seat read and `membershipReadName` (`client/members-union.ts`) call in place of their two copies of the conversion (one rule, no third copy); a service row as today. The list keeps the seats' grant order, the Members list's (open: see report) | 52 |
 | The Identities detail | `IdentityDetail` is `{ identity: Identity; memberPii: MemberPii; own: OwnIdentityPii }`, `OwnIdentityPii = { mine: true; pii: IdentityPii } \| { mine: false }`; `getIdentity(ctx, id)` reads `identities/:id`, then for a person the seat's member PII (`getSeatMemberPii`, exported from `client/members.ts`, its `pii`), and for the caller's own id alone `getIdentityPii(ctx)`. A service reads no member PII and holds `{ present: false }` | 52 |
 | What the page draws | a person's list name and panel title are `memberPiiName(pii)` ("Member without PII" where none stands); the list's sub line is the seat's member PII `email` where it is present and not `''`, else `DISPLAY_ABSENT`, as `memberPiiName` reads an empty name. The "Personal Information" card and the "Remove PII" button render only where `own.mine`; the card's fields stay as they are, "Identity without PII" naming an erased own card. `removeFailedWords` goes; a failed removal toasts "Failed to remove PII", a success "Personal information removed", as today | 52 |
 | Remove details | `deleteMemberPii(ctx: RequestContext, id: Id, latch: Exclude<Latch, 'creates'>): Promise<void>` in `client/members.ts`, a DELETE of `memberPiiItem(ctx, id)` under that latch, then `notifyHumanMemberChanges()`. `buildRemoveDetailsAffordance(offered: boolean): SafeHtml` in `web-app/app/presenters/member-detail-chrome.ts`, which the human presenter alone calls with `removal.viewerIsOrganizationAdmin && member.pii().present`. Words: button "Remove details" (`#member-remove-details-btn`, `data-dialog-open="confirm-remove-details"`); dialog `#confirm-remove-details-dialog`, title "Remove this member's details?", message "Their name, email, phone, and bio are removed from this organization. Their membership and their own account stay."; Cancel; confirm "Remove details" (`data-member-action="confirm-remove-details"`); toasts "Details removed" and, by `reportFault`, "Failed to remove details". The design adds it where the dispatch called it a removal (open: see report) | 51 |
@@ -5980,7 +5980,9 @@ and the server's gate is Task 54's.
 - Modify: `client/identities.ts` (`getIdentity`, `IdentityDetail`,
   `IdentityRosterRow`, `getIdentityRoster`, `getIdentityPii`,
   `deleteIdentityPii`, and their comments), `client/members.ts`
-  (export `getSeatMemberPii`)
+  (export `getSeatMemberPii`; add `memberPiiOf`, which its seat read
+  calls), `client/members-union.ts` (`membershipReadName` calls
+  `memberPiiOf`)
 - Modify: `web-app/identities/identity-panel.ts` (`loadIdentity`,
   `LoadedIdentity`, `presenterOf`, `performRemove`;
   `removeFailedWords` goes),
@@ -5996,7 +5998,8 @@ and the server's gate is Task 54's.
   `memberPiiName`, `MEMBER_WITHOUT_PII_NAME`.
 - Produces: `getIdentityPii(ctx)`, `deleteIdentityPii(ctx, current)`,
   `IdentityDetail`, `OwnIdentityPii`, the person row's `pii: MemberPii`
-  (Decisions). `IdentityReadEntity` is still served, and unread.
+  (Decisions), `memberPiiOf(pii: MemberPiiBody | undefined):
+  MemberPii`. `IdentityReadEntity` is still served, and unread.
 
 - [ ] **Step 1: The pins.**
   - `tests/adapters-identity-roster.test.ts` 'the roster names each
@@ -6067,7 +6070,11 @@ and the server's gate is Task 54's.
   `removed-pii`, `member-pii-readers`, and `invitation-accept-form`.
   Expect the pins and flips red as named.
 - [ ] **Step 4:** Write the verbs, the panel, and the presenters as
-  Decisions gives them. `performRemove` throws `new
+  Decisions gives them. `memberPiiOf` is `{ present: false }` for
+  `undefined` and `{ present: true, ...pii }` otherwise, the
+  conversion `client/members.ts`'s seat read and `membershipReadName`
+  each hold today; both call it, and their tests stand unchanged.
+  `performRemove` throws `new
   Error('Remove PII offered on another identity')` unless
   `lastLoaded.own.mine`, as Task 51 throws on a `'creates'` latch;
   there it sends `deleteIdentityPii(sessionContext(),
