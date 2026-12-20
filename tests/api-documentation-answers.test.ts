@@ -310,8 +310,9 @@ const ORGANIZATION_NOT_FOUND_LINE = 'No pending, unexpired invitation'
     + ' the listing returns.';
 const INVITER_NOT_FOUND_LINE = 'No pending, unexpired invitation has'
     + ' this id, the membership names another identity than the'
-    + " path's, or the inviter has no details. Use the id of a"
-    + ' pending, unexpired invitation the listing returns.';
+    + " path's, or the inviter holds no member's details in the"
+    + ' inviting organization. Use the id of a pending, unexpired'
+    + ' invitation the listing returns.';
 
 Deno.test("an invitation's name reads say why they are 404, and the"
 + " inviter's 410", () => {
@@ -325,7 +326,8 @@ Deno.test("an invitation's name reads say why they are 404, and the"
     );
     assertEquals(
         goneLineOf(INVITATION_INVITER_PATTERN),
-        'The inviter removed their details.',
+        "The inviter's details in the inviting organization were"
+            + ' removed.',
     );
 });
 

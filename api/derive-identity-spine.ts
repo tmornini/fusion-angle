@@ -158,7 +158,7 @@ export async function deriveIdentityPii(
 
 // Row reads only: no derive and no validator. A caller
 // inside a transaction passes that view.
-export async function identityPiiHistories(
+async function identityPiiHistories(
     db: DbAdapter,
     identityIds: ReadonlySet<Id>,
 ): Promise<[Id, VisiblePair[]][]> {
@@ -177,7 +177,7 @@ export async function identityPiiHistories(
 
 // A DELETE-head slot (erasure) or an identity with no
 // slot is absent.
-export function identityPiiFromHistories(
+function identityPiiFromHistories(
     histories: readonly (readonly [
         Id,
         readonly VisiblePair[],

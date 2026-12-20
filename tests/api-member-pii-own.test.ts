@@ -5,6 +5,7 @@ import { BackedDbAdapter } from '../api/db-backed.ts';
 import type { DbAdapter, VisiblePair } from '../api/db.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
+import { memberNamesOf } from '../api/member-names.ts';
 import {
     PENDING_MEMBER_PII_REFUSAL,
     unacceptedMemberPiiRefusal,
@@ -20,6 +21,7 @@ import {
     type Id,
     type InvitationState,
     type MemberPiiBody,
+    type MembershipReadEntity,
     SYSTEM_MEMBER_ID,
 } from '../shared/types.ts';
 import {
@@ -35,7 +37,7 @@ import {
     wholeAnswerOf,
     type WholeAnswer,
 } from './fixtures/whole-answer.ts';
-import { apiRequest } from './http-fixtures.ts';
+import { apiRequest, partBodiesOf } from './http-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import {
     landMemberPii,
@@ -303,6 +305,19 @@ Deno.test('an organization admin\'s PUT over a member\'s own removal'
             fx.stark, REWRITTEN, CREATE,
         ),
         201,
+    );
+    const listed = await send(
+        fx.db, 'GET', '/organizations/' + STARK + '/memberships/',
+        fx.stark,
+    );
+    assertStrictEquals(listed.status, 200);
+    const parts = (await partBodiesOf<MembershipReadEntity>(listed))
+        .filter((part) => part.identity_id === PERSON);
+    assertStrictEquals(parts.length, 1);
+    assertEquals(parts[0]!.pii, REWRITTEN);
+    assertStrictEquals(
+        (await memberNamesOf(fx.db, STARK)).get(PERSON),
+        REWRITTEN.name,
     );
     await assertStatus(
         await send(fx.db, 'DELETE', own(NAME), fx.person), 204,

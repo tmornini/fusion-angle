@@ -93,7 +93,7 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { sharedMockDb, testHashPassword } from './mock-seed.ts';
-import { acceptBodyOf } from './membership-fixtures.ts';
+import { acceptBodyWith } from './membership-fixtures.ts';
 import {
     putOrganizationDocument,
     seedSeat,
@@ -776,7 +776,9 @@ Deno.test('that link with a name, then sign-in, then Accept,'
             path: '/identities/' + identityId + '/invitations/'
                 + pending.id,
             token: access,
-            body: acceptBodyOf(acceptedAt),
+            body: acceptBodyWith(acceptedAt, {
+                name: 'Ann Lee', email: NEW, phone: '', bio: '',
+            }),
         })),
     );
     assertStrictEquals(accepted.status, 200);
@@ -799,9 +801,7 @@ Deno.test('that link with a name, then sign-in, then Accept,'
             state: 'accepted',
             at: acceptedAt,
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_name: 'Ann Lee',
-            invitee_email: NEW,
+            pii: { name: 'Ann Lee', email: NEW, phone: '', bio: '' },
         }],
     );
 });

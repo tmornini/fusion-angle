@@ -9,6 +9,8 @@ import {
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { flowIdNamed, ONBOARDING } from './canvas.ts';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
 
 const browser = useBrowser();
 // The seed's Jessica Park, whose PII G46 removes, and Tony
@@ -17,6 +19,10 @@ const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
 const TONY_STARK = 'XXZruirZyAOoRpNxaDnpSA';
 const REMOVED = '/api/identities/' + JESSICA_PARK + '/pii';
 const HELD = '/api/identities/' + TONY_STARK + '/pii';
+// The roster, which names the people on every page but
+// Identities.
+const ROSTER = '/api/organizations/' + STARK_ORGANIZATION
+    + '/memberships/';
 // How long a page that read its people waits for a read
 // it should not send.
 const QUIET_MS = 500;
@@ -32,8 +38,9 @@ async function removeJessicaParkPii(origin: Origin): Promise<void> {
     assertStrictEquals(removed.status, HTTP_NO_CONTENT);
 }
 
-// Resolves once the page is answered at `path`.
-function answeredAt(page: Page, path: string): Promise<void> {
+// Resolves once the page is first answered at `path`, under
+// any query.
+function answeredAtPath(page: Page, path: string): Promise<void> {
     let off = (): void => {};
     const answered = new Promise<void>((resolve) => {
         off = page.session.client.on(
@@ -53,37 +60,46 @@ function answeredAt(page: Page, path: string): Promise<void> {
         .finally(() => off());
 }
 
-// Each page that names people, the panel it opens on the
-// person, and what that panel calls her once her PII is
-// gone.
+// Each page that names people, the read that names them,
+// the panel it opens on the person, and what that panel
+// calls her once her PII is gone.
 type Load = {
     readonly key: string;
     readonly query?: string;
+    readonly waitsOn: string;
     readonly panel?: { readonly name: string; readonly says: string };
 };
 
 function loads(flowId: string): readonly Load[] {
     return [
-        { key: 'identities' },
+        { key: 'identities', waitsOn: HELD },
         {
             key: 'identities', query: 'id=' + JESSICA_PARK,
+            waitsOn: HELD,
             panel: {
                 name: '#identity-panel h2',
                 says: 'Identity without PII',
             },
         },
-        { key: 'members' },
+        { key: 'members', waitsOn: ROSTER },
         {
             key: 'members', query: 'id=' + JESSICA_PARK,
+            waitsOn: ROSTER,
             panel: {
                 name: '#member-panel h2',
-                says: 'Member without PII',
+                says: 'Jessica Park',
             },
         },
-        { key: 'ideas' },
-        { key: 'workbox' },
-        { key: 'flow-detail', query: 'flowId=' + flowId },
-        { key: 'flow-stats', query: 'flowId=' + flowId },
+        { key: 'ideas', waitsOn: ROSTER },
+        { key: 'workbox', waitsOn: ROSTER },
+        {
+            key: 'flow-detail', query: 'flowId=' + flowId,
+            waitsOn: ROSTER,
+        },
+        {
+            key: 'flow-stats', query: 'flowId=' + flowId,
+            waitsOn: ROSTER,
+        },
     ];
 }
 
@@ -99,7 +115,7 @@ async () => {
                 : load.key + '?' + load.query;
             const requests = recordRequests(page);
             try {
-                const read = answeredAt(page, HELD);
+                const read = answeredAtPath(page, load.waitsOn);
                 await page.navigate(registryUrl(
                     origin.baseUrl, load.key, load.query,
                 ));
@@ -149,7 +165,8 @@ async () => {
         } finally {
             requests.off();
         }
-        assertStrictEquals(sentTo(requests.sent, HELD).length, 1);
+        assertStrictEquals(sentTo(requests.sent, ROSTER).length, 1);
+        assertStrictEquals(sentTo(requests.sent, HELD).length, 0);
         assertStrictEquals(sentTo(requests.sent, REMOVED).length, 0);
     });
 });

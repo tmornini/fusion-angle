@@ -37,10 +37,12 @@ import type {
     NodeAttribute,
 } from '../shared/types.ts';
 import type { RecordAttribute } from '../client/index.ts';
+import { MEMBER_WITHOUT_PII_NAME } from
+    '../client/members-union.ts';
 import {
     makeHumanMember as buildHumanMember,
     makeAIMember as buildAIMember,
-    makeRefusedHumanMember,
+    makeHumanMemberWithoutPii,
 } from './member-fixtures.ts';
 import {
     formatSigned,
@@ -503,20 +505,20 @@ Deno.test(
 );
 
 Deno.test(
-    'buildNodePanel names a co-member whose PII read was'
-    + ' refused by the roster\'s name, in name order',
+    'buildNodePanel names a member with no member PII Member'
+    + ' without PII, in name order',
     () => {
         const humans = [
-            makeRefusedHumanMember('hw_2', 'Bea M'),
-            makeRefusedHumanMember('hw_1', 'Ada L'),
+            makeHumanMemberWithoutPii('hw_2'),
+            makeHumanMember('hw_1', 'Ada', 'L'),
         ];
         const out = buildNodePanel(
             makeNode(), [], false, humans, [], [],
         ).toString();
         const ada = out.indexOf('Ada L');
-        const bea = out.indexOf('Bea M');
-        assert(ada !== -1 && bea !== -1, 'both named');
-        assert(ada < bea, 'Ada before Bea');
+        const without = out.indexOf(MEMBER_WITHOUT_PII_NAME);
+        assert(ada !== -1 && without !== -1, 'both named');
+        assert(ada < without, 'Ada before Member without PII');
     },
 );
 

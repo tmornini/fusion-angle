@@ -1032,9 +1032,10 @@ identity holds an accepted seat in an organization other
 than the claim organization, an organization admin may
 make one write under its `identities/:id`: `PUT
 identities/:id/pii`, the name, phone, and bio, which the
-operator ruled every organization admin edits for every
-member, a member seated elsewhere too
-(`MEMBER_DETAIL_WRITES`, `api/api.ts`). The address in
+operator ruled every organization admin may write for every
+member, a member seated elsewhere too, though no page sends
+it (`MEMBER_DETAIL_WRITES`, `api/api.ts`). The Members Edit
+form writes the seat's member PII. The address in
 that body is frozen for every caller, so no edit moves
 where a person's mail goes. Every other write there is
 the identity's own, and the organization admin's is 403
@@ -1088,20 +1089,22 @@ memberships (not a members collection, not identities).
 A membership read serves the stored body plus a derived
 `identity_kind`, `person` or `service`, and a member is
 human if and only if it is `person`. It also joins
-`identity_pii`, `held` or `absent`, as an identity read
-joins `pii`, so a page reads `identities/:id/pii` only
-where PII is held and never asks for removed PII, whose
-read answers 410. Live PII joins `invitee_email` when
-the slot holds an address, and `invitee_name`, when not
-empty, only on an `accepted` or
-`removed` row; removed PII omits both. A `pending`,
-`declined`, or `revoked` row joins no name, on the
-invitations view and the item GET alike, each row judged
-by its own state (`identityKindJoin`,
-`api/invitations-domain.ts`): a name present for a
-person who already held the address and absent for one
-the invitation made would tell an organization admin
-which it was. A `pending` row also joins
+`pii`, the seat's member PII whole, where that document
+is a live PUT the reader is served (`memberPiiServes`),
+so a page names and addresses a member from the join or
+from the seat's own member PII, and asks
+`identities/:id/pii` for no seat. The join
+withholds a pending-era document, known by its empty
+name, from every reader but an organization admin
+(`memberPiisOf`, `api/invitations-domain.ts`); a
+`pending` row, which an organization admin alone reads,
+carries it whole, and so does a `declined` or `revoked`
+row until its person removes the document on their own
+door, after which it carries no `pii`. That
+document's name is empty for every invitee, a new
+address and an account alike, so it tells an
+organization admin nothing of whether the invitation
+made the person: an identity's name would. A `pending` row also joins
 `latest_delivery`, its latest delivery event (below),
 when one landed. The identity document is
 `{ kind }` and no more: how it signs in, never what an
@@ -1114,7 +1117,8 @@ reads two profiles. Every member of the organization
 reads it; an organization admin alone writes and removes
 it, a person's own included. It
 outlives the membership's removal and the removal of the
-identity's PII, and every roster read joins it. Beside
+identity's PII, and every roster read joins it, as it
+joins the seat's member PII as `pii`. Beside
 it, at the same path and named `pii`, is the seat's
 member PII, `{ name, email, phone, bio }`: the person's
 details as that organization's members read them. So a
@@ -1151,7 +1155,10 @@ card shows, `invitations/:membership-id/organization`
 and `/inviter`, each `{ id, name }`, only while the
 offer stands: pending and unexpired. No invitation read
 joins the organization's or the inviter's name; the list
-stays the stored membership.
+stays the stored membership. The inviter is named by
+their member PII in the inviting organization, and only
+where that seat is accepted or removed: a pending,
+declined, or revoked seat, or none, is 404.
 
 Removal of a member of any kind is a membership write,
 a PUT to `removed`. The last accepted admin refuses
@@ -1328,15 +1335,22 @@ another identity, and the identity fence refuses one
 seated elsewhere too), and a DELETE ends that person's
 sign-in, which finds a person by the address a live PII
 slot holds, until TODO.md's "A verified change of a
-person's address" ships. The Members detail page shows
-the address as read-only text and sends the one it
-read. The freeze also keeps the address an invitations
-view joins the one the organization admin typed.
+person's address" ships. The Members detail page edits
+the seat's member PII, not the identity's: its Email is
+an input that writes the seat's address, and the
+identity's stays frozen. The invitations view joins
+`pii.email`, the address the organization admin typed,
+for a pending row, since a pending seat's member PII
+takes no write, and for a declined or revoked one until
+its person removes the document; a row with no joined
+document shows the absence mark, `—`.
 
 A member PII's address is not frozen after the accept:
 an organization admin and the person each replace it on
 an accepted seat (`validateMemberPiiWrite` judges its
-shape alone). It is a contact for one organization: no
+shape alone); an organization admin replaces a
+co-member's in the Members Edit form. It is a contact
+for one organization: no
 sign-in reads it, no mail goes to it, and no document is
 found by it, so a changed one takes nothing over. Before
 the accept it is the address the invitation was sent
@@ -1477,7 +1491,10 @@ instance's values, projected by their read roles (`projectedBody`,
 event values are projected by the same roles (`keptEventValues`), an existing
 projection the operator has not ruled on. The rule covers a seat's member PII:
 every read serves its four keys whole, or answers 404 or 410, and none serves
-some of them. A list is whole responses:
+some of them but the inviter read, which projects the document to its `name`
+beside the inviter's id (`nameReader`, `api/invitations-domain.ts`); that is
+member PII's one named exception. The roster join's `pii` is whole or absent.
+A list is whole responses:
 `multipart/mixed` of `application/http; msgtype=response` parts, each the unit
 a document GET serves. Nothing parts a response into a body plus picked
 headers. The client keeps each response whole, and pages and presenters read

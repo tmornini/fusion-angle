@@ -41,7 +41,15 @@ export const ACCEPT_PII: MemberPiiBody = {
 export function acceptBodyOf(
     at: string,
 ): Record<string, unknown> {
-    return { state: 'accepted', at, pii: ACCEPT_PII };
+    return acceptBodyWith(at, ACCEPT_PII);
+}
+
+// An invitee's accept body, dated `at`, sending `pii`.
+export function acceptBodyWith(
+    at: string,
+    pii: MemberPiiBody,
+): Record<string, unknown> {
+    return { state: 'accepted', at, pii };
 }
 
 // A membership PUT landed below the gate and below any

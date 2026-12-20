@@ -68,8 +68,8 @@ Deno.test(
         const map = await getHumanMemberMap(ctx);
         assert(map.has(u1));
         const pii = map.get(u1)?.pii();
-        assert(pii !== undefined && !pii.deleted);
-        if (pii !== undefined && !pii.deleted) {
+        assert(pii !== undefined && pii.present);
+        if (pii !== undefined && pii.present) {
             assertStrictEquals(pii.name, 'Alice Adams');
         }
         assertStrictEquals(

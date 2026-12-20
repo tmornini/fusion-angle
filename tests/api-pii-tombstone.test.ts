@@ -38,9 +38,11 @@ import {
     seedIdentityCredential,
     seedIdentityPii,
 } from './identity-fixtures.ts';
+import { buildMembers } from '../api/mock-data/members.ts';
 import { seededMockDb, testHashPassword } from './mock-seed.ts';
 import { STARK_ORGANIZATION } from
     '../api/mock-data/seed-constants.ts';
+import type { MemberPiiBody } from '../shared/types.ts';
 import { sha256Bytes } from '../shared/digest.ts';
 import { bytesToBase64Url } from '../shared/base64url.ts';
 
@@ -602,13 +604,14 @@ Deno.test('stored PUT body equals piiEntityOf', async () => {
     assertEquals(stored, await got.json());
 });
 
-// ── A removed PII reads absent where its person is read ──
+// ── A removed identity PII reads absent on its identity ──
 
 // The seed's Jessica Park, a Stark co-member of SELF.
 const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
 
-Deno.test('a removed PII reads absent on its identity and its'
-+ ' seat, and held PII reads held', async () => {
+Deno.test('a removed identity PII reads absent on its identity,'
++ ' held PII reads held, and the roster still names its person',
+async () => {
     const db = await seededMockDb();
     const token = await organizationToken();
     const removed = await handleRequest(db, req(
@@ -638,7 +641,7 @@ Deno.test('a removed PII reads absent on its identity and its'
     assertStrictEquals(listed.get(JESSICA_PARK), 'absent');
     assertStrictEquals(listed.get(SELF), 'held');
     const seats = await partBodiesOf<{
-        identity_id: string; identity_pii: string;
+        identity_id: string; pii?: MemberPiiBody;
     }>(await handleRequest(db, req(
         'GET',
         '/organizations/' + STARK_ORGANIZATION
@@ -646,8 +649,15 @@ Deno.test('a removed PII reads absent on its identity and its'
         token,
     )));
     const seated = new Map(
-        seats.map((row) => [row.identity_id, row.identity_pii]),
+        seats.map((row) => [row.identity_id, row.pii]),
     );
-    assertStrictEquals(seated.get(JESSICA_PARK), 'absent');
-    assertStrictEquals(seated.get(SELF), 'held');
+    const seeded = buildMembers().find(
+        (member) => member.id === JESSICA_PARK,
+    )!;
+    assertEquals(seated.get(JESSICA_PARK), {
+        name: seeded.name,
+        email: seeded.email,
+        phone: seeded.phone,
+        bio: seeded.bio,
+    });
 });

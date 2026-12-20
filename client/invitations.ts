@@ -81,11 +81,11 @@ export function omitExpiredPending<
 }
 
 // One outstanding membership as the inviting organization
-// admin sees it. The invitee's address is joined from live
-// PII when the slot holds one; erasure omits it. No name is
-// joined: a new address has none. A pending one carries its
-// latest delivery, when one landed; with none it was not
-// delivered.
+// admin sees it. The invitee's address is joined from the
+// seat's member PII when the seat holds one; a removed
+// member PII omits it. The view takes no name: a new address
+// has none. A pending one carries its latest delivery, when one
+// landed; with none it was not delivered.
 export interface SentInvitation {
     readonly id: Id;
     readonly organizationId: Id;
@@ -123,9 +123,9 @@ function sentViewOf(
         identityId: row.identity_id,
         invitedAt: row.at,
         state: row.state,
-        ...(row.invitee_email === undefined
+        ...(row.pii === undefined || row.pii.email === ''
             ? {}
-            : { inviteeEmail: row.invitee_email }),
+            : { inviteeEmail: row.pii.email }),
         ...(row.latest_delivery === undefined
             ? {}
             : { latestDelivery: row.latest_delivery }),

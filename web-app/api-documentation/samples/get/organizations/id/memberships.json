@@ -36,7 +36,7 @@
           ],
           [
             "content-length",
-            "8254"
+            "8689"
           ],
           [
             "content-type",
@@ -60,7 +60,7 @@
               "headers": [
                 [
                   "content-length",
-                  "480"
+                  "547"
                 ],
                 [
                   "content-type",
@@ -98,7 +98,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:XXZruirZyAOoRpNxaDnpSA\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+tony.stark@fusionangle.com\",\"invitee_name\":\"Tony Stark\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"profile\":{\"department\":\"Product\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"title\":\"Chief Executive Officer\"},\"state\":\"accepted\",\"type\":\"admin\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:XXZruirZyAOoRpNxaDnpSA\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"identity_kind\":\"person\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"pii\":{\"bio\":\"Passionate about building products that solve real problems.\",\"email\":\"seed-data+tony.stark@fusionangle.com\",\"name\":\"Tony Stark\",\"phone\":\"+1 (555) 123-4567\"},\"profile\":{\"department\":\"Product\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"title\":\"Chief Executive Officer\"},\"state\":\"accepted\",\"type\":\"admin\"}"
               }
             },
             {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "256"
+                  "232"
                 ],
                 [
                   "content-type",
@@ -144,7 +144,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:BhdhBLQPyktOCbdJzGsggg\",\"identity_id\":\"BhdhBLQPyktOCbdJzGsggg\",\"identity_kind\":\"service\",\"identity_pii\":\"absent\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:BhdhBLQPyktOCbdJzGsggg\",\"identity_id\":\"BhdhBLQPyktOCbdJzGsggg\",\"identity_kind\":\"service\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

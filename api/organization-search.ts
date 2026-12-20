@@ -65,7 +65,7 @@ export function organizationSearch(
                 selectOrganizationMemberships(
                     db, organizationId,
                     { kind: 'state', state: 'accepted' },
-                    'joined',
+                    'joined', roles.includes('admin'),
                 ).then(collectionOf),
                 memberNamesOf(db, organizationId),
                 membershipSearchJoinsOf(db, organizationId),

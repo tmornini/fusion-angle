@@ -18,7 +18,7 @@ import {
 } from '../../../client/index.ts';
 import {
     Identity,
-    type MemberPii,
+    type IdentityPii,
     type IdentityKind,
     type ClientStatus,
 } from '../../../shared/types.ts';
@@ -33,7 +33,7 @@ const KIND_LABEL: Readonly<
 
 export interface IdentityDetailView {
     readonly identity: Identity;
-    readonly pii: MemberPii;
+    readonly pii: IdentityPii;
     readonly service: ServiceFacet;
     readonly registration: ClientRegistration;
     readonly defaultOrganization?: SafeHtml;

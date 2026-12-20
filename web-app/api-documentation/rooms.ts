@@ -2242,12 +2242,15 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 line:
                     'No pending, unexpired invitation has this id, the membe'
                     + 'rship names another identity than the path\'s, or the'
-                    + ' inviter has no details. Use the id of a pending, une'
-                    + 'xpired invitation the listing returns.',
+                    + ' inviter holds no member\'s details in the inviting o'
+                    + 'rganization. Use the id of a pending, unexpired invit'
+                    + 'ation the listing returns.',
             },
             {
                 code: '410',
-                line: 'The inviter removed their details.',
+                line:
+                    'The inviter\'s details in the inviting organization wer'
+                    + 'e removed.',
             },
         ],
         related: [

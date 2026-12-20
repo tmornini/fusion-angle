@@ -51,11 +51,12 @@ const DEPARTMENTS: readonly string[] = [
     'Analytics',
 ];
 
-// The address is frozen at the PII PUT, so no draft holds
-// one: the page shows the held address as text, and the save
-// sends that address back.
+// The Email is an input like the other fields: the draft
+// holds the address the person types, and the save sends it
+// with the name, phone, and bio to the seat's member PII.
 export interface HumanMemberDraftFields {
     name: string;
+    email: string;
     phone: string;
     title: string;
     department: string;
@@ -65,6 +66,7 @@ export interface HumanMemberDraftFields {
 
 export type HumanMemberFieldKey =
     | 'name'
+    | 'email'
     | 'phone'
     | 'title'
     | 'department'
@@ -73,7 +75,7 @@ export type HumanMemberFieldKey =
 const FIELD_KEYS:
     ReadonlySet<HumanMemberFieldKey> =
     new Set([
-        'name',
+        'name', 'email',
         'phone', 'title', 'department',
         'bio',
     ]);
@@ -87,13 +89,14 @@ export function humanMemberDraftFromMember(
     const pii = member.pii();
     const profile = member.profile();
     return {
-        name: pii.deleted ? '' : pii.name,
-        phone: pii.deleted ? '' : pii.phone,
+        name: pii.present ? pii.name : '',
+        email: pii.present ? pii.email : '',
+        phone: pii.present ? pii.phone : '',
         title: profile.present ? profile.title : '',
         department: profile.present
             ? profile.department
             : '',
-        bio: pii.deleted ? '' : pii.bio,
+        bio: pii.present ? pii.bio : '',
         strengths: profile.present
             ? [...profile.strengths]
             : [],
@@ -102,9 +105,10 @@ export function humanMemberDraftFromMember(
 
 export function humanMemberPatchFromDraft(
     draft: HumanMemberDraftFields,
-): Omit<HumanMemberDraft, 'email'> {
+): HumanMemberDraft {
     return {
         name: draft.name,
+        email: draft.email,
         phone: draft.phone,
         title: draft.title,
         department: draft.department,
@@ -274,23 +278,18 @@ function buildPersonalInfoCard(
         </div>`;
 }
 
-// A viewer reads a person's phone and bio when the viewer
-// is an organization admin or that person, the gate's own
-// rule (authorizeIdentityPii); a field the viewer may not
-// read draws no row.
+// Every reader reads a member's phone and bio, which the
+// seat's member PII serves them.
 function buildReadonlyPersonalInfoBody(
     member: HumanMember,
-    removal: SeatRemoval,
 ): SafeHtml {
     const pii = member.pii();
     const profile = member.profile();
     const name = humanMemberName(member);
     const address = humanMemberEmail(member);
     const email = address.present ? address.address : '';
-    const phone = pii.deleted ? '' : pii.phone;
-    const bio = pii.deleted ? '' : pii.bio;
-    const readsPii = removal.viewerIsOrganizationAdmin
-        || removal.isSelf;
+    const phone = pii.present ? pii.phone : '';
+    const bio = pii.present ? pii.bio : '';
     return html`
         <div class="${
             'flex items-start gap-6 mb-6'
@@ -313,13 +312,11 @@ function buildReadonlyPersonalInfoBody(
                 email,
                 iconMail(ICON_SIZE.base, ''),
             )}
-            ${readsPii
-                ? buildReadonlyField(
-                    'Phone',
-                    phone,
-                    iconPhone(ICON_SIZE.base, ''),
-                )
-                : html``}
+            ${buildReadonlyField(
+                'Phone',
+                phone,
+                iconPhone(ICON_SIZE.base, ''),
+            )}
         </div>
         <div class="${
             'grid grid-cols-2 gap-4 mb-4'
@@ -336,7 +333,7 @@ function buildReadonlyPersonalInfoBody(
                     : '',
             )}
         </div>
-        ${readsPii ? buildReadonlyBio(bio) : html``}`;
+        ${buildReadonlyBio(bio)}`;
 }
 
 function buildEditablePersonalInfoBody(
@@ -344,8 +341,6 @@ function buildEditablePersonalInfoBody(
     draft: HumanMemberDraftFields,
 ): SafeHtml {
     const name = humanMemberName(member);
-    const address = humanMemberEmail(member);
-    const email = address.present ? address.address : '';
     return html`
         <div class="${
             'flex items-start gap-6 mb-6'
@@ -366,9 +361,12 @@ function buildEditablePersonalInfoBody(
         <div class="${
             'grid grid-cols-2 gap-4 mb-4'
         }">
-            ${buildReadonlyField(
+            ${buildEditableField(
+                'member-email',
+                'email',
                 'Email',
-                email,
+                draft.email,
+                'email',
                 iconMail(ICON_SIZE.base, ''),
             )}
             ${buildEditableField(
@@ -496,7 +494,6 @@ export class HumanMemberDetailPresenter {
                 ${buildPersonalInfoCard(
                     buildReadonlyPersonalInfoBody(
                         this.#member,
-                        this.#removal,
                     ),
                 )}
                 ${buildStrengthsCard(

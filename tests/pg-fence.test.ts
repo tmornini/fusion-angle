@@ -2138,13 +2138,15 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         });
     });
 
-    // The invitee's two name reads, as api: the inviter's pii
-    // is hidden to api once deleted, and the read answers 410
-    // from the DELETE head, not 404.
-    Deno.test('pii: the invitee reads its inviter as api, and 410'
-        + ' once removed', async () => {
+    // The invitee's two name reads, as api: the inviter's
+    // member PII is hidden to api once removed, and the read
+    // answers 410 from the DELETE head, not 404.
+    Deno.test('member PII: the invitee reads its inviter as api, and'
+        + ' 410 once removed', async () => {
         await withPiiFence('invitee', async ({ db }) => {
-            assertStrictEquals(await statusOf(await putPii(db, 'One')), 201);
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            )), 201);
             const person = generateIdentifier();
             await seedPersonIdentity(db, person, {
                 name: 'Person',
@@ -2182,7 +2184,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             assertEquals(
                 await inviter.json(), { id: SELF, name: 'One' },
             );
-            assertStrictEquals(await statusOf(await deletePii(db)), 204);
+            assertStrictEquals(
+                await statusOf(await deleteMemberPii(db)), 204,
+            );
             assertStrictEquals(await statusOf(await read('inviter')), 410);
             assertStrictEquals(
                 await statusOf(await read('organization')), 200,

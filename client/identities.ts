@@ -6,7 +6,7 @@ import {
     type Id,
     type IdentityPiiEntity,
     type IdentityReadEntity,
-    type MemberPii,
+    type IdentityPii,
     type PiiPresence,
 } from '../shared/types.ts';
 import {
@@ -38,7 +38,7 @@ export function subscribeIdentityChanges(
 // shows it.
 export type IdentityDetail = {
     readonly identity: Identity;
-    readonly pii: MemberPii;
+    readonly pii: IdentityPii;
 };
 
 // The PII is read only when the identity's read says it is
@@ -52,7 +52,7 @@ export async function getIdentity(
     )).body().toValue();
     return {
         identity: new Identity(entity),
-        pii: await getMemberPii(ctx, id, entity.pii),
+        pii: await getIdentityPii(ctx, id, entity.pii),
     };
 }
 
@@ -86,7 +86,7 @@ export type IdentityRosterRow =
     | {
         readonly kind: 'person';
         readonly id: Id;
-        readonly pii: MemberPii;
+        readonly pii: IdentityPii;
     }
     | {
         readonly kind: 'service';
@@ -127,7 +127,7 @@ export async function getIdentityRoster(
             : {
                 kind: 'person',
                 id: identity.id,
-                pii: await getMemberPii(
+                pii: await getIdentityPii(
                     ctx, identity.id, identity.pii,
                 ),
             }));
@@ -138,11 +138,11 @@ export async function getIdentityRoster(
 // that read), and 403 (not self, not an organization
 // admin) all surface as deleted — the CALLER, not this
 // adapter, decides the display.
-export async function getMemberPii(
+export async function getIdentityPii(
     ctx: RequestContext,
     id: Id,
     presence: PiiPresence,
-): Promise<MemberPii> {
+): Promise<IdentityPii> {
     if (presence === 'absent') return { deleted: true };
     try {
         const message = await ctx.GET<IdentityPiiEntity>(
@@ -170,7 +170,7 @@ export async function getMemberPii(
 
 // One service identity's display facet — its name from the
 // ai-members row, or { named: false } when that row is not
-// visible. Mirrors getMemberPii; the CALLER redacts an
+// visible. Mirrors getIdentityPii; the CALLER redacts an
 // absent name rather than leaking the id.
 export async function getServiceFacet(
     _ctx: RequestContext,
@@ -184,7 +184,7 @@ export async function getServiceFacet(
 export async function deleteIdentityPii(
     ctx: RequestContext,
     id: Id,
-    current: MemberPii,
+    current: IdentityPii,
 ): Promise<void> {
     await ctx.DELETE(
         `identities/${id}/pii`,

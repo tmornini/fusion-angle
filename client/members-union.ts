@@ -1,6 +1,7 @@
 import type {
     HumanMember,
     MemberId,
+    MemberPii,
     Member,
     MembershipEntity,
     MembershipReadEntity,
@@ -17,7 +18,7 @@ import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import {
     acceptedMemberships,
-    getSeatedHumanMembers,
+    buildHumanMemberMap,
     isHumanSeat,
     requireOrganization,
 } from './members.ts';
@@ -63,8 +64,8 @@ export async function getMembers(
                     + '/services/',
             ).then(parts => parts.map((m) => m.body().toValue())),
     ]);
-    const humans = await getSeatedHumanMembers(
-        ctx, memberships.filter(isHumanSeat),
+    const humans = buildHumanMemberMap(
+        memberships.filter(isHumanSeat),
     );
     const ais = buildAIAgentMap(agents, memberships);
     const serviceMembers = buildServiceMembers(
@@ -129,44 +130,40 @@ export async function getMemberMap(
 
 export const MEMBER_WITHOUT_PII_NAME = 'Member without PII';
 
-// A seat reads by the name the roster joined to it, which
-// it serves to any member. It joins none where no name is
-// on record: PII never written, removed, or held with an
-// empty name.
+// The one name a member reads by: their member PII's name,
+// or Member without PII where the seat holds none, or one
+// with an empty name.
+export function memberPiiName(pii: MemberPii): string {
+    return pii.present && pii.name !== ''
+        ? pii.name
+        : MEMBER_WITHOUT_PII_NAME;
+}
+
+// A seat reads by the member PII the roster joined to it.
 export function membershipReadName(
     membership: MembershipReadEntity,
 ): string {
-    return membership.invitee_name === undefined
-        ? MEMBER_WITHOUT_PII_NAME
-        : membership.invitee_name;
+    const { pii } = membership;
+    return memberPiiName(
+        pii === undefined
+            ? { present: false }
+            : { present: true, ...pii },
+    );
 }
 
-// A person reads by their PII's name where this reader may
-// read it, else as their seat reads.
 export function humanMemberName(member: HumanMember): string {
-    const pii = member.pii();
-    return pii.deleted
-        ? membershipReadName(member.membership.body().toValue())
-        : pii.name;
+    return memberPiiName(member.pii());
 }
 
-// A person's address is their PII's where this reader may
-// read it, else the one the roster joined to their seat,
-// else none. An empty PII address is none, as the roster
-// joins no empty one.
+// A person's address is their member PII's, else none. An
+// empty address is none.
 export function humanMemberEmail(
     member: HumanMember,
 ): { present: true; address: string } | { present: false } {
     const pii = member.pii();
-    if (!pii.deleted) {
-        return pii.email === ''
-            ? { present: false }
-            : { present: true, address: pii.email };
-    }
-    const membership = member.membership.body().toValue();
-    return membership.invitee_email === undefined
-        ? { present: false }
-        : { present: true, address: membership.invitee_email };
+    return pii.present && pii.email !== ''
+        ? { present: true, address: pii.email }
+        : { present: false };
 }
 
 export function memberName(

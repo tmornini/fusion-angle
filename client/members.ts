@@ -4,8 +4,8 @@ import type {
     MemberEntity,
     MembershipProfileEntity,
     MembershipProfile,
-    IdentityPiiEntity,
     MemberPii,
+    MemberPiiBody,
     MembershipEntity,
     MembershipReadEntity,
     SeatedMember,
@@ -23,7 +23,6 @@ import type { HttpMessage } from
 import { byAtThenIdAscending } from '../shared/identifier.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
-import { getMemberPii } from './identities.ts';
 import {
     notifyAIMemberChanges,
     notifyHumanMemberChanges,
@@ -87,6 +86,13 @@ function membershipProfileItem(
     return membershipItem(ctx, identityId) + '/profile';
 }
 
+function memberPiiItem(
+    ctx: RequestContext,
+    identityId: string,
+): string {
+    return membershipItem(ctx, identityId) + '/pii';
+}
+
 function byAtThenIdentity(
     a: HttpMessage<MembershipEntity>,
     b: HttpMessage<MembershipEntity>,
@@ -105,17 +111,20 @@ export function seatedHumanParent(
     return { id, type: 'human' };
 }
 
-// The roster serves in write order; the members page and
-// the palette's featured six read memberships in grant
-// order: at, then identity. Each profile is the one the
-// roster joined; a seat it joined none to reads absent.
+// The human seats as members. The roster serves in write
+// order; the members page and the palette's featured six
+// read memberships in grant order: at, then identity. Each
+// profile and each member PII is the one the roster joined;
+// a seat it joined none to reads absent. Every roster
+// (members, designer, workbox, ideas) names its people
+// through this, and sends no PII request.
 export function buildHumanMemberMap(
     memberships: readonly HttpMessage<MembershipReadEntity>[],
 ): Map<MemberId, HumanMember> {
     const map = new Map<MemberId, HumanMember>();
     const granted = memberships.toSorted(byAtThenIdentity);
     for (const membership of granted) {
-        const { identity_id: identityId, profile } =
+        const { identity_id: identityId, profile, pii } =
             membership.body().toValue();
         map.set(
             identityId,
@@ -124,7 +133,9 @@ export function buildHumanMemberMap(
                 profile === undefined
                     ? { present: false }
                     : { present: true, ...profile },
-                { deleted: true },
+                pii === undefined
+                    ? { present: false }
+                    : { present: true, ...pii },
                 membership,
             ),
         );
@@ -141,46 +152,13 @@ export function isHumanSeat(
     return seat.body().toValue().identity_kind === 'person';
 }
 
-// The human seats as members, in grant order, each with its
-// PII: read where the seat's read says it is held, and
-// absent, never asked for, where it says it is not. Every
-// roster (members, designer, workbox, ideas) names its
-// people through this.
-export async function getSeatedHumanMembers(
-    ctx: RequestContext,
-    seats: readonly HttpMessage<MembershipReadEntity>[],
-): Promise<Map<MemberId, HumanMember>> {
-    const pii = new Map(await Promise.all(seats.map(
-        async (seat) => {
-            const { identity_id: id, identity_pii: presence } =
-                seat.body().toValue();
-            return [
-                id, await getMemberPii(ctx, id, presence),
-            ] as const;
-        },
-    )));
-    return new Map([...buildHumanMemberMap(seats)].map(
-        ([id, member]) => [
-            id,
-            new HumanMember(
-                seatedHumanParent(id),
-                member.profile(),
-                pii.get(id)!,
-                member.membership,
-            ),
-        ],
-    ));
-}
-
 export async function getHumanMemberMap(
     ctx: RequestContext,
 ): Promise<Map<MemberId, HumanMember>> {
     const memberships = await ctx.GETCollection<
         MembershipReadEntity
     >(acceptedMemberships(ctx));
-    return getSeatedHumanMembers(
-        ctx, memberships.filter(isHumanSeat),
-    );
+    return buildHumanMemberMap(memberships.filter(isHumanSeat));
 }
 
 export async function getCurrentHumanMember(
@@ -237,11 +215,45 @@ async function getMembershipProfile(
     return { profile: { present: true, ...profile }, latch: [read] };
 }
 
-// A human member's detail, with the latch its profile save
-// sends.
+// A seat's member PII with the latch a save over it sends:
+// the read it came from, or a create where the read found
+// none, never written (404) or removed (410).
+type HeldMemberPii = {
+    readonly pii: MemberPii;
+    readonly latch: Latch;
+};
+
+async function getSeatMemberPii(
+    ctx: RequestContext,
+    identityId: Id,
+): Promise<HeldMemberPii> {
+    let read: HttpMessage<MemberPiiBody>;
+    try {
+        read = await ctx.GET<MemberPiiBody>(
+            memberPiiItem(ctx, identityId),
+        );
+    } catch (err) {
+        if (
+            err instanceof RequestError
+            && (err.status === HTTP_NOT_FOUND
+                || err.status === HTTP_GONE)
+        ) {
+            return { pii: { present: false }, latch: 'creates' };
+        }
+        throw err;
+    }
+    return {
+        pii: { present: true, ...read.body().toValue() },
+        latch: [read],
+    };
+}
+
+// A human member's detail, with the latches its profile
+// save and its member PII save send.
 export type HumanMemberDetail = {
     readonly member: HumanMember;
     readonly profileLatch: Latch;
+    readonly piiLatch: Latch;
 };
 
 export async function getHumanMember(
@@ -266,18 +278,19 @@ export async function getHumanMember(
     if (body.state !== 'accepted' || !isHumanSeat(membership)) {
         return null;
     }
-    const [held, pii] = await Promise.all([
+    const [held, heldPii] = await Promise.all([
         getMembershipProfile(ctx, id),
-        getMemberPii(ctx, id, body.identity_pii),
+        getSeatMemberPii(ctx, id),
     ]);
     return {
         member: new HumanMember(
             seatedHumanParent(id),
             held.profile,
-            pii,
+            heldPii.pii,
             membership,
         ),
         profileLatch: held.latch,
+        piiLatch: heldPii.latch,
     };
 }
 
@@ -302,26 +315,23 @@ export async function putMembershipProfile(
     return saved;
 }
 
-// A PII save latches the held PII, and goes unlatched when
-// the member had none (a singleton's first write). The
-// address is frozen at the PII PUT, so the save sends back
-// the address it holds, or '' where it holds none; no caller
-// can name another.
+// A member PII save on the organization's door sends the
+// latch of the read, or of the save, it was formed from:
+// the head it replaces, or a create where the read found
+// none. It answers the head it landed, which the next save
+// from the same page latches.
 export async function putMemberPii(
     ctx: RequestContext,
     id: string,
     pii: {
-        readonly current: MemberPii;
-        readonly body: Omit<IdentityPiiEntity, 'id' | 'email'>;
+        readonly latch: Latch;
+        readonly body: MemberPiiBody;
     },
-): Promise<HttpMessage<IdentityPiiEntity>> {
-    const saved = await ctx.PUT<IdentityPiiEntity>(
-        `identities/${id}/pii`,
-        {
-            ...pii.body,
-            email: pii.current.deleted ? '' : pii.current.email,
-        },
-        pii.current.deleted ? undefined : [pii.current.message],
+): Promise<HttpMessage<MemberPiiBody>> {
+    const saved = await ctx.PUT<MemberPiiBody>(
+        memberPiiItem(ctx, id),
+        { ...pii.body },
+        pii.latch,
     );
     notifyHumanMemberChanges();
     return saved;

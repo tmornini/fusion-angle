@@ -28,6 +28,7 @@ const UNTOUCHED = {
     department: PROFILE.department,
     strengths: [...PROFILE.strengths],
     name: 'Sarah Chen',
+    email: 'hw_1@example.com',
     phone: '',
     bio: '',
 };
@@ -35,6 +36,15 @@ const UNTOUCHED = {
 Deno.test('an untouched form changes no field', () => {
     assertEquals(
         changedFields(UNTOUCHED, MEMBER), { profile: [], contact: [] },
+    );
+});
+
+Deno.test('an address change alone is a contact change', () => {
+    assertEquals(
+        changedFields(
+            { ...UNTOUCHED, email: 'sarah@example.com' }, MEMBER,
+        ),
+        { profile: [], contact: ['email'] },
     );
 });
 
@@ -57,11 +67,11 @@ Deno.test('each changed field is named in its own document', () => {
 Deno.test('a member with neither document is held as blank', () => {
     const bare = new HumanMember(
         { id: MEMBER.idForLink(), type: 'human' },
-        { present: false }, { deleted: true }, MEMBER.membership,
+        { present: false }, { present: false }, MEMBER.membership,
     );
     const blank = {
         title: '', department: '', strengths: [],
-        name: '', phone: '', bio: '',
+        name: '', email: '', phone: '', bio: '',
     };
     assertEquals(
         changedFields(blank, bare), { profile: [], contact: [] },

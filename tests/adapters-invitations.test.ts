@@ -91,10 +91,15 @@ import {
     membershipOfHead,
     organizationMembershipHeads,
 } from '../api/memberships.ts';
-import { ACCEPT_PII } from './membership-fixtures.ts';
+import {
+    ACCEPT_PII,
+    landMemberPii,
+    landMemberPiiRemoval,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import { framedRequest } from './http-fixtures.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 
@@ -103,6 +108,8 @@ const PAST_EXPIRES = '2026-01-02T00:00:00.000000Z';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const TONY = 'XXZruirZyAOoRpNxaDnpSA';
+// His identity PII is named 'Tony'; his seats' member PII is not.
+const TONY_MEMBER_NAME = 'Tony E. Stark';
 
 async function invitationOf(
     db: DbAdapter,
@@ -195,6 +202,15 @@ async function seedRows(
     }
     await seedPerson(db, 'XXZruirZyAOoRpNxaDnpSA', 'Tony'
         , 'demo@example.com');
+    for (const organization of ['AjdvjuECVZEgZoFajaIEkg'
+        , 'BBjWJsjYIDkTRKIIPrzWRw']) {
+        await landMemberPii(db, organization, TONY, {
+            name: TONY_MEMBER_NAME,
+            email: 'demo@example.com',
+            phone: '',
+            bio: '',
+        });
+    }
     await seedPerson(db, 'toccYYkLEABmlbpHJalgtQ', 'Sarah', 'sarah@x.com');
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg'
@@ -232,14 +248,11 @@ async function seedRecorded(): Promise<{
 }
 
 // identities stays a raw put — no GET /identities (or
-// /identities/:id) reads it anywhere in this file. identityPii
-// DOES feed a flip: getSentInvitations reads invitee_email and
-// getInvitationInviter the inviter's name from the person's
-// PII pairs (api/invitations-domain.ts), the first derived
-// from their history and the second served from the head
-// pair, so this facet forms its pair below-facade (finding
-// 18's fixture budget) via the SAME exported op the live PUT
-// identities/:id/pii route uses.
+// /identities/:id) reads it anywhere in this file. This facet
+// forms its pair below-facade (finding 18's fixture budget)
+// via the SAME exported op the live PUT identities/:id/pii
+// route uses. getInvitationInviter and getSentInvitations
+// read the seat's member PII, not this.
 async function seedPerson(
     db: DbAdapter,
     id: string,
@@ -660,7 +673,7 @@ Deno.test('the invitee reads who invites them',
     const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
     const message = await getInvitationInviter(sarah, inv.id);
     assertEquals(
-        message.body().toValue(), { id: TONY, name: 'Tony' },
+        message.body().toValue(), { id: TONY, name: TONY_MEMBER_NAME },
     );
 }));
 
@@ -670,7 +683,19 @@ Deno.test('an inviter\'s removed details throw 410',
     const tony = await ctxOn(db, TONY, WAYNE);
     await postInvitation(tony, 'sarah@x.com');
     const inv = await invitationOf(db, WAYNE, SARAH);
-    await eraseIdentityPii(db, TONY, WAYNE, TONY);
+    const removed = await handleRequest(db, framedRequest(
+        'http://localhost/organizations/' + WAYNE + '/invitations/'
+            + membershipNameOf(WAYNE, TONY) + '/pii',
+        {
+            method: 'DELETE',
+            headers: {
+                'Authorization': 'Bearer '
+                    + await organizationToken(TONY, WAYNE),
+                'operation-id': generateIdentifier(),
+            },
+        },
+    ));
+    assertStrictEquals(removed.status, 204);
     const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
     const err = await assertRejects(
         async () => getInvitationInviter(sarah, inv.id),
@@ -1082,7 +1107,9 @@ Deno.test(
     assertStrictEquals(parts.length, 1);
 }));
 
-Deno.test('the sent view omits the email when PII is deleted',
+Deno.test(
+    'the sent view keeps the typed address when identity PII is'
+    + ' erased',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1090,12 +1117,32 @@ Deno.test('the sent view omits the email when PII is deleted',
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'sarah@x.com');
     // Sarah is pending in Wayne, so Tony is not her
-    // co-member. She erases her own PII.
+    // co-member. She erases her own PII; the seat's
+    // document is the invitation's, which the erase leaves.
     await eraseIdentityPii(db, 'toccYYkLEABmlbpHJalgtQ'
         , 'BBjWJsjYIDkTRKIIPrzWRw', 'toccYYkLEABmlbpHJalgtQ');
     const sent = await getSentInvitations(tony, 'pending');
     assertStrictEquals(sent.length, 1);
-    assert(!('inviteeEmail' in sent[0]!));
+    assertStrictEquals(sent[0]!.inviteeEmail, 'sarah@x.com');
+}));
+
+Deno.test(
+    'the sent view omits the address of a revoked seat whose'
+    + ' member PII was removed',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { db } = await ctxFor(TONY, WAYNE);
+    const tony = await ctxOn(db, TONY, WAYNE);
+    await postInvitation(tony, 'sarah@x.com');
+    const [pending] = await getSentInvitations(tony, 'pending');
+    assert(pending !== undefined);
+    await postInvitationRevocation(tony, pending);
+    const revoked = await getSentInvitations(tony, 'revoked');
+    assertStrictEquals(revoked.length, 1);
+    assertStrictEquals(revoked[0]!.inviteeEmail, 'sarah@x.com');
+    await landMemberPiiRemoval(db, WAYNE, SARAH);
+    const removed = await getSentInvitations(tony, 'revoked');
+    assertStrictEquals(removed.length, 1);
+    assertStrictEquals('inviteeEmail' in removed[0]!, false);
 }));
 
 // Caller-minted ids + at (T11)
@@ -1704,9 +1751,10 @@ Deno.test('a membership write notifies both channels',
         assertStrictEquals(invitations, 0);
         assertStrictEquals(humans, 1);
         await putMemberPii(ctx, id, {
-            current: detail.member.pii(),
+            latch: detail.piiLatch,
             body: {
                 name: 'Renamed Member',
+                email: '',
                 phone: '',
                 bio: '',
             },

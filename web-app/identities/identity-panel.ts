@@ -33,7 +33,7 @@ import {
 import { sessionContext } from '../app/client.ts';
 import {
     Identity,
-    type MemberPii,
+    type IdentityPii,
 } from '../../shared/types.ts';
 import {
     IdentityDetailPresenter,
@@ -60,7 +60,7 @@ function requirePanel(): HTMLElement {
 
 interface LoadedIdentity {
     identity: Identity;
-    pii: MemberPii;
+    pii: IdentityPii;
     service: ServiceFacet;
     registration: ClientRegistration;
 }

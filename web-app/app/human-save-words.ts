@@ -13,13 +13,14 @@ import {
 } from '../../shared/http-errors.ts';
 
 // A person's form saves as two documents: the profile this
-// organization keeps, then the contact details every
-// organization shares. One can land without the other.
+// organization keeps, then the contact details of the
+// seat's member PII, which this organization's members
+// read. One can land without the other.
 
-type Patch = Omit<HumanMemberDraft, 'email'>;
+type Patch = HumanMemberDraft;
 
 const PROFILE_FIELDS = ['title', 'department', 'strengths'] as const;
-const CONTACT_FIELDS = ['name', 'phone', 'bio'] as const;
+const CONTACT_FIELDS = ['name', 'email', 'phone', 'bio'] as const;
 
 // The fields of each document that a save changes, by the
 // name the form gives them.
@@ -41,9 +42,10 @@ export function changedFields(
         title: profile.present ? profile.title : '',
         department: profile.present ? profile.department : '',
         strengths: profile.present ? profile.strengths : [],
-        name: pii.deleted ? '' : pii.name,
-        phone: pii.deleted ? '' : pii.phone,
-        bio: pii.deleted ? '' : pii.bio,
+        name: pii.present ? pii.name : '',
+        email: pii.present ? pii.email : '',
+        phone: pii.present ? pii.phone : '',
+        bio: pii.present ? pii.bio : '',
     };
     const changed = (field: keyof Patch): boolean =>
         String(patch[field]) !== String(held[field]);

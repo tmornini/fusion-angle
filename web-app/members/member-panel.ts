@@ -84,27 +84,30 @@ import {
     ServiceMember,
     type AIAgentEntity,
     type MemberId,
+    type MemberPiiBody,
     type MembershipProfileEntity,
     type ServiceEntity,
 } from '../../shared/types.ts';
 import type { HttpMessage } from
     '../../shared/http-message/http-message.ts';
 
-// A human member holds the latch its profile save sends:
-// the read it was formed from, or the head the page's own
-// save last landed.
+// A human member holds the latches its profile save and its
+// member PII save send: each the read it was formed from, or
+// the head the page's own save last landed.
 type HumanState =
     | {
         kind: 'reading';
         variant: 'human';
         member: HumanMember;
         profileLatch: Latch;
+        piiLatch: Latch;
     }
     | {
         kind: 'editing';
         variant: 'human';
         member: HumanMember;
         profileLatch: Latch;
+        piiLatch: Latch;
         draft: HumanMemberDraftFields;
     };
 
@@ -397,6 +400,7 @@ export function reduceSave(
             variant: 'human',
             member: fresh.member,
             profileLatch: fresh.profileLatch,
+            piiLatch: fresh.piiLatch,
         };
     }
     if (fresh.kind === 'ai') {
@@ -444,6 +448,27 @@ export function reduceProfileSave(
             current.member.membership,
         ),
         profileLatch: [saved],
+    };
+}
+
+// A member PII save that landed, the twin of a profile
+// save: the page holds the head it wrote, in either mode,
+// so the next save replaces that head and Cancel shows what
+// is stored. The draft stays.
+export function reduceMemberPiiSave(
+    current: PageState,
+    saved: HttpMessage<MemberPiiBody>,
+): PageState {
+    if (current.variant !== 'human') return current;
+    return {
+        ...current,
+        member: new HumanMember(
+            seatedHumanParent(current.member.idForLink()),
+            current.member.profile(),
+            { present: true, ...saved.body().toValue() },
+            current.member.membership,
+        ),
+        piiLatch: [saved],
     };
 }
 
@@ -637,6 +662,7 @@ function beginEdit(): void {
             variant: 'human',
             member: state.member,
             profileLatch: state.profileLatch,
+            piiLatch: state.piiLatch,
             draft: humanMemberDraftFromMember(
                 state.member,
             ),
@@ -783,7 +809,7 @@ async function saveHumanMember(
         humanMemberPatchFromDraft(s.draft),
     );
     const {
-        name, phone, bio, ...detailPatch
+        name, email, phone, bio, ...detailPatch
     } = patch;
     const changed = changedFields(patch, s.member);
     let saved;
@@ -813,10 +839,11 @@ async function saveHumanMember(
     }
     // A save that changes none of them sends one write.
     if (changed.contact.length > 0) {
+        let savedPii;
         try {
-            await putMemberPii(ctx, memberId, {
-                current: s.member.pii(),
-                body: { name, phone, bio },
+            savedPii = await putMemberPii(ctx, memberId, {
+                latch: s.piiLatch,
+                body: { name, email, phone, bio },
             });
         } catch (err) {
             reportSaveFault(
@@ -824,6 +851,16 @@ async function saveHumanMember(
                 contactFailedWords(changed, err),
             );
             return;
+        }
+        // The page holds this head too before the reload:
+        // a reload that fails leaves a retry its own head
+        // to replace.
+        if (pageContainer === container) {
+            if (state === null) {
+                throw new Error('state not initialized');
+            }
+            state = reduceMemberPiiSave(state, savedPii);
+            if (state.kind === 'reading') rerender();
         }
     }
     showToast('Member saved', 'success');

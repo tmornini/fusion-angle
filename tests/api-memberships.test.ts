@@ -491,8 +491,9 @@ Deno.test('an admin pending PUT on a declined head'
         {
             ...expected(invitee.id, 'declined', declineAt),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: invitee.email,
+            pii: {
+                name: '', email: invitee.email, phone: '', bio: '',
+            },
         },
     );
 });
@@ -1391,7 +1392,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, pendingParts,
-        await membershipJoinReader(db, pendingParts, 'joined'),
+        await membershipJoinReader(db, pendingParts),
     );
     assertEquals(
         pendingParts.map(
@@ -1408,7 +1409,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, acceptedParts,
-        await membershipJoinReader(db, acceptedParts, 'joined'),
+        await membershipJoinReader(db, acceptedParts),
     );
     assertEquals(
         acceptedParts.map(
@@ -1641,9 +1642,10 @@ Deno.test('a member reads accepted and removed, and a'
                 '2026-04-01T00:00:01.000000Z',
             ),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: pending.email,
             latest_delivery: await soleDeliveryOf(db, pendingName),
+            pii: {
+                name: '', email: pending.email, phone: '', bio: '',
+            },
         },
     );
 });
@@ -1693,9 +1695,10 @@ Deno.test('re-invite after decline is one pending document'
         {
             ...expected(invitee.id, 'pending', at),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: invitee.email,
             latest_delivery: latest,
+            pii: {
+                name: '', email: invitee.email, phone: '', bio: '',
+            },
         },
     ]);
     const identityView = await partBodiesOf<

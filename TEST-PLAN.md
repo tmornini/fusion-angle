@@ -1039,7 +1039,7 @@ the second organization.
        Strategic Planning, Stakeholder Management,
        Agile Methods);
        exploratory — the Phone/Bio edit (a separate
-       `PUT identities/:id/pii` this test never calls)
+       member PII PUT this test never calls)
 - [ ] **AA9a** From "Ops Assistant" (AA7a)'s member
   detail, click Edit, change Description and Skill
   Focus, and pick a different Model from the pulldown
@@ -1723,11 +1723,12 @@ Flows tab; open the tab a case reads.
   Pin: tests/human-save-words.test.ts 'each changed field
        is named in its own document' (decides an edited
        phone is a contact change, which alone sends the
-       PII PUT);
+       member PII PUT);
        tests/browser/member-address.test.ts 'an
-       organization admin sees a co-member address as
-       text and a name save keeps it' (decides a save
-       keeps the address); exploratory — the live
+       organization admin edits a co-member's address, and
+       the save lands in member PII' (decides that a save
+       lands the address in the seat's member PII);
+       exploratory — the live
        navigate-away/return cycle
 - [ ] **AA42** Edit organization: click the page-level
   Edit button, change Domain in the overview card.
@@ -1956,7 +1957,7 @@ Flows tab; open the tab a case reads.
 
 ### Zero-membership landing (org gate)
 
-> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `seed-data+riley.okafor@fusionangle.com` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. The member panel's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending for the rest of the walk (V8). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
+> Setup for B25–B29: these exercise the boot/login org gate that lands a ZERO-membership identity on its pending invitations (accepting one grants the first membership and unblocks every org-scoped route). The mock seed provides that identity: Riley Okafor, `seed-data+riley.okafor@fusionangle.com` — login-capable (its `username<TAB>password` line prints on crank stdout with the other demo sign-ins), holder of ZERO membership rows, with one seeded PENDING invitation from Stark Industries. Sign in as Riley with the stdout credentials to enter the zero-membership state. The member panel's Remove, `postMembershipRemoval`, puts an accepted membership to `removed` but not the last accepted admin, so a zero-membership identity can also be MADE: remove a seeded member's accepted membership, then sign in as them. Do NOT accept (or decline) the pending invitation while B25–B29 are in flight — accepting grants the first membership and breaks B26/B29 on the same pass — and leave it pending until G52 (V8, V13, and V14 need it pending). `getOrganizations` is fenced to the derived membership ledger, so an identity that truly reaches no org lands here regardless of how it got there.
 
 - [ ] **B25** From the zero-membership state (Riley Okafor before B28; Marcus Johnson after it — either drives the same gate), click "Sign out", then sign in again with that member's credentials. PASS: the `refresh_token` cookie is cleared (`Set-Cookie` `Max-Age=0`) — sign-out is not org-fenced; a zero-membership identity must still revoke. Lands directly on `invitations/index.html` — NOT the `?return=` target and NOT the dashboard "Something went wrong" card; no flash of the dashboard shell (the auth-page short-circuit decides before the first navigation). Sidebar renders the member chip from token claims with NO org switcher. Navigating Back after sign-out does not boot into the account.
   Pin: tests/api-identity-token-revocations-self.test.ts
@@ -6499,13 +6500,9 @@ FSM, unlike `flows/detail`).
 
 > **Session role.** G11–G14 and V* Invite cases run as
 > an **org admin** (Tony Stark after mock seed). The
-> Members list fills names and addresses via
-> `getSeatedHumanMembers` —
-> nested `GET identities/:id/pii` (self or organization admin) for
-> each seat whose read joins `identity_pii: 'held'`, and the
-> `invitee_name` and `invitee_email` the roster joins where
-> that read is refused (`humanMemberName`,
-> `humanMemberEmail`) — and
+> Members list names and addresses each seat from the
+> `pii` the roster joins (`humanMemberName`,
+> `humanMemberEmail`), with no PII request, and
 > reads each seat's title and department from the
 > `profile` the roster joins. A
 > non-admin Ideas list must paint without
@@ -6583,10 +6580,12 @@ FSM, unlike `flows/detail`).
 - [ ] **G13** Type in the search input. PASS: filters the
   list in real-time — the members QUERY matches each word
   as a substring or within its typo tolerance (one edit
-  up to four letters, two beyond) — humans on name,
-  email, and (for an organization admin) title and
-  department; AI members on name, description, skill
-  focus, and model id; services on name and description.
+  up to four letters, two beyond) — humans on their
+  member PII's name and address (a plain member matches
+  no pending-era address) and on title and department
+  (every reader's join carries the profile); AI members
+  on name, description, skill focus, and model id;
+  services on name and description.
   A near word matches: "OpenAI" finds Grok 4.3 through
   "open-ended". Click the
   Humans filter chip. PASS: only the YOU and HUMANS
@@ -6596,9 +6595,9 @@ FSM, unlike `flows/detail`).
   PASS: only the AIs group is visible. Click Services.
   PASS: only the SERVICES group is visible. Click All.
   PASS: all four groups return.
-  Pin: tests/presenter-members.test.ts 'search filter
-       applies to all three sections' (decides a search
-       term narrows YOU/HUMANS/AIs alike);
+  Pin: tests/presenter-members.test.ts 'a matched search
+       filters and orders all three sections' (decides a
+       search term narrows YOU/HUMANS/AIs alike);
        tests/presenter-members.test.ts 'kind=human filter
        hides AIs but keeps YOU';
        tests/presenter-members.test.ts 'kind=ai filter
@@ -7020,9 +7019,9 @@ FSM, unlike `flows/detail`).
   Pending, Declined, and Revoked, one `aria-pressed`.
   Pending is pressed on load. The list (`#sent-
   invitations-list`) shows one row per invitation in
-  that state — the invitee's address and no name (the
-  invitations view joins none), the absence marker
-  (`—`) when the PII is removed, an "Invited {calendar
+  that state — the invitee's address, `pii.email`, and
+  no name (the view's `pii` holds an empty name), an
+  "Invited {calendar
   date}" sub-line that adds " · expires in N days" on a
   pending row, on a pending row a delivery line (V12),
   a state badge, and, on a pending row, Resend and
@@ -7074,7 +7073,8 @@ FSM, unlike `flows/detail`).
        tests/invitation-surfaces.test.ts 'every surface an
        organization admin reads says the same of a new
        address as of a person with a password' (decides
-       the views join no name);
+       the views join the pending-era document, whose
+       name is empty);
        tests/presenter-invitation-list.test.ts 'an
        expired sent pending invitation does not
        show';
@@ -7358,8 +7358,10 @@ FSM, unlike `flows/detail`).
   mode shows avatar (initials), name,
   title • department subtitle, Personal Information card
   (Name, Email, Phone, Title, Department,
-  Bio; the address is read-only text, `—` where there is
-  none), and Strengths card.
+  Bio, read from the seat's member PII on
+  `organizations/:id/invitations/:membership-id/pii`
+  beside its profile; `—` where a field is empty), and
+  Strengths card.
   Pin: tests/presenter-member-detail.test.ts
        'HumanMemberDetailPresenter renders the name,
        title, department, and personal-info card'
@@ -7372,9 +7374,9 @@ FSM, unlike `flows/detail`).
        the title field
 - [ ] **G20** Click Edit. PASS: header swaps Edit for
   Cancel/Save; Personal Information card switches to
-  inputs (Name text, Phone text, Title text, Department
-  select, Bio textarea); Email stays read-only text
-  and shows `—` where the person holds no address;
+  inputs (Name text, Email email, Phone text, Title text,
+  Department select, Bio textarea); Email holds the
+  seat's address, empty where the seat holds none;
   Strengths card switches to a tag picker. The Department
   select opens with "(none)", where the member holds no
   department (Jordan Rivera from AA5), and a save
@@ -7392,18 +7394,18 @@ FSM, unlike `flows/detail`).
        renders and no State field/select or "Active"
        option appears);
        tests/browser/member-address.test.ts 'an
-       organization admin sees a co-member address as
-       text and a name save keeps it' and 'a member whose
-       PII holds no address shows none and saves with an
-       empty address' (decide the address is text in
-       edit mode, `—` where there is none, and that a
-       save never changes it);
+       organization admin edits a co-member's address, and
+       the save lands in member PII' and 'a member whose
+       member PII holds no address saves one' (decide
+       that Email is an input holding the seat's address,
+       empty where there is none, and that a save sends
+       it);
        tests/browser/member-strengths.test.ts 'chip
        toggles persist on save and reload (AA9)'
        (decides Edit swaps the Strengths card for the
        `[data-strength]` tag picker and Save returns it
        to read mode); exploratory — the live header
-       Edit→Cancel/Save swap and the five Personal
+       Edit→Cancel/Save swap and the six Personal
        Information input types
 - [ ] **G21** On any **seeded** human member's row (not
   Jordan Rivera — AA5's invitation writes no profile,
@@ -7415,7 +7417,9 @@ FSM, unlike `flows/detail`).
   the edits. Reload; all edits persist. The save is a
   `PUT organizations/:id/invitations/:membership-id/
   profile`, latched on the `If-Match` of the read it was
-  formed from.
+  formed from; the Phone and Bio land in a `PUT
+  organizations/:id/invitations/:membership-id/pii`, the
+  seat's member PII.
   Pin: tests/api-membership-profile.test.ts 'a PUT with
        If-Match replaces the profile' (decides a save
        latched on the held head replaces the profile's
@@ -7425,9 +7429,8 @@ FSM, unlike `flows/detail`).
        (decides toggling one strength off and another on
        in one save persists across a reload);
        exploratory — the live toast, read-mode return,
-       the Phone/Bio edit (a separate
-       `PUT identities/:id/pii` these tests never
-       call), and reload persistence
+       the Phone/Bio edit (a separate member PII PUT
+       these tests never call), and reload persistence
 - [ ] **G21a** At Stark, as Tony Stark (the seeded
   organization admin, who holds a seat at Stark and a
   second at Wayne): open his own member panel, click
@@ -7477,16 +7480,15 @@ FSM, unlike `flows/detail`).
 - [ ] **G50** A plain member reads a co-member. Sign in
   as Sarah Chen and open Members. PASS: rows show title
   badges and departments. Open Jessica Park's row.
-  PASS: the panel shows the person's name, email, title,
-  department, and strengths; no Phone and no Bio field;
-  no Edit, no Remove.
+  PASS: the panel shows the person's name, email,
+  phone, title, department, bio, and strengths; no Edit,
+  no Remove.
   Pin: tests/browser/membership-profile.test.ts 'a
        plain member opens a co-member and themselves';
        tests/presenter-member-detail.test.ts 'a plain
        member's panel offers no Edit and no Remove; an
-       organization admin's offers both' and 'a plain
-       member's panel draws no Phone and no Bio for a
-       co-member'
+       organization admin's offers both' and 'every
+       reader's panel draws a member's Phone and Bio'
 - [ ] **G51** A plain member reads themselves. Still as
   Sarah Chen, open her own row. PASS: her email, phone,
   and bio show; no Edit, no Remove. Open the palette
@@ -7499,15 +7501,44 @@ FSM, unlike `flows/detail`).
        tests/command-palette-search.test.ts
        'membershipToSearchItem shows a matched member's
        title and department'
+- [ ] **G52** Sign in as Riley Okafor; open Invitations,
+  click Accept, type a name of their own, and click
+  Accept invitation. Then sign in as Tony Stark and open
+  Members. PASS: Members lists Riley by it.
+  Pin: tests/api-invitation-accept-pii.test.ts 'the
+       accepted details are stored in the seat's member
+       PII and in no other response'
+- [ ] **G53** As Tony Stark, open Members at Stark
+  Industries, then at Wayne Enterprises, and open Tony at
+  each. PASS: the phones differ.
+  Pin: tests/adapters-members.test.ts 'getHumanMember
+       reads the session organization's member PII'
+- [ ] **G54** As Tony, edit Lisa Wang's Email on Members
+  and save. PASS: the row and the panel show the new
+  address; Identities shows the old one.
+  Pin: tests/browser/member-address.test.ts 'an
+       organization admin edits a co-member's address, and
+       the save lands in member PII'
+- [ ] **G55** Lisa removes her own details on her
+  door (a request; no page offers it). PASS: Members
+  reads "Member without PII". Tony opens her Edit form,
+  finds four empty fields, types a name, and saves.
+  PASS: Members names her by it.
+  Pin: tests/browser/member-address.test.ts 'a member who
+       removed their details opens empty, and a save lands
+       and names them'; tests/api-member-pii-own.test.ts
+       'an organization admin's PUT over a member's own
+       removal lands, and the member may remove again'
 
 ### Member panel — AI (`members/index.html?id=<ai_*>`)
 
 - [ ] **G24** Be signed in as Tony Stark
   (`seed-data+tony.stark@fusionangle.com`); sign in again
-  if the session is another's, since G51 ran as Sarah
-  Chen. From `members/index.html`, click any AI
-  member's row. PASS: the panel holds that AI. Read
-  mode shows the AI Member card (Name, Model as
+  if the session is another's: G52 signs in as Riley
+  Okafor, and G55 sends a request as Lisa Wang. From
+  `members/index.html`, click any AI member's row. PASS:
+  the panel holds that AI. Read mode shows the AI Member
+  card (Name, Model as
   "{name} — {provider}", Description, Skill Focus), a
   link to the AI's identity, and a Remove button; there
   is no Auth Token section.
@@ -7648,10 +7679,13 @@ FSM, unlike `flows/detail`).
   derived reads and login show none. Then load
   Identities, Members, Ideas, and Workbox, open Jessica
   Park on Identities and on Members, and open the
-  command palette: no request on any of them answers
-  410, since each read that names her says her PII is
-  `absent` (`pii` on an identity, `identity_pii` on a
-  seat) and no page asks for it. Cancel/Escape
+  command palette. PASS: Members at Stark Industries
+  still names Jessica Park, by her seat's member PII,
+  which the erasure leaves as it was; no request on any
+  of them answers 410, since no seat joins presence, and
+  Identities alone asks for an identity's PII, only
+  where its read says it is held (`pii` on an identity).
+  Cancel/Escape
   (`data-dialog-cancel="confirm-remove"`) leaves the PII
   unchanged. Source: `web-app/identities/identity-panel.ts`
   (`performRemove` → `deleteIdentityPii`). Drive the
@@ -7660,14 +7694,20 @@ FSM, unlike `flows/detail`).
   Pin: tests/api-identities.test.ts 'deleting pii on
        the subtree leaves the identity' (decides the PII
        read answers 410 while the identity survives);
-       tests/api-pii-tombstone.test.ts 'a removed PII
-       reads absent on its identity and its seat, and
-       held PII reads held' (decides the joined
-       presence); tests/browser/removed-pii.test.ts 'no
+       tests/api-pii-tombstone.test.ts 'a removed
+       identity PII reads absent on its identity, held PII
+       reads held, and the roster still names its person'
+       (decides the identity half and that the roster
+       names the person);
+       tests/browser/removed-pii.test.ts 'no
        page load asks for PII that was removed (G46)'
        and 'the palette asks for no PII that was removed
        (G46)' (decide no page sends the read that answers
-       410);
+       410); tests/api-member-pii.test.ts 'erasing
+       identity PII leaves every member PII as it was'
+       (decides the DELETE of a person's identity PII
+       leaves the seat's member PII served as written,
+       in its one pair);
        tests/api-pii-tombstone.test.ts 'PUT-DELETE leaves
        a bodyless DELETE head and an absent derive'
        (decides the tombstone head);
@@ -7693,8 +7733,9 @@ FSM, unlike `flows/detail`).
        native `<dialog>` confirm/cancel interaction, the
        toast, the in-place re-render, whether
        Email/Phone/Bio each independently read "—", and
-       `getMemberPii`'s mapping of 404, 410, and 403 to
-       `{ deleted: true }` (`client/identities.ts`),
+       `getIdentityPii`'s mapping of 404, 410, and 403 to
+       `{ deleted: true }` (`client/identities.ts`; only
+       the Identities page and the accept form call it),
        which no Layer 1 test pins
 - [ ] **G47** On the members page (organization admin
   session), add a new Service member "CI bot" as in
@@ -7970,8 +8011,9 @@ FSM, unlike `flows/detail`).
   plane. In a human's member panel, click Edit,
   change Title or Bio, and Save. PASS: `PUT
   organizations/:id/invitations/:membership-id/profile`
-  (and `PUT identities/:id/pii` when contact fields
-  change) persists the profile; reload shows the new
+  (and `PUT organizations/:id/invitations/
+  :membership-id/pii`, the seat's member PII, when
+  contact fields change) persists the profile; reload shows the new
   values. In an AI's
   panel, change Description or Skill Focus and
   Save. PASS: `PUT organizations/:id/ai-agents/:id`

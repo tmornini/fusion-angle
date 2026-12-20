@@ -736,16 +736,17 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // DELETE's document never written, and a read of an
 // organization that does not exist.
 function notFoundOf(facts: Facts): AnswerRule | undefined {
-    // An invitation's names are served only while it is
-    // pending and unexpired, so any other invitation is 404
-    // as an unknown id is; an inviter with no PII document
-    // is 404 too, as identities/:id/pii answers.
+    // An invitation's names are served only while it is pending and
+    // unexpired, so any other invitation is 404 as an unknown id is;
+    // so is an inviter whose seat in the inviting organization is not
+    // accepted or removed, or holds no member's details.
     if (facts.pattern === INVITATION_INVITER_PATTERN) {
-        return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
-            + ' invitation has this id, the membership names'
-            + ' another identity than the path\'s, or the inviter'
-            + ' has no details. Use the id of a pending, unexpired'
-            + ' invitation the listing returns.');
+        return provokedBy(HTTP_NOT_FOUND,
+            'No pending, unexpired invitation has this id, the membership'
+            + ' names another identity than the path\'s, or the inviter'
+            + ' holds no member\'s details in the inviting organization.'
+            + ' Use the id of a pending, unexpired invitation the listing'
+            + ' returns.');
     }
     if (facts.pattern === INVITATION_ORGANIZATION_PATTERN) {
         return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
@@ -1009,14 +1010,16 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // ladder answers Gone for a DELETE head of every lifecycle.
 // A deleted record instance refuses its PATCH with 410, and
 // a work order's create refuses to be born bound to one. An
-// invitation's inviter whose PII is a DELETE head is 410. A
-// read's line names the history only where versions/ serve
-// it, and the write that brings the document back where one
-// does. A chat's route says its own, first.
+// invitation's inviter whose member PII in the inviting
+// organization is a DELETE head is 410. A read's line names
+// the history only where versions/ serve it, and the write
+// that brings the document back where one does. A chat's
+// route says its own, first.
 function goneOf(facts: Facts): AnswerRule | undefined {
     if (isChatPattern(facts.pattern)) return chatGoneOf(facts);
     if (facts.pattern === INVITATION_INVITER_PATTERN) {
-        return stated(HTTP_GONE, 'The inviter removed their details.');
+        return stated(HTTP_GONE, 'The inviter\'s details in the'
+            + ' inviting organization were removed.');
     }
     if (
         facts.verb === 'post'

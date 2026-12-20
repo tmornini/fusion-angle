@@ -59,6 +59,7 @@ import {
     passwordTicketNameOf,
 } from '../api/password-tickets.ts';
 import {
+    claimToken,
     organizationToken,
     reachableToken,
 } from './token-fixtures.ts';
@@ -79,6 +80,7 @@ import {
 } from './membership-fixtures.ts';
 import {
     apiRequest,
+    partBodiesOf,
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
 import { seedAuthorizationCodeMessagePair } from
@@ -99,6 +101,7 @@ import {
     DEFAULT_LOCK_TIMEOUT,
     type Id,
     type InvitationState,
+    type MembershipReadEntity,
     nowUtc,
 } from '../shared/types.ts';
 import {
@@ -471,6 +474,77 @@ function pausedAfterRosterRead(
         probe: () => inner.probe(),
     };
     return { backend, paused: read, release };
+}
+
+// A backend over `inner` whose transactions pause once: the
+// first read of the heads that hold `organization`'s
+// memberships answers, then its transaction waits until
+// `release`. The statement runs on the inner handle, the
+// one the backend knows its client by.
+function pausedAfterRosterHeadsRead(
+    inner: StorageBackend,
+    organization: string,
+): PausedBackend {
+    const paused = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    let armed = true;
+    const inners = new WeakMap<Tx, Tx>();
+    const viewOf = (tx: Tx): Tx => {
+        const view: Tx = {
+            ...tx,
+            getCollectionHeadPairsContaining: async (
+                path: string,
+                contains: Readonly<Record<string, string>>,
+            ): Promise<VisiblePair[]> => {
+                const heads = await tx.getCollectionHeadPairsContaining(
+                    path, contains,
+                );
+                if (
+                    armed && path === MEMBERSHIPS_PATH
+                    && contains['organization_id'] === organization
+                ) {
+                    armed = false;
+                    paused.resolve();
+                    await released.promise;
+                }
+                return heads;
+            },
+        };
+        inners.set(view, tx);
+        return view;
+    };
+    const innerOf = (tx: Tx): Tx => {
+        const found = inners.get(tx);
+        if (found === undefined) {
+            throw new Error(
+                'a statement on a handle this backend'
+                + ' did not open',
+            );
+        }
+        return found;
+    };
+    const backend: StorageBackend = {
+        read: (fn) => inner.read(fn),
+        transaction: (mode, fn) => inner.transaction(
+            mode, (tx) => fn(viewOf(tx)),
+        ),
+        seedTransaction: (fn) => inner.seedTransaction(fn),
+        ensureTable: () => inner.ensureTable(),
+        executeLedger: (attempt, rows, now, tx) =>
+            inner.executeLedger(
+                attempt, rows, now,
+                tx === undefined ? undefined : innerOf(tx),
+            ),
+        hasSchema: () => inner.hasSchema(),
+        postSchemaCreation: () => inner.postSchemaCreation(),
+        deleteSchema: () => inner.deleteSchema(),
+        probe: () => inner.probe(),
+    };
+    return {
+        backend,
+        paused: paused.promise,
+        release: () => released.resolve(),
+    };
 }
 
 // A backend over `inner` whose first read of `name`'s
@@ -1020,23 +1094,38 @@ function signIn(email: string, password: string): Promise<Request> {
     );
 }
 
-// The fixture organization admin's invitation of `email` to
-// `organization`.
-async function invitationTo(
+// `inviter`'s invitation of `email` to `organization`, signed
+// as an organization admin there.
+async function invitationFrom(
     organization: string,
+    inviter: Id,
     email: string,
 ): Promise<Request> {
     return req(
         'POST',
         '/organizations/' + organization + '/invitations/',
-        await organizationToken(
-            'XXZruirZyAOoRpNxaDnpSA', organization,
-        ),
+        await claimToken({
+            sub: inviter,
+            organization,
+            organizations: [organization],
+            roles: ['admin:' + organization],
+        }),
         {
             email,
             at: AT,
             expiresAt: '2099-12-31T00:00:00.000000Z',
         },
+    );
+}
+
+// The fixture organization admin's invitation of `email` to
+// `organization`.
+function invitationTo(
+    organization: string,
+    email: string,
+): Promise<Request> {
+    return invitationFrom(
+        organization, 'XXZruirZyAOoRpNxaDnpSA', email,
     );
 }
 
@@ -1631,6 +1720,145 @@ if (OWNER_URL === undefined || OWNER_URL === ''
                     : { name: '', email: address, phone: '', bio: '' },
             );
         }
+    });
+
+    // A roster GET reads the seats, then each seat's member
+    // PII head. An invitation of a removed person lands
+    // between the two: the row, removed as the seats were
+    // read, meets the invitation's pending-era document,
+    // which joins for an organization admin alone.
+    Deno.test('a plain member\'s roster read under an invitation of'
+    + ' the removed seat carries no pending-era document', async () => {
+        const member = generateIdentifier();
+        await seedSeat(db, ORGANIZATION, member, 'member');
+        const readers: readonly [string, boolean][] = [
+            [await organizationToken(member, ORGANIZATION), false],
+            [await organizationToken(), true],
+        ];
+        for (const [token, readerIsOrganizationAdmin] of readers) {
+            const person = generateIdentifier();
+            const address = ('race-' + person + '@example.com')
+                .toLowerCase();
+            await seedPersonIdentity(db, person, {
+                name: 'Raced', email: address, phone: '', bio: '',
+            });
+            await landMembership(
+                db, ORGANIZATION, person, 'removed', 'member', AT,
+            );
+            await landMemberPii(db, ORGANIZATION, person, {
+                name: 'Ada Lovelace',
+                email: address,
+                phone: '+44 20 7946 0000',
+                bio: 'Counts.',
+            });
+            const door = mailHandler(alwaysSent);
+            const raced = await quietly(() => racedUnderPause(
+                PAUSED_READ,
+                (inner) => pausedAfterRosterHeadsRead(
+                    inner, ORGANIZATION,
+                ),
+                (paused) => handleRequest(paused, req(
+                    'GET', MEMBERSHIPS_ROUTE + '?state=removed', token,
+                )),
+                async () => door.handle(
+                    db, await invitationTo(ORGANIZATION, address),
+                ),
+            ));
+            await door.mail.supervisor.settled();
+            assertStrictEquals(raced.racingResponse.status, 201);
+            await raced.racingResponse.body?.cancel();
+            assert(
+                raced.settledDuringPause,
+                'the invitation did not land while the roster read'
+                    + ' paused (it waited on the read: '
+                    + String(raced.blocked) + ')',
+            );
+            assertStrictEquals(raced.pausedResponse.status, 200);
+            const parts = (await partBodiesOf<MembershipReadEntity>(
+                raced.pausedResponse,
+            )).filter((part) => part.identity_id === person);
+            assertStrictEquals(parts.length, 1);
+            const part = parts[0]!;
+            assertStrictEquals(part.state, 'removed');
+            if (readerIsOrganizationAdmin) {
+                assertEquals(part.pii, {
+                    name: '', email: address, phone: '', bio: '',
+                });
+            } else {
+                assertStrictEquals('pii' in part, false);
+            }
+        }
+    });
+
+    // The inviter read judges the inviter's seat, then reads
+    // its member PII, in one transaction. An invitation of the
+    // removed inviter lands between the two: the document it
+    // reads is the invitation's pending-era one, which names
+    // nobody to an invitee.
+    Deno.test('an inviter read under an invitation of the removed'
+    + ' inviter answers 404', async () => {
+        const inviter = generateIdentifier();
+        const inviterAddress = ('race-' + inviter + '@example.com')
+            .toLowerCase();
+        await seedPersonIdentity(db, inviter, {
+            name: 'Raced', email: inviterAddress, phone: '', bio: '',
+        });
+        await landMembership(
+            db, ORGANIZATION, inviter, 'accepted', 'admin', AT,
+        );
+        await landMemberPii(db, ORGANIZATION, inviter, {
+            name: 'Pepper Potts',
+            email: inviterAddress,
+            phone: '',
+            bio: '',
+        });
+        const invitee = generateIdentifier();
+        const inviteeAddress = ('race-' + invitee + '@example.com')
+            .toLowerCase();
+        await seedPersonIdentity(db, invitee, {
+            name: 'Invited', email: inviteeAddress, phone: '', bio: '',
+        });
+        const door = mailHandler(alwaysSent);
+        const invited = await quietly(async () => door.handle(
+            db,
+            await invitationFrom(ORGANIZATION, inviter, inviteeAddress),
+        ));
+        assertStrictEquals(invited.status, 201);
+        const { id: name } = await invited.json() as { id: string };
+        await landMembership(
+            db, ORGANIZATION, inviter, 'removed', 'admin', AT,
+        );
+        const inviterSeat = membershipNameOf(ORGANIZATION, inviter);
+        const token = await reachableToken(invitee, []);
+        const raced = await quietly(() => racedUnderPause(
+            PAUSED_READ,
+            (inner) => pausedAfterSeatRead(
+                inner, inviterSeat, 'transaction',
+            ),
+            (paused) => handleRequest(paused, req(
+                'GET',
+                '/identities/' + invitee + '/invitations/' + name
+                    + '/inviter',
+                token,
+            )),
+            async () => door.handle(
+                db, await invitationTo(ORGANIZATION, inviterAddress),
+            ),
+        ));
+        await door.mail.supervisor.settled();
+        assertStrictEquals(raced.racingResponse.status, 201);
+        await raced.racingResponse.body?.cancel();
+        assert(
+            raced.settledDuringPause,
+            'the invitation did not land while the inviter read'
+                + ' paused (it waited on the read: '
+                + String(raced.blocked) + ')',
+        );
+        assertStrictEquals(raced.pausedResponse.status, 404);
+        assertEquals(
+            await raced.pausedResponse.json(),
+            { error: 'Not found: inviter/' + name },
+        );
     });
 
     // Every stored member PII pair of a seat, as the owner

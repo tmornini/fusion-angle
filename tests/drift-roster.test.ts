@@ -12,8 +12,15 @@ import type {
     Id,
     MembershipEntity,
 } from '../shared/types.ts';
-import { canonicalPath } from '../api/message-pair.ts';
-import { documentMessagePairsAt } from '../api/derive-documents.ts';
+import {
+    canonicalPath,
+    membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
+import {
+    bodyOf,
+    documentMessagePairsAt,
+} from '../api/derive-documents.ts';
 import type { ViewQuery } from '../api/membership-gate.ts';
 import {
     membershipOf,
@@ -21,10 +28,7 @@ import {
     organizationMembershipHeads,
 } from '../api/memberships.ts';
 import { deriveInvitations } from '../api/derive-invitations.ts';
-import {
-    deriveIdentityKindsOf,
-    deriveIdentityPiiOf,
-} from '../api/derive-identity-spine.ts';
+import { deriveIdentityKindsOf } from '../api/derive-identity-spine.ts';
 import {
     STARK_ORGANIZATION,
     ORGANIZATION_TWO,
@@ -125,33 +129,33 @@ async function acceptedMemberships(
 
 // The wire joins each seat's identity kind to the stored
 // membership, and, for an organization admin, the seat's
-// profile head; every seeded seat's identity has a
-// document.
+// profile head and its member PII head where that is a
+// live PUT; every seeded seat's identity has a document.
 async function withIdentityKind(
     db: DbAdapter,
     rows: readonly MembershipEntity[],
 ) {
     const ids = new Set(rows.map((row) => row.identity_id));
     const kinds = await deriveIdentityKindsOf(db, ids);
-    const pii = await deriveIdentityPiiOf(db, ids);
     const profiles = new Map<string, Record<string, unknown>>();
+    const memberPiis = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
         const profile = await seatProfileOf(db, row.id);
         if (profile !== undefined) profiles.set(row.id, profile);
+        const memberPii = await db.messagePairs.getHeadPair(
+            membershipProfilePathOf(row.id), PII_DOCUMENT_NAME,
+        );
+        if (memberPii !== null && memberPii.method === 'PUT') {
+            memberPiis.set(row.id, bodyOf(memberPii.response));
+        }
     }
     return rows.map((row) => {
-        const slot = pii.get(row.identity_id);
+        const memberPii = memberPiis.get(row.id);
         const profile = profiles.get(row.id);
         return {
             ...row,
             identity_kind: kinds.get(row.identity_id),
-            identity_pii: slot === undefined ? 'absent' : 'held',
-            ...(slot !== undefined && slot.name !== ''
-                ? { invitee_name: slot.name }
-                : {}),
-            ...(slot !== undefined && slot.email !== ''
-                ? { invitee_email: slot.email }
-                : {}),
+            ...(memberPii !== undefined ? { pii: memberPii } : {}),
             ...(profile !== undefined ? { profile } : {}),
         };
     });
@@ -221,7 +225,7 @@ async () => {
     );
     const starkParts = await partsOf<MembershipEntity>(resStark);
     await assertPartsAreHeads(
-        db, starkParts, await membershipJoinReader(db, starkParts, 'joined'),
+        db, starkParts, await membershipJoinReader(db, starkParts),
     );
     assertEquals(
         sortById(starkParts.map((part) => part.body().toValue())),
@@ -255,7 +259,7 @@ async () => {
     );
     const twoParts = await partsOf<MembershipEntity>(resTwo);
     await assertPartsAreHeads(
-        db, twoParts, await membershipJoinReader(db, twoParts, 'joined'),
+        db, twoParts, await membershipJoinReader(db, twoParts),
     );
     assertEquals(
         sortById(twoParts.map((part) => part.body().toValue())),

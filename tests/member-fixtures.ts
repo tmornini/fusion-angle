@@ -8,7 +8,6 @@ import {
     type Id,
     type AIAgentEntity,
     type IdentityKind,
-    type IdentityPiiEntity,
     type MembershipReadEntity,
     type ServiceEntity,
 } from '../shared/types.ts';
@@ -33,6 +32,7 @@ import { handleRequest } from '../api/api.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { landMemberPii } from './membership-fixtures.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { membershipNameOf } from
@@ -50,8 +50,9 @@ export function firstProviderModel() {
 // Build/seed members in the post-normalization shape: a
 // parent row (type only) plus a kind-specific detail row,
 // sharing one id. The display name lives with the kind —
-// ai_members.name, identity_pii.name. Fixtures use these
-// so the two-table member shape lives in exactly one place.
+// ai_members.name, or the seat's member PII name. Fixtures
+// use these so the two-table member shape lives in exactly
+// one place.
 
 function humanDetail() {
     return {
@@ -93,7 +94,6 @@ function seatedMembership(
         state: 'accepted',
         at: '2026-01-01T00:00:00.000000Z',
         identity_kind: kind,
-        identity_pii: kind === 'person' ? 'held' : 'absent',
     });
 }
 
@@ -101,47 +101,32 @@ export function makeHumanMember(
     id: string,
     name: string,
 ): HumanMember {
-    const pii = {
-        name,
-        email: `${id}@example.com`.toLowerCase(),
-        phone: '',
-        bio: '',
-    };
     return new HumanMember(
         memberParentEntity(id, 'human'),
         { present: true, ...humanDetail() },
         {
-            deleted: false,
-            ...pii,
-            message: responseMessage<IdentityPiiEntity>({
-                id, ...pii,
-            }),
+            present: true,
+            name,
+            email: `${id}@example.com`.toLowerCase(),
+            phone: '',
+            bio: '',
         },
         seatedMembership(id, 'person'),
     );
 }
 
-// A co-member as a plain member's roster serves them: the
-// PII read refused, the profile joined, and the name and
-// the address the roster joins to the seat.
-export function makeRefusedHumanMember(
-    id: string,
-    name: string,
-): HumanMember {
+// A member whose seat the roster joins no member PII to:
+// never written, or removed.
+export function makeHumanMemberWithoutPii(id: string): HumanMember {
     return new HumanMember(
         memberParentEntity(id, 'human'),
         { present: true, ...humanDetail() },
-        { deleted: true },
-        responseMessage<MembershipReadEntity>({
-            ...seatedMembership(id, 'person').body().toValue(),
-            invitee_name: name,
-            invitee_email: `${id}@example.com`,
-        }),
+        { present: false },
+        seatedMembership(id, 'person'),
     );
 }
 
-// A co-member whose seat the roster joins a name to and no
-// address.
+// A member whose member PII holds a name and no address.
 export function makeUnaddressedHumanMember(
     id: string,
     name: string,
@@ -149,11 +134,8 @@ export function makeUnaddressedHumanMember(
     return new HumanMember(
         memberParentEntity(id, 'human'),
         { present: true, ...humanDetail() },
-        { deleted: true },
-        responseMessage<MembershipReadEntity>({
-            ...seatedMembership(id, 'person').body().toValue(),
-            invitee_name: name,
-        }),
+        { present: true, name, email: '', phone: '', bio: '' },
+        seatedMembership(id, 'person'),
     );
 }
 
@@ -295,6 +277,7 @@ export async function seedHumanMember(
         await identityPiiDocumentMessagePair(id, pii, requestAt),
     );
     await seedSeat(db, MEMBER_ORGANIZATION, id, 'member');
+    await landMemberPii(db, MEMBER_ORGANIZATION, id, pii);
     const profile = await handleRequest(db, apiRequest({
         method: 'PUT',
         path: '/organizations/' + MEMBER_ORGANIZATION

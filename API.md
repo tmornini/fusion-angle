@@ -109,7 +109,9 @@ every request (`incomingContext`), then `dispatched`:
    in `MEMBER_DETAIL_WRITES` (`api/api.ts`), which
    holds `PUT identities/:id/pii` alone: its body,
    `{ name, email, phone, bio }`, is the name, phone,
-   and bio every organization admin edits, the address
+   and bio every organization admin may write, though no
+   page sends it (the Members Edit form writes the
+   seat's member PII), the address
    frozen for every caller. Pending, declined, revoked,
    and removed seats do not count. A plain member is
    not asked: its write is refused as it always was,
@@ -477,7 +479,7 @@ keep the GET's order.
 | Route | Searched fields |
 |---|---|
 | `organizations/:id/work-orders/` | id; the flow graph's name; the creating flow's id and name; state; the current node's name and task instructions; the transition's member id and name; the live claim holder's id and name; the bound record type id and instance id; the bound instance's values the caller's roles may read; every uncleared event field value. The organization's own id is not a field |
-| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; the invitee's name and email while the GET serves them (removed PII is not searched); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, read from the profile the join serves |
+| `organizations/:id/memberships/` | id, identity id, identity kind, state, type; a person's `pii.name` and `pii.email` as the join serves this caller (a seat that joins no `pii` matches neither, and a plain member's join carries no pending-era address); an AI agent's name, description, skill focus, and model; a service's name and description; a person's profile title and department, read from the profile the join serves |
 | `organizations/:id` | ideas, projects, and members, below |
 
 The memberships QUERY takes `?state=accepted|removed`,
@@ -486,10 +488,14 @@ accepted by default, exactly as the GET does.
 The organization root answers three groups in order:
 ideas, then projects, then members. Each group is ranked
 alone. An idea matches on id, title, state, and its
-submissions' member ids and names. A project matches on
-id, title, state, progress, and its bound flow ids. A
-member is a human seat (`identity_kind` `person`) in
-state `accepted`, matched as on the memberships route.
+submissions' member ids and names, which `memberNamesOf`
+(`api/member-names.ts`) reads: a person's is their member
+PII's `name`, as the join serves a plain member. A
+project matches on id, title, state, progress, and its
+bound flow ids. A member is a human seat
+(`identity_kind` `person`) in state `accepted`, matched
+as on the memberships route: by their member PII's name
+and address.
 Each part carries `content-location`: an idea's or
 project's own document path, and for a member
 `/organizations/<org>/invitations/<name>`.
@@ -878,7 +884,10 @@ pending-era document, known by its empty name, serves an
 organization admin and no other reader of the
 organization's door: a plain member's GET that reads one
 is answered a pending seat's 404, whatever seat was read
-before it (`memberPiiServes`, `api/membership-gate.ts`).
+before it. That one judgment, `memberPiiServes`
+(`api/membership-gate.ts`), serves the organization's
+door, the organization nest's joins (below), and the
+inviter read (below).
 The person's GET reads the document and nothing of the
 seat, in every seat state, pending included, seated
 anywhere or nowhere: 200 where it is live, 410 where it
@@ -1182,7 +1191,9 @@ of the organization:
 and `…/inviter`. Each answers `{ id, name }` alone, the
 organization's id or the inviter's identity id, and the
 name, and only while the invitation is pending and
-unexpired. Beside that body each answer carries the
+unexpired. The inviter is named by their member PII, the
+`name` of their seat's document in the inviting
+organization. Beside that body each answer carries the
 lines any document GET of that head carries:
 `requester-identity-id` names the head's last writer,
 who need not be the inviter, and `etag` and
@@ -1191,11 +1202,19 @@ field it changes. They are self-only: another
 identity's path is 403. A settled, expired, or
 never-written invitation, or a membership id whose
 identity half is not the path's, is 404, and so is an
-inviter with no details. An inviter who removed their
-details is 410, and so is an organization whose
-document is deleted. The inviter is the original
-sender, even after another organization admin resends,
-and a departed or demoted inviter is still named.
+inviter whose seat in the inviting organization is
+pending, declined, or revoked, or is none, and one whose
+seat holds no member PII or a pending-era one. The seat
+is judged before its document is read, so the invitee
+learns nothing of a person who is not seated there. An
+inviter whose seat is accepted or removed and whose
+member PII is a DELETE head is 410, and so is an
+organization whose document is deleted. The inviter is
+the original sender, even after another organization
+admin resends, and a departed or demoted inviter is
+still named; a removed inviter is named while their seat
+is removed and, invited again, once they accept. The
+read never serves `name: ''`.
 Neither takes a write. To the invitee a PUT with a body
 is 405 and a PUT with no body is 400. A DELETE or a
 QUERY is 405, but 403 under a token that holds only the
@@ -1207,23 +1226,27 @@ A read of the organization nest (`memberships/`,
 serves the stored body plus `identity_kind`, `'person'`
 or `'service'`, derived from the seat's identity
 document in the transaction that read the seat and
-never stored, plus `identity_pii`, `'held'` where the
-seat's identity holds live PII and `'absent'` where its
-PII was removed or never written, plus from live PII
-`invitee_email` when
-the slot holds an address and `invitee_name` when the
-name is not empty and the row is `accepted` or
-`removed` (a removed PII omits both). Each row is judged
-by its own state, so a `pending`, `declined`, or
-`revoked` row carries no name on any of the three reads,
-and a `pending` row carries `latest_delivery` when an
-event landed (Resend, above). A member is human if and
+never stored, plus `pii`, the seat's member PII whole,
+`{ name, email, phone, bio }`, where its head is a live
+PUT that `memberPiiServes` admits for the reader (Member
+PII, above), and no `pii` where the seat's document was
+never written, was removed, or is a pending-era one and
+the reader is not an organization admin. A `pending`
+row, which an organization admin alone reads, carries
+the pending-era document whole: an empty `name` and the
+typed address. So does a `declined` or `revoked` row
+until its person removes the document on their own door;
+it then carries no `pii`. A `pending`
+row carries `latest_delivery` when an event landed
+(Resend, above). A member is human if and
 only if its `identity_kind` is `'person'`. A read of a
 seat with no identity document answers 500, which
 signals a store bug. Every read joins `profile: {
 title, department, strengths }` onto a seat that has
 one, and only a human seat can, on those three reads and
-in the organization QUERY's people parts. A seat with no
+in the organization QUERY's people parts; `pii` rides
+the same three reads and the same people parts, beside
+`profile`. A seat with no
 profile carries none. Every member kind, human, AI,
 and service, uses a seat on the organization's Seats
 bar. The organization page's Active People stat counts

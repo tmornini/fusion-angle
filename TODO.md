@@ -144,17 +144,17 @@ processes" as a dependency.
   service.
   They are one thing (an identity with an accepted
   membership) spelled three ways. A human is the
-  membership plus the identity's live PII
-  (`invitee_name`, `invitee_email`); an AI is a document
+  membership plus its member PII
+  (`pii`); an AI is a document
   at `organizations/:id/ai-agents/:id`; a service is one
   at `organizations/:id/services/:id`; and no `humans/`
   collection exists. Every reader and writer branches on
-  the kind: `memberNamesOf` (`api/member-names.ts:22`)
+  the kind: `memberNamesOf` (`api/member-names.ts:27`)
   merges four reads, `membershipSearchJoinsOf`
-  (`api/membership-search.ts:72`) repeats the AI and
+  (`api/membership-search.ts:63`) repeats the AI and
   service reads with their own validators, the AI and
   service creation ops (`memberGeneses`,
-  `api/invitations-domain.ts:1580-1639`) differ only
+  `api/invitations-domain.ts:1805-1863`) differ only
   in the collection and the body, while a person is
   created by an invitation alone
   (`postOrganizationInvitation`), `identity_kind` is
@@ -165,8 +165,8 @@ processes" as a dependency.
   Decide first, by measurement and a spec: one `members/`
   collection keyed by a `kind` of `human`, `ai` or
   `service`, with the kind-specific body as its own
-  validated shape (a join to PII for `human`); or the
-  collections stay, one `memberKind` reader serves all
+  validated shape (a join to member PII for `human`);
+  or the collections stay, one `memberKind` reader serves all
   three, and one creation op serves the AI and the
   service. Either way the
   vocabulary is the three words, `identity_kind` stops
@@ -418,10 +418,10 @@ Each entry carries its oracle. The operator placed
   makes tombstone-wins the statement's rule, and a
   retired instance's read, update, and re-create answer
   410 Gone (RFC 9110 §15.5.11;
-  `api/message-pair.ts:931-953`, the latch at
-  `api/routes.ts:3727`). Memberships declare it only
+  `api/message-pair.ts:981-1017`, the latch at
+  `api/routes.ts:3898`). Memberships declare it only
   for a `*` over a written head
-  (`api/invitations-domain.ts:314`). Every
+  (`api/invitations-domain.ts:312`). Every
   family's deleted document — a DELETE head, or a
   state-`deleted` head in a lifecycle family — answers
   410 on GET after the fence and is no part of a
@@ -430,16 +430,18 @@ Each entry carries its oracle. The operator placed
   lands over a DELETE head), and a singleton's first
   write sends no declaration: `putClientRegistration`
   and `deleteClientRegistration`
-  (`client/identities.ts:237`, `:258`) and `putMemberPii`
-  (`client/members.ts:302`) send no
+  (`client/identities.ts:257`, `:278`) send no
   conditional when the page read absence, though the
   transport has `'creates'` (`If-None-Match: *`,
-  `client/request-context.ts:110`), used by the
-  instance create (`client/record-instances.ts:117`) and
-  by `putMembershipProfile`
-  (`client/members.ts:280`), which sends the `'creates'`
+  `client/request-context.ts:105`), used by the
+  instance create (`client/record-instances.ts:117`), by
+  `putMembershipProfile`
+  (`client/members.ts:301`), which sends the `'creates'`
   latch `getMembershipProfile` returns where its read
-  found none (`client/members.ts:216`), so
+  found none (`client/members.ts:210`), and by
+  `putMemberPii` (`client/members.ts:323`), which sends
+  the `'creates'` latch `getSeatMemberPii` returns where
+  its read found none (`client/members.ts:241`), so
   two tabs registering the same client at once overwrite
   each other silently. An id is
   an identity: reusing one lets a stale reference — a
@@ -504,8 +506,9 @@ Each entry carries its oracle. The operator placed
   `deriveIdentityPii` needs none either — so a future
   write can mint an orphan slot that `GET` answers 200
   for while `deriveIdentityPiiRows` (login by email,
-  an invitation by email, the roster views) cannot see
-  it. Spec
+  forgot password, an invitation by email, a sign-up by
+  email) cannot see
+  it; no roster view reads it. Spec
   2026-09-15 exact-read folds § 3 covers existing data
   by wipe (Decision 8), not future writes. A validator
   at the gate, not a downstream check. Oracle: a PUT
@@ -1266,28 +1269,6 @@ Each entry carries its oracle. The operator placed
   import graph stays free of `node:`, and `./bin/test`
   measured the same way takes at most 0.86 of its time
   before
-  Rank: 4 · XI · C1
-- A plain member's page asks for PII it is refused. The
-  member map reads each seated person's PII where the
-  roster says it is held (`getSeatedHumanMembers`,
-  `client/members.ts:149-173`; `getMemberPii`,
-  `client/identities.ts:141-168`), whoever reads, and a
-  plain member may GET no co-member's
-  `identities/:id/pii`: the 403 reads as removed PII,
-  and `humanMemberName` names the person from the
-  roster's joined name instead
-  (`client/members-union.ts:144-151`). Opening a
-  co-member's panel sends one more refused PII GET
-  (`getHumanMember`, `client/members.ts:269-272`).
-  Measured 2026-12-19 on the seed, signed in as Sarah
-  Chen: one member-map read sends ten requests, six of
-  them PII GETs, five refused 403 and her own answered
-  200; every chat read on her page reads the map again.
-  Oracle: a member-map read on a plain member's page
-  sends one PII GET, her own, and none is refused; an
-  organization admin's page reads every seated person's
-  PII as it does; a plain member opening a co-member's
-  panel sends no PII GET
   Rank: 4 · XI · C1
 
 ## Eventually
@@ -2116,9 +2097,10 @@ measurement, and internal work.
   Rank: 2 · IV · C2
 - A rename does not reach an invitee's open card. An
   organization's rename rings that organization's
-  streams, and a write to the inviter's PII rings the
-  inviter's (`writeEventFor`,
-  `api/write-events.ts:15-34`; ARCHITECTURE.md, How a
+  streams, and the inviter's name is their seat's member
+  PII's, whose write rings that organization and the
+  seat's identity (`writeEventFor`,
+  `api/write-events.ts:21-53`; ARCHITECTURE.md, How a
   change reaches a page). Neither names a pending
   invitee, who is no member, so an open invitations page
   keeps the name it last read at `…/organization` or
@@ -2289,6 +2271,32 @@ measurement, and internal work.
   names the seat state its PUT needs, pinned by the
   documentation's own test.
   Rank: 2 · V · C1
+- The inviter read can answer 410 for a declined seat.
+  `getInvitationInviterOnIdentityNest`
+  (`api/invitations-domain.ts:577`) reads the inviter's
+  seat, then the seat's member PII, as two statements of
+  one READ COMMITTED transaction (`readTransaction`,
+  `api/db-backed.ts:109`, a plain `sql.begin` at
+  `api/backend-postgres.ts:218`), each seeing what is
+  committed when it runs. Read from the code, not run:
+  an inviter whose seat was removed is invited again,
+  declines, and deletes her own member PII, all between
+  the two statements; the read has judged the seat
+  removed, reads the DELETE head, and answers 410
+  `Gone: inviter/<name>` for a seat that is by then
+  declined, where G3 answers 404. It takes three writes
+  inside one statement gap, and what the invitee learns
+  is that a former member's details there were removed;
+  no name, address, phone, or bio is served. The race
+  'an inviter read under an invitation of the removed
+  inviter answers 404' (`tests/pg-races.test.ts:1798`)
+  lands one write in that gap, the invitation, whose
+  pending-era document the judgment refuses. Oracle:
+  the seat and the document read as of one snapshot; a
+  race that lands the three writes between the read's
+  two statements answers 404 `Not found:
+  inviter/<name>`.
+  Rank: 2 · X · C1
 - DELETE cascade. No one policy says what a delete does
   to the documents that name the deleted one. Four
   references refuse the delete today (the last
@@ -2622,10 +2630,12 @@ measurement, and internal work.
 - A verified change of a person's address. The PII PUT
   freezes the address (`putIdentityPii`,
   `api/routes.ts`), since a changed address plus forgot
-  password is a takeover, so neither the Members detail
-  page nor a person for themself can change one, and a
-  PII DELETE ends that person's sign-in, which finds a
-  person by a live address, with no way back. A change
+  password is a takeover, so no one can change an
+  identity's address. The Members detail edits the
+  seat's member PII address, which signs nobody in, and
+  the identity's stays frozen. A PII DELETE ends that
+  person's sign-in, which finds a person by a live
+  address, with no way back. A change
   the new mailbox verifies closes both: the password
   ticket (`api/password-tickets.ts`) and the mail seam
   (`api/mail.ts`) carry it, a link mailed to the new
@@ -3070,8 +3080,8 @@ measurement, and internal work.
   Rank: 4 · I · C1
 - A race pin's probe cap leaves its requests in flight.
   When `racedUnderPausedFlow`
-  (`tests/pg-races.test.ts:760-832`) or the paused-take
-  runner (`:1153-1226`) throws at `PROBE_LIMIT`, the flow
+  (`tests/pg-races.test.ts:1293-1365`) or the paused-take
+  runner (`:2057-2196`) throws at `PROBE_LIMIT`, the flow
   and roster requests are still pending as `finally`
   ends their clients, so a red pin can report their late
   failure or a sanitizer leak beside its own message.
@@ -3081,13 +3091,13 @@ measurement, and internal work.
   message alone
   Rank: 4 · I · C1
 - The paused-flow seam pauses one read.
-  `pausedAfterRosterRead` (`tests/pg-races.test.ts:332-375`)
+  `pausedAfterRosterRead` (`tests/pg-races.test.ts:404-477`)
   intercepts only `getCollectionHeadPairsBatch`, the
   law's one roster read today, and its `read:` handle is
   not paused. A law that reads the roster another way
   never pauses, and every paused-flow pin fails loud
-  ('the flow write answered … before its roster read',
-  `:772-776`) though the product is right. Oracle: the
+  ('the paused write answered … before its pause',
+  `:1320-1323`) though the product is right. Oracle: the
   seam pauses after whichever roster read the law makes
   Rank: 4 · I · C1
 - The organization fixture would PUT over a deleted one.
@@ -3263,12 +3273,15 @@ measurement, and internal work.
   each backend that a blind DELETE over a live head
   with no response body lands its tombstone.
   Rank: 4 · I · C1
-- A channels test fails once in a loaded run.
+- A channels test fails in a loaded run.
   `tests/channels.test.ts`, 'a handler of many channels
-  reports its own failure', failed once in a whole
-  memory run with an uncaught `a page read failed`, and
-  passed five runs of five alone. Oracle: the cause
-  named, and a pin that fails on it in every run.
+  reports its own failure', has failed in two whole
+  memory runs. The first time it failed with an uncaught
+  `a page read failed` and passed alone in five runs of
+  five; the second time it passed alone in three runs of
+  three, and the whole suite passed when run again.
+  Oracle: the cause named, and a pin that
+  fails on it in every run.
   Rank: 4 · I · C1
 - A lock-wait probe accepts any waiter.
   `tests/pg-races.test.ts`, `lockWaitersBlockedBy`,
@@ -3760,7 +3773,7 @@ measurement, and internal work.
   for a collection's parts. The five named values
   (`Idea`, `Project`, `RecordModel`, `WorkOrder`,
   `RecordInstance`) and the values a write latches
-  through (`HumanMember` by its membership, `MemberPii`
+  through (`HumanMember` by its membership, `IdentityPii`
   present, `ClientRegistration` registered, the app's
   `Organization`, and `FlowGraph`) keep the message
   they were built from. The aggregates and the
@@ -3822,14 +3835,6 @@ measurement, and internal work.
   sweeps identifiers for the four verbs and fails on any
   that is not in its named-exception list.
   Rank: 4 · III · C3
-- Roster map mints `{ deleted: true }` before the PII
-  fill. `buildHumanMemberMap` plants a tombstone on
-  every seat (`client/members.ts:127`);
-  `getSeatedHumanMembers` then overwrites it: a sentinel
-  standing in for absence. A fill that throws leaves seats looking
-  erased. Oracle: `buildHumanMemberMap` carries no
-  PII placeholder; a row is filled or absent
-  Rank: 4 · IV · C1
 - `./bin/measure` harvests error-page timings;
   `page:ready` carries no status —
   `web-app/app/page-performance.ts:27`, harvested by
@@ -3903,23 +3908,26 @@ measurement, and internal work.
   Rank: 4 · IV · C1
 - One strong `etag` serves projections that
   differ by reader. The stored line quotes the
-  pair id (`api/message-pair.ts:330-331`) and
+  pair id (`api/message-pair.ts:412-413`) and
   `servedResponse` keeps it while
   `projectedBody` drops keys or values, or joins
-  keys (`api/served-response.ts:186-223`;
-  readers at `api/routes.ts:3570-3602` and
-  `identityKindJoin`,
-  `api/invitations-domain.ts:533-581`). An API
+  keys (`api/served-response.ts:204-235`;
+  readers at `api/routes.ts:3770-3816` and
+  `:4104-4118`, and `identityKindJoin`,
+  `api/invitations-domain.ts:633-671`, whose `pii`
+  differs by reader: an organization admin's join
+  carries a pending-era document and a plain member's
+  none). An API
   response sends no `Vary` for that selection.
   The server writes `Vary` elsewhere:
   `Accept-Encoding` when a static file has a
   gzip sidecar
-  (`server/http-server.ts:494-496`), and
+  (`server/http-server.ts:610-612`), and
   `Accept, Content-Type` on `/status`
-  (`STATUS_VARY`, `server/http-server.ts:103`,
-  `:376`, `:394`, `:685`). The edge sets
+  (`STATUS_VARY`, `server/http-server.ts:153`,
+  `:496`, `:513`). The edge sets
   `Cache-Control: no-store` when the handler
-  set none (`server/http-server.ts:819-823`),
+  set none (`server/http-server.ts:417-424`),
   so a shared cache does not store the API
   response today. A conditional GET, in
   "Cachability", would 304 one reader's
@@ -5015,6 +5023,24 @@ measurement, and internal work.
   Oracle: a red pin that
   `projectClaimRolesForOrganization` is called from one
   module under `web-app/`.
+  Rank: 4 · IX · C1
+- The race seams repeat one block. Four seams in
+  `tests/pg-races.test.ts`, `pausedAfterRosterRead`
+  (`:409`), `pausedAfterRosterHeadsRead` (`:484`),
+  `pausedAfterSeatRead` (`:554`), and
+  `pausedAfterHeldStatement` (`:628`), each write out the
+  same `StorageBackend` over `inner`: an `armed` flag, a
+  pause and its release, and `seedTransaction`,
+  `ensureTable`, `hasSchema`, `postSchemaCreation`,
+  `deleteSchema`, and `probe` passed through as they
+  stand. The first three also repeat the `inners` map and
+  `innerOf`, which runs a statement on the inner handle a
+  view was made over, its refusal word for word. What
+  differs is the statement each pauses after, and, for
+  the seat seam, on which handle. Oracle: one helper that
+  wraps a backend and pauses after one named statement,
+  used by all four, with every race still red where it
+  was red.
   Rank: 4 · IX · C1
 - Genericity — DRY, even once (the indulgence); spec
   away every nit. Includes: `putRecordInstance` PATCHes

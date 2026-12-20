@@ -211,6 +211,14 @@ function unseenToasts(selector: string): string {
         + `.map(t => t.textContent)`;
 }
 
+// The messages of the toasts not yet seen, without their
+// close buttons.
+function unseenMessages(selector: string): string {
+    return `[...document.querySelectorAll(`
+        + `${JSON.stringify(selector + ':not([data-seen])')})]`
+        + `.map(t => t.querySelector('.toast-message').textContent)`;
+}
+
 async function toastAppears(
     page: Page, selector: string, text: string,
 ): Promise<void> {
@@ -610,7 +618,7 @@ Deno.test(
             const path = kind.documentPath(
                 await kind.open(page, origin),
             );
-            const piiPath = `identities/${PERSON_ID}/pii`;
+            const piiPath = `${membershipPath(PERSON_ID)}/pii`;
             await beginEdit(page, kind);
             await fillEach(page, [
                 [kind.input, TITLE_SAVED],
@@ -647,6 +655,108 @@ Deno.test(
             await toastAppears(page, '.toast', kind.savedToast);
             await readModeShows(page, kind, TITLE_SAVED);
             assertEquals((await stored(origin, path))['title'], TITLE_SAVED);
+            assertEquals(
+                (await stored(origin, piiPath))['phone'], PHONE_MINE,
+            );
+        });
+    },
+);
+
+// The seat's own member PII, which an identity PII path does
+// not match.
+function isMemberPiiRequest(
+    request: PausedRequest,
+    method: string,
+): boolean {
+    return request.method === method
+        && new URL(request.url).pathname
+            === `/api/${membershipPath(PERSON_ID)}/pii`;
+}
+
+function isMemberPiiPut(request: PausedRequest): boolean {
+    return isMemberPiiRequest(request, 'PUT');
+}
+
+function isMemberPiiRead(request: PausedRequest): boolean {
+    return isMemberPiiRequest(request, 'GET');
+}
+
+// The twin of a lost AI reload. The open form holds every
+// reread, and the member PII is read by the member's own read
+// alone, so the first read of it after its PUT is the save's
+// reload. The retry's draft matches the head the page holds,
+// so it sends no second member PII write.
+Deno.test(
+    'a retry after a lost member PII reload saves again',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const kind = KINDS.person;
+            await kind.open(page, origin);
+            const piiPath = `${membershipPath(PERSON_ID)}/pii`;
+            await beginEdit(page, kind);
+            await fill(page, PHONE_INPUT, PHONE_MINE);
+            let piiPuts = 0;
+            let reloadHeld = false;
+            const holdsTheReload = (request: PausedRequest) => {
+                if (isMemberPiiPut(request)) piiPuts += 1;
+                if (
+                    piiPuts === 0 || reloadHeld
+                    || !isMemberPiiRead(request)
+                ) {
+                    return false;
+                }
+                reloadHeld = true;
+                return true;
+            };
+            await origin.withBellMuted(() => withHeldRequests(
+                page, '*/api/*', holdsTheReload,
+                async (hold) => {
+                    await markToastsSeen(page);
+                    await clickSave(page);
+                    await hold.fail(await hold.next());
+                    await toastAppears(
+                        page, '.toast-error', 'Failed to reload member',
+                    );
+                    assertEquals(
+                        await page.evaluate<string[]>(
+                            unseenMessages('.toast-success'),
+                        ),
+                        [kind.savedToast],
+                    );
+                    assertEquals(
+                        await page.evaluate<string[]>(
+                            unseenMessages('.toast-error'),
+                        ),
+                        ['Failed to reload member: Failed to fetch'],
+                    );
+                    assertEquals(
+                        await page.evaluate<string>(
+                            `document.querySelector('${PHONE_INPUT}').value`,
+                        ),
+                        PHONE_MINE,
+                    );
+                    assertEquals(
+                        (await stored(origin, piiPath))['phone'],
+                        PHONE_MINE,
+                    );
+                    await markToastsSeen(page);
+                    await clickSave(page);
+                    await toastAppears(page, '.toast', kind.savedToast);
+                    await page.until(
+                        `document.querySelector('${PHONE_INPUT}') === null`
+                        + ` && (${shownBeside('Phone')}) === `
+                        + JSON.stringify(PHONE_MINE),
+                        `read mode showing ${PHONE_MINE}`,
+                    );
+                    assertEquals(
+                        await page.evaluate<string[]>(
+                            unseenMessages('.toast'),
+                        ),
+                        [kind.savedToast],
+                    );
+                },
+            ));
+            assertEquals(piiPuts, 1);
             assertEquals(
                 (await stored(origin, piiPath))['phone'], PHONE_MINE,
             );

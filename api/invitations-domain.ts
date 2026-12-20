@@ -101,8 +101,6 @@ import {
     deriveIdentityPiiOf,
     deriveIdentityPiiRows,
     holderOf,
-    identityPiiFromHistories,
-    identityPiiHistories,
     identityPrefixFor,
     type CredentialHead,
 } from './derive-identity-spine.ts';
@@ -117,6 +115,7 @@ import {
 } from './head-reads.ts';
 import {
     MEMBERSHIP_VIEW_STATES,
+    memberPiiServes,
     memberSeesState,
     type ViewQuery,
 } from './membership-gate.ts';
@@ -564,7 +563,17 @@ export async function getInvitationOrganizationOnIdentityNest(
 // GET /identities/:id/invitations/:membership-id/inviter
 // The inviter is the pending head's writer, the original
 // sender: a resend lands a delivery event and leaves that
-// head as it stands.
+// head as it stands. G3: an inviter is named only while
+// their seat in the inviting organization is accepted or
+// removed, by that seat's member PII as a reader who is not
+// an organization admin is served it. An inviter whose seat
+// there is pending, declined, or revoked, or who holds none,
+// is the 404 an inviter with no details is, and the seat's
+// document is not read. The seat and the document are two
+// statements, each seeing what is committed when it runs: a
+// re-invitation that lands between them replaces the
+// document with its pending-era one, which memberPiiServes
+// refuses, so the answer is that 404.
 export async function getInvitationInviterOnIdentityNest(
     db: DbAdapter,
     params: string[],
@@ -576,15 +585,28 @@ export async function getInvitationInviterOnIdentityNest(
 ): Promise<HeadSelection> {
     const name = membershipName(params);
     requireSelf(actor, param(params, 0), INVITEE_READ);
+    const { organizationId } = parsedName(name);
     const { inviterId, pii } = await db.readTransaction(async (view) => {
         const head = await standingInvitation(view, name, requestAt);
         const inviterId = head.requester_identity_id;
+        const inviterSeat = membershipNameOf(organizationId, inviterId);
+        const seat = await readHead(view, inviterSeat);
+        if (
+            seat === null
+            || !MEMBERSHIP_VIEW_STATES.includes(
+                membershipOfHead(seat).state,
+            )
+        ) {
+            return { inviterId, pii: null };
+        }
         const pii = await view.messagePairs.getHeadPair(
-            identityPrefixFor(inviterId), PII_DOCUMENT_NAME,
+            membershipProfilePathOf(inviterSeat), PII_DOCUMENT_NAME,
         );
         return { inviterId, pii };
     });
-    if (pii === null) throw new EntityNotFoundError('inviter', name);
+    if (pii === null || !memberPiiServes(pii, false)) {
+        throw new EntityNotFoundError('inviter', name);
+    }
     return {
         kind: 'document',
         head: pii,
@@ -602,24 +624,19 @@ export type ProfileJoin = 'joined' | 'omitted';
 
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
-// sorts members by, whether the identity's PII is held,
-// so a reader never asks for PII that is absent, and the
-// live PII address when the slot holds one. A seat of the
-// memberships view (accepted, removed) joins its person's
-// live name too. An invitation
-// (pending, declined, revoked) joins no name: a new address
-// has none, so a name on an invitation would tell the
-// organization admin that the address already had an
-// account (spec decision 7). A pending invitation joins its
+// sorts members by. A pending invitation joins its
 // latest delivery, when one landed, and a seat its profile,
-// when it has one. Every seat's identity has a document
-// (memberGeneses, the invitation, and postBootstrapIn write
-// both), so a seat without one is the store's bug, never
-// served bare.
+// when it has one. A seat joins `pii`, its member PII
+// whole, where that document is a live PUT the reader may
+// be served: H1 withholds an invitation's pending-era
+// document from every reader but an organization admin.
+// Every seat's identity has a document (memberGeneses, the
+// invitation, and postBootstrapIn write both), so a seat
+// without one is the store's bug, never served bare.
 function identityKindJoin(
     heads: readonly VisiblePair[],
     kinds: ReadonlyMap<Id, IdentityKind>,
-    pii: ReadonlyMap<Id, IdentityPiiEntity>,
+    memberPiis: ReadonlyMap<string, MemberPiiBody>,
     profiles: ReadonlyMap<
         string, Omit<MembershipProfileEntity, 'id'>
     >,
@@ -636,23 +653,12 @@ function identityKindJoin(
                         + membership.identity_id,
                 );
             }
-            const slot = pii.get(membership.identity_id);
             const extra: Record<string, unknown> = {
                 identity_kind: kind,
-                identity_pii: slot === undefined ? 'absent' : 'held',
             };
-            if (slot !== undefined) {
-                if (
-                    slot.name !== ''
-                    && MEMBERSHIP_VIEW_STATES.includes(
-                        membership.state,
-                    )
-                ) {
-                    extra.invitee_name = slot.name;
-                }
-                if (slot.email !== '') {
-                    extra.invitee_email = slot.email;
-                }
+            const memberPii = memberPiis.get(membership.id);
+            if (memberPii !== undefined) {
+                extra.pii = memberPii;
             }
             const profile = profiles.get(membership.id);
             if (profile !== undefined) {
@@ -678,18 +684,6 @@ function seatedIdentityKinds(
     heads: readonly VisiblePair[],
 ): Promise<ReadonlyMap<Id, IdentityKind>> {
     return deriveIdentityKindsOf(view, new Set(
-        heads.map((head) => membershipOfHead(head).identity_id),
-    ));
-}
-
-// The seats' PII histories, read in the caller's
-// transaction. Derive and validate run after that
-// transaction returns.
-function seatedIdentityPiiHistories(
-    view: DbAdapter,
-    heads: readonly VisiblePair[],
-) {
-    return identityPiiHistories(view, new Set(
         heads.map((head) => membershipOfHead(head).identity_id),
     ));
 }
@@ -736,6 +730,50 @@ function profilesOf(
         ));
     }
     return profiles;
+}
+
+// The seats' member PII heads, read in the caller's
+// transaction: one head read per seat at the document's
+// name, in every roster read.
+async function seatedMemberPiiHeads(
+    view: DbAdapter,
+    heads: readonly VisiblePair[],
+): Promise<[string, VisiblePair | null][]> {
+    const read: [string, VisiblePair | null][] = [];
+    for (const head of heads) {
+        read.push([
+            head.name,
+            await view.messagePairs.getHeadPair(
+                membershipProfilePathOf(head.name),
+                PII_DOCUMENT_NAME,
+            ),
+        ]);
+    }
+    return read;
+}
+
+// Judged, decoded, and validated after the transaction
+// returns. A seat never written a member PII, one whose
+// document was removed, and one whose document H1 withholds
+// from this reader have none.
+function memberPiisOf(
+    read: readonly (readonly [string, VisiblePair | null])[],
+    readerIsOrganizationAdmin: boolean,
+): ReadonlyMap<string, MemberPiiBody> {
+    const memberPiis = new Map<string, MemberPiiBody>();
+    for (const [name, head] of read) {
+        if (
+            head === null
+            || isDeletedHead(head, 'stateless')
+            || !memberPiiServes(head, readerIsOrganizationAdmin)
+        ) {
+            continue;
+        }
+        memberPiis.set(
+            name, validateMemberPiiEntity(bodyOf(head.response)),
+        );
+    }
+    return memberPiis;
 }
 
 // The delivery events of each pending invitation among the
@@ -797,23 +835,26 @@ export async function getOrganizationInvitations(
     params: string[],
     _actor: Id,
     _organization: Id | undefined,
-    _roles: readonly string[],
+    roles: readonly string[],
     query?: ViewQuery,
 ): Promise<HeadSelection> {
     return await selectOrganizationMemberships(
         db, param(params, 0), askedQuery(query), 'joined',
+        roles.includes('admin'),
     );
 }
 
 // The organization's memberships in the asked state, each
-// joined as the memberships GET serves it.
+// joined as the memberships GET serves it to a reader who
+// is, or is not, an organization admin.
 export async function selectOrganizationMemberships(
     db: DbAdapter,
     organization: Id,
     query: ViewQuery,
     profileJoin: ProfileJoin,
+    readerIsOrganizationAdmin: boolean,
 ): Promise<HeadSelection> {
-    const { heads, kinds, histories, profiles, events } =
+    const { heads, kinds, profiles, memberPiis, events } =
         await db.readTransaction(async (view) => {
             const heads = await organizationMembershipHeads(
                 view, organization, query,
@@ -821,12 +862,10 @@ export async function selectOrganizationMemberships(
             return {
                 heads,
                 kinds: await seatedIdentityKinds(view, heads),
-                histories: await seatedIdentityPiiHistories(
-                    view, heads,
-                ),
                 profiles: await seatedProfileHeads(
                     view, heads, profileJoin,
                 ),
+                memberPiis: await seatedMemberPiiHeads(view, heads),
                 events: await pendingDeliveryEvents(view, heads),
             };
         });
@@ -835,7 +874,7 @@ export async function selectOrganizationMemberships(
         reader: identityKindJoin(
             heads,
             kinds,
-            identityPiiFromHistories(histories),
+            memberPiisOf(memberPiis, readerIsOrganizationAdmin),
             profilesOf(profiles),
             latestDeliveriesOf(events),
         ),
@@ -851,7 +890,7 @@ export async function getInvitationOnOrganizationNest(
     roles: readonly string[],
 ): Promise<HeadSelection> {
     const name = membershipName(params);
-    const { head, kinds, histories, profiles, events } =
+    const { head, kinds, profiles, memberPiis, events } =
         await db.readTransaction(async (view) => {
             const head = await visibleHead(
                 view, name, roles, 'organization',
@@ -861,11 +900,11 @@ export async function getInvitationOnOrganizationNest(
                 kinds: await seatedIdentityKinds(
                     view, [head],
                 ),
-                histories: await seatedIdentityPiiHistories(
-                    view, [head],
-                ),
                 profiles: await seatedProfileHeads(
                     view, [head], 'joined',
+                ),
+                memberPiis: await seatedMemberPiiHeads(
+                    view, [head],
                 ),
                 events: await pendingDeliveryEvents(
                     view, [head],
@@ -879,7 +918,7 @@ export async function getInvitationOnOrganizationNest(
         reader: identityKindJoin(
             [head],
             kinds,
-            identityPiiFromHistories(histories),
+            memberPiisOf(memberPiis, roles.includes('admin')),
             profilesOf(profiles),
             latestDeliveriesOf(events),
         ),

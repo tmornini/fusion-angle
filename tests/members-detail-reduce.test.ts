@@ -11,8 +11,8 @@ import {
     firstProviderModel,
 } from './member-fixtures.ts';
 import {
-    reduceAIMemberSave, reduceProfileSave, reduceRefresh,
-    reduceSave, reduceServiceMemberSave,
+    reduceAIMemberSave, reduceMemberPiiSave, reduceProfileSave,
+    reduceRefresh, reduceSave, reduceServiceMemberSave,
     isAbsentMember,
     loadMemberDetail,
 } from '../web-app/members/member-panel.ts';
@@ -26,7 +26,7 @@ import {
 import {
     HumanMember,
     type AIAgentEntity,
-    type IdentityPiiEntity,
+    type MemberPiiBody,
     type MembershipReadEntity,
     type MembershipProfileEntity,
     type ServiceEntity,
@@ -83,11 +83,13 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
             draft: HUMAN_DRAFT,
         };
         const fresh = {
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         const next = reduceRefresh(current, fresh);
         // Same reference: the draft is sacred.
@@ -103,10 +105,12 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         const fresh = {
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         const next = reduceRefresh(current, fresh);
         assertStrictEquals(next.kind, 'reading');
@@ -130,6 +134,7 @@ Deno.test(
         const fresh = {
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: latch,
+            piiLatch: 'creates' as const,
         };
         const saved = reduceSave(fresh);
         const refreshed = reduceRefresh({
@@ -137,6 +142,7 @@ Deno.test(
             variant: 'human',
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates',
+            piiLatch: 'creates',
         }, fresh);
         assertStrictEquals(
             saved.variant === 'human' && saved.profileLatch,
@@ -172,6 +178,7 @@ Deno.test(
             variant: 'human' as const,
             member,
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
             draft: HUMAN_DRAFT,
         };
         const saved = savedProfileMessage();
@@ -202,6 +209,7 @@ Deno.test(
             variant: 'human',
             member,
             profileLatch: 'creates',
+            piiLatch: 'creates',
         }, saved);
         assert(next.kind === 'reading' && next.variant === 'human');
         assertStrictEquals(next.profileLatch[0], saved);
@@ -227,6 +235,60 @@ Deno.test(
             reduceProfileSave(current, savedProfileMessage()),
             current,
         );
+    },
+);
+
+const SAVED_MEMBER_PII: MemberPiiBody = {
+    name: 'Sarah Saved',
+    email: 'saved@example.com',
+    phone: '555-0123',
+    bio: 'Saved since.',
+};
+
+function savedMemberPiiMessage(): HttpMessage<MemberPiiBody> {
+    return responseMessage<MemberPiiBody>(SAVED_MEMBER_PII);
+}
+
+Deno.test(
+    'a member PII save holds the head it landed',
+    () => {
+        const member = makeHumanMember('hw_1', 'Sarah Chen');
+        const profileLatch = [savedProfileMessage()] as const;
+        const reading = {
+            kind: 'reading' as const,
+            variant: 'human' as const,
+            member,
+            profileLatch,
+            piiLatch: 'creates' as const,
+        };
+        const editing = {
+            ...reading, kind: 'editing' as const, draft: HUMAN_DRAFT,
+        };
+        const saved = savedMemberPiiMessage();
+        for (const current of [reading, editing]) {
+            const next = reduceMemberPiiSave(current, saved);
+            assert(next.variant === 'human');
+            assertStrictEquals(next.kind, current.kind);
+            assert(next.piiLatch !== 'creates');
+            assertEquals(next.piiLatch.length, 1);
+            assertStrictEquals(next.piiLatch[0], saved);
+            assertEquals(
+                next.member.pii(),
+                { present: true, ...SAVED_MEMBER_PII },
+            );
+            assertStrictEquals(next.member.idForLink(), 'hw_1');
+            assertStrictEquals(
+                next.member.profile(), member.profile(),
+            );
+            assertStrictEquals(
+                next.member.membership, member.membership,
+            );
+            assertStrictEquals(next.profileLatch, profileLatch);
+            if (current.kind === 'editing') {
+                assert(next.kind === 'editing');
+                assertStrictEquals(next.draft, HUMAN_DRAFT);
+            }
+        }
     },
 );
 
@@ -323,6 +385,7 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         assertStrictEquals(reduceAIMemberSave(human, aiSaved), human);
         assertStrictEquals(
@@ -428,6 +491,7 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         const next = reduceRefresh(current, null);
         assertStrictEquals(next, current);
@@ -442,6 +506,7 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
             draft: HUMAN_DRAFT,
         };
         const next = reduceRefresh(current, null);
@@ -457,6 +522,7 @@ Deno.test(
             variant: 'human' as const,
             member: makeHumanMember('hw_1', 'Sarah Chen'),
             profileLatch: 'creates' as const,
+            piiLatch: 'creates' as const,
         };
         const fresh = makeAIMemberDetail('ai_1', 'Claude Opus');
         const next = reduceRefresh(current, fresh);
@@ -524,18 +590,11 @@ Deno.test(
                 strengths: ['Agile Methods'],
             },
             {
-                deleted: false,
+                present: true,
                 name: 'Sarah Chen',
                 email: 'sarah@example.com',
                 phone: '555-0199',
                 bio: 'Ships things.',
-                message: responseMessage<IdentityPiiEntity>({
-                    id: 'hw_1',
-                    name: 'Sarah Chen',
-                    email: 'sarah@example.com',
-                    phone: '555-0199',
-                    bio: 'Ships things.',
-                }),
             },
             responseMessage<MembershipReadEntity>({
                 id: 'hw_1',
@@ -545,15 +604,16 @@ Deno.test(
                 state: 'accepted',
                 at: '2026-01-01T00:00:00.000000Z',
                 identity_kind: 'person',
-                identity_pii: 'held',
             }),
         );
+        const piiLatch = [savedMemberPiiMessage()] as const;
         const next = reduceSave({
-            member: fresh, profileLatch: 'creates',
+            member: fresh, profileLatch: 'creates', piiLatch,
         });
         assertStrictEquals(next.kind, 'reading');
-        assertStrictEquals(next.variant, 'human');
+        assert(next.variant === 'human');
         assertStrictEquals(next.member, fresh);
+        assertStrictEquals(next.piiLatch, piiLatch);
         const rec = makeRecordingContainer();
         new HumanMemberDetailPresenter(fresh, REMOVABLE)
             .renderShell(rec.container);

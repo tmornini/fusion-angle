@@ -36,7 +36,7 @@
           ],
           [
             "content-length",
-            "834"
+            "842"
           ],
           [
             "content-type",
@@ -60,7 +60,7 @@
               "headers": [
                 [
                   "content-length",
-                  "352"
+                  "360"
                 ],
                 [
                   "content-type",
@@ -98,7 +98,7 @@
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"expires_at\":\"2020-12-31T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A\",\"identity_id\":\"_CgIO8a_dKa_WNNUSWlA2A\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+riley.okafor@fusionangle.com\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"pending\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2020-01-01T00:00:00.000000Z\",\"expires_at\":\"2020-12-31T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A\",\"identity_id\":\"_CgIO8a_dKa_WNNUSWlA2A\",\"identity_kind\":\"person\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"pii\":{\"bio\":\"\",\"email\":\"seed-data+riley.okafor@fusionangle.com\",\"name\":\"\",\"phone\":\"\"},\"state\":\"pending\",\"type\":\"member\"}"
               }
             }
           ],
