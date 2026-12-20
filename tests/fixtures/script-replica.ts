@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { dirname, join } from '@std/path';
+import { denoVersionLines, PINNED_DENO } from './pinned-deno.ts';
 
 // A repository of a test's own for the scripts that refuse
 // a dirty tree: bin/test, bin/test-postgres,
@@ -104,10 +105,13 @@ export async function withRepository(
 }
 
 // What every script that refuses a dirty tree sources,
-// and the three programs the timer runs, which import
-// nothing else.
+// the Dockerfile whose Deno version one of them holds the
+// script to, and the three programs the timer runs, which
+// import nothing else.
 export const GATE_LIBRARIES = [
     'bin/clean-tree-lib',
+    'bin/deno-version-lib',
+    'Dockerfile',
     'bin/sha-result-cache-lib',
     'bin/duration-lib',
     'web-app/app/tool-duration.ts',
@@ -233,6 +237,15 @@ export const TIMER_RUNS_FOR_REAL = 'case "$*" in\n'
     + '        exec "$REAL_DENO" "$@"\n'
     + '        ;;\n'
     + 'esac\n';
+
+// The lines of a stand-in `deno` that let a script past
+// its version door: `--version` names the pinned version
+// and exits 0. Any other call falls through to what
+// follows.
+export const PINNED_DENO_ANSWER = 'if [ "$1" = --version ]; then\n'
+    + `    printf '%s' '${denoVersionLines(PINNED_DENO)}'\n`
+    + '    exit 0\n'
+    + 'fi\n';
 
 // The real `deno`, and what it needs to find its cache
 // in an environment that is otherwise cleared.

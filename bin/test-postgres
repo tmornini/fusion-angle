@@ -13,10 +13,14 @@ cd "$ROOT"
 . "$BIN/duration-lib"
 # shellcheck disable=SC1091
 . "$BIN/clean-tree-lib"
+# shellcheck disable=SC1091
+. "$BIN/deno-version-lib"
 
 # This script is run directly too, and execed after a
-# validate that took a minute: it asks for itself.
+# validate that took a minute: it asks for itself, of the
+# tree and then of deno.
 require_clean_tree
+require_pinned_deno
 
 postgres_suite() {
     if ! command -v docker >/dev/null; then

@@ -42,6 +42,8 @@ ROOT="$(cd "$BIN/.." && pwd)"
 cd "$ROOT"
 # shellcheck disable=SC1091
 . "$BIN/compose-lib"
+# shellcheck disable=SC1091
+. "$BIN/deno-version-lib"
 
 needs_help=false
 needs_visualize=false
@@ -64,6 +66,11 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+# The arguments are the measure program's to read, its
+# --help and its usage errors among them, so deno is asked
+# before anything answers.
+require_pinned_deno
 
 env_flag=""
 if $needs_help \

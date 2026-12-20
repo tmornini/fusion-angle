@@ -105,6 +105,33 @@ commit per feature and run `./bin/test validate` before the
 operator's merge. Run `./bin/test validate browser` before a
 build, a deploy, or a walk.
 
+**Run the pinned Deno, and no other.** Every script
+under `bin/` that runs `deno`, itself or through a
+library it sources, refuses a `deno` that is not the
+version the `Dockerfile`'s `FROM denoland/deno:` lines
+name, with one message from `bin/deno-version-lib`:
+both versions, and the `deno upgrade` that installs the
+pinned one. A `Dockerfile` whose lines name no one
+version is refused, and so is a `deno` that is missing,
+fails, or names no version: none is read as fine. Each
+script asks once its arguments are read, directly after
+`require_clean_tree` where it calls that, and before its
+first `deno`, its first ask of the result cache, and
+anything else, so `--help` and a usage error answer with
+any `deno`. `./bin/measure` and the two generators hand
+their arguments to `deno` itself, so they ask first;
+`./bin/postgres-seed` and `./bin/postgres-wipe` ask on
+their Render branch, since the local one runs `deno` in
+the image alone; `./bin/build` asks in an image build
+too, where the `deno` is the image's own. `./bin/serve`
+and `./bin/worktree-add` run no `deno` and ask nothing
+(`tests/executable-scripts.test.ts`). The door holds
+the scripts and nothing else: a `deno` typed by hand,
+the edit loop's bare `deno test` among them, runs
+whatever is first on `PATH`. The compiled binary carries
+the runtime of the `deno` that built it, which the
+build's door holds.
+
 `./bin/serve` needs `FA_POSTGRES_API_URL`, naming an
 `fa_api` login, and `FA_JWT_HMAC_SIGNING_KEY` already
 set; `./bin/serve dir/ port` sets `FA_PORT` from `port`
@@ -246,6 +273,13 @@ hides an untracked file. A git
 that cannot answer is refused too. `./bin/build` asks
 only where there is a repository, since an image build
 may hold none. `./bin/measure` asks in its own program.
+Each of them but `./bin/measure` calls
+`require_pinned_deno` from `bin/deno-version-lib`
+directly after, so a dirty tree is refused before a
+`deno` that is not the `Dockerfile`'s version;
+`./bin/render-host-step` and
+`./bin/render-rotate-passwords` refuse a missing `deno`
+before either.
 
 The two passes share a temp directory of the run's own:
 `run_memory` makes `fusion-memory.XXXXXX` in the
@@ -622,7 +656,17 @@ when asked.
   checks), `script-replica.ts` (a repository of a
   test's own that holds the scripts as the working tree
   has them, committed, for the scripts that refuse a
-  dirty tree), `scratch-directory.ts` (directories
+  dirty tree, and `PINNED_DENO_ANSWER`, the lines that
+  let a stand-in `deno` past the version door),
+  `pinned-deno.ts` (what a test of the version door
+  shares, in a module that runs no program, so a file
+  that names a script reaching Render may import it:
+  `PINNED_DENO`, the version the `Dockerfile` pins,
+  `OTHER_DENO`, one that is not, `denoVersionLines`,
+  what `deno --version` prints for a version, and
+  `anotherDenoRefusal`, the door's words for a `deno` of
+  another version),
+  `scratch-directory.ts` (directories
   of a test file's own, under one made before its first
   test and removed after its last),
   `paused-before-transactions.ts` (an adapter whose each

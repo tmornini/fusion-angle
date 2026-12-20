@@ -3558,26 +3558,6 @@ measurement, and internal work.
   Oracle: the cause named, and a pin that fails on it
   in every run.
   Rank: 4 · I · C1
-- The gates run a Deno the image does not. `Dockerfile`
-  builds and runs on `denoland/deno:2.9.8`
-  (`tests/server-zip-metafile.test.ts` pins the runtime
-  line), and README.md and AGENTS.md name 2.9.8, but no
-  script holds a checkout to it: `./bin/test` prints
-  `deno --version` (`run_check`) and the SHA result
-  cache names its entries by it
-  (`bin/sha-result-cache-lib`), and neither refuses
-  another. On the machine that gated the member PII unit
-  `deno --version` says 2.9.9, so Layer 1, Layer 2, and
-  the Postgres suite passed on a runtime the image does
-  not carry, and `tests/fixtures/rejection-report.ts`
-  rests on an event-loop ordering measured on 2.9.9.
-  Fix: the version stated once, read by the Dockerfile,
-  the documents, and the gates, and a gate that refuses
-  a `deno` of another version; or the pins moved to the
-  version the gates run. Oracle: a test fails when the
-  version `deno --version` reports is not the
-  Dockerfile's tag.
-  Rank: 4 · I · C1
 - `./bin/measure` neither finishes nor passes on the
   machine that runs the gates. On 2026-12-20 five full
   `--check` sweeps there, two of master `5030fbdf1` and
@@ -3599,6 +3579,24 @@ measurement, and internal work.
   and `--check` passes on a commit that changes no page,
   or `measurements/budgets.json` says which machine and
   load it holds for.
+  Rank: 4 · I · C1
+- A `deno` typed by hand runs whatever version is
+  installed. Every script that runs `deno` refuses one
+  that is not the `Dockerfile`'s (`bin/deno-version-lib`),
+  but the edit loop in AGENTS.md is a bare `deno test`,
+  so a result read there may come from another Deno. No
+  gate reads such a result: each commit runs
+  `./bin/test validate --syntax`, which the door holds.
+  The operator chose a test preload to close it: a
+  fifth `--preload`, beside the four `bin/test` builds
+  into `DENO_TEST` and AGENTS.md's edit loop names, that
+  compares `Deno.version.deno` with the version the
+  `Dockerfile` pins and refuses another before any test
+  runs. A `deno check` or `deno run` typed by hand
+  stays outside it. Oracle: the edit loop's command,
+  run under a `deno` of another version, fails naming
+  both versions before any test runs, and passes under
+  the pinned one.
   Rank: 4 · I · C1
 - No browser type fence exists. Ambient
   Node globals unlock per `deno check` invocation: one

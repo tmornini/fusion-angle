@@ -147,10 +147,11 @@ if [ "$POSTGRES_TARGET" = "local" ]; then
         run --build --rm seed "$MODE"
 fi
 
-if ! command -v deno >/dev/null; then
-    echo "Error: deno is required" >&2
-    exit 1
-fi
+# The local branch runs deno in the image alone; this one
+# runs it here, through bin/postgres-lib.
+# shellcheck source=deno-version-lib
+. "$BIN/deno-version-lib"
+require_pinned_deno
 
 assert_render_cli
 

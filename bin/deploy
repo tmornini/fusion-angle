@@ -193,10 +193,14 @@ fi
 # and what it deploys is the SHA it is handed, never this
 # checkout; it refuses all the same, so that no
 # uncommitted edit to this script or to the wipe and seed
-# scripts it runs acts on production.
+# scripts it runs acts on production. Then a deno that is
+# not the pinned version is refused: every form runs deno.
 # shellcheck source=clean-tree-lib
 . "$BIN/clean-tree-lib"
 require_clean_tree
+# shellcheck source=deno-version-lib
+. "$BIN/deno-version-lib"
+require_pinned_deno
 
 # shellcheck disable=SC1091
 . "$BIN/compose-lib"

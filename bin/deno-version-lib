@@ -1,0 +1,84 @@
+# Sourced, never executed: the one Deno version check.
+#
+#     require_pinned_deno
+#
+# Production runs the Deno the Dockerfile names, and a
+# gate passed on another says nothing about it. Every
+# script that runs deno, itself or through a library it
+# sources, calls this once it has read its arguments,
+# directly after require_clean_tree where it calls that,
+# and before its first deno, its first ask of the result
+# cache, and anything else it does. Where the deno on
+# PATH is not the pinned version it says both, and how to
+# install the pinned one, and exits 1. --help and a usage
+# error are about the command line, so a script that reads
+# its own arguments answers those first, with any deno.
+#
+# The pin is every deno image the Dockerfile beside bin/
+# builds FROM, read on the FROM line itself: a FROM in any
+# case, past its flags, the image denoland/deno under any
+# registry, tagged or not. Between them they must name one
+# version, MAJOR.MINOR.PATCH. None, two, a tag that is no
+# version, a tag pinned with a digest, and a FROM whose
+# image the line does not spell out, being absent, named
+# by a variable, or continued onto the next line, are
+# refused, and never read as any. So is a deno image
+# named on any other line that is no comment, a
+# COPY --from among them, whatever version it names: the
+# door reads no version there.
+#
+# A deno that is missing, fails, or names no version on
+# the first line of `deno --version` is refused, and never
+# read as pinned; what the shell or deno said reaches
+# stderr first. A version is compared whole: a canary of
+# the pinned release is another deno.
+#
+# This holds the scripts. A deno typed by hand is the
+# operator's own; the compiled binary carries the runtime
+# of the deno that built it, which bin/build's call holds.
+#
+# Call it as a plain statement, from any directory.
+require_pinned_deno() {
+    local dockerfile pinned reported named
+    local version='^[0-9]+\.[0-9]+\.[0-9]+$'
+    local first_line='^deno ([0-9][^ ]*)'
+    dockerfile="${BASH_SOURCE[0]%/*}/../Dockerfile"
+    if ! pinned=$(awk '
+        toupper($1) == "FROM" {
+            at = 2
+            while (at <= NF && $at ~ /^--/) {
+                at++
+            }
+            if (at > NF || $at ~ /[$\\`]/) {
+                print "?"
+            } else if ($at ~ /(^|\/)denoland\/deno([:@]|$)/) {
+                sub(/^.*denoland\/deno:?/, "", $at)
+                print $at
+            }
+        }
+        toupper($1) != "FROM" && $1 !~ /^#/ && /denoland\/deno/ {
+            print "?"
+        }' "$dockerfile" | sort -u) \
+        || ! [[ "$pinned" =~ $version ]]
+    then
+        echo "Error: the Dockerfile does not name one Deno version." >&2
+        exit 1
+    fi
+    if ! reported=$(deno --version) \
+        || ! [[ "${reported%%$'\n'*}" =~ $first_line ]]
+    then
+        echo "Error: deno on PATH names no version;" \
+            "the Dockerfile pins $pinned." >&2
+        echo "Install Deno $pinned as README.md says," \
+            "then run this again." >&2
+        exit 1
+    fi
+    named="${BASH_REMATCH[1]}"
+    if [ "$named" != "$pinned" ]; then
+        echo "Error: deno on PATH is $named;" \
+            "the Dockerfile pins $pinned." >&2
+        echo "Run deno upgrade --version $pinned," \
+            "then run this again." >&2
+        exit 1
+    fi
+}
