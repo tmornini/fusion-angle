@@ -15,9 +15,11 @@ accept writes the member's own details, sign-up writes the founder's,
 and the seeds write every seeded seat's. Pages still name people by
 identity PII until stage 2.
 
-**Stages 2–4** ("Read a member by their member PII", "Write no identity
-PII for an invitee", "Keep identity PII to its person") are planned
-later and appended to this file; nothing below plans them.
+**Stage 2**, "Read a member by their member PII", follows stage 1's
+self-review below, under its own heading, as Tasks 24–36. **Stages 3
+and 4** ("Write no identity PII for an invitee", "Keep identity PII to
+its person") are planned later and appended to this file; nothing here
+plans them.
 
 **Architecture:** One module, `api/member-pii.ts`, beside
 `api/membership-profile.ts`, holds both doors' handlers and the one
@@ -2409,3 +2411,1167 @@ then `./bin/deploy --render TOKEN --commit SHA --postgres mock-data`
   serves the door to another caller. The spec's size estimate puts
   stage 1 at about 280 lines of module and 1,440 lines of tests; Tasks
   8–10 hold most of both.
+
+---
+
+# Stage 2: Read a member by their member PII
+
+**Goal:** Stage 2 of four, "Read a member by their member PII". The
+roster join carries each seat's member PII whole as `pii`, judged for
+its reader (H1). Member names, the searches, the member map, the
+Members list, detail, and Edit form, the palette, and the invitations
+list read it there. The inviter is named by their seat in the inviting
+organization (G3). At its end every page but the Identities page shows
+a member by that seat's member PII and sends no identity PII request
+for anyone but its reader. The Identities page still reads, names, and
+erases by identity PII until stage 4.
+
+**Architecture:** Expand, move, contract. Task 25 joins `pii` beside
+the three identity PII keys the join serves, and moves the two server
+readers. Tasks 26 and 27 move the client: first the Members detail and
+its Edit form, which read and write the seat's document on the
+organization's door, then the member map, which takes the document
+from the join and sends no PII request. Task 28 drops the three keys.
+Task 29 moves the inviter read, Task 30 draws Phone and Bio for every
+reader, and Tasks 31–34 make the documents true.
+
+**Spec:** `docs/superpowers/specs/member-pii-design.md`, sections
+"Every reader moved", "What an invitee reads", "Verification" (stage
+2's flips and the pins marked "from stage 2"), "The walk", "Documents
+this unit changes", and "TODO.md".
+
+## Global Constraints stage 2 adds
+
+Stage 1's Global Constraints bind every task here, unchanged.
+
+- **The join's one key.** A roster row carries `pii`, the seat's member
+  PII `{ name, email, phone, bio }`, whole, where the seat's member PII
+  head is a live PUT that `memberPiiServes(head,
+  readerIsOrganizationAdmin)` admits, and no `pii` otherwise. No row
+  carries part of it (word 2). The join, the inviter read, and the
+  organization's door judge a document by that one function and by no
+  second rule.
+- **Expand, then contract.** From Task 25 to Task 28 the join serves
+  `identity_pii`, `invitee_name`, and `invitee_email` beside `pii`, and
+  no code that a task writes reads them. Task 28 removes them.
+- **No identity PII request but the reader's own.** From Task 27, no
+  page but Identities sends `GET`, `PUT`, or `DELETE
+  /api/identities/:id/pii` for an `:id` that is not its reader's. The
+  accept form's fill reads its reader's own and stays.
+- **The inviter read never serves `name: ''`.**
+- **Left as they stand:** the identity PII routes and
+  `authorizeIdentityPii`; the Identities page (stage 4); the token's
+  `name` claim and the sidebar chip (`nameFor`,
+  `api/authentication.ts:466-485`); "Former member"
+  (`FormerMember.name`, `shared/types.ts:903-905`); every mail.
+- **No stored pair changes.** Stage 2 writes no seed, no fence, and no
+  statement. Stage 1's wipe and re-seed is the operator's one step.
+- **Commandments in play:** II (a plain member reads no pending-era
+  document, H1); III (one join, one judgment, one name reader); V (one
+  key for one document; a name reader with one source). **Abominations
+  to avoid:** Default Values (no `?? ''` over an absent `pii`), Internal
+  Defense (no fallback from member PII to identity PII or to the roster
+  in a reader), Test Weakening (each flipped test asserts the new truth
+  with the seed's or the fixture's values; a test whose case is gone is
+  deleted with its reason in the commit, never loosened).
+
+## Review Focus, stage 2
+
+Most likely to bite first. Each line names the test its task adds.
+
+1. A plain member's roster read while an organization admin invites a
+   removed member again: the row carries no `pii`, never the
+   pending-era document. Task 25, `tests/pg-races.test.ts` 'a plain
+   member's roster read under an invitation of the removed seat
+   carries no pending-era document'.
+2. An organization admin saves the Edit form of a member who removed
+   their own details: the save creates the document, and a second save
+   formed from the same read is refused, not silently replayed. Task
+   26, `tests/adapters-members.test.ts` 'a member save over a removed
+   member PII creates it, and a second from the same read is 412'.
+3. A save that changes the address alone sends the member PII PUT.
+   Task 26, `tests/human-save-words.test.ts` 'an address change alone
+   is a contact change'.
+4. A member whose details hold no address: the row shows the absence
+   mark, the Edit form an empty Email input, and a save with an address
+   lands. Task 26, `tests/browser/member-address.test.ts` 'a member
+   whose member PII holds no address saves one'.
+5. One person in two organizations: each Members detail shows that
+   organization's seat's details. Task 26,
+   `tests/adapters-members.test.ts` 'getHumanMember reads the session
+   organization's member PII'.
+
+## Decisions, stage 2
+
+Each choice "Left to the builder" that stage 2 needs, made once.
+
+| Choice | Decision | Task |
+|---|---|---|
+| The identity PII read's type and verb | `MemberPii` becomes `IdentityPii` and `getMemberPii` becomes `getIdentityPii`, in a commit of their own; both keep their shape until stage 4 | 24 |
+| A member's PII type | a new `MemberPii = ({ readonly present: true } & MemberPiiBody) \| { readonly present: false }` in `shared/types.ts`, the shape of `MembershipProfile`: the join carries the document or nothing, and "deleted" would misname a document never written or withheld by H1 | 26 |
+| How the join is handed its reader | a second parameter, `readerIsOrganizationAdmin: boolean`, beside `profileJoin`, computed once at the handler by `roles.includes('admin')`, as `selectMemberPiiOnOrganizationNest` computes it. The design cites `profileJoinFor` (`:597-605`) as the profile's precedent; the tree has no such function, and `ProfileJoin` names whether a profile is joined, not who reads | 25 |
+| Who `memberNamesOf` reads as | a reader who is not an organization admin (`false`), so it names nobody by a pending-era document (design, "Server readers") | 25 |
+| Where H1 runs in the join | in `memberPiisOf`, after the transaction, beside `profilesOf`; the heads are read in the seat's transaction by `seatedMemberPiiHeads`, beside `seatedProfileHeads`; every roster read reads them, `'omitted'` included | 25 |
+| What the search reads | `pii.name` and `pii.email` alone, from Task 25; phone and bio are read, not searched (design) | 25 |
+| The join's Postgres seam | `pausedAfterRosterRead(inner, ORGANIZATION)` as it stands, with the client name `PAUSED_READ`; no new seam | 25 |
+| The inviter read's Postgres seam | `pausedAfterSeatRead(inner, inviterSeat, 'transaction')` as it stands: the inviter read runs in a `readTransaction`, which is the backend's `transaction('readonly')` (`api/db-backed.ts:109-116`) | 29 |
+| An inviter other than the root admin in `tests/pg-races.test.ts` | `invitationFrom(organization, inviter, email)`, which `invitationTo` calls with Tony's id; no default parameter | 29 |
+| The accept's details in a test | `acceptBodyWith(at, pii)` in `tests/membership-fixtures.ts`; `acceptBodyOf(at)` calls it with `ACCEPT_PII` | 25 |
+| A seeded human in the memory fixtures | `seedHumanMember` (`tests/member-fixtures.ts:274-315`) lands the seat's member PII with the four keys it lands in identity PII, as the mock seed lands one for every seated person; `seedSeat` stays as it is, and so do the tests that rely on a seat with no document | 25 |
+| The detail's latch | `HumanMemberDetail` gains `piiLatch: Latch`, read by a private `getSeatMemberPii`, the twin of `getMembershipProfile`: 404 or 410 is `{ pii: { present: false }, latch: 'creates' }` | 26 |
+| A landed member PII save on the page | `reduceMemberPiiSave(current, saved)`, the twin of `reduceProfileSave`, holds the landed head as the next save's latch | 26 |
+| The Edit form's Email | `buildEditableField('member-email', 'email', 'Email', draft.email, 'email', iconMail(ICON_SIZE.base, ''))`; `email` joins the draft, `FIELD_KEYS`, and `CONTACT_FIELDS` | 26 |
+| `contactFailedWords` | unchanged: a 409 falls to "Try again." as the profile's does (`whyRefused`) | 26 |
+| The interim map | from Task 26 to Task 27, `getSeatedHumanMembers` maps each `IdentityPii` it reads to a `MemberPii`; Task 27 deletes it | 26 |
+| One name reader | `memberPiiName(pii: MemberPii): string` in `client/members-union.ts`: the name, or `MEMBER_WITHOUT_PII_NAME` where the document is absent or its name empty; `membershipReadName` and `humanMemberName` both call it | 27 |
+| The invitations list's address | `sentViewOf` sets `inviteeEmail` where the row carries `pii` and its `email` is not `''`, as the join's absence is the address's | 27 |
+| The G46 page wait | each load waits on the read that names its people: `/api/identities/<Tony>/pii` on the Identities loads, the roster's `/api/organizations/<Stark>/memberships/` on the rest | 27 |
+| Helpers with no caller after Task 28 | `seatedIdentityPiiHistories` is deleted; `identityPiiHistories` and `identityPiiFromHistories` lose `export` (`deriveIdentityPiiOf` still calls both); `joinedOf` in `api/membership-search.ts` goes in Task 25 if nothing reads it | 25, 28 |
+| The inviter read's 404 words | below, Task 29, Step 4 | 29 |
+| The walk's case numbers | G52 to G56, after G51 (`TEST-PLAN.md:7490`): the design numbers them "after the sibling's G50", and G51 exists. "A plain member reads a co-member's phone and bio" amends G50, whose PASS line it reverses, rather than repeating its steps | 33 |
+
+---
+
+### Task 24: Rename the identity PII read to IdentityPii
+
+Weight: mechanical. A rename only; no line changes meaning.
+
+**Files:**
+- Modify: `shared/types.ts:606-623` (the type and its comment), `:696`,
+  `:702`, `:715`
+- Modify: `client/identities.ts:9`, `:41`, `:55`, `:89`, `:130`,
+  `:141-169`, `:173`, `:187`
+- Modify: `client/members.ts:8`, `:26`, `:158`, `:271`, `:314`
+- Modify: `web-app/app/presenters/identity-detail.ts:21`, `:36`;
+  `web-app/identities/identity-panel.ts:36`, `:63`;
+  `web-app/invitations/index.ts:15`, `:187`
+
+**Interfaces:**
+- Produces: `type IdentityPii` (the shape `MemberPii` has today) and
+  `getIdentityPii(ctx: RequestContext, id: Id, presence: PiiPresence):
+  Promise<IdentityPii>`. The name `MemberPii` is free for Task 26.
+
+- [ ] **Step 1: Count the sites.** `git grep -nwE
+  'MemberPii|getMemberPii' -- client shared web-app | wc -l` answers 24
+  at this plan's commit. The five `'MemberPii'` strings in
+  `api/validators.ts:575`, `tests/api-member-pii.test.ts:488`, and
+  `tests/member-pii-body.test.ts:102-110` are the member PII
+  validator's label and stay.
+- [ ] **Step 2: Rename** each of the 24 with no other change. `git grep
+  -nwE 'IdentityPii|getIdentityPii'` answers 0 before it.
+- [ ] **Step 3: Verify.** The same Step 1 command answers 0; `git grep
+  -nwE 'IdentityPii|getIdentityPii' -- client shared web-app | wc -l`
+  answers 24. Run `adapters-identities`, `presenter-identity-detail`,
+  and `adapters-members`: green as before.
+- [ ] **Step 4: Commit**, subject "Rename the identity PII read to
+  IdentityPii". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 25: Join each seat's member PII to the roster
+
+Weight: judgment. The judgment of the document (H1) reaches the join,
+and two server readers move to it.
+
+**Files:**
+- Modify: `api/invitations-domain.ts` — `identityKindJoin` `:619-668`,
+  beside `seatedProfileHeads` `:702-719` and `profilesOf` `:724-739`,
+  `getOrganizationInvitations` `:795-806`,
+  `selectOrganizationMemberships` `:810-843`,
+  `getInvitationOnOrganizationNest` `:846-887`
+- Modify: `api/member-names.ts:20-45`, `:73-87`
+- Modify: `api/membership-search.ts:93-125`
+- Modify: `api/organization-search.ts:65-69`
+- Modify: `shared/types.ts:1418-1432` (`MembershipReadEntity`)
+- Create: `tests/api-member-pii-join.test.ts`
+- Modify: `tests/pg-races.test.ts` (a race beside `:1587-1636`)
+- Modify: `tests/api-member-pii-own.test.ts:291-316`
+- Modify fixtures: `tests/member-fixtures.ts:274-315`,
+  `tests/membership-fixtures.ts:35-45`, `tests/http-fixtures.ts:445-497`,
+  `tests/drift-roster.test.ts:127-159`
+- Modify tests that flip (Step 6)
+- Regenerate: `web-app/api-documentation/`
+
+**Interfaces:**
+- Consumes: `memberPiiServes(document: VisiblePair,
+  readerIsOrganizationAdmin: boolean): boolean`
+  (`api/membership-gate.ts:115-122`); `validateMemberPiiEntity`
+  (`api/validators.ts:571-585`); `landMemberPii`,
+  `landMemberPiiRemoval`, `landMembership`
+  (`tests/membership-fixtures.ts`).
+- Produces:
+  - `selectOrganizationMemberships(db: DbAdapter, organization: Id,
+    query: ViewQuery, profileJoin: ProfileJoin,
+    readerIsOrganizationAdmin: boolean): Promise<HeadSelection>`
+  - `MembershipReadEntity` gains `pii?: MemberPiiBody`; until Task 28
+    it keeps `identity_pii`, `invitee_name?`, `invitee_email?`
+  - private: `seatedMemberPiiHeads(view: DbAdapter, heads: readonly
+    VisiblePair[]): Promise<[string, VisiblePair | null][]>`;
+    `memberPiisOf(read: readonly (readonly [string, VisiblePair |
+    null])[], readerIsOrganizationAdmin: boolean): ReadonlyMap<string,
+    MemberPiiBody>`; `identityKindJoin` gains `memberPiis:
+    ReadonlyMap<string, MemberPiiBody>` after `pii`
+  - tests: `acceptBodyWith(at: string, pii: MemberPiiBody):
+    Record<string, unknown>`; `membershipJoinReader(db, parts,
+    profileJoin, readerIsOrganizationAdmin: boolean)`
+
+- [ ] **Step 1: Write the join's pins** in
+  `tests/api-member-pii-join.test.ts`. The world is
+  `tests/api-member-pii.test.ts`'s (`:142-165`): Stark and Wayne, Tony
+  an organization admin at both, Sarah a plain member at Stark, and
+  `seated(db, organization, id, state)`. `PERSON` is a new identity;
+  `TYPED = 'typed@example.com'`; `PENDING_ERA = { name: '', email:
+  TYPED, phone: '', bio: '' }`; `MEMBER_BODY = { name: 'Ada Lovelace',
+  email: 'ada@example.com', phone: '+44 20 7946 0000', bio: 'Counts.'
+  }`. Read parts with `partBodiesOf<MembershipReadEntity>`
+  (`tests/http-fixtures.ts:323-328`).
+  - 'a plain member reads no pending-era document on the roster':
+    `seated(db, STARK, PERSON, 'removed')`, then `landMemberPii(db,
+    STARK, PERSON, PENDING_ERA)`. Sarah's `GET
+    /organizations/STARK/memberships/` answers 200 and PERSON's part
+    has no `pii` key (`assertStrictEquals('pii' in part, false)`); her
+    `GET /organizations/STARK/invitations/<name>` answers 200 with no
+    `pii`; `(await memberNamesOf(db, STARK)).has(PERSON)` is `false`.
+  - 'an organization admin reads the pending-era document whole on the
+    roster': the same fixture; Tony's two reads carry `pii` equal to
+    `PENDING_ERA`.
+  - 'a seat's member PII joins whole where its head is a live PUT':
+    three accepted seats, one with `landMemberPii(..., MEMBER_BODY)`,
+    one with `landMemberPii` then `landMemberPiiRemoval`, one with
+    neither. For Sarah and for Tony the first part's `pii` equals
+    `MEMBER_BODY`, and the other two carry no `pii`; `memberNamesOf`
+    names the first `'Ada Lovelace'` and neither other.
+  - 'the invitations view joins a pending seat's document for an
+    organization admin': Tony's `POST /organizations/STARK/invitations/`
+    for `TYPED` (through `mailHandler(alwaysSent)`), then his `GET
+    /organizations/STARK/invitations/` row for it carries `pii` equal
+    to `PENDING_ERA` with that seat's address.
+- [ ] **Step 2: Write the search pin** in
+  `tests/api-memberships-query.test.ts`, with its `world()` and
+  `matchedIds`: 'a plain member's search matches no pending-era
+  address; an organization admin's does' — a removed seat with
+  `PENDING_ERA` landed as in Step 1; `matchedIds(db, w.reader.token,
+  MEMBERSHIPS, TYPED)` is `[]` and with the admin's token is
+  `[<that seat's name>]`.
+- [ ] **Step 3: Extend C2** in `tests/api-member-pii-own.test.ts:291`
+  'an organization admin's PUT over a member's own removal lands, and
+  the member may remove again': after the 201 and before the member's
+  second DELETE, Tony's `GET /organizations/STARK/memberships/` part
+  for PERSON has `pii` equal to `REWRITTEN`, and `(await
+  memberNamesOf(fx.db, STARK)).get(PERSON)` is `REWRITTEN.name`.
+- [ ] **Step 4: Run** `api-member-pii-join`, `api-memberships-query`,
+  and `api-member-pii-own`. Expect red: no part carries `pii`.
+- [ ] **Step 5: Join the document.**
+  - `seatedMemberPiiHeads` reads `getHeadPair(membershipProfilePathOf(
+    head.name), PII_DOCUMENT_NAME)` for each seat, in the seat's
+    transaction, after `seatedProfileHeads`.
+  - `memberPiisOf` drops a `null` head, a deleted one
+    (`isDeletedHead(head, 'stateless')`), and one `memberPiiServes`
+    refuses, and validates the rest with `validateMemberPiiEntity(
+    bodyOf(head.response))`, after the transaction.
+  - `identityKindJoin` sets `extra.pii` from `memberPiis`, keyed by
+    the membership name, and leaves the three identity PII keys as
+    they are. Its comment says what `pii` is and whom H1 withholds it
+    from.
+  - `getOrganizationInvitations` names `roles` (no underscore) and
+    passes `roles.includes('admin')`; so does
+    `getInvitationOnOrganizationNest`; `api/organization-search.ts`
+    passes its caller's `roles.includes('admin')`; `memberNamesOf`
+    passes `false` to both calls. `git grep -n
+    selectOrganizationMemberships` lists every caller.
+  - `personNamesOf` reads `asObject(body['pii'], 'pii')` and its
+    `name` where `'pii' in body`; its comment says so.
+  - `membershipSearchFields` replaces its two `joinedOf(body,
+    'invitee_…')` lines with the joined `pii`'s `name` and `email`
+    where `'pii' in body`, in a `memberPiiFieldsOf(body)` beside
+    `profileFieldsOf`. Delete `joinedOf` if nothing reads it.
+- [ ] **Step 6: Flip what reads the join.** Each test below states
+  after what the join serves; the three identity PII keys stay in each
+  expectation until Task 28.
+  - Fixtures: `seedHumanMember` lands `landMemberPii(db,
+    MEMBER_ORGANIZATION, id, pii)` with the four keys it gives identity
+    PII; `acceptBodyWith` as above; `membershipJoinReader` gains the
+    reader and joins `pii` from each seat's member PII head by the
+    same rules (its callers pass `true` for an organization admin's
+    token: `tests/api-memberships.test.ts:1394`, `:1411`;
+    `tests/head-reads-collections.test.ts:871`, `:899`;
+    `tests/drift-roster.test.ts:224`, `:258`); `withIdentityKind`
+    (`tests/drift-roster.test.ts:127-159`) joins the seeded member PII
+    the same way.
+  - `tests/invitation-surfaces.test.ts`: `invitationRow` (`:231-255`)
+    gains `pii` with the typed address, which `:313` 'every surface an
+    organization admin reads says the same of a new address as of a
+    person with a password' asserts of the pending, revoked, and
+    declined rows; its QUERY legs (`:369-387`) answer as before. `:451`
+    'the memberships view still joins the name, and a search there
+    still finds the member by it' accepts with `acceptBodyWith(AT,
+    { name: ANN_NAME, email: ANN, phone: '', bio: '' })`, its row
+    carries that `pii`, and `q=ANN_NAME` finds Ann. `:643` 'the address
+    joined is the live one…' gains `pii` on each row it asserts.
+  - `tests/invitation-pii-read-transaction.test.ts`: the watcher
+    (`:100-200`) counts a `getHeadPair` at `PII_DOCUMENT_NAME` in
+    `piiReads` and its `response` in `bodyReads`, beside the
+    profile's, and the seat (`:309-331`) lands its member PII;
+    `assertJoined` (`:295-305`) and `assertDelivered` (`:427-437`)
+    expect `pii`; `:333` 'organization invitation reads validate PII
+    and the profile outside the seat transaction' holds for the member
+    PII heads: read inside, decoded after.
+  - `tests/api-memberships.test.ts` `:452`, `:1548`, `:1651`: each item
+    or row gains `pii`, the pending-era document the invitation wrote.
+  - `tests/api-memberships-query.test.ts`: `human()` (`:104-131`)
+    lands the seat's member PII with its name and address. `:293` 'a
+    deleted member's email does not match' becomes 'a removed member
+    PII's address does not match, and an erased identity PII's still
+    does': `landMemberPiiRemoval` answers `[]` for the address; on a
+    second member, `DELETE /identities/:id/pii` leaves the match (5b).
+    `:420` 'a part is the GET's joined part' gains `pii`.
+  - `tests/api-organization-query.test.ts`: `human()` (`:129-150`)
+    lands member PII; `:406` 'a deleted member's email does not match'
+    flips as `:293` does.
+  - `tests/api-invitation-address.test.ts:718` 'that link with a name,
+    then sign-in, then Accept, makes a member the roster names':
+    accepts with `acceptBodyWith(…, { name: 'Ann Lee', email: NEW,
+    phone: '', bio: '' })`; the row gains that `pii`.
+- [ ] **Step 7: Run** every file Steps 1–6 name. Expect green.
+- [ ] **Step 8: Regenerate** the documentation and check it:
+  `./bin/generate-api-documentation`, then `./bin/generate-api-
+  documentation --check`, exit 0. The four samples that carry the join
+  (`web-app/api-documentation/samples/get/organizations/id/
+  invitations.json`, `…/invitations/membership-id.json`,
+  `…/memberships.json`, and `samples/query/organizations/id/
+  memberships.json`) gain `pii`.
+- [ ] **Step 9: Write the race,** red, in `tests/pg-races.test.ts`
+  beside `:1587`: 'a plain member's roster read under an invitation of
+  the removed seat carries no pending-era document'. Its form is that
+  test's: readers `[member token, false]` and `[organizationToken(),
+  true]`; per reader a removed person with a member's document
+  (`seedPersonIdentity`, `landMembership(…, 'removed', …)`,
+  `landMemberPii`); `racedUnderPause(PAUSED_READ, (inner) =>
+  pausedAfterRosterRead(inner, ORGANIZATION), (paused) =>
+  handleRequest(paused, req('GET', MEMBERSHIPS_ROUTE, token)), async
+  () => door.handle(db, await invitationTo(ORGANIZATION, address)))`.
+  Assert the racing answer is 201 and the paused one 200, and that
+  the person's part carries no `pii` for the member and `{ name: '',
+  email: address, phone: '', bio: '' }` for the organization admin.
+- [ ] **Step 10: Commit** (red at Postgres, green in memory) with the
+  subject "Join each seat's member PII to the roster", run `./bin/test
+  validate --syntax`, then `./bin/test postgres`, and amend until the
+  race is green (stage 1's Postgres loop). Then run `./bin/test`, the
+  memory suite, and amend until green: Step 6's list is every
+  join-reading test grep finds, and the suite is the proof.
+
+---
+
+### Task 26: Edit a member's details on their seat
+
+Weight: integration. The Members detail and its Edit form read and
+write the seat's member PII on the organization's door; the map keeps
+its identity PII reads until Task 27.
+
+**Files:**
+- Modify: `shared/types.ts:606-623` (a new `MemberPii` below
+  `IdentityPii`), `:690-735` (`HumanMember`)
+- Modify: `client/members.ts` — `:83` (beside
+  `membershipProfileItem`), `buildHumanMemberMap` `:112-133`,
+  `getSeatedHumanMembers` `:149-173`, `HumanMemberDetail` `:242-245`,
+  `getHumanMember` `:247-282`, `putMemberPii` `:305-328`
+- Modify: `client/members-union.ts:146-170`
+- Modify: `web-app/app/presenters/human-member-detail.ts:54-101`,
+  `:281-399`
+- Modify: `web-app/app/human-save-words.ts:15-54`
+- Modify: `web-app/members/member-panel.ts:93-109`, `reduceSave`
+  `:392`, beside `reduceProfileSave` `:431-448`, `saveHumanMember`
+  `:756-842`
+- Modify: `tests/member-fixtures.ts:100-158` and every test that builds
+  a `HumanMember` (Step 6)
+- Test: `tests/adapters-members.test.ts`,
+  `tests/members-detail-reduce.test.ts`,
+  `tests/human-save-words.test.ts`,
+  `tests/presenter-member-detail.test.ts`,
+  `tests/browser/member-address.test.ts`,
+  `tests/browser/member-save-conflict.test.ts`,
+  `tests/browser/membership-profile.test.ts`
+
+**Interfaces:**
+- Consumes: Task 24's `IdentityPii`, `getIdentityPii`; Task 25's
+  joined `pii`.
+- Produces:
+  - `type MemberPii = ({ readonly present: true } & MemberPiiBody) |
+    { readonly present: false }`; `HumanMember`'s constructor takes it
+    in place of today's type, and `pii(): MemberPii`
+  - `type HumanMemberDetail = { readonly member: HumanMember; readonly
+    profileLatch: Latch; readonly piiLatch: Latch }`
+  - `putMemberPii(ctx: RequestContext, id: string, pii: { readonly
+    latch: Latch; readonly body: MemberPiiBody }):
+    Promise<HttpMessage<MemberPiiBody>>`, a PUT on
+    `organizations/:id/invitations/:membership-id/pii`
+  - `reduceMemberPiiSave(current: PageState, saved:
+    HttpMessage<MemberPiiBody>): PageState`, exported from
+    `web-app/members/member-panel.ts`
+  - `HumanMemberDraftFields` gains `email: string`;
+    `HumanMemberFieldKey` gains `'email'`; `humanMemberPatchFromDraft`
+    answers `HumanMemberDraft`
+
+- [ ] **Step 1: Write the client pins** in
+  `tests/adapters-members.test.ts`:
+  - `:194` 'getHumanMember reads a co-member's profile for a plain
+    member': `detail.member.pii()` equals `{ present: true, ...<the
+    co-member's four keys> }`, and `detail.piiLatch` is the member PII
+    read's message (its etag is that head's).
+  - `:314` 'a member save latches the profile read it was formed
+    from': the sent list is `[['PUT', <profile path>, If-Match
+    <profile etag>], ['PUT', '/api/organizations/<org>/invitations/
+    <name>/pii', If-Match <member PII etag>]]` (`recording-fetch.ts`).
+  - `:541` 'a member save sends back the address it read' becomes 'a
+    member save sends the four fields the form holds': the PUT's body
+    is the draft's name, email, phone, and bio; the stored member PII
+    equals it; the stored identity PII is the one seeded.
+  - `:565` 'a member save over removed PII sends no address' becomes
+    'a member save over a removed member PII creates it, and a second
+    from the same read is 412': after `landMemberPiiRemoval`,
+    `piiLatch` is `'creates'`; the save sends `If-None-Match: *` and
+    lands 201; a second `putMemberPii` with the same `'creates'` latch
+    rejects with a `RequestError` of status 412.
+  - New, 'getHumanMember reads the session organization's member PII':
+    one person seated at Stark and Wayne with a member PII each whose
+    phones differ; each organization's context reads its own phone.
+- [ ] **Step 2: Write the page pins.**
+  - `tests/members-detail-reduce.test.ts`: 'reduceSave lands in read
+    mode painting the fresh member' (`:515`) carries `piiLatch`; new,
+    'a member PII save holds the head it landed': `reduceMemberPiiSave`
+    in read and in edit mode sets `piiLatch` to `[saved]`, sets
+    `member.pii()` to `{ present: true, ...saved body }`, and keeps the
+    draft and `profileLatch`.
+  - `tests/human-save-words.test.ts`: new, 'an address change alone is
+    a contact change': `changedFields` of a patch that changes `email`
+    alone answers `{ profile: [], contact: ['email'] }`.
+  - `tests/presenter-member-detail.test.ts`: new, 'the edit form's
+    Email is an input holding the member's address':
+    `HumanMemberDetailEditPresenter` draws `id="member-email"` with the
+    member PII's address as its value, and no read-only Email text.
+- [ ] **Step 3: Run** the four files. Expect red: no `piiLatch`, no
+  `reduceMemberPiiSave`, no Email input.
+- [ ] **Step 4: Implement.**
+  - `shared/types.ts`: `MemberPii` with a comment in the voice of
+    `MembershipProfile`'s; `HumanMember` holds it; its comment on
+    `membership` says the roster joins the seat's member PII.
+  - `client/members.ts`: `memberPiiItem(ctx, identityId)` beside
+    `membershipProfileItem`; `getSeatMemberPii`; `getHumanMember`
+    reads it beside the profile and answers `piiLatch`;
+    `buildHumanMemberMap` plants `{ present: false }`;
+    `getSeatedHumanMembers` maps each `IdentityPii` to `{ present:
+    false }` where `deleted`, else `{ present: true, name, email,
+    phone, bio }`; `putMemberPii` sends `{ ...pii.body }` under
+    `pii.latch` and calls `notifyHumanMemberChanges()`. Its comment
+    says what it latches; the address pinning and the unlatched branch
+    go.
+  - `client/members-union.ts`: `humanMemberName` and
+    `humanMemberEmail` read `pii().present` where they read `deleted`;
+    their roster fallbacks stay until Task 27.
+  - `human-member-detail.ts`: the draft comment says the Email is an
+    input whose address the save sends; `humanMemberDraftFromMember`
+    reads `present`; the Edit form's Email per Decisions; the read
+    mode reads `present`.
+  - `human-save-words.ts`: the file's comment names the seat's member
+    PII, which this organization's members read; `Patch =
+    HumanMemberDraft`; `CONTACT_FIELDS` is `['name', 'email', 'phone',
+    'bio']`; `changedFields` reads `present`.
+  - `member-panel.ts`: `HumanState`'s two arms carry `piiLatch`;
+    `reduceSave` copies it; `reduceMemberPiiSave` beside
+    `reduceProfileSave`; `saveHumanMember` takes `name, email, phone,
+    bio` from the patch, and where `changed.contact` is not empty sends
+    `putMemberPii(ctx, memberId, { latch: s.piiLatch, body: { name,
+    email, phone, bio } })` and holds its answer by
+    `reduceMemberPiiSave` while `pageContainer === container`, as the
+    profile's is held.
+- [ ] **Step 5: Run** Step 3's files. Expect green.
+- [ ] **Step 6: Flip the fixtures** that build a `HumanMember`:
+  `makeHumanMember` (`tests/member-fixtures.ts:100-122`) holds `{
+  present: true, name, email, phone, bio }`;
+  `makeRefusedHumanMember` and `makeUnaddressedHumanMember` hold `{
+  present: false }`; the inline ones at
+  `tests/adapters-members-union.test.ts:761`,
+  `tests/command-palette-search.test.ts:138`,
+  `tests/human-save-words.test.ts:58`,
+  `tests/members-detail-reduce.test.ts:518`,
+  `tests/presenter-member-detail.test.ts:121`, and
+  `tests/presenter-members.test.ts:179` likewise.
+  `tests/adapters-members-union.test.ts` `:338` and `:373` assert
+  `present` where they assert `deleted`.
+  `tests/adapters-invitations.test.ts:1666` 'a membership write
+  notifies both channels' sends `putMemberPii(ctx, id, { latch:
+  detail.piiLatch, body })` and still counts two humans.
+- [ ] **Step 7: Flip the browser files** (stage 1's browser loop):
+  - `tests/browser/member-address.test.ts`: `piiPath` (`:30-32`) names
+    the organization's door, and its helpers read and write member PII
+    there. `:164` becomes 'an organization admin edits a co-member's
+    address, and the save lands in member PII': Lisa Wang's Email input
+    holds her member PII's address; a new address typed and saved is
+    the stored member PII's, and her identity PII is as seeded. `:194`
+    becomes 'a member whose member PII holds no address saves one'
+    (Review Focus 4): with her member PII's `email` set to `''`, the
+    input is empty, and a save with an address lands it. `:221`
+    becomes C2's pin, 'a member who removed their details opens empty,
+    and a save lands and names them': her own `DELETE
+    /identities/<Lisa>/invitations/<seat>/pii` (204), then the Edit
+    form's four fields are empty, a name and an address typed and saved
+    answer 201, and the panel's `h2` reads that name. `:248` 'a person
+    on their own detail page sees their address as text' stands.
+  - `tests/browser/member-save-conflict.test.ts:604` 'Cancel after a
+    refused contact hop shows the stored phone, and the next save
+    lands': `piiPath` (`:613`) is the seat's member PII on the
+    organization's door, and `rewriteBehind` writes there.
+  - `tests/browser/membership-profile.test.ts`: `:63` 'an edit at one
+    organization leaves the other's profile' counts no PUT to the other
+    organization's `…/invitations/*/pii` and none to `/identities/*`;
+    `:374` 'a retry after a lost contact hop saves the member' holds and
+    fails the member PII PUT (`isPiiPut`, `:334-337`, matches
+    `/invitations/` and `/pii`) and reads the stored phone from the
+    seat's member PII.
+- [ ] **Step 8: Run** every file Steps 1–7 name, the browser files by
+  the browser loop. Expect green.
+- [ ] **Step 9: Commit**, subject "Edit a member's details on their
+  seat". Then `./bin/test validate --syntax` and `./bin/test`; amend
+  until green.
+
+---
+
+### Task 27: Name each member by the roster's member PII
+
+Weight: integration. The member map takes each seat's document from
+the join; no page but Identities sends another person's identity PII
+request. Closes two TODO.md entries.
+
+**Files:**
+- Modify: `client/members.ts:112-184` (`buildHumanMemberMap`,
+  `getSeatedHumanMembers`, `getHumanMemberMap`)
+- Modify: `client/members-union.ts:20`, `:40-78`, `:130-185`
+- Modify: `client/invitations.ts:96`, `:115-135`
+- Modify: `TODO.md:1270-1291`, `:3825-3832`
+- Create: `tests/browser/member-pii-readers.test.ts`
+- Modify: `tests/browser/removed-pii.test.ts`
+- Modify: the tests Step 5 names
+
+**Interfaces:**
+- Consumes: Task 25's `pii`; Task 26's `MemberPii`.
+- Produces: `memberPiiName(pii: MemberPii): string`, exported from
+  `client/members-union.ts`. `getSeatedHumanMembers` is gone;
+  `getMembers` and `getHumanMemberMap` call `buildHumanMemberMap`.
+
+- [ ] **Step 1: Write the page pin**
+  `tests/browser/member-pii-readers.test.ts`: 'no page but Identities
+  asks for another person's identity PII'. For Tony Stark
+  (`withAdminPage`) and for Sarah Chen (`withMemberPage(browser,
+  SECOND_EMAIL, …)`), record requests (`recordRequests`) over each load
+  of `dashboard`, `members`, `members?id=<Jessica Park>`,
+  `invitations`, `ideas`, `projects`, `workbox`, `flow-detail` and
+  `flow-stats` on the Onboarding flow (`flowIdNamed(origin,
+  ONBOARDING)`), and the palette opened on the dashboard as
+  `removed-pii.test.ts:131` opens it; each load waits for
+  `page.ready(key)` and then `QUIET_MS`, 500. Assert that every sent
+  path matching `^/api/identities/([^/]+)/pii$` names the reader's own
+  identity: the list of others' is `[]`.
+- [ ] **Step 2: Flip the G46 pins** in
+  `tests/browser/removed-pii.test.ts`. `:90` 'no page load asks for
+  PII that was removed (G46)': each `Load` names the read it waits on
+  (Decisions); the Members panel on Jessica Park reads 'Jessica Park',
+  her member PII's name, which the erase leaves (5b); the Identities
+  panel still reads 'Identity without PII'. `:131` 'the palette asks
+  for no PII that was removed (G46)': `sentTo(requests.sent,
+  HELD).length` is 0, beside `REMOVED`'s 0.
+- [ ] **Step 3: Run** both by the browser loop. Expect red: the map
+  reads each seat's identity PII.
+- [ ] **Step 4: Implement.**
+  - `buildHumanMemberMap` builds each member's `MemberPii` from the
+    row's `pii` (`{ present: true, ...pii }`, or `{ present: false }`
+    where the row carries none) in its one pass, and its comment says
+    so. Delete `getSeatedHumanMembers`; `getHumanMemberMap` and
+    `getMembers` call `buildHumanMemberMap(<human seats>)`. Drop
+    imports that lose their reader (`getIdentityPii` from
+    `client/members.ts`).
+  - `memberPiiName` per Decisions. `membershipReadName` answers
+    `memberPiiName` of the row's `pii`; `humanMemberName` answers
+    `memberPiiName(member.pii())`, its roster branch gone;
+    `humanMemberEmail` reads `member.pii()` alone: present where
+    `present` and the address is not `''`.
+  - `sentViewOf` reads `row.pii` per Decisions.
+- [ ] **Step 5: Flip the memory tests.**
+  - `tests/adapters-members-union.test.ts`: `:210` and `:228` name
+    'Sarah Test' through the join (her seat's member PII by
+    `seedHumanMember`); `:259` 'getMembers on a schema-only db is the
+    seated root admin' stands (`seedSeat` lands no member PII); `:282`
+    becomes 'memberName degrades visibly when a seat holds no member
+    PII'; `:338` becomes 'getMembers names each member by the roster's
+    member PII; a removed one reads Member without PII'
+    (`landMemberPiiRemoval`); `:373` becomes 'a plain member's map
+    names a co-member by the roster's member PII and sends no PII
+    request': `bob.pii()` is `{ present: true, ...<his four keys> }`,
+    and no sent path ends `/pii`; `:400` becomes 'a plain member's map
+    reads a co-member whose member PII was removed as Member without
+    PII'; `:488` re-seats Lisa with her member PII and names her 'Lisa
+    Leaver' again; `:734` becomes 'humanMemberEmail reads the member
+    PII, else nothing'.
+  - `tests/command-palette-search.test.ts`: `buildMembershipMessage`
+    (`:84-103`) joins `pii`; `:438` and `:504` read 'Carol Smith' and
+    her address from it; `:452` 'membershipToSearchItem names a deleted
+    member' is a row with no `pii`; `:427` 'humanMemberToSearchItem
+    names a co-member whose PII read was refused by the roster's name'
+    is deleted: no member is refused its seat's document, and `:452`
+    holds the absent one.
+  - `tests/presenter-member-detail.test.ts`: `:217` 'a co-member whose
+    PII read was refused reads by the roster's name, read and edited'
+    becomes 'a member with no member PII reads Member without PII, read
+    and edited'; `:241` becomes 'a co-member's panel shows the absence
+    mark where the seat holds no address' with its unaddressed leg
+    alone. `tests/presenter-members.test.ts` `:135` and `:153` and
+    `tests/presenter-misc.test.ts:505` flip the same way: a member with
+    no member PII reads `MEMBER_WITHOUT_PII_NAME`, and one whose address
+    is `''` the absence mark. `makeRefusedHumanMember` loses its last
+    caller and goes; `makeUnaddressedHumanMember` holds `{ present:
+    true, name, email: '', phone: '', bio: '' }`.
+  - `tests/adapters-members.test.ts:626` 'buildHumanMemberMap takes
+    the seats in grant order': its rows carry `pii`.
+  - `tests/adapters-invitations.test.ts`: `:1002` 'sent invitations
+    list the active org pending only' reads `inviteeEmail
+    'sarah@x.com'` from the seat's `pii`; `:1085` 'the sent view omits
+    the email when PII is deleted' becomes 'the sent view keeps the
+    typed address when identity PII is erased' (5b): a pending seat's
+    document takes no removal, so the omission has no case.
+- [ ] **Step 6: Close the two TODO.md entries** this task finishes,
+  deleting each whole: "A plain member's page asks for PII it is
+  refused." (`TODO.md:1270-1291`) and "Roster map mints `{ deleted:
+  true }` before the PII fill" (`:3825-3832`).
+- [ ] **Step 7: Run** every file Steps 1–5 name. Expect green.
+- [ ] **Step 8: Commit**, subject "Name each member by the roster's
+  member PII". Then `./bin/test validate --syntax` and `./bin/test`;
+  amend until green.
+
+---
+
+### Task 28: Drop identity PII from the roster join
+
+Weight: mechanical. The contract: nothing reads the three keys.
+
+**Files:**
+- Modify: `api/invitations-domain.ts:96-106` (imports), `identityKindJoin`
+  `:604-668`, delete `seatedIdentityPiiHistories` `:685-695`,
+  `selectOrganizationMemberships`, `getInvitationOnOrganizationNest`
+- Modify: `api/derive-identity-spine.ts:161`, `:180` (no `export`)
+- Modify: `shared/types.ts:1418-1432`
+- Modify: `tests/http-fixtures.ts:445-497`,
+  `tests/drift-roster.test.ts:127-159`, and each expectation Task 25
+  left with the three keys
+- Modify: `tests/api-pii-tombstone.test.ts:610-652`
+- Regenerate: `web-app/api-documentation/`
+
+**Interfaces:**
+- Produces: `MembershipReadEntity = MembershipEntity & {
+  identity_kind: IdentityKind; pii?: MemberPiiBody; profile?: …;
+  latest_delivery?: … }`; `identityKindJoin(heads, kinds, memberPiis,
+  profiles, deliveries)`.
+
+- [ ] **Step 1: Confirm no reader.** `git grep -nE
+  'identity_pii|invitee_name|invitee_email' -- client web-app shared
+  api/member-names.ts api/membership-search.ts` lists only
+  `shared/types.ts`'s three fields and its comment above them.
+- [ ] **Step 2: Flip the expectations first**, so the run is red: drop
+  `identity_pii`, `invitee_name`, and `invitee_email` from
+  `membershipJoinReader`, `withIdentityKind`, `invitationRow`
+  (`tests/invitation-surfaces.test.ts:231-255`), `seat()` (`:468-479`),
+  `assertJoined` and `assertDelivered`
+  (`tests/invitation-pii-read-transaction.test.ts:295-305`,
+  `:427-437`; its key list is `['identity_kind', 'latest_delivery',
+  'pii']`), `tests/api-memberships.test.ts` `:489-497`, `:1636-1648`,
+  `:1692-1700`, `tests/api-memberships-query.test.ts:437-453`, and
+  `tests/api-invitation-address.test.ts:792-806`. `:643` 'the address
+  joined is the live one, and an invitee with none carries no address'
+  becomes 'the address joined is the seat's member PII, and an
+  identity PII rewrite moves none': its `piiReplaced` rewrites
+  identity PII and each row's `pii.email` is the typed address.
+  `tests/api-pii-tombstone.test.ts:610` keeps its identity half
+  (`:623-639`) as 'a removed PII reads absent on its identity, and held
+  PII reads held'; its seat half (`:640-652`) is deleted: no seat
+  joins presence, and the design's stage 4 removes the rest. The
+  removed seat comment at `tests/adapters-invitations.test.ts:234-242`
+  names `pii`.
+- [ ] **Step 3: Run** the files Step 2 names. Expect red: each row
+  still carries the three keys.
+- [ ] **Step 4: Remove them.** `identityKindJoin` loses its `pii`
+  parameter and the three keys, and its comment says what it joins;
+  both callers stop reading identity PII histories;
+  `seatedIdentityPiiHistories` goes; `identityPiiHistories` and
+  `identityPiiFromHistories` lose `export`; drop each import that
+  loses its reader (`deno check` names them). `MembershipReadEntity`
+  and its comment say a row carries its kind, its seat's member PII,
+  its profile, and a pending row its latest delivery.
+- [ ] **Step 5: Run** Step 3's files. Expect green. Regenerate and
+  check the documentation (Task 25, Step 8): the four samples lose the
+  three keys.
+- [ ] **Step 6: Commit**, subject "Drop identity PII from the roster
+  join". Then `./bin/test validate --syntax` and `./bin/test`; amend
+  until green.
+
+---
+
+### Task 29: Name an inviter by their seat's member PII
+
+Weight: judgment. The inviter read judges the inviter's seat (G3) and
+the document by H1, with the invitee as its reader.
+
+**Files:**
+- Modify: `api/invitations-domain.ts:564-596`
+  (`getInvitationInviterOnIdentityNest`)
+- Modify: `web-app/app/api-documentation-answers.ts:738-748`,
+  `:1012-1020`
+- Modify: `AGENTS.md:803` if its line moves (Step 8)
+- Modify: `tests/api-invitation-names.test.ts:75-109`, `:199-208`,
+  `:562-860`
+- Modify: `tests/adapters-invitations.test.ts:175-207`, `:654-680`
+- Modify: `tests/invitations-page.test.ts:67-90`, `:102-127`, `:193-230`
+- Modify: `tests/api-documentation-answers.test.ts:315`
+- Modify: `tests/pg-races.test.ts:1025-1041`, and a race
+- Regenerate: `web-app/api-documentation/`
+
+**Interfaces:**
+- Consumes: `memberPiiServes`; `MEMBERSHIP_VIEW_STATES`
+  (`api/membership-gate.ts:56-59`); `membershipNameOf`,
+  `membershipProfilePathOf`, `PII_DOCUMENT_NAME`;
+  `pausedAfterSeatRead(inner, name, 'transaction')`.
+- Produces: the read's answers, by the inviter's seat in the inviting
+  organization and its member PII head (spec table):
+
+  | Inviter's seat | Live | Never written | Removed |
+  |---|---|---|---|
+  | accepted | 200 | 404 | 410 |
+  | removed | 200 | 404 | 410 |
+  | pending, declined, revoked, none | 404 | 404 | 404 |
+
+  A live document `memberPiiServes(head, false)` refuses is 404. The
+  404 is `Not found: inviter/<name>`; the 410 `Gone: inviter/<name>`.
+  In tests: `invitationFrom(organization: string, inviter: Id, email:
+  string): Promise<Request>`.
+
+- [ ] **Step 1: Flip the inviter's memory pins** in
+  `tests/api-invitation-names.test.ts`. `seedWorld` lands
+  `landMemberPii(db, STARK, PEPPER, { name: 'Pepper Potts', email:
+  PEPPER_EMAIL, phone: '', bio: '' })`; `piiHead` reads the seat's
+  member PII head (`membershipProfilePathOf(membershipNameOf(STARK,
+  identity))`, `PII_DOCUMENT_NAME`).
+  - `:575` 'the invitee reads who invites them': its etag and
+    `requester-identity-id` are that head's; the body is `{ id:
+    PEPPER, name: 'Pepper Potts' }`.
+  - `:598` 'a bio edit keeps the body and moves the tag': the edit is
+    Pepper's `PUT /organizations/STARK/invitations/<her seat>/pii`
+    with the four keys and `If-Match` of the head.
+  - `:643` 'an inviter's removed details answer 410': the removal is
+    Pepper's `DELETE` on that door; the read is 410 `Gone:
+    inviter/<name>`, the organization read 200.
+  - `:665` 'an inviter with no details answers 404' stands: `seedSeat`
+    lands no member PII.
+  - `:698` 'a demoted or removed inviter is still named' stands, and a
+    new test follows it, 'a removed inviter invited again is named
+    once they accept': after Pepper's removal, Tony invites
+    `PEPPER_EMAIL` (201) and the read is 404; Pepper declines on her
+    door and it is 404; Tony invites her again and revokes, and it is
+    404, and after her own `DELETE /identities/PEPPER/invitations/
+    <seat>/pii` (204) still 404; Tony invites her again, she accepts
+    with `acceptBodyWith(ANSWERED_AT, { name: 'Virginia Potts', email:
+    PEPPER_EMAIL, phone: '', bio: '' })`, and the read names her
+    'Virginia Potts'. No answer's body holds `name: ''`.
+  - New, 'an inviter whose removed seat holds the pending-era
+    document answers 404' (H1): `landMembership(db, STARK, PEPPER,
+    'removed', 'admin', AT)` and `landMemberPii(db, STARK, PEPPER, {
+    name: '', email: PEPPER_EMAIL, phone: '', bio: '' })` past the
+    doors; the read is 404 `Not found: inviter/<name>`.
+  - `:717` 'an inviter's empty name is served as stored' is deleted:
+    no door writes a member's document with an empty name, and the
+    read serves none (design, stage 2 flips).
+  - `:760` 'an inviter minted by an invitation is named' names Rhodey
+    `ACCEPT_PII.name`, the name his accept sent.
+  - `:780` 'an inviter's name set with a first password is served'
+    becomes 'an inviter's first password leaves the name their accept
+    sent': 'James Rhodes' is his identity PII's, and the read names him
+    `ACCEPT_PII.name` (5b).
+  - `:826` 'a resend by a second organization admin names the first'
+    stands; `:914` and `:935` read 200 with the fixture's document.
+- [ ] **Step 2: Flip the client's.** `tests/adapters-invitations.test.ts`
+  `seedRows` (`:175-207`) lands Tony's member PII at both
+  organizations, `{ name: 'Tony', email: 'demo@example.com', phone:
+  '', bio: '' }`; `:654` reads `{ id: TONY, name: 'Tony' }`; `:667` 'an
+  inviter's removed details throw 410' removes Tony's Wayne member PII
+  on the organization's door in place of `eraseIdentityPii`.
+  `tests/invitations-page.test.ts`: `seedWorld(tonyName)` lands Tony's
+  member PII at Stark and Wayne with that name; `:193` 'a 404 or 410
+  leaves that row's name absent' removes those two documents in place
+  of the identity PII `DELETE`; `:220` 'an empty name sets no key'
+  takes its empty name from a stand-in `/inviter` answer, 200 `{ id:
+  TONY, name: '' }`, since no stored state makes the read serve one:
+  `answering(db, suffix, status, body: unknown)` takes the body its
+  callers pass, `{ error: 'stand-in ' + String(status) }` at `:209`
+  and `:197`.
+- [ ] **Step 3: Run** both files and `api-invitation-names`. Expect red
+  where the read names by identity PII.
+- [ ] **Step 4: Implement.** In the one `readTransaction`: the
+  standing invitation, then `readHead(view, membershipNameOf(
+  organizationId, inviterId))`, then, only where that seat's state is
+  in `MEMBERSHIP_VIEW_STATES`, the seat's member PII head. After it, a
+  null seat, a seat in another state, a null document, or a document
+  `memberPiiServes(document, false)` refuses throws
+  `EntityNotFoundError('inviter', name)`; otherwise the selection
+  stands as today's, with the member PII head. Its comment names G3
+  and why the seat is judged before the document is read. The
+  documentation's 404 comment and words become:
+
+  ```
+  // An invitation's names are served only while it is pending and
+  // unexpired, so any other invitation is 404 as an unknown id is;
+  // so is an inviter whose seat in the inviting organization is not
+  // accepted or removed, or holds no member's details.
+  'No pending, unexpired invitation has this id, the membership'
+      + ' names another identity than the path\'s, or the inviter'
+      + ' holds no member\'s details in the inviting organization.'
+      + ' Use the id of a pending, unexpired invitation the listing'
+      + ' returns.'
+  ```
+
+  The 410's comment (`:1012`) reads "An invitation's inviter whose
+  member PII in the inviting organization is a DELETE head is 410.";
+  its words stand. `tests/api-documentation-answers.test.ts:315`
+  pins the new 404 sentence.
+- [ ] **Step 5: Run** Step 3's files and `api-documentation-answers`.
+  Expect green. Regenerate and check the documentation.
+- [ ] **Step 6: Write the race,** red, in `tests/pg-races.test.ts`:
+  `invitationFrom` per Interfaces; 'an inviter read under an
+  invitation of the removed inviter answers 404'. A person (Pepper's
+  part) seated admin with a member's document invites an invitee with
+  an identity of their own (`seedPersonIdentity`); the inviter's seat
+  is landed removed; `racedUnderPause(PAUSED_READ, (inner) =>
+  pausedAfterSeatRead(inner, inviterSeat, 'transaction'), (paused) =>
+  handleRequest(paused, req('GET', '/identities/<invitee>/invitations/
+  <name>/inviter', await reachableToken(invitee, []))), async () =>
+  door.handle(db, await invitationTo(ORGANIZATION, inviterAddress)))`;
+  the racing answer is 201 and the paused one 404 `{ error: 'Not
+  found: inviter/<name>' }`.
+- [ ] **Step 7: Commit** (red at Postgres) with the subject "Name an
+  inviter by their seat's member PII", run `./bin/test validate
+  --syntax`, then `./bin/test postgres`, and amend until green.
+- [ ] **Step 8: Keep AGENTS.md's cite true.** Run `grep -rnE
+  "['\"]node:|\bprocess\b" web-app/app/*.ts server/ api/ shared/ | wc
+  -l`: 22 at this plan's commit, and it stays 22. Where `grep -n
+  'The process cannot' web-app/app/api-documentation-answers.ts` names
+  a line other than 1268, `AGENTS.md:803` names that line, amended into
+  this commit. Then `./bin/test`; amend until green.
+
+---
+
+### Task 30: Show a co-member's phone and bio to every member
+
+Weight: mechanical. Word 1: every member reads a co-member's phone and
+bio, which member PII serves them.
+
+**Files:**
+- Modify: `web-app/app/presenters/human-member-detail.ts:281-340`
+- Test: `tests/presenter-member-detail.test.ts:581-613`,
+  `tests/browser/membership-profile.test.ts:530`
+
+- [ ] **Step 1: Flip the pins.** `:581` 'a plain member's panel draws
+  no Phone and no Bio for a co-member' becomes 'every reader's panel
+  draws a member's Phone and Bio': for `PLAIN_CO_MEMBER` and the two
+  other readers, the read mode matches `/Phone<\/p>/`, `/555-0100/`,
+  and `/>Bio<\/p>/`. `tests/browser/membership-profile.test.ts:530` 'a
+  plain member opens a co-member and themselves' finds Jessica Park's
+  Phone and Bio labels and her seeded member PII's phone
+  (`api/mock-data*.ts`).
+- [ ] **Step 2: Run** both. Expect red.
+- [ ] **Step 3: Implement.** `buildReadonlyPersonalInfoBody` draws
+  Phone and Bio for every reader; `readsPii` goes, and so does the
+  `removal` parameter if nothing else in the function reads it, with
+  its caller.
+- [ ] **Step 4: Run** both. Expect green.
+- [ ] **Step 5: Commit**, subject "Show a co-member's phone and bio to
+  every member". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 31: Document the member PII readers in API.md
+
+Weight: mechanical. Each passage says what Tasks 25–29 make true. Line
+numbers are this plan's commit's.
+
+- [ ] **Step 1:** `## QUERY`, `:480`: the memberships search matches a
+  member's `pii.name` and `pii.email` as the join serves the caller,
+  so a plain member's matches no pending-era address. `:486-492`: a
+  member matches by their member PII's name and address, and the idea
+  and submission match (`:488-489`) names members by `memberNamesOf`,
+  whose names are member PII's.
+- [ ] **Step 2:** Member PII composition, `:877-881`: the judgment
+  serves the organization's door, the organization nest's joins, and
+  the inviter read.
+- [ ] **Step 3:** The invitee's two name reads, `:1191-1198`: the
+  inviter is named by their member PII in the inviting organization;
+  404 where that seat is pending, declined, or revoked, where there is
+  none, or where it holds no document or a pending-era one; 410 where
+  the seat is accepted or removed and the document is a DELETE head; a
+  removed inviter is named while their seat is removed and, invited
+  again, once they accept; the read never serves `name: ''`.
+- [ ] **Step 4:** The organization-nest joins, `:1205-1226`: one key,
+  `pii`, the seat's member PII whole where its head is a live PUT,
+  absent otherwise, and absent for a reader who is not an organization
+  admin where it is the pending-era document; a pending, declined, or
+  revoked row, which an organization admin alone reads, carries the
+  pending-era document whole; `pii` rides the three reads and the
+  organization QUERY's people parts, beside `profile`.
+- [ ] **Step 5: Commit**, subject "Document the member PII readers in
+  API.md". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 32: Correct ARCHITECTURE.md for the member PII readers
+
+Weight: mechanical.
+
+- [ ] **Step 1:** `## Identity and memberships`, the joins,
+  `:1088-1105`: the join carries `pii`, by H1, and no page asks
+  `identities/:id/pii` for a seat. The no-oracle reason moves to the
+  pending-era document, whose name is empty for every invitee, a new
+  address and an account alike.
+- [ ] **Step 2:** `:1117-1127`: every roster read joins the seat's
+  member PII as `pii`, beside its profile.
+- [ ] **Step 3:** `:1148-1154`: the inviter is named by their member
+  PII in the inviting organization, only where that seat is accepted
+  or removed (G3).
+- [ ] **Step 4:** The address freeze, `:1331-1334`: the Members Edit
+  form's Email is an input that writes the seat's member PII, and the
+  invitations view joins `pii.email`, the typed address, since a
+  pending seat's member PII takes no write. `:1336-1344` names the
+  Members Edit form as where an organization admin replaces it.
+- [ ] **Step 5:** `## A response is one unit`, `:1478-1480`: the join
+  serves the member PII whole too; the inviter read's `{ id, name }`
+  is the rule's one named exception.
+- [ ] **Step 6: Commit**, subject "Correct ARCHITECTURE.md for the
+  member PII readers". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 33: Walk the member PII readers in TEST-PLAN.md
+
+Weight: mechanical. Cases take the file's form: `- [ ] **G52**
+<steps>. PASS: <outcome>.`, then `Pin:` lines at a seven-space
+continuation (G50, `:7477-7489`).
+
+- [ ] **Step 1: Correct the passages.**
+  - Members list, `:6500-6518`: names and addresses come from the
+    `pii` the roster joins, with no PII request; `:6511-6516` stands.
+    G13, `:6583-6618`: humans match on their member PII's name and
+    address, and a plain member matches no pending-era address.
+  - V8, `:7021-7027`: the address is `pii.email`; the view's `pii`
+    holds an empty name; the absence marker clause goes, since a
+    pending seat's document takes no removal. Its pin, `:7074-7077`,
+    decides the views join the pending-era document.
+  - G19, `:7344-7354`: the panel reads and writes the seat's member PII
+    on `…/invitations/:membership-id/pii`. G20, `:7375-7377`: Email is
+    an input; its pin, `:7394-7400`, names Task 26's member-address
+    tests. G21, `:7427-7430`, AA9, `:1041-1042`, AA41, `:1718-1731`,
+    and G41, `:7971-8004`: the contact hop is the member PII PUT.
+  - G46, `:7648-7654`: no seat joins presence; Members names Jessica
+    Park by her member PII; its pins, `:7663-7666`, keep the identity
+    half; `:7696-7698` names `getIdentityPii`, which only the
+    Identities page and the accept form call.
+  - G50, `:7480-7482`: PASS: the panel shows the person's name, email,
+    phone, title, department, bio, and strengths; no Edit, no Remove.
+    Its pin names Task 30's 'every reader's panel draws a member's
+    Phone and Bio'.
+- [ ] **Step 2: Add the cases** after G51 (`:7501`):
+  - G52: Riley accepts an invitation with a name of their own; Members
+    lists Riley by it. Pin: `tests/api-invitation-accept-pii.test.ts`
+    'the accepted details are stored in the seat's member PII and in
+    no other response'.
+  - G53: As Tony Stark, open Members at Stark Industries, then at Wayne
+    Enterprises, and open Tony at each: the phones differ. Pin:
+    `tests/adapters-members.test.ts` 'getHumanMember reads the session
+    organization's member PII'.
+  - G54: As Tony, edit Lisa Wang's Email on Members and save: the row
+    and the panel show the new address; Identities shows the old one.
+    Pin: `tests/browser/member-address.test.ts` 'an organization admin
+    edits a co-member's address, and the save lands in member PII'.
+  - G55 (C2): Lisa removes her own details on her door (a request; no
+    page offers it, W1); Members reads "Member without PII"; Tony opens
+    her Edit form, finds four empty fields, types a name, and saves:
+    Members names her by it. Pin: `tests/browser/member-address.test.ts`
+    'a member who removed their details opens empty, and a save lands
+    and names them'; `tests/api-member-pii-own.test.ts` 'an
+    organization admin's PUT over a member's own removal lands, and the
+    member may remove again'.
+  - G56 (5b): Jessica Park erases her identity PII on Identities; Members
+    at each organization still names her. Pin:
+    `tests/browser/removed-pii.test.ts` 'no page load asks for PII that
+    was removed (G46)'; `tests/api-member-pii.test.ts` 'erasing
+    identity PII leaves every member PII as it was'.
+- [ ] **Step 3: Commit**, subject "Walk the member PII readers in
+  TEST-PLAN.md". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 34: Correct TODO.md for the member PII readers
+
+Weight: mechanical. Corrections only; Task 27 closed this stage's two
+entries, and the stage adds none.
+
+- [ ] **Step 1:** "Unify the three member kinds" (`:143-189`): a human
+  is the membership plus its member PII (`pii`) (`:146-148`), and the
+  join for `human` (`:168`) is to member PII. Its rank, 4 · III · C3,
+  stands.
+- [ ] **Step 2:** "Gate the PII PUT on a live identity document"
+  (`:500-515`): the roster views leave the readers that cannot see it
+  (`:506-508`). Rank 1L · I · C1 stands.
+- [ ] **Step 3:** "A rename does not reach an invitee's open card"
+  (`:2117-2133`): the inviter's name is their member PII's, and its
+  write rings the organization and the seat's identity
+  (`:2118-2120`). Rank 2 · IV · C2 stands.
+- [ ] **Step 4:** "A verified change of a person's address"
+  (`:2622-2643`): the Members detail edits the seat's member PII
+  address, which signs nobody in, and the identity's stays frozen
+  (`:2625-2626`; `:2638-2639` follows ARCHITECTURE.md). Rank 3 · II ·
+  C2 stands.
+- [ ] **Step 5:** "Gone for every document" (`:416-458`): `putMemberPii`
+  sends `'creates'` where the page read none, so it leaves the list
+  of singleton writes that send no conditional (`:433-435`). Rank 1 ·
+  VII · C2 stands.
+- [ ] **Step 6:** "One strong `etag` serves projections that differ by
+  reader" (`:3904-3930`): the join's `pii`, which differs by reader
+  (H1), is one more such projection, and the cite of
+  `identityKindJoin` names its line after Task 28. Rank 4 · IV · C1
+  stands.
+- [ ] **Step 7: Commit**, subject "Correct TODO.md for the member PII
+  readers". Then `./bin/test validate --syntax`.
+
+---
+
+### Task 35: Run the whole browser suite and fix what it finds
+
+Weight: integration. Stage 1's whole browser run first came at its
+squash and found a red no file run had; this stage runs it before the
+cleanup.
+
+- [ ] **Step 1:** On a clean tree, run `./bin/test browser` (Chrome by
+  `FA_CHROME`; with the sandbox off if it refuses Chrome). Record its
+  last line.
+- [ ] **Step 2:** For each red, find the cause, write the fix as its
+  own commit with its own subject (test first where it is the
+  product's), run `./bin/test validate --syntax`, and run the suite
+  again. Done when the suite is green.
+- [ ] **Step 3:** Report each red found, its cause, and its commit.
+
+---
+
+### Task 36: Squash and run the gates
+
+- [ ] **Step 1: Rebase** onto master if it moved: `git rebase master`.
+- [ ] **Step 2: Squash stage 2 to its commits.** Every commit before
+  Task 24's, stage 1's and this plan's, stays as it is. The anchor is
+  Task 24's subject, which no other commit carries. A correction of
+  this plan or of the design made during the build changes only files
+  under `docs/superpowers/` and stays apart, ahead of the feature.
+  `T1` and `T2` are the squashing session's own trailers.
+
+  ```bash
+  TIP=$(git rev-parse HEAD)
+  FIRST=$(git log --format=%H -1 master..HEAD \
+      --grep='^Rename the identity PII read to IdentityPii$')
+  test -n "$FIRST" || { echo 'anchor missing'; exit 1; }
+  git reset --hard "$FIRST^"
+  for C in $(git rev-list --reverse "$FIRST^..$TIP"); do
+      git diff-tree --no-commit-id --name-only -r "$C" \
+          | grep -qv '^docs/superpowers/' || git cherry-pick "$C"
+  done
+  ONE=$(git commit-tree "$TIP^{tree}" -p HEAD \
+      -m 'Read a member by their member PII' -m "$T1
+  $T2")
+  git reset --hard "$ONE"
+  git diff --stat "$TIP" HEAD
+  git log --oneline master..HEAD
+  ```
+
+  Expect no "anchor missing" and an empty diff. The log shows stage
+  1's commits as they stand ("Add the member PII document" and the
+  commits around it), then "Plan the member PII readers", then each
+  correction of the plan or the design made during this build, and
+  "Read a member by their member PII" last. `$TIP` stays in the
+  reflog.
+- [ ] **Step 3: Layer 1.** Run `./bin/test validate`. Fix each red with
+  `git commit --fixup HEAD`, then `git rebase --autosquash master`. Run
+  again until green.
+- [ ] **Step 4: Layer 2.** Run `./bin/test validate browser`. Fix the
+  same way.
+- [ ] **Step 5: The Postgres suite.** Run `./bin/test postgres`. It
+  holds Tasks 25 and 29's races. It needs 127.0.0.1:5432 free.
+- [ ] **Step 6: Report** the branch name and its commits, and each
+  gate's last line. Stage 2 adds no operator step: it stores nothing
+  new, and stage 1's wipe and re-seed stands.
+
+---
+
+## Self-review, stage 2
+
+- **Spec coverage** (spec "Stages", 2):
+  - the join's `pii` key and its H1: Task 25 (memory pins in
+    `tests/api-member-pii-join.test.ts`, the Postgres race); the names
+    (`memberNamesOf`) and the search: Task 25; the member map, the
+    Members list, the palette, and the invitations list's address:
+    Task 27; the Members detail and Edit form: Task 26, Phone and Bio
+    for every reader: Task 30; the inviter by their seat (G3) with H1:
+    Task 29; the three keys out of `MembershipReadEntity` and
+    `seatedIdentityPiiHistories` gone: Task 28.
+  - End state: every page but Identities shows a member by member PII
+    (Tasks 26, 27) and sends no identity PII request for anyone but its
+    reader (Task 27's `tests/browser/member-pii-readers.test.ts`).
+  - New pins marked "from stage 2": C2's roster naming (Task 25, Step
+    3), the Members Edit form on a member who removed their details
+    (Task 26, Step 7), the join's H1 and its race (Task 25), the
+    inviter's G3 legs and race (Task 29).
+  - Flips the spec lists, each in its task: `invitation-surfaces`,
+    `invitation-pii-read-transaction`, `api-memberships-query`,
+    `api-organization-query` (Task 25); `api-invitation-names` (Task
+    29); `adapters-members-union`, `command-palette-search`,
+    `presenter-member-detail`, `members-detail-reduce`,
+    `adapters-members` (Tasks 26, 27); `drift-roster` (Tasks 25, 28);
+    the four browser files (Tasks 26, 27, 30). Found by grep and not in
+    the spec's list: `api-memberships`, `api-invitation-address`,
+    `head-reads-collections`, `api-pii-tombstone`,
+    `adapters-invitations`, `invitations-page`, `human-save-words`,
+    `presenter-members`, `presenter-misc`, `api-documentation-answers`,
+    and, by `seedHumanMember`, `api-work-orders-query`,
+    `adapters-ideas`, `adapters-organizations`, `adapters-shared`.
+    `git grep -lE "invitee_name|invitee_email|identity_pii[:'?,]|identity_pii ===|\.identity_pii" -- tests`
+    lists 18 files at this plan's commit, of which
+    `db-table-names`, `drift-identities`, and `errors-postgres` name
+    the `identity_pii` table and no join key.
+  - The spec's fixture list names seven files that reach no join key,
+    name, or PII read (`adapters-work-orders`,
+    `api-work-order-claim-assignment`, `api-work-orders-create`,
+    `work-order-twin`, `workbox-inbox`, `presenter-record-detail`,
+    `request-header-states`); they pass through `seedHumanMember`'s
+    document and change nothing.
+  - Documents: API.md (Task 31), ARCHITECTURE.md (Task 32), TEST-PLAN.md
+    (Task 33), TODO.md (Tasks 27, 34), AGENTS.md's one cite (Task 29,
+    Step 8), the generated documentation (Tasks 25, 28, 29). SCHEMA.md
+    holds no stage 2 passage, and `SCHEMA.svg` is not regenerated:
+    `grep -cE 'invitee_name|invitee_email|identity_pii|PiiPresence|getSeatedHumanMembers|Member without PII' SCHEMA.md AGENTS.md`
+    answers 0 for each, and stage 2 changes no table, fence, or seed.
+- **Interfaces.** The same in every task: `IdentityPii`,
+  `getIdentityPii` (24); `selectOrganizationMemberships(…,
+  readerIsOrganizationAdmin)`, `seatedMemberPiiHeads`, `memberPiisOf`,
+  `MembershipReadEntity.pii`, `acceptBodyWith` (25); `MemberPii`,
+  `HumanMemberDetail.piiLatch`, `putMemberPii`, `reduceMemberPiiSave`
+  (26); `memberPiiName` (27); `invitationFrom` (29).
+- **Where the spec and the tree differ.** The spec's `profileJoinFor`
+  (`:597-605`) does not exist; the join takes its reader as a second
+  parameter. `tests/api-pii-tombstone.test.ts:610`, which the spec
+  places in stage 4, loses its seat half in Task 28, when no seat joins
+  presence. G51 exists, so the walk's cases start at G52. TODO.md's
+  "Gone for every document" names `putMemberPii` among the unlatched
+  writes, which Task 26 makes false.
+- **Proportion.** Eleven task commits and the browser run's fixes
+  before the squash, one feature commit after it. The spec's estimate
+  for stage 2 is about thirty call sites, as many fixtures, and about
+  260 lines of tests; Tasks 25–27 hold most of both.
