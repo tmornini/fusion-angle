@@ -5489,14 +5489,39 @@ Weight: mechanical. Ranks stand unless a step says otherwise.
   operator removes it by SQL. Its oracle gains: the removal, whoever
   makes it, tells an organization admin nothing of who else holds the
   address.
-- [ ] **Step 9: The grep.**
+- [ ] **Step 9: Add** an entry, in TODO.md's form and at the place its
+  `Rank:` gives it: "A stored PII body that fails its validator
+  answers 400 to every lookup that decodes it." The body: a stored
+  identity PII or member PII pair is decoded by the write gate's
+  validator (`piiEntityOf` for `deriveIdentityPiiRows`;
+  `validateMemberPiiEntity` in `memberPiiAddressesOf`,
+  `api/address-holder.ts`, and in `memberPiisOf`,
+  `api/invitations-domain.ts`), so a stored body it refuses throws a
+  `ValidationError`, which the API answers 400 with the validator's
+  words and does not log. The holder scan decodes every identity PII
+  row, and every seat of every person with no identity PII, so one
+  such row answers 400 to every invitation and sign-up of an address
+  without an account, and the roster read 400s for its organization.
+  No door stores one: it needs an operator's SQL or a validator
+  tightened under stored rows. `storedTicketOf`
+  (`api/password-tickets.ts`) and Resend's `pendingEraAddressOf` wrap
+  theirs as the store's fault. Smallest fix: one decode for stored
+  bodies that throws an `Error` naming the pair's id, and a scan that
+  passes over a row whose address it cannot read for a request that
+  does not name its person. Oracle: a stored body the gate refuses is
+  a logged 500 for the request that names its person or its seat, and
+  no other request's answer changes. `Rank: 2L · I · C2`: harm 2L,
+  a wrong status a client meets only after a second fault; I,
+  reliability; C2, every stored-body decode moves.
+- [ ] **Step 10: The grep.**
 
   ```bash
   grep -nE 'newPersonSiblings|address-only PII|redemptionSiblings|RESEND_NO_ADDRESS' TODO.md
   ```
 
-  lists only lines Step 6 wrote; name each that stays and why.
-- [ ] **Step 10: Commit**, subject "Correct TODO.md for the invitee's
+  lists only lines Step 6 and Step 9 wrote; name each that stays and
+  why.
+- [ ] **Step 11: Commit**, subject "Correct TODO.md for the invitee's
   identity PII". Then `./bin/test validate --syntax`.
 
 ---
