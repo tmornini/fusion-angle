@@ -4093,11 +4093,14 @@ browser, and Postgres loops, test first, commit before any
   `AddressStanding`'s `unclaimed` carries `latch` (for the sign-up's
   successor). Task 43 removes `latch`; Task 44 removes the other two.
 - **Store faults throw.** Two different addresses in the member PIIs
-  of one person whose identity PII was never written, and a pending
-  seat, under the tag a Resend names, whose member PII is not the
-  pending-era document. Each throws an `Error` whose message names ids
-  and never an address; the request answers 500 `{"error":"internal
-  error"}` and its log line is `request failed`.
+  of one person whose identity PII was never written, which throws
+  for a request that names that person or either address, and for no
+  other (Decisions); and a pending seat, under the tag a Resend names,
+  whose member PII is not the pending-era document. Each throws an
+  `Error` whose message names ids and never an address; the request
+  answers 500 `{"error":"internal error"}` and its log line is
+  `request failed`. The sign-up ask alone answers before it reads:
+  its 202 stands, and its supervised mail work throws.
 - **Rings.** From Task 38 a Resend's ticket statement rings nobody
   (`EVENT_FOR_NOBODY`). No other statement's rings change.
 - **The past-door invitee.** Until Task 42 the door makes no person
@@ -4132,21 +4135,25 @@ browser, and Postgres loops, test first, commit before any
 Most likely to bite first. Each line names the test its task adds.
 
 1. An organization admin writes an invitee's identity PII before the
-   invitee sets a password, planting a sign-in address: `PUT
+   invitee sets a password, writing the slot: `PUT
    identities/<invitee>/pii` with `If-None-Match: *` is the fence's
-   403, lands nothing, and the address's holder stays the invitee by
-   member PII. Task 42, `tests/api-invitation-address.test.ts` 'an
-   organization admin writes no identity PII for an invitee'.
+   403 for the planted address and for `email: ''` alike, lands
+   nothing, and the address's holder stays the invitee by member PII.
+   Task 42, `tests/api-invitation-address.test.ts` 'an organization
+   admin writes no identity PII for an invitee'.
 2. A second organization invites a person with no identity PII, typed
    in another case: it attaches to the same identity, mints none, and
-   the link asks for a name. Task 39,
+   the link asks for a name; revoked and invited again, it is the same
+   identity. Task 39,
    `tests/api-invitation-address.test.ts` 'an invitation finds a
    person with no identity PII by another organization's seat, in any
    case'.
 3. One person with no identity PII whose two seats hold two addresses:
-   the holder throws, naming neither, and the invitation of either is
-   a 500 that lands and mails nothing; the ticket's verdict throws the
-   same. Task 39, `tests/address-holder.test.ts` 'two addresses under
+   the holder throws for either address, naming neither, and the
+   invitation of either is a 500 that lands and mails nothing; the
+   ticket's verdict throws the same; a free address, or one another
+   such person holds, is answered beside them as if no fault stood.
+   Task 39, `tests/address-holder.test.ts` 'two addresses under
    a person with no identity PII are the store's fault'; Task 40,
    `tests/password-tickets.test.ts` 'two addresses under a person with
    no identity PII throw at the verdict'.
@@ -4168,10 +4175,11 @@ Each choice "Left to the builder" that stage 3 needs, made once.
 | Choice | Decision | Task |
 |---|---|---|
 | The task order | Forced edges: 37 before 39, since Task 39 changes `lacksName`'s parameter, which Resend calls today; 37 before 38, since both edit Resend's ticket statement; 39 before 40 and 41, whose landings read the holder again under the hold; 40 before 41, whose race pins redeem a first password; 37, 39, 40, and 41 before 42, without which a new invitee is refused by Resend (409), by the second invitation (a second person), by the link (no address), or by sign-up (a 409 for ever); 42 before 43 and 44, whose removed branches serve the person Task 42 stops making. Two choices are free: 38 sits beside 37 so Resend's two changes read together, and 43 and 44 commute; 43 goes first so the last product commit removes the window's types, after which `deno check` proves no window reader is left. This is stage 2's expand, move, contract, with Resend moved off identity PII before the expansion | all |
-| Where the holder lives | a new module, `api/address-holder.ts`: `AddressHolder`, `addressHolderOf`, `memberPiiAddressOf`. It imports `api/derive-identity-spine.ts` and `api/memberships.ts`, which import neither it nor `api/invitations-domain.ts` | 39 |
-| The list of people with no identity PII | `deriveUnwrittenPersonIds(db): Promise<Id[]>` in `api/derive-identity-spine.ts`, beside `deriveIdentityPiiRows`, of its shape: one `readTransaction`, the identities collection once, one PII head read per `person` identity, ids ascending. The design counts its cost against TODO.md's "An invitation's PII scan grows with every identity", which this stage corrects and does not fix | 39 |
-| Which of two people with no identity PII holds one address | the first in id order, as `holderOf` picks among identity PII rows; no door makes two, since every invitation reads the holder again under the hold | 39 |
-| A seat's address for source 2 | each of the identity's seats in any state (`identityMembershipHeads(db, id, { kind: 'every' })`), its member PII head where it is a PUT whose `email` is not `''`; a tombstone or an empty address holds none | 39 |
+| Where the holder lives | a new module, `api/address-holder.ts`: `AddressHolder`, `addressHolderOf`, `memberPiiAddressesOf`, `memberPiiAddressOf`. It imports `api/derive-identity-spine.ts` and `api/memberships.ts`, which import neither it nor `api/invitations-domain.ts` | 39 |
+| The list of people with no identity PII | `deriveUnwrittenPersonIds(db): Promise<Id[]>` in `api/derive-identity-spine.ts`, beside `deriveIdentityPiiRows`, of its shape: one `readTransaction`, the identities collection once, one PII head read per `person` identity, ids ascending. The design counts its cost against TODO.md's "An invitation's PII scan grows with every identity", which this stage corrects and does not fix: Task 48 writes what a lookup with no account costs, and the scan is not folded into `deriveIdentityPiiRows`' pass, since nothing measured asks for it | 39, 48 |
+| Which of two people with no identity PII holds one address | the first in id order whose addresses hold it, as `holderOf` picks among identity PII rows; no door makes two, since every invitation reads the holder again under the hold | 39 |
+| A seat's address for source 2 | each of the identity's seats in any state (`identityMembershipHeads(db, id, { kind: 'every' })`), its member PII head where it is a PUT whose `email` is not `''`; a tombstone or an empty address holds none. `memberPiiAddressesOf(db, id)` answers the distinct addresses, ascending; `memberPiiAddressOf(db, id)` answers none `undefined`, one that address, and more the fault's throw | 39 |
+| Where the two-address fault throws | only in a request that names that person or either address: the holder scan passes over a never-written person whose addresses do not hold the asked one, and throws on the first that holds it where it holds more than one; the ticket's verdict, which names the person, throws by `memberPiiAddressOf`. The design asks only that two addresses under one such identity throw, and leaves the holder read's shape to the builder ("Left to the builder"); Reliability decides it: a scan that threw on every faulted person it met would make one bad row, which the operator's SQL on these rows can write, a 500 for every invitation and sign-up of an address without an account, and found or thrown by id order. No fault is swallowed: every request that names the person or either address still throws | 39, 40 |
 | The two-address fault's words | `'identity ' + identityId + ' holds member PII of two addresses'` | 39 |
 | The seed's invitation | `postSeedInvitation` asks `addressHolderOf` too; Riley is found by identity PII, so the seed lands what it lands today | 39 |
 | `lacksName` in the window | `holder === undefined`, or source `member-pii`, or an identity PII holder whose `pii.name` is `''`; from Task 44 the first two alone. The held name is destructured (`tests/request-header-ban.test.ts` reads `.name ===` as a header compared by name) | 39, 44 |
@@ -4187,7 +4195,7 @@ Each choice "Left to the builder" that stage 3 needs, made once.
 | The first password's Postgres pins | no fifth copy of `racedUnderPause`'s probe loop: the hold's wait against a holder is already pinned by 'a sign-up and a set-password link for one person' (`racedUnderHolder`, `raced.blocked`), which Task 42 turns onto the first password; Task 40 adds the read-again pin by `pausedBeforeTransaction` and the read committed pin by `onceAfter`, both standing seams | 40, 42 |
 | The window's sign-up latch | `unclaimed` carries `latch: { kind: 'genesis' } \| { kind: 'successor', piiHeadId, pii }`; Task 43 removes it | 41, 43 |
 | The walk | no new case: stage 3's change is on the wire and in the ledger, pinned at Layer 1; AA5, B35, and V13 are amended (Task 47) | 47 |
-| TODO.md's "A person with only a provider link reads to sign-up as unclaimed" | closed (Task 48), beyond the design's list: from Task 43 sign-up completes only a person with no identity PII, and a provider link is written only for an accepted co-member (`ROUTE_POLICY`, the identity fence), who holds identity PII | 48 |
+| TODO.md's "A person with only a provider link reads to sign-up as unclaimed" | closed (Task 48), beyond the design's list: from Task 43 sign-up completes only a person with no identity PII, and a provider link is written only for an accepted co-member (`ROUTE_POLICY`, the identity fence), who holds identity PII. The entry's own oracle, "a person holding a provider link reads as an account", is pinned before the close: Task 43's `held@example.com` person also holds a provider link (`seedIdentityProvider`) | 43, 48 |
 
 ---
 
@@ -4348,9 +4356,21 @@ admin's stream whether the invitee holds a live password (L2).
   with the ticket landed (`ticketsOf` length 2, as it asserts) and no
   event; comment "Neither statement rings: the ticket's rings nobody,
   and no event landed." Task 37's alike test: `[ring, ring]` to
-  `[ring]` for all four.
-- [ ] **Step 2: Run** `api-invitation-resend`. Expect the three red: a
-  ring too many.
+  `[ring]` for all four. 'Resend's answer is byte-equal for the two
+  paths' (`:854`) becomes 'Resend's answer and its rings are equal for
+  the two paths'. Before: the two whole answers, the ticket path's
+  (`NEW`, no password) and the notice path's (`ANN`, a `set`
+  password), are equal. After: that equality survives, and each leg
+  also takes its invitee, `const { id: name, identity_id: invitee } =
+  await invited(…)`, and `rung = fx.bells.length` just before
+  `resent(…)`, and asserts `fx.bells.slice(rung)` is `[ring]`, `ring`
+  `{ kind: 'scoped', organizationIds: [fx.organization], identityIds:
+  [invitee, ADMIN] }`, the message `email`. Its comment: "The ring
+  count says nothing of whether the invitee holds a live password:
+  each path rings once, its delivery event's."
+- [ ] **Step 2: Run** `api-invitation-resend`. Expect the four red: a
+  ring too many (the `:854` flip's `NEW` leg rings twice before Step
+  3; its `ANN` leg is green).
 - [ ] **Step 3:** The ticket statement's `context` becomes `{
   operationId: receivedPair.operationId, requestId:
   receivedPair.requestId, requesterIdentityId:
@@ -4384,8 +4404,23 @@ door hands an erased account back.
 **Interfaces:**
 - Consumes: `seedUnwrittenInvitee` (Task 37); `holderOf`,
   `deriveIdentityPiiRows`, `identityPrefixFor`
-  (`api/derive-identity-spine.ts`); `identityMembershipHeads`
-  (`api/memberships.ts`).
+  (`api/derive-identity-spine.ts`); `identityMembershipHeads(db:
+  DbAdapter, identityId: Id, query: ViewQuery): Promise<VisiblePair[]>`
+  (`api/memberships.ts:379`); `landMembership(db, organizationId,
+  identityId, state, type, at): Promise<VisiblePair>`,
+  `landMemberPii(db, organizationId, identityId, body:
+  MemberPiiBody): Promise<VisiblePair>`, `landMemberPiiRemoval(db,
+  organizationId, identityId): Promise<VisiblePair>`
+  (`tests/membership-fixtures.ts`); in
+  `tests/api-invitation-address.test.ts`, its own `placeIn(db:
+  DbAdapter): Promise<Place>`, `personHolding(db, name, email):
+  Promise<Id>`, `withCredential(db, identityId, 'set' | 'rotated' |
+  'revoked'): Promise<void>` (a password `'an old password'`),
+  `removedPii(db, identityId): Promise<void>`, `revoked(fx: World,
+  place: Place, name: string, at: string): Promise<void>` (200
+  through the door), `stampOf(second: number): string`, `logged`,
+  `landedBy`, and `pausedBeforeTransactions`
+  (`tests/fixtures/paused-before-transactions.ts`).
 - Produces, in `api/address-holder.ts`:
   - `export type AddressHolder = { readonly id: Id; readonly source:
     'member-pii' } | { readonly id: Id; readonly source:
@@ -4393,8 +4428,14 @@ door hands an erased account back.
     `pii`);
   - `export async function addressHolderOf(db: DbAdapter, email:
     string): Promise<AddressHolder | undefined>`;
+  - `export async function memberPiiAddressesOf(db: DbAdapter,
+    identityId: Id): Promise<string[]>`: the distinct non-empty
+    `email`s of the PUT member PII heads of the identity's seats in
+    any state, ascending;
   - `export async function memberPiiAddressOf(db: DbAdapter,
-    identityId: Id): Promise<string | undefined>`.
+    identityId: Id): Promise<string | undefined>`: of
+    `memberPiiAddressesOf`, none `undefined`, one that address, more
+    the fault's throw.
   - In `api/derive-identity-spine.ts`: `export async function
     deriveUnwrittenPersonIds(db: DbAdapter): Promise<Id[]>`.
   - `lacksName(holder: AddressHolder | undefined): boolean`.
@@ -4422,29 +4463,55 @@ door hands an erased account back.
   - 'one address across two seats is that address':
     `seedUnwrittenInvitee` at one organization, then a second
     organization's `landMembership` pending and `landMemberPii`
-    pending-era at the same address; `memberPiiAddressOf` is it.
+    pending-era at the same address; `memberPiiAddressesOf` is `[it]`
+    and `memberPiiAddressOf` is it.
   - 'two addresses under a person with no identity PII are the
-    store's fault' (Review Focus 3): the same with a second address;
-    `addressHolderOf` of either rejects with `'identity ' + id + '
-    holds member PII of two addresses'`, and the message holds
-    neither address.
+    store's fault' (Review Focus 3): the same with a second address,
+    `first@example.com` and `second@example.com`;
+    `memberPiiAddressesOf(db, id)` is `['first@example.com',
+    'second@example.com']`; `addressHolderOf` of either, and
+    `memberPiiAddressOf(db, id)`, each reject with `'identity ' + id +
+    ' holds member PII of two addresses'`, and the message holds
+    neither address. With the faulted person in the store,
+    `addressHolderOf(db, 'free@example.com')` is `undefined`, and a
+    second `seedUnwrittenInvitee`, at `third@example.com`, is found by
+    it: `id` the second person's, `source` `member-pii`; neither
+    rejects, whichever id sorts first. Seen red against a scratch
+    `addressHolderOf` that reads `memberPiiAddressOf` of every
+    never-written person it meets: the free address rejects with the
+    fault's words.
 - [ ] **Step 2: The door's pins**, in
-  `tests/api-invitation-address.test.ts`:
+  `tests/api-invitation-address.test.ts`. Each runs on `fx =
+  await world()` and `door = mailHandler(alwaysSent)`, inviting by
+  `door.handle(fx.db, invitationRequest(fx, email, at))`; `other` is
+  a second organization's id, `(await placeIn(fx.db)).organization`:
   - 'an invitation of an address two seats of one person disagree on
     is a 500 that lands and sends nothing' (Review Focus 3): Step 1's
-    two seats at two other organizations, past the doors; under
-    `logged`, the world's invitation of either address is 500 `{
-    error: 'internal error' }`, one `request failed` line,
-    `ownerPairsOf` unchanged, and no message after `settled()`.
+    two seats, `first@example.com` and `second@example.com`, at two
+    other organizations, past the doors; under `logged`, the world's
+    invitation of either address is 500 `{ error: 'internal error' }`,
+    one `request failed` line, `ownerPairsOf` unchanged, and no
+    message after `settled()`. Then, the faulted person standing, the
+    world's invitation of a third, free address, `third@example.com`,
+    is 201, as it is with no fault: its `identity_id` is not the
+    faulted person's, `landedBy` holds a row at `IDENTITIES`, `logged`
+    holds no line, and after `settled()` one new message, to
+    `third@example.com`. Seen red against Step 1's scratch: that
+    invitation is 500.
   - 'an invitation finds a person with no identity PII by another
     organization's seat, in any case' (Review Focus 2):
     `seedUnwrittenInvitee(fx.db, other, NEW, AT)` at a second
     organization, then the world's invitation with `email: 'NEW@
-    EXAMPLE.COM'` uppercased. 201; `identity_id` is the seeded id;
-    `landedBy` holds no row at `IDENTITIES` and none at
-    `identityPrefixFor(id)`; the mail's link ends with `&name`. Seen
-    red against a scratch `addressHolderOf` without source 2: a new
-    identity.
+    EXAMPLE.COM'` uppercased, at `stampOf(1)`. 201; `identity_id` is
+    the seeded id; `landedBy` holds no row at `IDENTITIES` and none at
+    `identityPrefixFor(id)`; the mail's link ends with `&name`. Then
+    `revoked(fx, fx, <that invitation's id>, stampOf(2))` revokes the
+    world's seat through the door, and the world's invitation of `NEW`
+    again, at `stampOf(3)`, is 201 with the same `identity_id`: an
+    address invited, revoked, and invited again is served its first
+    row's identity where another organization's pending seat holds it.
+    Seen red against a scratch `addressHolderOf` without source 2: a
+    new identity.
   - 'an invitation whose address gains a holder with no identity PII
     between its read and its hold attaches to them': `NEW` free; the
     invitation through `pausedBeforeTransactions(fx.db, [() =>
@@ -4454,10 +4521,18 @@ door hands an erased account back.
     again by `holderOf(deriveIdentityPiiRows(view))`: a second person
     holds `NEW`.
   - 'an erased person invited again at their old address is a new
-    person' (K2): `personHolding` with a password at `ANN`, its
-    identity PII DELETEd past the doors; the invitation of `ANN` is
-    201 under an `identity_id` other than theirs, and sign-in as
-    `ANN` with their password is still sign-in's 401.
+    person' (K2): `ann = personHolding(fx.db, 'Ann', ANN)` with a
+    password (`withCredential(fx.db, ann, 'set')`), seated at the
+    second organization with a member's document at the address,
+    `landMembership(fx.db, other, ann, 'accepted', 'member', AT)` and
+    `landMemberPii(fx.db, other, ann, { name: 'Ann', email: ANN,
+    phone: '', bio: '' })`; then `removedPii(fx.db, ann)`, its identity
+    PII DELETEd past the doors. The invitation of `ANN` is 201 under an
+    `identity_id` other than `ann`, and sign-in as `ANN` with their
+    password, `'an old password'`, is still sign-in's 401. Seen red
+    against a scratch
+    `deriveUnwrittenPersonIds` that admits a DELETE head: 201 under
+    `ann`'s id.
 - [ ] **Step 3: Run** `address-holder` (red: the module is absent) and
   `api-invitation-address --filter` each new test (red as named).
 - [ ] **Step 4: Write `deriveUnwrittenPersonIds`.** One
@@ -4471,15 +4546,23 @@ door hands an erased account back.
 - [ ] **Step 5: Write `api/address-holder.ts`.** `addressHolderOf` runs
   in one `db.readTransaction`: `holderOf(await
   deriveIdentityPiiRows(view), email)` answers `{ id, source:
-  'identity-pii', pii }` when it finds one; else the first id of
-  `deriveUnwrittenPersonIds(view)` whose `memberPiiAddressOf(view, id)`
-  is `email` answers `{ id, source: 'member-pii' }`; else `undefined`.
-  Under the hold the view's `readTransaction` re-enters the open one.
-  `memberPiiAddressOf` reads `identityMembershipHeads(db, identityId,
-  { kind: 'every' })`, each seat's member PII head, and collects the
-  `email` of each PUT whose `email` is not `''`: none answers
-  `undefined`, one answers it, two different throw the fault. Its
-  comment carries the design's "Why source 2 is sound" in two
+  'identity-pii', pii }` when it finds one; else, for each id of
+  `deriveUnwrittenPersonIds(view)`, ascending, it reads
+  `memberPiiAddressesOf(view, id)`: an id whose list does not hold
+  `email` is passed over; the first whose list holds it throws the
+  fault where the list holds more than one address, else answers `{
+  id, source: 'member-pii' }`; none answers `undefined`. Under the
+  hold the view's `readTransaction` re-enters the open one. Its
+  comment says why the throw is narrowed: a request that names
+  neither the faulted person nor either of their addresses does not
+  depend on that row, so it is answered as if the row were not there.
+  `memberPiiAddressesOf` reads `identityMembershipHeads(db,
+  identityId, { kind: 'every' })`, each seat's member PII head, and
+  collects the `email` of each PUT whose `email` is not `''`,
+  distinct, ascending. `memberPiiAddressOf` reads it: none answers
+  `undefined`, one answers it, more throw the fault. The comment of
+  `memberPiiAddressesOf` carries the design's "Why source 2 is sound"
+  in two
   sentences: under such a person every member PII is one an
   invitation wrote, since no write lands on a pending seat and no
   organization admin's on a declined or revoked one, and their own
@@ -4515,10 +4598,19 @@ a sign-in address (A1).
   `tests/api-set-password.test.ts`, `tests/pg-races.test.ts`
 
 **Interfaces:**
-- Consumes: `memberPiiAddressOf`, `addressHolderOf` (Task 39);
-  `landHoldingAddress` (`api/invitations-domain.ts`); `formStateWrite`,
-  `HANDLER_GENESIS` (`api/message-pair.ts`); `backedWrite`
-  (`api/db-backed.ts`); `seedUnwrittenInvitee` (Task 37).
+- Consumes: `memberPiiAddressOf(db: DbAdapter, identityId: Id):
+  Promise<string | undefined>`, which throws the two-address fault,
+  and `addressHolderOf` (Task 39); `landHoldingAddress`
+  (`api/invitations-domain.ts`); `formStateWrite`, `runStateWrite`,
+  `SiblingContext` (`api/message-pair.ts`); `HANDLER_GENESIS`
+  (`api/authentication.ts:280`, a file-local constant of the file
+  `identityPiiGenesisSibling` joins); `backedWrite`
+  (`api/db-backed.ts`); `seedUnwrittenInvitee` (Task 37);
+  `mintPasswordTicket(): Promise<PasswordTicket>` and
+  `passwordTicketSibling(name, identityId, expiresAt)`
+  (`api/password-tickets.ts`); `EVENT_FOR_NOBODY`
+  (`shared/notifications.ts`); `SYSTEM_MEMBER_ID`
+  (`shared/types.ts`); `generateIdentifier`, `nowUtc`.
 - Produces:
   - `export type TicketAddress = { readonly source: 'member-pii';
     readonly email: string } | { readonly source: 'identity-pii';
@@ -4535,7 +4627,9 @@ a sign-in address (A1).
     Omit<IdentityPiiEntity, 'id'>): StateSibling`.
   - In `tests/api-set-password.test.ts`: `unwrittenWorld():
     Promise<World & { organization: Id; adminToken: string; token:
-    string }>`. In `tests/pg-races.test.ts`: `unwrittenWithLink(email:
+    string; resend(): Promise<string> }>`, `resend` the same Resend
+    again and the token of the link it mails. In
+    `tests/pg-races.test.ts`: `unwrittenWithLink(email:
     string): Promise<{ identityId: Id; ticket: string }>`.
 
 - [ ] **Step 1: The verdict's pins**, `tests/password-tickets.test.ts`:
@@ -4568,8 +4662,10 @@ a sign-in address (A1).
   SEATED_AT)`, and `token`, the link a Resend mails: `POST
   /organizations/<organization>/invitations/<name>/deliveries/` with
   the admin's token, `If-Match` the seat's head, `{ at: nowUtc() }`,
-  201, then `settled()` and the last message's token by `LINK_TOKEN`.
-  Then:
+  201, then `settled()` and the last message's token by `LINK_TOKEN`;
+  and `resend()`, the same Resend again, `If-Match` the seat's head
+  read again and a new `nowUtc()`, 201, answering the token of the
+  link it mails, read the same way. Then:
   - 'a first password lands the identity PII genesis of the typed name
     and the invited address in its statement': `redemption(token,
     NEW, { name: ' Ann Lee ' })` is 200. `landedBy` is five rows:
@@ -4594,8 +4690,9 @@ a sign-in address (A1).
     `addressHolderOf(db, ANN)` is `ann`, `identity-pii`; sign-in is
     200. The person holds an account and no seat.
   - 'an identity PII landed between a first password's verdict and its
-    hold refuses the retry' (Review Focus 4): two Resends' links;
-    the second redeemed whole, with a name, inside
+    hold refuses the retry' (Review Focus 4): two Resends' links,
+    `fx.token` and `second = await fx.resend()`, the pin's one call
+    of `resend`; the second redeemed whole, with a name, inside
     `pausedBeforeTransactions(fx.db, [between])` around the first's
     redemption. The first redemption's first transaction on the
     adapter's backend is its hold's (its reads run through the
@@ -4627,7 +4724,13 @@ a sign-in address (A1).
   `unwrittenWithLink(email)`: `seedUnwrittenInvitee(db, ORGANIZATION,
   email, AT)`, a `mintPasswordTicket()`, and its
   `passwordTicketSibling(ticket.name, id, '2099-12-31T00:00:00.000000Z')`
-  landed by `runStateWrite` (`kind: 'events'`, `EVENT_FOR_NOBODY`).
+  landed by `runStateWrite(db, { kind: 'events', context, siblings:
+  [that sibling] })`, `context` the whole `SiblingContext` `{
+  operationId: generateIdentifier(), requestId: generateIdentifier(),
+  requesterIdentityId: SYSTEM_MEMBER_ID, requestAt: nowUtc(), event:
+  EVENT_FOR_NOBODY }`, as `removedPii` forms it
+  (`tests/api-invitation-address.test.ts:237-252`); its outcome is
+  `land`, and it answers `{ identityId: id, ticket: ticket.token }`.
   Then:
   - 'a first password holds the hold in a read committed transaction':
     'a redemption holds the hold …''s `onceAfter(observed,
@@ -4727,13 +4830,18 @@ account a link completes.
   the identity PII row at `identityPrefixFor(id)` with `supersedes`
   `NIL_IDENTIFIER` and body `{ name: NAME, email: ADA, phone: '', bio:
   '' }`; `addressHolderOf(fx.db, ADA)` is `id`, `identity-pii`; the
-  alpha seat is still `pending`. Seen red on the tree: `free`, ten
-  rows, a second person.
+  alpha seat is still `pending`. Seen red on the tree: 409 `sign-up
+  contended`, nothing landed (the standing reads `free`, and each
+  attempt's read again under the hold finds the person by member PII
+  since Task 39).
 - [ ] **Step 3: The ask's pin**, `tests/api-sign-up-request.test.ts`:
-  in 'each address gets exactly one mail of its kind', a
-  `seedUnwrittenInvitee` address joins `EVERY_KIND` and gets the
-  sign-up link, not the notice.
-- [ ] **Step 4: Run** the three files. Expect the new pins red.
+  in 'each address gets exactly one mail of its kind', `const EVE =
+  'eve@example.com'` joins `UNCLAIMED`, and so `EVERY_KIND`; `people`
+  seeds it by `seedUnwrittenInvitee(db, organization, EVE,
+  SEATED_AT)`; it gets the sign-up link, not the notice.
+- [ ] **Step 4: Run** the three files. Expect Steps 1 and 2 red; Step
+  3's pin is green before and after, and goes red only if the person
+  is read as an account.
 - [ ] **Step 5:** `addressStandingOf`: `addressHolderOf(db, email)`;
   `undefined` answers `FREE`; `member-pii` answers `{ kind:
   'unclaimed', identityId, latch: { kind: 'genesis' } }`;
@@ -4811,7 +4919,12 @@ organization admin writes identity PII for an invitee (word 7, path 6).
     sign-up landing first' (`:1038`): its seam is
     `pausedBeforeTransactions(fx.db, [up])`, since the first password's
     statement runs in the hold's transaction, which
-    `pausedBeforeStatement` does not see. Assertions survive.
+    `pausedBeforeStatement` does not see. Assertions survive. Delete
+    `pausedBeforeStatement` and its comment (`:477-504`), which
+    nothing else in the file calls: `deno.json:23` sets
+    `noUnusedLocals`, so the commit's `--syntax` gate is red while it
+    stays. `pg-races`' own `pausedBeforeStatement` (`:1195`) is
+    another function and stays.
   - `sign-up-links` (`:427`): the door-invited case is `latch: { kind:
     'genesis' }`.
   - Run the whole memory suite once by the edit loop over
@@ -4821,18 +4934,25 @@ organization admin writes identity PII for an invitee (word 7, path 6).
 - [ ] **Step 2: The new pins**, `tests/api-invitation-address.test.ts`:
   - 'an organization admin writes no identity PII for an invitee'
     (Review Focus 1): invite `NEW`; `PUT /identities/<invitee>/pii`
-    with the admin's token, `If-None-Match: *`, `{ name: 'Planted',
-    email: 'planted@example.com', phone: '', bio: '' }`, is 403 `{
+    with the admin's token and `If-None-Match: *`, sent with each of
+    two bodies, the planted address `{ name: 'Planted', email:
+    'planted@example.com', phone: '', bio: '' }` and the empty one `{
+    name: 'Planted', email: '', phone: '', bio: '' }`, is 403 `{
     error: 'forbidden: PUT /identities/' + invitee + '/pii names an
-    identity outside this organization' }` (the pathname as the
-    fence prints it; `tests/api-invitation-accept-pii.test.ts`'s
+    identity outside this organization' }` for both (the pathname as
+    the fence prints it; `tests/api-invitation-accept-pii.test.ts`'s
     `outside` is the form); `DELETE` there is the same 403 with
-    `DELETE`; `ownerPairsOf` unchanged; `addressHolderOf(db, NEW)` is
-    `invitee`, `member-pii`; `addressHolderOf(db,
+    `DELETE`; `ownerPairsOf` unchanged; the PII head at
+    `identityPrefixFor(invitee)` is `null`; `addressHolderOf(db, NEW)`
+    is `invitee`, `member-pii`; `addressHolderOf(db,
     'planted@example.com')` `undefined`. Seen red against a scratch
     identity fence that admits a pending seat (`membershipOf` replaced
-    by any seat in `identityMembershipHeads`): 201, and the invitee
-    holds the planted address.
+    by any seat in `identityMembershipHeads`): the planted address is
+    the freeze's 409 `{ error: 'the address cannot be changed here' }`
+    (`ADDRESS_FROZEN`, `api/routes.ts:2719`: an empty slot admits only
+    `''`); the `email: ''` body is 201, the slot is written, and
+    `addressHolderOf(db, NEW)` is `undefined`, so the invitee's link
+    dies `no-address`.
   - 'an invited person with no password is answered sign-in's 401 and
     forgot password's 202 with no mail': sign-in as `NEW` with any
     password is `signInRefusal`'s whole answer; forgot for `NEW` is
@@ -4866,18 +4986,33 @@ proved is completed by a sign-up.
 - Modify: `api/sign-up-links.ts`: `AddressStanding`,
   `addressStandingOf`, `personHasAccount`'s comment (`:221-226`)
 - Modify: `api/authentication.ts`: `signUpSiblings`
-- Test: `tests/sign-up-links.test.ts`, `tests/api-sign-up.test.ts`
+- Test: `tests/sign-up-links.test.ts`, `tests/api-sign-up.test.ts`,
+  `tests/api-sign-up-request.test.ts`, `tests/mock-data-valid.test.ts`
 
 **Interfaces:**
+- Consumes: `seedUnwrittenInvitee(db, organizationId, email, at):
+  Promise<Id>` (Task 37); `landMemberPiiRemoval(db, organizationId,
+  identityId): Promise<VisiblePair>` (`tests/membership-fixtures.ts`);
+  `seedIdentityProvider(db, identityId, id, body): Promise<void>`
+  (`tests/identity-fixtures.ts:190`); `deriveUnwrittenPersonIds(db:
+  DbAdapter): Promise<Id[]>` (Task 39, `api/derive-identity-spine.ts`);
+  `invited(fx, email, at): Promise<{ readonly identityId: Id; readonly
+  name: string }>` (`tests/api-sign-up.test.ts:221`).
 - Produces: `AddressStanding = { readonly kind: 'free' } | { readonly
   kind: 'unclaimed'; readonly identityId: Id } | { readonly kind:
   'account' }`; `personHasAccount` stays, forgot password's alone.
 
 - [ ] **Step 1: Flip** `sign-up-links` (`:427`): both unclaimed cases
-  are `{ kind: 'unclaimed', identityId }`; add `personHolding(db,
-  'held@example.com')`, identity PII and no password, seat, or
-  service: `{ kind: 'account' }` (closes TODO.md's "A sign-up for a
-  named person with no password and no seat latches nothing").
+  are `{ kind: 'unclaimed', identityId }`; add `held =
+  personHolding(db, 'held@example.com')`, identity PII and no
+  password, seat, or service, which also holds a provider link,
+  `seedIdentityProvider(db, held, generateIdentifier(), {
+  identity_id: held, provider: 'google', provider_subject:
+  'sub-held', action: 'linked', at: '2026-01-01T00:00:00.000000Z' })`:
+  `{ kind: 'account' }` (closes TODO.md's "A sign-up for a named
+  person with no password and no seat latches nothing", and pins the
+  oracle of "A person with only a provider link reads to sign-up as
+  unclaimed", which Task 48 closes).
 - [ ] **Step 2: Flip** `api-sign-up`: `standingAt` drops its
   `seedIdentityPii` (comment: "an invitation made a person with no
   identity PII"); 'one statement lands exactly these rows
@@ -4885,20 +5020,51 @@ proved is completed by a sign-up.
   `supersedes` `NIL_IDENTIFIER` (the `followed` latch goes); 'three
   attempts each raced are 409 …': before, the person's PII phone moved
   before each attempt; after, each move frees the address and invites
-  it again, `landMemberPiiRemoval(fx.db, fx.alpha, person)` then
-  `invited(fx, ADA, NOW)`, so each attempt's read again finds a new
-  holder. 409 `sign-up contended`, `hashed` `[NEW]`, nothing landed,
-  no organization, no credential survive.
-- [ ] **Step 3: Run** both. Expect red.
+  it again, so each attempt's read again finds a new holder: `moved`
+  is `if (person !== undefined) await landMemberPiiRemoval(fx.db,
+  fx.alpha, person); person = (await invited(fx, ADA, NOW))
+  .identityId;`, the current holder's document removed before the
+  new invitee is taken as `person` (with the first person kept, the
+  second `invited(…)` would be served their pending seat, 200, and
+  its own 201 assertion fails); `phone` and the `seedIdentityPii`
+  move go. 409 `sign-up contended`, `hashed` `[NEW]`, nothing landed,
+  no organization, and `credentialCount(fx.db, person)` 0 survive.
+  - `api-sign-up-request`'s `people`: Bea, the one `UNCLAIMED` address,
+    was `seedPersonIdentity(db, bea, piiOf('', BEA))`, a person with
+    `name: ''` identity PII, which now stands as an account; it becomes
+    `seedUnwrittenInvitee(db, organization, BEA, SEATED_AT)`, and the
+    `bea` id goes (`noUnusedLocals`), since the fixture mints its own.
+    Task 41's added address goes: `EVE` leaves `UNCLAIMED` and
+    `people`, since Bea is now that person. The tests that ask for
+    `BEA` (`:355`, `:560`, `:611`, `:801`, `:873`) keep their
+    assertions.
+  - `mock-data-valid` 'no seeded address stands unclaimed'
+    (`:559-578`). Before: no identity PII address of either seed
+    stands `unclaimed`, which from Step 4 holds of any seed, since an
+    address a live identity PII holds is then `account` by rule. After:
+    for both seeds (`seededDb()` and the bootstrapped adapter) `await
+    deriveUnwrittenPersonIds(db)` is `[]`, and the loop stays. Its
+    comment becomes: "A sign-up completes a person with no identity
+    PII, found by a seat's member PII. The seeds write below the
+    doors, so neither may leave such a person." It imports
+    `deriveUnwrittenPersonIds` beside `deriveIdentityPiiRows`. It is
+    green before Step 4 and after (neither seed holds such a person);
+    seen red against a scratch `seedUnwrittenInvitee(db,
+    generateIdentifier(), 'scratch@example.com', AT)` on the mock
+    seed's adapter before the check: `[<that id>]`.
+- [ ] **Step 3: Run** `sign-up-links` and `api-sign-up`. Expect red;
+  `api-sign-up-request` and `mock-data-valid` green.
 - [ ] **Step 4:** `addressStandingOf`: `undefined` is `FREE`,
   `member-pii` `{ kind: 'unclaimed', identityId }`, `identity-pii`
   `ACCOUNT`. `signUpSiblings`'s unclaimed rows are the genesis alone.
   `personHasAccount`'s comment names forgot password as its reader.
 - [ ] **Step 5: Run** `sign-up-links`, `api-sign-up`,
-  `api-sign-up-request`, `api-forgot-password`, `mock-data-valid`
-  ('no seeded address stands unclaimed'). A fixture person with
-  identity PII and no account reads as an account now: where one meant
-  an invited person, it becomes `seedUnwrittenInvitee`. Expect green.
+  `api-sign-up-request`, `api-forgot-password`, `mock-data-valid`.
+  Expect green. A fixture person with identity PII and no account
+  reads as an account now; Bea (Step 2) is the one the plan's scratch
+  run knows. Any other red where such a person meant an invited one
+  becomes `seedUnwrittenInvitee` by the same rule and is named in the
+  task report.
 - [ ] **Step 6: Commit**, subject "Stand an address with identity PII
   as an account". Then `./bin/test validate --syntax`.
 
@@ -4921,6 +5087,15 @@ Weight: integration. The window closes.
   `tests/browser/set-password.test.ts`
 
 **Interfaces:**
+- Consumes: `unwrittenWorld(): Promise<World & { organization: Id;
+  adminToken: string; token: string; resend(): Promise<string> }>`
+  (Task 40, `tests/api-set-password.test.ts`);
+  `pausedBeforeTransactions(db: BackedDbAdapter, betweens: readonly
+  (() => Promise<void>)[]): DbAdapter`
+  (`tests/fixtures/paused-before-transactions.ts`);
+  `seedIdentityPii(db, id, pii: { name; email; phone; bio }):
+  Promise<void>` (`tests/identity-fixtures.ts:211`);
+  `landMemberPiiRemoval` (`tests/membership-fixtures.ts`).
 - Produces: `TicketAddress = { readonly source: 'identity-pii' } | {
   readonly source: 'member-pii'; readonly email: string }`;
   `AddressHolder = { readonly id: Id; readonly source: 'identity-pii' |
@@ -4952,13 +5127,38 @@ Weight: integration. The window closes.
     401, reason `invalid ticket: no-address`, `landedBy` `[]`, PII head
     `null`, `ticketMethod` `PUT`.
   - 'a PII changed between the verdict and the statement is read
-    again, never overwritten' (`:1030`) and 'a name set between the
-    verdict and the statement is the name rule's 400 on the retry'
-    (`:1047`): deleted. No write of anyone but the person reaches a
-    person with no identity PII (Task 42's 'an organization admin
-    writes no identity PII for an invitee'), and their own lands a
-    credential beside it, so the retry is the superseded 401 (Task
-    40's 'an identity PII landed between …').
+    again, never overwritten' (`:1030`): deleted. Its point, that a
+    statement lands on the head it read again and overwrites nothing,
+    is `:1007`'s, which stands (its person holds identity PII and lands
+    four rows, the head unchanged), and `:931`'s second case; and for
+    a person with no identity PII, Task 40's 'an identity PII landed
+    between a first password's verdict and its hold refuses the
+    retry'. No write of anyone but the person reaches a person with no
+    identity PII (Task 42's 'an organization admin writes no identity
+    PII for an invitee').
+  - 'a name set between the verdict and the statement is the name
+    rule's 400 on the retry' (`:1047`) becomes 'an identity PII written
+    between a first password's verdict and its hold is the name rule's
+    400 on the retry'. Before: `seatedWorld('')`, an organization
+    admin's PUT of `piiOf('Ann')` raced by `interleaved` into the
+    blank-name successor; 400, the PUT standing. After: no door writes
+    such a slot, but each attempt rules the name again
+    (`api/authentication.ts:2404-2411`), so a slot written with no
+    newer credential, which only a planted identity PII makes, makes
+    the retry the name rule's 400. `unwrittenWorld`; the redemption
+    `redemption(fx.token, NEW, { name: 'Mallory' })` sent through
+    `pausedBeforeTransactions(fx.db, [() => seedIdentityPii(fx.db,
+    fx.ann, { name: 'Planted', email: ANN, phone: '', bio: '' })])`:
+    the plant lands before the first attempt's hold, whose genesis
+    meets a written slot and goes stale; the retry's verdict reads the
+    planted head. Assert: 400 `{ error: 'the name is already set' }`;
+    `landedBy` `[]`; `ticketMethod(fx.db, fx.token)` `PUT`; the PII
+    head's name is `Planted`, as planted. What survives: a name the
+    store already holds is never overwritten by a link, and the link
+    stays live. It is green before Step 3 and after (the window's
+    branch refuses a sent name beside a held one too); seen red
+    against a scratch `nameRuling` whose `identity-pii` branch ignores
+    `name`: 200.
   - 'three attempts each raced answer 409 …' (`:1071`) becomes 'a first
     password whose address another identity holds answers 409 after
     three attempts, stores nothing, and hashes once': `unwrittenWorld`,
@@ -4985,7 +5185,8 @@ Weight: integration. The window closes.
     `linkMailedTo(origin, NEWCOMER_EMAIL, before)` after `settled()`.
     The page's steps and assertions survive.
 - [ ] **Step 2: Run** `api-set-password`, `api-invitation-address`,
-  and browser `set-password`. Expect the flips red.
+  and browser `set-password`. Expect the flips red, but the `:1047`
+  flip, green as it says.
 - [ ] **Step 3:** `nameRuling`'s `identity-pii` branch is `'name' in
   body ? NAME_ALREADY_SET : { ok: true, identityPii: undefined }`;
   `redemptionSiblings`'s fifth row is the genesis alone;
@@ -5142,7 +5343,11 @@ Weight: mechanical. Ranks stand unless a step says otherwise.
   latch (Task 43's account case).
 - [ ] **Step 2: Close** "A person with only a provider link reads to
   sign-up as unclaimed" (`:3506-3514`), beyond the design's list (see
-  Decisions).
+  Decisions). Its oracle, "a person holding a provider link reads as
+  an account", is pinned by `tests/sign-up-links.test.ts` 'an address
+  stands free, unclaimed, or with an account', whose
+  `held@example.com` person holds a provider link and stands
+  `account` (Task 43, Step 1); the close names that test.
 - [ ] **Step 3: Correct** "Delete a pending invitation after
   `expires_at`" (`:1726-1745`): an expired invitation to a new address
   leaves the identity and the seat's member PII, with its unspent
@@ -5154,16 +5359,36 @@ Weight: mechanical. Ranks stand unless a step says otherwise.
 - [ ] **Step 5: Correct** "Invitation timing" (`:1769-1777`): two more
   rows than one to a known person, the identity and the ticket; and
   Resend lands one statement more, its ticket's, where the invitee
-  holds no live password (L2).
+  holds no live password (L2); and the holder's second source runs
+  only where no live identity PII holds the address, so such an
+  invitation also reads more than one to an account.
 - [ ] **Step 6: Correct** "A person's stored PII holds an `id` from one
   door and none from two" (`:1842-1862`): the two doors that store the
   four keys are the first password and sign-up, both by
   `identityPiiGenesisSibling` (`api/authentication.ts`).
 - [ ] **Step 7: Correct** "An invitation's PII scan grows with every
-  identity" (`:2319-2345`): the holder also reads each never-written
-  person's seats and member PII heads (`addressHolderOf`,
-  `api/address-holder.ts`), and a first password joins the hold's
-  queue.
+  identity" (`:2319-2345`); this unit corrects it and does not fix it.
+  The entry says what a lookup no live identity PII answers costs, in
+  reads: 1 + N, the identities collection and each identity's PII
+  history, as today; then 1 + P, the collection again and each of the
+  P `person` identities' PII head, which the first pass has just read
+  (`deriveUnwrittenPersonIds`, `api/derive-identity-spine.ts`); then,
+  for each never-written person scanned, one seats read and one member
+  PII head per seat (`addressHolderOf`, `api/address-holder.ts`). An
+  invitation or a sign-up redemption of such an address runs it twice,
+  the second time under the hold; a first password runs it once,
+  under the hold, and so joins the hold's queue. The never-written
+  people are every invitation nobody claimed, and no door removes
+  one, so the last part grows with every unclaimed invitation and its
+  seats. The smallest fix
+  becomes: find who holds an address, by either source, in one
+  statement. The oracle becomes: the hold's time grows neither with
+  the number of identities nor with the number of unclaimed
+  invitations. Its `Rank:` stays `2 · XII · C1`: harm 2, as the
+  entry's measured hold already ranks it (300 ms at 1,000 identities
+  on a local Postgres), the second source adding reads to the same
+  wait; XII, performance; C1, the one-statement read is still a few
+  commits.
 - [ ] **Step 8: Correct** "No route removes the PII of an invitee who
   never signed in" (`:2499-2519`): stays open (B1). From stage 3 the
   address is in the seat's member PII and the invitee holds no
@@ -5255,7 +5480,8 @@ Weight: integration.
     identity alone), with the seat's pending-era member PII stage 1
     already lands;
   - the holder of an address: Task 39 (both sources, the tombstone
-    rule, the two-address fault, the invitation, the hold's read
+    rule, the two-address fault, thrown only for a request that names
+    that person or either address, the invitation, the hold's read
     again, the seed), and sign-up's standing on it: Tasks 41 and 43;
   - the first password under the hold: Task 40 (the verdict's three
     cases, the name rule by source, five rows in one statement,
@@ -5271,7 +5497,8 @@ Weight: integration.
     flip and Task 40's five-row pin); "no request of an organization
     admin writes any" (Task 42's Review Focus 1 pin); "Resend answers
     and rings alike for every invitee" (Task 37's alike pin, Task 38's
-    ring).
+    ring, and Task 38's `:854` flip, which asks the notice path's
+    rings too).
   - The 6b pins the spec lists, each in its task: no identity PII pair
     (42); a second invitation seats the same person (39); the genesis
     in the redemption's statement (40); no name 400, link live (40);
@@ -5282,7 +5509,8 @@ Weight: integration.
     stands by B1, run in 39 and 42; the account case is its
     password-holder, and the other organization's pending seat is Task
     39's 'an invitation finds a person with no identity PII by another
-    organization's seat'); a link whose person's address is removed
+    organization's seat', which revokes the world's seat and invites
+    again, the same identity); a link whose person's address is removed
     past the doors is 401 and stores nothing (40, 44's `:981` flip);
     that removal and a stranger's sign-up against the redemption, one
     holder (40, memory and Postgres); sign-up to a free address lands
@@ -5326,6 +5554,13 @@ Weight: integration.
     and redemption reds (`api-invitation-address:718`, `:1073`,
     `:1132`, `:1170`, `:1360`, `:1722`, `api-forgot-password:1044`,
     `api-invitation-names:975`): no flip, green from Tasks 39–40.
+  - Found by the plan's review, each owned: `api-invitation-resend:854`
+    (38, its rings on both paths); `mock-data-valid` 'no seeded
+    address stands unclaimed' and `api-sign-up-request`'s `people`
+    (43, a `name: ''` identity PII stands as an account from there);
+    `api-set-password:1047`, flipped rather than deleted (44, the name
+    rule's 400 on a planted slot); `api-sign-up`'s
+    `pausedBeforeStatement`, deleted with its one call (42).
   - Documents: API.md (45), ARCHITECTURE.md and SCHEMA.md (46),
     TEST-PLAN.md (47), TODO.md (48), the generated documentation's
     Resend 409 (37). AGENTS.md holds no stage 3 sentence (46, Step 7).
@@ -5333,7 +5568,8 @@ Weight: integration.
     changes.
 - **Interfaces.** The same in every task: `seedUnwrittenInvitee` (37);
   `pendingEraAddressOf` (37); `AddressHolder`, `addressHolderOf`,
-  `memberPiiAddressOf`, `deriveUnwrittenPersonIds`, `lacksName(holder:
+  `memberPiiAddressesOf`, `memberPiiAddressOf`,
+  `deriveUnwrittenPersonIds`, `lacksName(holder:
   AddressHolder | undefined)` (39, final in 44); `TicketAddress`,
   `TicketVerdict.address`, `NameRuling.identityPii`,
   `identityPiiGenesisSibling`, `unwrittenWorld`, `unwrittenWithLink`
