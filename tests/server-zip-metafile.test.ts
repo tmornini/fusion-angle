@@ -206,7 +206,7 @@ Deno.test('build entry carries the running commit', () => {
     assertStrictEquals(refuseAt < compileAt, true);
     const docker = Deno.readTextFileSync('Dockerfile');
     const runtimeAt = docker.indexOf(
-        'FROM denoland/deno:2.9.8 AS runtime',
+        'FROM denoland/deno:2.9.9 AS runtime',
     );
     const builder = docker.slice(0, runtimeAt);
     assertMatch(builder, /\nARG RENDER_GIT_COMMIT\n/);

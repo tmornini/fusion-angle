@@ -51,12 +51,12 @@ the environment). See
 ## Getting Started
 
 ```sh
-curl -fsSL https://deno.land/install.sh | sh -s v2.9.8
+curl -fsSL https://deno.land/install.sh | sh -s v2.9.9
 git clone <repo-url>
 cd fusion-angle
 ```
 
-[Deno](https://deno.com) 2.9.8 runs `./bin/test`,
+[Deno](https://deno.com) 2.9.9 runs `./bin/test`,
 `./bin/test validate`, `./bin/build`, `./bin/test browser`,
 `./bin/measure`, and both generators, resolving its
 own dependencies from `deno.json` and `deno.lock`.

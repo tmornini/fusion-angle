@@ -33,7 +33,7 @@ hosts 301 to their apex. Render's `onrender.com`
 subdomain is blocked and 404s on every path — never
 treat it as production.
 
-Deno 2.9.8 runs `./bin/test`, `./bin/test validate`,
+Deno 2.9.9 runs `./bin/test`, `./bin/test validate`,
 `./bin/build`, `./bin/test browser`, `./bin/measure`,
 `./bin/develop`, and both generators, each
 invoking the `deno` CLI directly.
