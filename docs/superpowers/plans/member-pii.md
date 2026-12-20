@@ -5312,21 +5312,28 @@ numbers are this plan's commit's; find each by its words.
   the one their seats' member PII hold, under the identity-creation
   hold, whose holder read again starts the next attempt where it is
   not this person. "Only the PII of a person with no name …" becomes:
-  the 409 is three attempts whose read again finds another holder or
-  whose genesis meets a written slot.
+  the 409 is three attempts whose read again finds another holder. A
+  genesis that meets a written slot, a tombstone included, lands
+  nothing and starts the next attempt, whose verdict refuses the
+  ticket: sign-in's 401.
 - [ ] **Step 5:** `sign-up` (`:1464-1500`): an address with an account
   is one whose holder holds live identity PII, or is no person; nine
   rows complete a person with no identity PII, their identity PII a
-  genesis; the identity and its PII, or the PII genesis, in place of
+  genesis latched never-written; the identity and its PII, or the PII
+  genesis, in place of
   "the PII successor that keeps its phone and bio".
-- [ ] **Step 6: The grep.**
+- [ ] **Step 6:** "The statement judges the value" (`:543-556`): the
+  handler's never-written latches gain a third, "and for the identity
+  PII a first password or a sign-up lands for a person who held none,
+  so a removed identity PII is never written over".
+- [ ] **Step 7: The grep.**
 
   ```bash
   grep -nE "its PII .\{ name: '', email|PII successor|holds no address to send|live PII holds no address" API.md
   ```
 
   answers 0. List any line that stays and why.
-- [ ] **Step 7: Commit**, subject "Document the invitee's identity PII
+- [ ] **Step 8: Commit**, subject "Document the invitee's identity PII
   in API.md". Then `./bin/test validate --syntax`.
 
 ---
