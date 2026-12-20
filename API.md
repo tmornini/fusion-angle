@@ -181,12 +181,14 @@ every request (`incomingContext`), then `dispatched`:
     well-formed body is answered 202 `{}` before any
     read, and its work runs after the answer: it lands a
     ticket and mails a set-password link only where the
-    address is held by a person with an account, a
-    password credential of any status or an accepted seat
-    (`personHasAccount`, `api/sign-up-links.ts`), and
-    mails nothing to an invited person who has not set a
-    password, whom the invitation's Resend (below) or
-    sign-up serves. A body that
+    address is held by live identity PII, whose person
+    has an account, a password credential of any status
+    or an accepted seat (`personHasAccount`,
+    `api/sign-up-links.ts`), and mails nothing to an
+    invited person who holds no identity PII, whose
+    address is in their seat's member PII alone, whom the
+    invitation's Resend (below) or sign-up serves. The
+    link asks no name. A body that
     is not exactly `{ "email": <address> }`, the address
     a mailbox (`shared/mailbox.ts`), is 400. An address
     asked for more than three times in the hour is 429
@@ -551,9 +553,11 @@ the instance create and a chat message's send, and on
 the organization-nest membership item, whose written
 head it is refused over; a handler declares it for the
 instance a work-order create lands and for each
-password ticket it mints. A blind row has no latch; a
-blind write that loses three succession races answers
-409.
+password ticket it mints, and for the identity PII a
+first password or a sign-up lands for a person who held
+none, so a removed identity PII is never written over.
+A blind row has no latch; a blind write that loses three
+succession races answers 409.
 
 **Refusals say who declared.** A stale in-order latch is
 412. A refused genesis is 412 when the client declared
@@ -647,41 +651,46 @@ the invitation item
 The body is `{ email, at, expiresAt }`, the address
 trimmed, lowercased, and judged a mailbox; `expiresAt`
 is required and strictly after `at`. Any address may be
-invited. The handler reads which identity's live PII
-holds it and, where none does, mints a new identity id;
-it reads the membership head and the person's credential
-heads either way. A name never written, or a declined,
-revoked, or removed head, lands `pending` as the
-handler's genesis or in order on the head. One
-statement, in a transaction that first takes the
-identity-creation hold (`holdIdentityCreation`; SCHEMA.md
-`## The fence`) and reads the address's holder again:
-the received POST, at `/invitations/<name>/` named
-`pending`; the pending membership, the parent; the
-seat's member PII, pending-era: the typed address and
-three empty keys, a genesis where the slot holds no
-pair, else in order on its head, a tombstone included,
-and skipped where it repeats that head (Member PII,
-below); for a new
-address, `PUT /identities/<id>` `{ id, kind: 'person' }`
-and its PII `{ name: '', email, phone: '', bio: '' }`,
-each a handler genesis; and, where the person holds no
-live password, a password ticket that expires with the
-invitation or fourteen days after the request, whichever
-is earlier (`invitationTicketExpiry`,
+invited. The handler reads who holds the address
+(`addressHolderOf`, `api/address-holder.ts`): the
+identity whose live identity PII holds it, else a person
+whose identity PII was never written, whose seats'
+member PII hold it. Where none does it mints a new
+identity id; it reads the membership head and the
+person's credential heads either way. A name never
+written, or a declined, revoked, or removed head, lands
+`pending` as the handler's genesis or in order on the
+head. One statement, in a transaction that first takes
+the identity-creation hold (`holdIdentityCreation`;
+SCHEMA.md `## The fence`) and reads the address's
+holder again: the received POST, at
+`/invitations/<name>/` named `pending`; the pending
+membership, the parent; the seat's member PII,
+pending-era: the typed address and three empty keys, a
+genesis where the slot holds no pair, else in order on
+its head, a tombstone included, and skipped where it
+repeats that head (Member PII, below); for a new
+address, `PUT /identities/<id>`
+`{ id, kind: 'person' }`, a handler genesis, and no
+identity PII: the person's identity PII is their first
+password's or their sign-up's; and, where the person
+holds no live password, a password ticket that expires
+with the invitation or fourteen days after the request,
+whichever is earlier (`invitationTicketExpiry`,
 `api/password-tickets.ts`); the invitation keeps the
-lifetime its client chose. A holder that changed between the two reads,
-or a statement that finds the membership head or the
-member PII head moved since its read (stale or refused),
-lands nothing and the attempt
+lifetime its client chose. A holder that changed
+between the two reads, or a statement that finds the
+membership head or the member PII head moved since its
+read (stale or refused), lands nothing and the attempt
 starts again, so a double submit is served the first
 one's invitation, never a 409 or a 412. After the
-commit the mail goes: a set-password link where a ticket
-rode, else a notice with the sign-in link. Then the
-delivery event lands, in a second statement under the
-POST's operation id (Resend, below, says where). One
-email under one organization names one document,
-`<organization-id>:<identity-id>`.
+commit the mail goes: a set-password link where a
+ticket rode, which asks a name where the person holds
+no identity PII, else a notice with the sign-in link.
+Then the delivery event lands, in a second statement
+under the POST's operation id (Resend, below, says
+where). One email under one organization names one
+document, `<organization-id>:<identity-id>`.
 
 | Answer | When |
 |---|---|
@@ -714,15 +723,24 @@ invitation reads as not delivered.
 `POST organizations/:id/invitations/:membership-id/deliveries/`
 → `postInvitationDelivery` (`api/invitations-domain.ts`),
 an organization admin's. Conditional `in-order`. The
-body is `{ at }`. It mints a ticket that expires with
+body is `{ at }`. It reads the seat's member PII, then
+the invitation's head, and judges the seat on the head.
+The address it mails is the seat's member PII's, a
+pending-era document; it reads no identity PII, so
+nothing it answers tells whether the invitee erased
+their details. It mints a ticket that expires with
 the invitation or fourteen days after the Resend,
 whichever is earlier, where the invitee holds no live
 password, landed alone before the send so the mailed
-link is live, else it sends the notice; earlier tickets
+link is live, else it sends the notice; the link asks a
+name where the invitee holds no password credential of
+any status. Earlier tickets
 stay valid to their own expiry, and the invitation's
-head does not move. Then one statement: the received POST, at
+head does not move. The ticket's statement rings nobody.
+Then one statement: the received POST, at
 `/invitations/<name>/` named `deliveries`, and its
-delivery event, the parent the 201 answers.
+delivery event, the parent the 201 answers, which rings
+once.
 
 | Answer | When |
 |---|---|
@@ -730,12 +748,12 @@ delivery event, the parent the 201 answers.
 | 400 | a body other than `{ at }`; a malformed If-Match; an If-None-Match without one (`requires If-Match`) |
 | 403 | a member token; a foreign organization path; a membership name whose organization half is not the path's |
 | 404 | no invitation of that name here |
-| 409 | the invitation is not pending, or has expired by the request's moment, or the invitee's live PII holds no address |
+| 409 | the invitation is not pending, or has expired by the request's moment |
 | 412 | an If-Match none of whose tags names the invitation's head; If-Match and If-None-Match together, at the gate (`cannot both hold`) |
 | 428 | no If-Match |
 | 429 | the Resend counter, three an hour per invitation (`RESEND_MAIL_LIMIT`, `api/mail.ts`), `too many resends of that invitation`; or the organization's count, as the invitation POST's. Each is asked after every judgment above: nothing is minted, sent, or landed |
 | 503 | the young organizations' shared count, as the invitation POST's |
-| 500 | a handler built with no mail; a sender that throws, with any ticket it minted landed and no event |
+| 500 | a handler built with no mail; a pending invitation whose member PII is not the pending-era document, the store's fault, before any count; a sender that throws, with any ticket it minted landed and no event |
 
 The 403s come at the gate, before any read of an
 identity, and so do the 400s and 428 of the headers and
@@ -1088,14 +1106,17 @@ differs from the one the document holds
 (`assertStorableText`, `api/validators.ts`), so a held
 name the rule refuses is kept by a write that does not
 change it, and blocks no other field. Since `''` is no
-name, a name once set is edited and never emptied; a
-person not yet named keeps `''`, and spaces alone store
-it. The set-password link and sign-up take a person's
-first name by the same rule. The member PII's `name`, on
-both doors and at the accept, is judged as new text
-(`assertNewText`, in `validateMemberPiiWrite`), so `''`
-is refused there and the empty name is the invitation's
-alone.
+name, a name once set is edited and never emptied:
+`PUT identities/:id/pii` stores `''`, or spaces alone,
+which trim to it, only where the slot holds `''` or no
+live identity PII. No
+invitation, first password, or sign-up writes identity
+PII whose name is `''`. The set-password link and
+sign-up take a person's first name by the same rule.
+The member PII's `name`, on both doors and at the
+accept, is judged as new text (`assertNewText`, in
+`validateMemberPiiWrite`), so `''` is refused there and
+the empty name is the invitation's alone.
 
 `PUT identities/:id/pii` bounds a phone and a bio as
 well, each stored trimmed and, as a name is, judged only
@@ -1441,20 +1462,35 @@ password is at least 15 characters`. Then the ticket:
 every refusal of it (unknown, spent, expired, superseded,
 or no address) is sign-in's 401
 `{"error":"invalid_grant"}`, byte for byte, with its kind in
-the log alone. A live ticket whose person has no name
-needs one by the name rule (Names, above): 400 `a name is
-1 to 100 characters on one line, with no formatting
-characters`; and a named person who sends a `name` key
-is 400 `the name is already set`; each leaves the ticket
-live. A statement that goes stale starts again
-from the verdict, and the third stale attempt is 409
-`set-password contended`, with the link alive. Only the PII
-of a person with no name, written under three attempts in a
-row, goes stale that often: a ticket spent meanwhile is the
-401 at the next verdict. On success one statement lands
-four rows, or five: the received pair, the credential, the
+the log alone. A live ticket whose person holds no
+identity PII needs a name by the name rule (Names,
+above): 400 `a name is 1 to 100 characters on one line,
+with no formatting characters`; and a person who holds
+identity PII who sends a `name` key, whatever name they
+hold, is 400 `the name is already set`; each leaves the
+ticket live. A statement that goes stale, or that finds
+another holder of the address, starts again from the
+verdict, and a third attempt that lands nothing is 409
+`set-password contended`, with the link alive: no
+attempt landed, and through the doors a stale attempt's
+next verdict refuses the ticket, so the first two found
+another holder when they read again under the
+identity-creation hold. A ticket spent
+meanwhile is the 401 at the next verdict. On success one
+statement lands four rows, or five for a person with no
+identity PII: the received pair, the credential, the
 code, which names that credential, the ticket's DELETE,
-and the PII successor where the name was blank. It writes
+and, for that person, their identity PII, `{ name,
+email, phone: '', bio: '' }`, the address the one their
+seats' member PII hold. The identity PII is a handler's
+genesis latched never-written, stale over any head, a
+tombstone too, and lands in a transaction that first
+takes the identity-creation hold and reads the address's
+holder again; a holder that is not this person lands
+nothing and starts the next attempt. A genesis that
+meets a written slot lands nothing and starts the next
+attempt, whose verdict refuses the ticket: sign-in's
+401. It writes
 no token document and reads none, so no session of the
 person can refuse it or grow it. The person's other
 sessions end by the credential they name (ARCHITECTURE.md
@@ -1475,19 +1511,23 @@ characters`), then each name by the name rule
 (Names, above), the person's first. Then the token, with
 no read until its signature holds, then the ledger: a
 link malformed, badly signed, expired, used, or for an
-address that has an account (a password, an accepted
-seat, or a kind other than person) is sign-in's 401
+address that has an account (one held by live identity
+PII, whatever its holder's kind, name, password, or seats)
+is sign-in's 401
 `{"error":"invalid_grant"}`, byte for byte, its reason
 logged as `invalid sign-up link: <reason>`. The address
 is the link's alone; the request never names one. On
 success one statement, in a transaction that first
 takes the identity-creation hold and reads the address's
 holder again, lands ten rows for an address no one
-holds, or nine for an invitation's person, completed:
-the received pair, the credential, the code, the used
-mark (`/authentication/sign-up-links/<jti>`, SCHEMA.md
-`## Secrets`), the identity and its PII or the PII
-successor that keeps its phone and bio, the
+holds, or nine for a person whose identity PII was
+never written, an invitation's, completed: the received
+pair, the credential, the code, the used mark
+(`/authentication/sign-up-links/<jti>`, SCHEMA.md
+`## Secrets`), the identity, a genesis, and its PII, or
+for a person with no identity PII the PII alone (either
+way a genesis latched never-written of the typed name,
+the link's address, and an empty phone and bio), the
 organization, with no domain and no billing date, its
 accepted `admin` membership dated the request, the
 founder's member PII, the typed name and the link's
@@ -1496,7 +1536,10 @@ and the default organization naming it. A holder that
 changed under the hold, or a stale statement, lands
 nothing and starts again from the link, and the third
 attempt is 409 `sign-up contended`, with the link alive.
-The answer is a code, as the password method's is.
+An erased person's address is free: a sign-up there makes
+a new person, and nothing of the erased account is
+handed over. The answer is a code, as the password
+method's is.
 
 ## Why composition is store-level
 

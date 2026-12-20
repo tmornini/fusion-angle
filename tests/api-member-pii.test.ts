@@ -1,9 +1,10 @@
-import { assertEquals, assertStrictEquals } from '@std/assert';
+import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import { deriveIdentityPiiRows } from
     '../api/derive-identity-spine.ts';
@@ -745,8 +746,11 @@ Deno.test('an organization admin\'s DELETE on a declined or a'
         const holders = (await deriveIdentityPiiRows(db)).filter(
             (row) => row.email === invited,
         );
-        assertStrictEquals(holders.length, 1);
-        const invitedId = holders[0]!.id;
+        assertStrictEquals(holders.length, 0);
+        const holder = await addressHolderOf(db, invited);
+        assert(holder !== undefined, 'the invitation made a holder');
+        assertStrictEquals(holder.source, 'member-pii');
+        const invitedId = holder.id;
         const seats: readonly [Id, string][] = [
             [invitedId, invited],
             [accountId, account],

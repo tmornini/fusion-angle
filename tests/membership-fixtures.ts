@@ -24,6 +24,7 @@ import {
     type MemberPiiBody,
     type MembershipType,
 } from '../shared/types.ts';
+import { seedIdentityDocument } from './identity-fixtures.ts';
 import { seedOrganizationDocument } from
     './root-admin-fixture.ts';
 
@@ -154,6 +155,26 @@ export async function landMemberPiiRemoval(
     return landMemberPiiPair(
         db, organizationId, identityId, 'DELETE', undefined,
     );
+}
+
+// An invitee with no identity PII, landed past the doors:
+// the person, the pending seat, and its pending-era member
+// PII, the typed address and three empty keys. These are the
+// rows an invitation of a new address lands, less its
+// identity PII and its ticket. The new person's id.
+export async function seedUnwrittenInvitee(
+    db: DbAdapter,
+    organizationId: Id,
+    email: string,
+    at: string,
+): Promise<Id> {
+    const id = generateIdentifier();
+    await seedIdentityDocument(db, id, 'person');
+    await landMembership(db, organizationId, id, 'pending', 'member', at);
+    await landMemberPii(db, organizationId, id, {
+        name: '', email, phone: '', bio: '',
+    });
+    return id;
 }
 
 // The pair as landMembership forms its received pair, landed

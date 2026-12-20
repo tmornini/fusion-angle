@@ -61,6 +61,10 @@ import {
     seedPersonIdentity,
     seedServiceIdentity,
 } from './identity-fixtures.ts';
+import {
+    landMemberPii,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
@@ -93,14 +97,17 @@ const TOO_MANY_REQUESTS = 'too many requests';
 const DAY_START = 0;
 const STILL = () => DAY_START;
 
-// Ann has a password; Bea, an invitee, has neither a password
-// nor a seat; Cid's PII was removed; Dee holds an accepted
-// seat and no password; a service holds an address in a PII
-// slot of its own; and nobody holds the last.
+// Ann has a password; Bea is an invitee whose identity PII
+// was never written; Cid's PII was removed while his seat's
+// member PII still holds his address; Dee holds an accepted
+// seat and no password; Fay holds a nameless identity PII and
+// neither a password nor a seat; a service holds an address
+// in a PII slot of its own; and nobody holds the last.
 const ANN = 'ann@example.com';
 const BEA = 'bea@example.com';
 const CID = 'cid@example.com';
 const DEE = 'dee@example.com';
+const FAY = 'fay@example.com';
 const SERVICE = 'service@example.com';
 const NOBODY = 'nobody@example.com';
 const ADMIN_ADDRESS = 'admin@example.com';
@@ -109,7 +116,7 @@ const INVITEE = 'invitee@example.com';
 // What each address is to sign-up, and so which mail it gets.
 const FREE = [CID, NOBODY];
 const UNCLAIMED = [BEA];
-const ACCOUNT = [ANN, DEE, SERVICE];
+const ACCOUNT = [ANN, DEE, FAY, SERVICE];
 const EVERY_KIND = [...FREE, ...UNCLAIMED, ...ACCOUNT];
 
 // The 202 every well-formed ask gets, as the listener sends it.
@@ -189,20 +196,23 @@ type People = { readonly organization: Id };
 async function people(db: MemoryDbAdapter): Promise<People> {
     const organization = generateIdentifier();
     const ann = generateIdentifier();
-    const bea = generateIdentifier();
     const cid = generateIdentifier();
     const dee = generateIdentifier();
+    const fay = generateIdentifier();
     const service = generateIdentifier();
     await seedPersonIdentity(db, ADMIN, piiOf('Admin', ADMIN_ADDRESS));
     await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
     await seedPersonIdentity(db, ann, piiOf('Ann', ANN));
     await withPassword(db, ann);
-    await seedPersonIdentity(db, bea, piiOf('', BEA));
+    await seedUnwrittenInvitee(db, organization, BEA, SEATED_AT);
     await seedPersonIdentity(db, cid, piiOf('Cid', CID));
     await withPassword(db, cid);
+    await seedSeat(db, organization, cid, 'member', SEATED_AT);
+    await landMemberPii(db, organization, cid, piiOf('Cid', CID));
     await removedPii(db, cid);
     await seedPersonIdentity(db, dee, piiOf('Dee', DEE));
     await seedSeat(db, organization, dee, 'member', SEATED_AT);
+    await seedPersonIdentity(db, fay, piiOf('', FAY));
     await seedServiceIdentity(db, service);
     await seedIdentityPii(db, service, piiOf('Bot', SERVICE));
     return { organization };
@@ -491,12 +501,16 @@ async () => {
     for (const message of messages) {
         if (ACCOUNT.includes(message.to)) {
             // The notice: where to sign in and where to set a
-            // new password, and no token at all.
-            assertEquals(message, accountExistsMessage(
+            // new password, and no token at all. Its subject
+            // first, so a link mailed in its place prints no
+            // token.
+            const notice = accountExistsMessage(
                 message.to,
                 signInLinkOf(MAIL_TEST_ORIGIN),
                 forgotLinkOf(MAIL_TEST_ORIGIN),
-            ));
+            );
+            assertStrictEquals(message.subject, notice.subject);
+            assertEquals(message, notice);
             assert(!message.text.includes('#'), message.to);
             continue;
         }

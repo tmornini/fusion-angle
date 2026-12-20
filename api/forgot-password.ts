@@ -53,11 +53,12 @@ import { isMailbox, MAX_MAILBOX_LENGTH } from
 // the received request and a ticket in one statement, then
 // mail the link to the address the person holds. A person an
 // invitation made who has no account yet has no password to
-// forget and is mailed nothing: the invitation's Resend and
-// sign-up serve them. Its outcome is logged by kind
-// with the request id. No log line, error, or outcome holds
-// the address, the token, or the link: the one place a link
-// exists is the message handed to the sender.
+// forget and is mailed nothing: the invitation's Resend and,
+// while their identity PII was never written, sign-up serve
+// them. Its outcome is logged by kind with the request id.
+// No log line, error, or outcome holds the address, the
+// token, or the link: the one place a link exists is the
+// message handed to the sender.
 
 // The longest address the door takes, a mailbox's. It also
 // bounds the forgot counter's keys.
@@ -180,7 +181,7 @@ async function ticketRequestOutcome(
 ): Promise<TicketRequestOutcome> {
     const person = await accountHolding(adapter, address);
     if (person === undefined) return 'no-match';
-    const { id, name, email } = person;
+    const { id, email } = person;
     const ticket = await mintPasswordTicket();
     const received = await formWriteMessagePair({
         ...seed,
@@ -212,9 +213,10 @@ async function ticketRequestOutcome(
     const sent = await mail.sender.postMailMessage(
         forgotPasswordMessage(
             email,
-            setPasswordLinkOf(
-                mail.publicOrigin, ticket.token, name === '',
-            ),
+            // The link hints no name: this door mails only a
+            // person who holds live identity PII, and the link
+            // asks no name of such a person and refuses one.
+            setPasswordLinkOf(mail.publicOrigin, ticket.token, false),
         ),
     );
     return sent.kind;

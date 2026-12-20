@@ -290,8 +290,8 @@ async function organizationAccount(
 //   organization, which does not refuse a statement wholly of
 //   the roster, and the person's writes;
 // - a person, a statement that rings none, as a sign-in, a
-//   refresh, or an account write with no organization in the
-//   token: the person's sign-ins.
+//   refresh, an account write with no organization in the
+//   token, or a Resend's ticket: the person's sign-ins.
 // The system identity authors what an anonymous door writes,
 // so it is charged to no one: a budget there would turn that
 // door off for everybody. Whether an identity is a service is

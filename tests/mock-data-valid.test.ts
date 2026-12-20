@@ -9,7 +9,7 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { postBootstrap } from '../api/mock-data.ts';
-import { addressStandingOf } from '../api/sign-up-links.ts';
+import { personHasAccount } from '../api/sign-up-links.ts';
 import { membershipsOfIdentity } from
     '../api/memberships.ts';
 import { deriveDocumentsAt } from
@@ -90,8 +90,11 @@ import {
     type StateEntity,
 } from '../shared/types.ts';
 import { seededMockDb } from './mock-seed.ts';
-import { deriveIdentityPiiRows } from
-    '../api/derive-identity-spine.ts';
+import {
+    deriveIdentityKind,
+    deriveIdentityPiiRows,
+    deriveUnwrittenPersonIds,
+} from '../api/derive-identity-spine.ts';
 import {
     bioOf,
     displayNameOf,
@@ -556,24 +559,25 @@ async () => {
     });
 });
 
-// A sign-up completes an unclaimed person, and its statement
-// latches a set-password only for a nameless one
-// (authorizeSignUp's residual). No door makes another kind,
-// and the seeds write below the doors, so neither the mock
-// seed nor the bootstrap seed may leave an address
-// unclaimed.
+// A sign-up completes a person with no identity PII, found by
+// a seat's member PII. The seeds write below the doors, so
+// neither may leave such a person, and every person whose
+// identity PII holds an address has an account, so forgot
+// password reaches them.
 Deno.test('no seeded address stands unclaimed', async () => {
     const bootstrapped = memoryDbAdapter();
     await postBootstrap(bootstrapped);
     for (const db of [await seededDb(), bootstrapped]) {
-        const addresses = (await deriveIdentityPiiRows(db))
-            .map((pii) => pii.email)
-            .filter((email) => email !== '');
-        assert(addresses.length > 0, 'no seeded address');
-        for (const email of addresses) {
-            const { kind } = await addressStandingOf(db, email);
-            assert(kind !== 'unclaimed', email + ' stands unclaimed');
+        assertEquals(await deriveUnwrittenPersonIds(db), []);
+        const addressed = (await deriveIdentityPiiRows(db))
+            .filter((pii) => pii.email !== '');
+        let people = 0;
+        for (const { id } of addressed) {
+            if (await deriveIdentityKind(db, id) !== 'person') continue;
+            people += 1;
+            assert(await personHasAccount(db, id), id + ' has no account');
         }
+        assert(people > 0, 'no seeded person holds an address');
     }
 });
 

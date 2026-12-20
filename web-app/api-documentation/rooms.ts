@@ -10234,9 +10234,8 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '409',
                 line:
-                    'The invitation is not pending, or it has expired, or th'
-                    + 'e invitee holds no address to send to. Nothing was se'
-                    + 'nt.',
+                    'The invitation is not pending, or it has expired. Nothi'
+                    + 'ng was sent.',
             },
             {
                 code: '412',

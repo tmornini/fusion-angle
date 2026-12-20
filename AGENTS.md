@@ -628,7 +628,10 @@ when asked.
   `paused-before-transactions.ts` (an adapter whose each
   transaction first runs the next of a test's writes, for
   pins on what lands between a write's reads and its
-  transaction), `owner-pairs.ts`
+  transaction), `inside-hold.ts` (an adapter whose first
+  statement on a transaction's view first runs a test's
+  write on that view, for pins on what lands between a
+  hold's read again and its statement), `owner-pairs.ts`
   (the owner's view of the ledger, every column of
   every stored pair, for a test that pins a field
   `fa_api` cannot read), `postgres-logins.ts` (the

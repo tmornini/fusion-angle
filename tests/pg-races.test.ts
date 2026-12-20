@@ -28,6 +28,7 @@ import {
     type VisiblePair,
 } from '../api/db.ts';
 import { handleRequest } from '../api/api.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { basicAuthorization } from '../api/authentication.ts';
 import { defaultOrganizationPrefix } from
     '../api/derive-default-organization.ts';
@@ -45,9 +46,15 @@ import { alwaysSent } from '../api/mail-memory.ts';
 import { unremovableMemberPiiRefusal } from '../api/member-pii.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import {
+    attemptFor,
+    type MessagePair,
     membershipProfilePathOf,
     PII_DOCUMENT_NAME,
+    runStateWrite,
+    runWrite,
+    type SiblingContext,
 } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import { WRITE_BUDGET_SPENT } from '../api/write-budget.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import {
@@ -55,8 +62,10 @@ import {
     SIGN_UP_LINKS_PATH,
 } from '../api/sign-up-links.ts';
 import {
+    mintPasswordTicket,
     PASSWORD_TICKETS_PATH,
     passwordTicketNameOf,
+    passwordTicketSibling,
 } from '../api/password-tickets.ts';
 import {
     claimToken,
@@ -68,6 +77,7 @@ import {
     seedOrganizationDocument,
 } from './test-fixtures.ts';
 import {
+    identityPiiRemovalOf,
     seedPersonIdentity,
     seedServiceIdentity,
 } from './identity-fixtures.ts';
@@ -76,7 +86,9 @@ import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import {
     landMemberPii,
+    landMemberPiiRemoval,
     landMembership,
+    seedUnwrittenInvitee,
 } from './membership-fixtures.ts';
 import {
     apiRequest,
@@ -103,6 +115,7 @@ import {
     type InvitationState,
     type MembershipReadEntity,
     nowUtc,
+    SYSTEM_MEMBER_ID,
 } from '../shared/types.ts';
 import {
     createArchiveDelta,
@@ -1255,6 +1268,36 @@ function pausedBeforeTransaction(
                 : value;
         },
     });
+}
+
+// A backend over `inner` whose first statement inside a
+// transaction first runs `inside`, and runs once `inside`
+// has settled. A first password runs one such statement an
+// attempt, under the hold and after its read again, so
+// `inside` commits on a connection of its own between that
+// read and that statement.
+function pausedBeforeHeldStatement(
+    inner: StorageBackend,
+    inside: () => Promise<void>,
+): StorageBackend {
+    let armed = true;
+    return {
+        read: (fn) => inner.read(fn),
+        transaction: (mode, fn) => inner.transaction(mode, fn),
+        seedTransaction: (fn) => inner.seedTransaction(fn),
+        ensureTable: () => inner.ensureTable(),
+        executeLedger: async (attempt, rows, now, tx) => {
+            if (armed && tx !== undefined) {
+                armed = false;
+                await inside();
+            }
+            return inner.executeLedger(attempt, rows, now, tx);
+        },
+        hasSchema: () => inner.hasSchema(),
+        postSchemaCreation: () => inner.postSchemaCreation(),
+        deleteSchema: () => inner.deleteSchema(),
+        probe: () => inner.probe(),
+    };
 }
 
 if (OWNER_URL === undefined || OWNER_URL === ''
@@ -2628,9 +2671,10 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     // The race the creation hold decides. Each invitation
     // reads that no identity holds the address, and neither
     // opens its transaction until both have. One takes the
-    // hold and lands the identity. The other waits on the
-    // hold, reads again under it, finds that identity, lands
-    // nothing, and starts over: it attaches.
+    // hold and lands the identity and its seat's member PII.
+    // The other waits on the hold, reads again under it, finds
+    // that identity by that member PII, lands nothing, and
+    // starts over: it attaches.
     Deno.test('two organizations invite one new address at once:'
     + ' both 201, one identity', async () => {
         const door = mailHandler(alwaysSent);
@@ -2670,10 +2714,13 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         ));
         assertStrictEquals(first!.identity_id, second!.identity_id);
         assertEquals(
+            await addressHolderOf(db, email),
+            { id: first!.identity_id, source: 'member-pii' },
+        );
+        assertEquals(
             (await deriveIdentityPiiRows(db))
-                .filter((row) => row.email === email)
-                .map((row) => row.id),
-            [first!.identity_id],
+                .filter((row) => row.email === email),
+            [],
         );
         for (const organization of [ORGANIZATION, other]) {
             assertStrictEquals(
@@ -2747,8 +2794,8 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     };
 
     // An invitation of `email` to this file's organization,
-    // which makes a nameless person, and the set-password
-    // link it mailed them.
+    // which makes a person with no identity PII, and the
+    // set-password link it mailed them.
     const invited = async (email: string): Promise<{
         readonly identityId: Id;
         readonly ticket: string;
@@ -2767,8 +2814,42 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         return { identityId, ticket: tokenOf(message) };
     };
 
+    // The token of a ticket of `identityId`'s, landed past the
+    // doors.
+    const ticketLandedFor = async (identityId: Id): Promise<string> => {
+        const ticket = await mintPasswordTicket();
+        const context: SiblingContext = {
+            operationId: generateIdentifier(),
+            requestId: generateIdentifier(),
+            requesterIdentityId: SYSTEM_MEMBER_ID,
+            requestAt: nowUtc(),
+            event: EVENT_FOR_NOBODY,
+        };
+        const landed = await runStateWrite(db, {
+            kind: 'events',
+            context,
+            siblings: [passwordTicketSibling(
+                ticket.name, identityId, '2099-12-31T00:00:00.000000Z',
+            )],
+        });
+        assertStrictEquals(landed.outcome, 'land');
+        return ticket.token;
+    };
+
+    // A person with no identity PII, invited to this file's
+    // organization past the doors, and the token of a ticket of
+    // theirs landed past the doors too.
+    const unwrittenWithLink = async (email: string): Promise<{
+        readonly identityId: Id;
+        readonly ticket: string;
+    }> => {
+        const id = await seedUnwrittenInvitee(db, ORGANIZATION, email, AT);
+        return { identityId: id, ticket: await ticketLandedFor(id) };
+    };
+
     // The two standings a link redeems at: no one holds the
-    // address, or an invitation made a nameless person there.
+    // address, or an invitation made a person with no identity
+    // PII there.
     const STANDINGS = ['free', 'unclaimed'] as const;
     type Standing = (typeof STANDINGS)[number];
 
@@ -2899,7 +2980,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     // it waits on it. For a free address only the hold, and
     // the read again under it, keep one account: neither
     // statement names a row the other does. An unclaimed
-    // person's PII head orders them as well.
+    // person's identity PII genesis orders them as well.
     for (const standing of STANDINGS) {
         Deno.test('two links for one address redeemed at once: one'
             + ' account' + (standing === 'free' ? '' : ' (unclaimed)'),
@@ -3031,7 +3112,7 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             [raced.pausedResponse.status, raced.racingResponse.status],
             [201, 200],
         );
-        // The invitation mailed the nameless person a
+        // The invitation mailed the person it made a
         // set-password link; the sign-up mails nothing.
         const [invitation, ...unsent] = door.sender.messages;
         assert(invitation !== undefined, 'the invitation mailed nothing');
@@ -3077,10 +3158,10 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         assertStrictEquals(await credentialCount(invitee), 1);
     });
 
-    // What a sign-up and a set-password link of one nameless
-    // person leave: one 200, one 401, one password, and an
-    // organization only where the sign-up won. The winner's
-    // password signs in.
+    // What a sign-up and a set-password link of one person
+    // with no identity PII leave: one 200, one 401, one
+    // password, and an organization only where the sign-up
+    // won. The winner's password signs in.
     const assertOnePassword = async (
         email: string,
         identityId: Id,
@@ -3112,12 +3193,12 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         await Promise.all(answers.map((answer) => answer.body?.cancel()));
     };
 
-    // Set-password takes no hold, so only the PII head both
-    // latch stands between them. The sign-up pauses after its
-    // statement, its PII successor written and not committed;
-    // the set-password's successor of the same head waits on
-    // it, then goes stale, reads the sign-up's password, and
-    // is refused.
+    // Both write the person's identity PII genesis and take
+    // the hold. The sign-up pauses after its statement,
+    // holding the hold; the set-password waits on it, then
+    // reads again under it, finds the same person, and its
+    // genesis goes stale; its next verdict reads the sign-up's
+    // password and refuses it.
     Deno.test('a sign-up and a set-password link for one person:'
         + ' one password, the sign-up first', async () => {
         const email = freshAddress();
@@ -3144,8 +3225,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     });
 
     // The set-password lands whole between the sign-up's read
-    // and its transaction; the sign-up's PII successor then
-    // names a head that has moved.
+    // and its transaction; the sign-up's identity PII genesis
+    // then meets the one the set-password landed, and goes
+    // stale.
     Deno.test('a sign-up and a set-password link for one person:'
         + ' one password, the set-password first', async () => {
         const email = freshAddress();
@@ -3178,9 +3260,11 @@ if (OWNER_URL === undefined || OWNER_URL === ''
     // right after the hold, says which level it runs at, and
     // that a transaction is open there: the hold's FOR UPDATE
     // gave it a transaction id, which a statement run on its
-    // own would have given back at its end.
-    Deno.test('a redemption holds the hold in a read committed'
-        + ' transaction', async () => {
+    // own would have given back at its end. `send` runs on an
+    // adapter over that connection.
+    const holdLevelsDuring = async (
+        send: (db: DbAdapter) => Promise<Response>,
+    ): Promise<{ status: number; levels: string[]; open: boolean[] }> => {
         const levels: string[] = [];
         const open: boolean[] = [];
         const observed = connectPostgres(
@@ -3202,23 +3286,152 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             },
         );
         try {
-            const door = mailHandler(alwaysSent);
-            const answer = await quietly(async () => door.handle(
+            const answer = await quietly(() => send(
                 new BackedDbAdapter(
                     new PostgresBackend(watched), async () => {},
                 ),
-                await signUpWith(
-                    await signUpLinkFor(freshAddress()),
-                    SIGN_UP_PASSPHRASE, generateIdentifier(),
-                ),
             ));
-            assertStrictEquals(answer.status, 200);
             await answer.body?.cancel();
-            assertEquals(levels, ['read committed']);
-            assertEquals(open, [true]);
+            return { status: answer.status, levels, open };
         } finally {
             await observed.end();
         }
+    };
+
+    Deno.test('a redemption holds the hold in a read committed'
+        + ' transaction', async () => {
+        const door = mailHandler(alwaysSent);
+        const held = await holdLevelsDuring(async (watched) =>
+            door.handle(watched, await signUpWith(
+                await signUpLinkFor(freshAddress()),
+                SIGN_UP_PASSPHRASE, generateIdentifier(),
+            )));
+        assertEquals(held, {
+            status: 200, levels: ['read committed'], open: [true],
+        });
+    });
+
+    Deno.test('a first password holds the hold in a read committed'
+        + ' transaction', async () => {
+        const door = mailHandler(alwaysSent);
+        const { ticket } = await unwrittenWithLink(freshAddress());
+        const held = await holdLevelsDuring(async (watched) =>
+            door.handle(
+                watched,
+                await namingRedemption(ticket, TICKET_PASSPHRASE),
+            ));
+        assertEquals(held, {
+            status: 200, levels: ['read committed'], open: [true],
+        });
+    });
+
+    // Between a first password's verdict and its hold, the
+    // seat's address is removed and a stranger signs up at it,
+    // both committed. The redemption then takes the hold and
+    // reads the holder again in a statement of its own, after
+    // the stranger's commit: it finds the stranger, lands
+    // nothing, and its next verdict finds no address.
+    Deno.test('a first password whose address is freed and signed up'
+        + ' at before its hold is refused, and one identity holds it',
+    async () => {
+        const email = freshAddress();
+        const { identityId: invitee, ticket } =
+            await unwrittenWithLink(email);
+        await landMembership(
+            db, ORGANIZATION, invitee, 'revoked', 'member', AT,
+        );
+        const door = mailHandler(alwaysSent);
+        const signUpOperation = generateIdentifier();
+        let signedUp: Response | undefined;
+        const raced = pausedBeforeTransaction(db, async () => {
+            await landMemberPiiRemoval(db, ORGANIZATION, invitee);
+            signedUp = await door.handle(db, await signUpWith(
+                await signUpLinkFor(email),
+                SIGN_UP_PASSPHRASE, signUpOperation,
+            ));
+        });
+        const { result: redeemed, lines } = await logged(async () =>
+            door.handle(
+                raced, await namingRedemption(ticket, TICKET_PASSPHRASE),
+            ));
+        assert(signedUp !== undefined);
+        assertStrictEquals(signedUp.status, 200);
+        await signedUp.body?.cancel();
+        assertStrictEquals(redeemed.status, 401);
+        assertEquals(await redeemed.json(), { error: 'invalid_grant' });
+        assertEquals(refusalsIn(lines), ['invalid ticket: no-address']);
+        const stranger = (await rowsOf(signUpOperation)).find(
+            (row) => row.path === '/identities/',
+        );
+        assert(stranger !== undefined, 'the sign-up made no person');
+        assertEquals(await holdersOf(email), [stranger.name]);
+        assertStrictEquals(await credentialCount(invitee), 0);
+        const signIns = await quietly(async () => door.handle(
+            db, await signIn(email, SIGN_UP_PASSPHRASE),
+        ));
+        assertStrictEquals(signIns.status, 200);
+        await signIns.body?.cancel();
+    });
+
+    // The person's second link lands whole between the first's
+    // verdict and its hold. Under the first's hold, after its
+    // read again found the person by the identity PII the
+    // second landed and before its statement, the person's
+    // removal of that PII commits on another connection: no
+    // removal takes the hold. The first's genesis is stale over
+    // the tombstone, so it lands nothing, and its next verdict
+    // reads the second's password.
+    Deno.test('a first password whose identity PII is removed between'
+        + ' its hold\'s read and its statement is refused',
+    async () => {
+        const { identityId, ticket } =
+            await unwrittenWithLink(freshAddress());
+        const second = await ticketLandedFor(identityId);
+        const door = mailHandler(alwaysSent);
+        let set: Response | undefined;
+        let removal: MessagePair | undefined;
+        let removed: string | undefined;
+        const raced = pausedBeforeTransaction(
+            new BackedDbAdapter(
+                pausedBeforeHeldStatement(backend, async () => {
+                    assert(removal !== undefined);
+                    removed = (await runWrite(
+                        db, attemptFor([removal]), [removal],
+                    )).outcome;
+                }),
+                async () => {},
+            ),
+            async () => {
+                set = await door.handle(db, await namingRedemption(
+                    second, TICKET_PASSPHRASE,
+                ));
+                const head = await db.messagePairs.getHeadPair(
+                    identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+                );
+                assert(head !== null);
+                removal = await identityPiiRemovalOf(identityId, head.id);
+            },
+        );
+        const operationId = generateIdentifier();
+        const { result: redeemed, lines } = await logged(async () =>
+            door.handle(raced, await authorizing(
+                { method: 'set-password', name: TICKET_HOLDER },
+                ticket, 'the first passphrase', operationId,
+            )));
+        assert(set !== undefined);
+        assertStrictEquals(set.status, 200);
+        await set.body?.cancel();
+        assertStrictEquals(removed, 'land');
+        assertStrictEquals(redeemed.status, 401);
+        assertEquals(await redeemed.json(), { error: 'invalid_grant' });
+        assertEquals(refusalsIn(lines), ['invalid ticket: superseded']);
+        assertEquals(await rowsOf(operationId), []);
+        assert(removal !== undefined);
+        const head = await db.messagePairs.getHeadPair(
+            identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+        );
+        assertEquals([head?.id, head?.method], [removal.id, 'DELETE']);
+        assertStrictEquals(await credentialCount(identityId), 1);
     });
 
     // A redemption's client bounds every statement it runs,

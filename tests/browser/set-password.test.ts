@@ -43,16 +43,16 @@ import {
     registryUrl,
 } from '../../web-app/app/browser-drive.ts';
 import { pollUntil } from '../../web-app/app/cdp-client.ts';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
 import { TEST_COMMIT } from '../fixtures/running-commit.ts';
-import {
-    seedIdentityCredential,
-    seedPersonIdentity,
-} from '../identity-fixtures.ts';
+import { organizationToken } from '../token-fixtures.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
 import { nowUtc } from '../../shared/types.ts';
 import {
     HTTP_ACCEPTED,
     HTTP_CONFLICT,
+    HTTP_CREATED,
     HTTP_INTERNAL_ERROR,
     HTTP_TOO_MANY_REQUESTS,
     HTTP_UNAUTHORIZED,
@@ -119,8 +119,8 @@ async function withSignedOutPage(
     })(), name);
 }
 
-// The set-password link the forgot door mailed to `email`
-// since `before` messages.
+// The set-password link mailed to `email`, by the forgot door
+// or an invitation, since `before` messages.
 function linkMailedTo(
     origin: Origin,
     email: string,
@@ -521,21 +521,30 @@ function sentName(request: SentRequest | undefined): unknown {
 Deno.test('the server asks for a name; a blank one is no name',
 async () => {
     await withSignedOutPage('a name', async (page, origin) => {
-        // An account with no name: a password and no seat.
-        // Forgot password mails an account alone.
-        const newcomer = generateIdentifier();
-        await seedPersonIdentity(origin.db, newcomer, {
-            name: '', email: NEWCOMER_EMAIL, phone: '', bio: '',
-        });
-        await seedIdentityCredential(
-            origin.db, newcomer, generateIdentifier(), {
-                identity_id: newcomer,
-                kind: 'password',
-                status: 'set',
-                at: nowUtc(),
+        // An invitee: a person with no identity PII, whose
+        // invitation mails a link.
+        const before = origin.sender.messages.length;
+        const invited = await fetch(
+            origin.baseUrl + '/api/organizations/'
+                + STARK_ORGANIZATION + '/invitations/', {
+                method: 'POST',
+                headers: {
+                    'authorization': 'Bearer '
+                        + await organizationToken(),
+                    'content-type': 'application/json',
+                    'operation-id': generateIdentifier(),
+                },
+                body: JSON.stringify({
+                    email: NEWCOMER_EMAIL,
+                    at: nowUtc(),
+                    expiresAt: '2099-12-31T00:00:00.000000Z',
+                }),
             },
         );
-        const link = await mailedLink(origin, NEWCOMER_EMAIL);
+        await invited.body?.cancel();
+        assertStrictEquals(invited.status, HTTP_CREATED);
+        await origin.mail.supervisor.settled();
+        const link = linkMailedTo(origin, NEWCOMER_EMAIL, before);
         assert(link.hash.endsWith('&name'), 'the link hints a name');
         // The hint is advisory: without it the page asks for
         // no name, and the server's rule shows the field.

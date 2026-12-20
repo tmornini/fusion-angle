@@ -21,6 +21,7 @@ import {
     type ClientFacadeAdapter,
 } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import {
     recordingBackend,
     rungOf,
@@ -541,10 +542,11 @@ Deno.test('grant by an address no identity holds is sent, to'
         'granted');
     const holders = (await deriveIdentityPiiRows(db))
         .filter((person) => person.email === 'nobody@x.com');
-    assertStrictEquals(holders.length, 1);
-    const invitation = await invitationOf(
-        db, WAYNE, holders[0]!.id,
-    );
+    assertStrictEquals(holders.length, 0);
+    const holder = await addressHolderOf(db, 'nobody@x.com');
+    assert(holder !== undefined, 'the invitation made a holder');
+    assertStrictEquals(holder.source, 'member-pii');
+    const invitation = await invitationOf(db, WAYNE, holder.id);
     assertStrictEquals(invitation.state, 'pending');
 }));
 

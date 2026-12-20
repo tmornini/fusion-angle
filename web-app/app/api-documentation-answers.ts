@@ -899,10 +899,9 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // membership; a transition outside the table, the last
 // accepted organization admin, a repeated accept, decline, or
 // revoke, a seat for the system identity, and the statement's
-// resend; a Resend of an invitation that is not pending, or
-// has expired, or whose invitee has no address; a profile for
-// a seat that is not accepted or not a person's; a create
-// sent again, whose body names an id that
+// resend; a Resend of an invitation that is not pending, or has
+// expired; a profile for a seat that is not accepted or not a
+// person's; a create sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); a
 // rotation of a jti that is not live; a PII PUT that would
 // change the address; an identity PUT that would change the
@@ -927,8 +926,7 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
     }
     if (facts.pattern === RESEND_PATTERN) {
         return stated(HTTP_CONFLICT, 'The invitation is not'
-            + ' pending, or it has expired, or the invitee holds no'
-            + ' address to send to. Nothing was sent.');
+            + ' pending, or it has expired. Nothing was sent.');
     }
     if (
         facts.verb === 'post'

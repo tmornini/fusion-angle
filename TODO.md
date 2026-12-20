@@ -476,8 +476,9 @@ Each entry carries its oracle. The operator placed
   transaction, takes the identity-creation hold, reads
   again on that transaction who holds the address, and
   lands its statement there
-  (`postOrganizationInvitation`,
-  `api/invitations-domain.ts:1300-1311`), so two
+  (`landHoldingAddress`, which
+  `postOrganizationInvitation` calls,
+  `api/invitations-domain.ts`), so two
   invitations of one new address make one identity and
   both answer 201 (`tests/pg-races.test.ts` 'two
   organizations invite one new address at once: both
@@ -485,7 +486,7 @@ Each entry carries its oracle. The operator placed
   person already holds name one document,
   `<organization-id>:<identity-id>`; each latches the
   membership head it read before the hold (`genesis` or
-  `in-order`, `invitationParentOf`, `:934-970`), and the
+  `in-order`, `invitationParentOf`), and the
   statement refuses a latch the head has moved past
   (`rawOutcome`, `shared/ledger-statement.ts:215-240`);
   no race pins that leg.
@@ -610,15 +611,17 @@ Each entry carries its oracle. The operator placed
   `docs/superpowers/specs/first-sign-in-design.md`), so
   no link sets a password past fourteen days. The
   invitation's own lifetime is still the client's:
-  `invitationFields` (`api/invitations-domain.ts:882-910`)
+  `invitationFields` (`api/invitations-domain.ts`)
   checks only that `expiresAt` is after `at`, which the
   operator keeps, since only the ticket sets a password.
   Within those fourteen days two paths leave a ticket that
   only its expiry ends. Whether a ticket rides is decided
   from credential heads read outside any lock
-  (`holdsLivePassword`, `api/invitations-domain.ts:1264`
-  and `:1438`), so a redemption that lands between the
-  invitation's, or Resend's, read and its statement
+  (`holdsLivePassword`, in `postOrganizationInvitation`
+  and `postInvitationDelivery`,
+  `api/invitations-domain.ts`), so a redemption that
+  lands between the invitation's, or Resend's, read and
+  its statement
   leaves a later, live invitation ticket beside the
   password just set: no credential landed after that
   ticket, so it is not superseded
@@ -1733,13 +1736,13 @@ measurement, and internal work.
   invite dialog says "The invitation is no longer
   pending." and nothing is mailed, for as long as the
   head stands. An expired pending invitation to a new
-  address also leaves the identity, the address-only
-  PII, and the seat's member PII its statement landed
+  address also leaves the identity and the seat's member
+  PII its statement landed
   (`postOrganizationInvitation`), with its unspent
   ticket and its delivery events, and no organization
-  admin removes the seat's details, before a revocation
-  or after it; "No route removes the PII of an invitee
-  who never signed in" names that PII. Oracle: inviting
+  admin removes those details, before a revocation or
+  after it; "No route removes the PII of an invitee who
+  never signed in" names that address. Oracle: inviting
   an address whose pending invitation has expired lands
   a pending one that is live, and mails it.
   Rank: 2 · I · C1
@@ -1758,7 +1761,8 @@ measurement, and internal work.
   Rank: 2 · II · C2
 - An invitation stores an address nobody has proved.
   Sign-up does not, but an organization admin's
-  invitation writes a person with that address
+  invitation stores the identity, and the address in the
+  seat's member PII, and no identity PII
   (`postOrganizationInvitation`,
   `api/invitations-domain.ts`), and the ledger keeps it,
   past the PII's removal (SCHEMA.md `## PII removal is a
@@ -1767,13 +1771,36 @@ measurement, and internal work.
   holder proves it.
   Rank: 2 · II · C2
 - Invitation timing. An invitation to a new address
-  writes three more rows than one to a known person, so
-  a patient organization admin could time the difference
+  writes the identity, which one to a known person does
+  not, and a ticket, which one to a person with a live
+  password does not, so a patient organization admin
+  could time the difference
   (`docs/superpowers/specs/first-sign-in-design.md`,
-  "Two residuals"). Any stranger can be that
+  "Two residuals"). A Resend lands one statement more,
+  its ticket's, where the invitee holds no live
+  password. The holder's second source, the member PII
+  of people with no identity PII, runs only where no live
+  identity PII holds the address, so such an invitation
+  also reads more than one to an account. A new person's
+  identity and a ticket are each one row more, charged
+  to a count that refuses: the actor's writes for an
+  invitation, and the actor's sign-ins for a Resend's
+  ticket (`accountsOf`, `api/write-budget.ts`). A count
+  refuses a statement only once it is already spent, so
+  an organization admin who leaves it, after the
+  request's other rows, its delivery event's among them,
+  one row below `SMALL_WRITE_BUDGET` reads from a later
+  429 whether either rode, and one row lower whether
+  both did, as they do only where the address names no
+  person. An invitation charges the organization's
+  count the same rows, which refuses no statement wholly
+  of the roster but refuses the organization's later
+  statements that are not. Any stranger can be that
   organization admin, since a sign-up makes one. Oracle:
   an invitation's answer takes the same time whether or
-  not its address names a person.
+  not its address names a person, and an invitation and
+  a Resend charge the same rows whether or not the
+  address names a person or a ticket rides.
   Rank: 2 · II · C2
 - A page on another origin can spend a visitor's sign-in
   minute. Its form can POST to an authentication door,
@@ -1842,27 +1869,27 @@ measurement, and internal work.
 - A person's stored PII holds an `id` from one door and
   none from two. `PUT identities/:id/pii` and the seeds
   store `piiEntityOf`'s body, which carries the path's
-  `id` (`api/routes.ts:3274-3285`). The invitation that
-  mints a person (`newPersonSiblings`,
-  `api/invitations-domain.ts:1200-1210`) and the name
-  set with a first password (`redemptionSiblings`,
-  `api/authentication.ts:2173-2185`) store the four
-  fields alone, and a sibling's state is stored as given
-  (`formSiblingPair`, `api/message-pair.ts:1358-1360`).
-  `GET identities/:id/pii` serves the stored body whole
-  (`api/routes.ts:4062-4076`), so it answers an `id` or
-  none by the door that wrote the head: for a person an
-  invitation minted it answers `bio`, `email`, `name`,
-  and `phone` alone until a PII PUT lands. Every other
-  reader must tolerate both until the writers agree: the
-  derive drops a stored `id` and stamps the path's
-  (`piiEntityOf`, `api/derive-identity-spine.ts:86-94`),
-  and an invitation's name reads stamp the id they
-  resolved (`nameReader`,
-  `api/invitations-domain.ts:539-545`). Oracle: the PII
-  head each of the three doors writes holds the same
-  keys, and `GET identities/:id/pii` answers an `id` for
-  a person an invitation minted
+  `id` (the `identities/:id/pii` entry of
+  `WRITE_RESPONSE_SPECS`, `api/routes.ts`). The first
+  password and sign-up, both by
+  `identityPiiGenesisSibling` (`api/authentication.ts`),
+  store the four fields alone, and a sibling's state is
+  stored as given (`formSiblingPair`,
+  `api/message-pair.ts`). `GET identities/:id/pii`
+  serves the stored body whole (its `select` in
+  `routes`, `api/routes.ts`), so it answers an `id` or
+  none by the door that wrote the head: for a person a
+  first password or a sign-up wrote it answers `bio`,
+  `email`, `name`, and `phone` alone until a PII PUT
+  lands. Every other reader must tolerate both until the
+  writers agree: the derive drops a stored `id` and
+  stamps the path's (`piiEntityOf`,
+  `api/derive-identity-spine.ts`), and an invitation's
+  name reads stamp the id they resolved (`nameReader`,
+  `api/invitations-domain.ts`). Oracle: the PII head
+  each of the three doors writes holds the same keys,
+  and `GET identities/:id/pii` answers an `id` for a
+  person a first password wrote
   Rank: 2 · III · C1
 - A phone or a bio of invisible characters alone is
   accepted. `phoneOf` and `bioOf`
@@ -2319,18 +2346,37 @@ measurement, and internal work.
 - An invitation's PII scan grows with every identity.
   `postOrganizationInvitation`
   (`api/invitations-domain.ts`) finds who holds the
-  address with `deriveIdentityPiiRows`
+  address (`addressHolderOf`, `api/address-holder.ts`)
+  first with `deriveIdentityPiiRows`
   (`api/derive-identity-spine.ts`), which lists the
   identities and then reads each one's PII history in
-  turn: 1 + N sequential reads. It runs twice per
-  attempt, the second time inside the transaction under
-  the global identity-creation hold
-  (`landHoldingAddress`), which every invitation and
-  every sign-up redemption waits on; on the memory
-  backend that transaction also stalls every other
-  operation. Measured on the memory backend, one scan:
-  100 identities 1.3 ms, 1,000 identities 43.5 ms,
-  5,000 identities 593.5 ms. On a local Postgres, timed
+  turn: 1 + N sequential reads for every lookup. For a
+  lookup no live identity PII answers, the holder's
+  second source then lists the people with no identity
+  PII (`deriveUnwrittenPersonIds`,
+  `api/derive-identity-spine.ts`): 1 + P reads, the
+  identities collection again and the PII head of each
+  of the P `person` identities, which the first pass has
+  just read. Then, for each person with no identity PII
+  it scans, one read of their seats and one member PII
+  head per seat. An invitation runs the lookup twice per
+  attempt, and a sign-up redemption twice per attempt
+  and once more before its first, the second time each
+  attempt inside the transaction under the global
+  identity-creation hold (`landHoldingAddress`), which
+  every invitation and sign-up redemption that forms a
+  statement, and the first password of every person with
+  no identity PII, wait on; such a first password runs
+  it once an attempt, under the hold, and so joins the
+  hold's queue. On the memory backend that transaction
+  also stalls every other operation. The people with no
+  identity PII are every person an invitation made who
+  has set no password and completed no sign-up, and no
+  door removes one, so the seat reads grow with every
+  unclaimed invitee and their seats. Measured on the
+  memory backend, one scan: 100 identities 1.3 ms,
+  1,000 identities 43.5 ms, 5,000 identities 593.5 ms.
+  On a local Postgres, timed
   once by hand and pinned by no test, the hold is held
   about 0.31 ms an identity: 14 ms at 27 identities, 300
   ms at 1,000, 775 ms at 2,500, so about 100,000
@@ -2340,10 +2386,10 @@ measurement, and internal work.
   door into that queue. Trigger: a ledger of 1,000
   identities, or an invitation's p95 over one second,
   whichever comes first. Smallest fix: find who holds
-  an address in one statement, a batched read of the
-  PII heads or an index of live addresses. Oracle: the
-  hold's time does not grow with the number of
-  identities.
+  an address, by either source, in one statement.
+  Oracle: the hold's time grows neither with the number
+  of identities nor with the number of unclaimed
+  invitations.
   Rank: 2 · XII · C1
 - Cachability — the static server serves hashed names
   under `HASHED_CACHE_CONTROL` and gzip sidecars, and
@@ -2476,6 +2522,41 @@ measurement, and internal work.
   provider reports lands a delivery event the sent list
   shows.
   Rank: 2L · I · C2
+- A stored PII body that fails its validator answers 400
+  to every lookup that decodes it. A stored identity PII
+  or member PII pair is decoded by the write gate's
+  validator (`piiEntityOf` for `deriveIdentityPiiRows`;
+  `validateMemberPiiEntity` in `memberPiiAddressesOf`,
+  `api/address-holder.ts`, and in `memberPiisOf`,
+  `api/invitations-domain.ts`), so a stored body it
+  refuses throws a `ValidationError`, which the API
+  answers 400 with the validator's words and does not
+  log. Every holder lookup and every password sign-in
+  decodes every identity PII row, so one such row
+  answers 400 to every invitation, sign-up redemption,
+  first password of a person with no identity PII, and
+  password sign-in, whatever the address, and the work
+  behind every forgot password and sign-up ask throws.
+  The holder's second source decodes each seat of each
+  person with no identity PII that it scans, up to and
+  including its match, so one such member PII row
+  answers 400 to each invitation, sign-up redemption,
+  and first password whose lookup scans it, as every one
+  of an address no one holds does, and to its own
+  person's first password; the work behind a sign-up ask
+  that scans it throws; and the roster read 400s for its
+  organization. No door stores one: it needs an
+  operator's SQL or a validator tightened under stored
+  rows. `storedTicketOf` (`api/password-tickets.ts`) and
+  Resend's `pendingEraAddressOf` wrap theirs as the
+  store's fault. Smallest fix: one decode for stored
+  bodies that throws an `Error` naming the pair's id,
+  and a scan that passes over a row whose address it
+  cannot read for a request that does not name its
+  person. Oracle: a stored body the gate refuses is a
+  logged 500 for the request that names its person or
+  its seat, and no other request's answer changes.
+  Rank: 2L · I · C2
 - A used sign-up link can live again after a wipe. The
   wipe erases the used mark
   (`/authentication/sign-up-links/<jti>`, SCHEMA.md `##
@@ -2498,19 +2579,17 @@ measurement, and internal work.
   Rank: 3 · I · C3
 - No route removes the PII of an invitee who never
   signed in. An invitation to a new address lands that
-  address in a new person's PII
-  (`postOrganizationInvitation`). The identity fence
-  admits an organization admin only to co-members, and
-  an invitee holds no accepted seat
-  (`api/api.ts:798-826`; `membershipOf`,
-  `api/memberships.ts:275-289`), while an invitee who
-  never signed in holds no token to remove it as
-  themself. So the address stays readable to `fa_api`
-  whether the invitation is pending, declined, revoked,
-  or expired. The seat's member PII holds the typed
-  address too, and an organization admin's removal of it
+  address in the seat's member PII, and the invitee
+  holds no identity PII until they set a password or
+  complete a sign-up (`postOrganizationInvitation`). An
+  organization admin's removal of the seat's member PII
   is refused while the seat is pending, declined, or
-  revoked. Oracle: the PII of an invitee who never
+  revoked, and an invitee with no password holds no
+  token for their own door. So the address stays
+  readable to `fa_api` until its person claims it and
+  removes it, or the operator removes it by SQL, whether
+  the invitation is pending, declined, revoked, or
+  expired. Oracle: the PII of an invitee who never
   signed in and holds no accepted seat can be removed,
   by the organization admin who invited them or by the
   operator, and after its removal no `fa_api` read
@@ -3480,19 +3559,6 @@ measurement, and internal work.
   exemption names GET, and a PUT on the stream from an
   identity with no seat answers the fence's 403
   Rank: 4 · II · C1
-- A sign-up for a named person with no password and no
-  seat latches nothing of their credentials. An
-  unclaimed person's PII latch (`authorizeSignUp`,
-  `api/authentication.ts`) catches a password only where
-  the set names them, which a set-password link does for
-  a nameless person alone. The product makes no such
-  person: an invitation's person is nameless until a
-  password is set, and no seed leaves an address
-  unclaimed (`tests/mock-data-valid.test.ts`). Trigger:
-  a door that names a person before their password.
-  Oracle: a redemption and a password set for such a
-  person, raced, leave one password.
-  Rank: 4 · II · C1
 - A sign-up for an unclaimed person who holds a
   default-organization document answers 409 for ever.
   The redemption writes that document as a genesis
@@ -3502,15 +3568,6 @@ measurement, and internal work.
   person. Trigger: a door that seats a person with no
   password. Oracle: that redemption lands, its document
   in order on the head it read.
-  Rank: 4 · II · C1
-- A person with only a provider link reads to sign-up as
-  unclaimed. `addressStandingOf`
-  (`api/sign-up-links.ts`) reads password credentials,
-  accepted seats, and the kind, and no provider link, so
-  a sign-up completes such a person as if an invitation
-  had made them. Nothing reads a provider link yet.
-  Trigger: provider sign-in ships. Oracle: a person
-  holding a provider link reads as an account.
   Rank: 4 · II · C1
 - An error's `name` is logged as given. `errorClassOf`
   (`api/db.ts`) logs a thrown error's `name`, which

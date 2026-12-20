@@ -1,9 +1,10 @@
-import { assertEquals, assertStrictEquals } from '@std/assert';
+import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { deriveIdentityPiiRows } from
     '../api/derive-identity-spine.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
@@ -201,8 +202,11 @@ Deno.test('the invitations view joins a pending seat\'s document'
     const holders = (await deriveIdentityPiiRows(w.db)).filter(
         (row) => row.email === TYPED,
     );
-    assertStrictEquals(holders.length, 1);
-    const part = await partOf(w.db, INVITATIONS, w.stark, holders[0]!.id);
+    assertStrictEquals(holders.length, 0);
+    const holder = await addressHolderOf(w.db, TYPED);
+    assert(holder !== undefined, 'the invitation made a holder');
+    assertStrictEquals(holder.source, 'member-pii');
+    const part = await partOf(w.db, INVITATIONS, w.stark, holder.id);
     assertStrictEquals(part.state, 'pending');
     assertEquals(part.pii, PENDING_ERA);
 });

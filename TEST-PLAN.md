@@ -935,8 +935,14 @@ the second organization.
        set from it, Accept, and the sidebar's name);
        tests/api-invitation-address.test.ts 'an invitation
        to a new address lands one statement' (decides the
-       identity, its address-only PII, the pending
-       membership, and the ticket it lands);
+       identity, no identity PII, the seat's member PII,
+       the pending membership, and the ticket);
+       tests/api-set-password.test.ts 'a first password
+       lands the identity PII genesis of the typed name and
+       the invited address in its statement' (decides the
+       identity PII name the code exchange mints into the
+       token's `name` claim, `nameFor`, which the sidebar
+       shows);
        tests/api-invitation-address.test.ts 'that link
        with a name, then sign-in, then Accept, makes a
        member the roster names'; exploratory
@@ -2086,7 +2092,7 @@ Flows tab; open the tab a case reads.
        shows the refusal and the way to ask again';
        tests/browser/set-password.test.ts 'a page with no
        token sends no ticket request'
-- [ ] **B35** The seed holds no person without a stored name, which is who is mailed a link whose fragment ends `&name`; an invitation to a new address makes one, and AA5 walked that link live, so the walk scores this case from AA5 and its pin. Where an origin holds such a person, open that link. PASS: the page also shows a "Your name" field; submitting it blank is refused with "Name is required"; a name and a matching password of 15 or more characters set the password and land on `invitations/index.html` where the person holds no seat, else on `dashboard/index.html`.
+- [ ] **B35** The seed holds no person without identity PII, who is the person mailed a link whose fragment ends `&name`; an invitation to a new address makes one, and AA5 walked that link live, so the walk scores this case from AA5 and its pin. Where an origin holds such a person, open that link. PASS: the page also shows a "Your name" field; submitting it blank is refused with "Name is required"; a name and a matching password of 15 or more characters set the password and land on `invitations/index.html` where the person holds no seat, else on `dashboard/index.html`.
   Pin: tests/browser/set-password.test.ts 'the server asks
        for a name; a blank one is no name' (a person with
        no seat, landing on `invitations/index.html`)
@@ -7314,6 +7320,11 @@ FSM, unlike `flows/detail`).
        invitation is 409'; tests/api-invitation-resend.test.ts
        'Resend to an identity with a password sends a
        notice and mints none';
+       tests/api-invitation-resend.test.ts 'Resend answers
+       and rings alike whatever the invitee\'s identity PII
+       holds'; tests/api-invitation-resend.test.ts 'an
+       accept between Resend\'s two reads is the seat\'s 409
+       and sends nothing';
        tests/browser/invite-address.test.ts 'Resend says
        its outcome and gives its button back on every
        path' (decides the fault's toast and focus, and the

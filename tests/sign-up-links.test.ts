@@ -64,9 +64,14 @@ import { apiRequest } from './http-fixtures.ts';
 import {
     seedIdentityCredential,
     seedIdentityPii,
+    seedIdentityProvider,
     seedPersonIdentity,
     seedServiceIdentity,
 } from './identity-fixtures.ts';
+import {
+    landMemberPii,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 
@@ -432,7 +437,12 @@ async () => {
         { kind: 'free' },
     );
 
+    // A tombstone whose seat's member PII still holds the
+    // address: written, so the address is free.
     const removed = await personHolding(db, 'removed@example.com');
+    const removedAt = generateIdentifier();
+    await seedSeat(db, removedAt, removed, 'member');
+    await landMemberPii(db, removedAt, removed, piiOf('removed@example.com'));
     const removal = await stated(db, [{
         method: 'DELETE',
         path: identityPrefixFor(removed),
@@ -448,16 +458,27 @@ async () => {
     );
 
     const pending = await invited(db, 'invited@example.com');
-    const unclaimed = await addressStandingOf(
-        db, 'invited@example.com',
+    assertEquals(
+        await addressStandingOf(db, 'invited@example.com'),
+        { kind: 'unclaimed', identityId: pending },
     );
-    assert(unclaimed.kind === 'unclaimed', unclaimed.kind);
-    assertStrictEquals(unclaimed.identityId, pending);
-    assertStrictEquals(
-        unclaimed.piiHeadId, await piiHeadIdOf(db, pending),
+
+    const unwritten = await seedUnwrittenInvitee(
+        db, generateIdentifier(), 'unwritten@example.com', AT,
     );
-    assertStrictEquals(unclaimed.pii.id, pending);
-    assertStrictEquals(unclaimed.pii.email, 'invited@example.com');
+    assertEquals(
+        await addressStandingOf(db, 'unwritten@example.com'),
+        { kind: 'unclaimed', identityId: unwritten },
+    );
+
+    const held = await personHolding(db, 'held@example.com');
+    await seedIdentityProvider(db, held, generateIdentifier(), {
+        identity_id: held,
+        provider: 'google',
+        provider_subject: 'sub-held',
+        action: 'linked',
+        at: '2026-01-01T00:00:00.000000Z',
+    });
 
     const withPassword = await personHolding(db, 'set@example.com');
     await passwordOf(db, withPassword, generateIdentifier(), 'set');
@@ -475,7 +496,7 @@ async () => {
     await seedIdentityPii(db, service, piiOf('bot@example.com'));
 
     for (const email of [
-        'set@example.com', 'revoked@example.com',
+        'held@example.com', 'set@example.com', 'revoked@example.com',
         'seated@example.com', 'bot@example.com',
     ]) {
         assertEquals(

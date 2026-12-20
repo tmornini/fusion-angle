@@ -32,6 +32,7 @@ import {
     byIdAscending,
     type DerivedDocument,
 } from './derive-documents.ts';
+import { compareIdentifiers } from '../shared/identifier.ts';
 import { latestByKey } from '../shared/ledger-reduction.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
 
@@ -127,6 +128,37 @@ export async function deriveIdentityPiiRows(
             return rows.sort(byIdAscending);
         },
     );
+}
+
+// The people whose identity PII was never written, which an
+// invitation made and nobody has claimed, id-lex: the
+// identities collection lists the ids (ONE collection read),
+// then ONE head read of each person's PII slot. A slot that
+// holds no pair joins; a tombstone is written, so an erased
+// person does not. One readonly transaction so the list and
+// its reads see one snapshot.
+export async function deriveUnwrittenPersonIds(
+    db: DbAdapter,
+): Promise<Id[]> {
+    return db.readTransaction(async (view) => {
+        const identities = deriveDocumentsAt(
+            await view.messagePairs.getCollectionPairs(
+                IDENTITIES_PREFIX,
+            ),
+            IDENTITIES_PREFIX,
+        );
+        const unwritten: Id[] = [];
+        for (const [identityId, document] of identities) {
+            if (pickString(document.body, 'kind') !== 'person') {
+                continue;
+            }
+            const head = await view.messagePairs.getHeadPair(
+                identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+            );
+            if (head === null) unwritten.push(identityId);
+        }
+        return unwritten.sort(compareIdentifiers);
+    });
 }
 
 // The single-slot read: ONE document read of (the identity's

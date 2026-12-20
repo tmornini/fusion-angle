@@ -23,10 +23,10 @@ const FORGOT_PATH = '/auth/?mode=forgot';
 export function setPasswordLinkOf(
     publicOrigin: string,
     token: string,
-    nameBlank: boolean,
+    asksName: boolean,
 ): string {
     return publicOrigin + SET_PASSWORD_PATH + '#token=' + token
-        + (nameBlank ? '&name' : '');
+        + (asksName ? '&name' : '');
 }
 
 // <origin>/auth/

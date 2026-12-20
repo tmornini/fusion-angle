@@ -234,7 +234,13 @@ the browser of the person who opens it.
 statement's: the name lands once, even over a tombstone, and
 the redemption DELETEs it in order on the head it read.
 Spent, expired, and superseded are derived from the ledger,
-never stored (`api/password-tickets.ts`). Once
+never stored (`api/password-tickets.ts`). Its redemption
+reads the person's identity PII; where that was never
+written, it reads the address their seats' member PII
+hold instead and lands their identity PII as a genesis,
+latched never-written, under the identity-creation hold.
+A redemption for a person who holds identity PII lands
+none and takes no hold. Once
 redeemed, the redemption's own request secrets hold the
 spent token (ARCHITECTURE.md, KNOWN seams).
 
@@ -249,8 +255,9 @@ the link finds the name taken and lands nothing. The
 mark outlives the account: a link stays used after its
 person's PII is removed. Against two redemptions at
 once it is a second line: the identity-creation hold,
-the read of the address's holder under it, and the PII
-latch already keep them to one account.
+the read of the address's holder under it, the identity
+PII genesis, and its never-written latch already keep
+them to one account.
 
 `password` is the only credential kind. A service holds
 no stored secret: it signs in by `client_credentials`
@@ -312,8 +319,9 @@ whole by every seed:
   `fa_api` does not hold; `fa_identity_creation_hold`
   takes the ledger root's row lock (`/migrations/`,
   `0000-root`) FOR UPDATE, the global hold under which
-  an invitation or a sign-up redemption decides whether
-  its address names an identity or mints one; `fa_credential_secrets`
+  an invitation, a sign-up redemption, or the first
+  password of a person with no identity PII decides who
+  holds its address; `fa_credential_secrets`
   answers a live credential's response secrets, its
   verifier line, for sign-in. The hold stores nothing:
   it writes no row, needs no key, and leaves no

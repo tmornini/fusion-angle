@@ -1,20 +1,12 @@
 import type { DbAdapter } from './db.ts';
 import { hmacSigningKeyMaterial } from './access-token.ts';
-import { headDocumentOf } from './derive-documents.ts';
+import { addressHolderOf } from './address-holder.ts';
 import {
     deriveCredentialHeadsFor,
-    deriveIdentityKind,
-    deriveIdentityPiiRows,
-    holderOf,
-    identityPrefixFor,
     latestPasswordCredential,
-    piiEntityOf,
 } from './derive-identity-spine.ts';
 import { membershipsOfIdentity } from './memberships.ts';
-import {
-    PII_DOCUMENT_NAME,
-    type StateSibling,
-} from './message-pair.ts';
+import type { StateSibling } from './message-pair.ts';
 import {
     base64UrlEncode,
     base64UrlToBytes,
@@ -31,7 +23,6 @@ import {
     MS_PER_SECOND,
     SECONDS_PER_DAY,
     type Id,
-    type IdentityPiiEntity,
 } from '../shared/types.ts';
 
 // The sign-up link's token: a JWT (RFC 7519), HS256, mailed
@@ -203,16 +194,19 @@ export async function verifySignUpToken(
 }
 
 // What an address is to sign-up (the design's Words):
-//   free       no live PII holds it;
-//   unclaimed  a person holds it who has never had a
-//              password credential and holds no accepted
-//              seat: an invitation made them;
-//   account    anyone else holds it, a service included.
+//   free       no one holds it (addressHolderOf);
+//   unclaimed  a person holds it whose identity PII was
+//              never written, by their seats' member PII:
+//              an invitation made them;
+//   account    a live identity PII holds it, whatever its
+//              holder's kind, name, password, or seats. One
+//              with no password and no accepted seat, which
+//              no door makes and only rows the re-seed
+//              removes hold, is mailed the notice, and
+//              forgot password mails it nothing.
 export type AddressStanding =
     | { readonly kind: 'free' }
-    | { readonly kind: 'unclaimed'; readonly identityId: Id;
-        readonly piiHeadId: Id;
-        readonly pii: IdentityPiiEntity }
+    | { readonly kind: 'unclaimed'; readonly identityId: Id }
     | { readonly kind: 'account' };
 
 const FREE: AddressStanding = { kind: 'free' };
@@ -220,10 +214,8 @@ const ACCOUNT: AddressStanding = { kind: 'account' };
 
 // Whether a person has an account: a password credential of
 // any status, or an accepted seat. A person with neither was
-// made by an invitation and has proved nothing. The one
-// statement of who has an account: addressStandingOf asks it
-// of the person holding an address, and forgot password of
-// the person it would mail.
+// made by an invitation and has proved nothing. Forgot
+// password asks it of the person it would mail.
 export async function personHasAccount(
     db: DbAdapter,
     identityId: Id,
@@ -235,35 +227,23 @@ export async function personHasAccount(
     return (await membershipsOfIdentity(db, identityId)).length > 0;
 }
 
-// Reads the live PII and its holder, then the holder's
-// kind, password credentials of any status, accepted seats,
-// and PII head, each only while every condition before it
-// holds. The reads are not one snapshot: a redemption reads
-// again under the identity-creation hold, and latches the
-// PII head an unclaimed standing names. A holder whose kind
-// is not person, or no longer reads, has an account: an
-// address no redemption may complete.
+// Reads the address's holder, and nothing else. A redemption
+// reads again under the identity-creation hold, and latches
+// an unclaimed person's identity PII slot never-written. An
+// unclaimed holder is answered with no read of kind or
+// account: the holder lists `person` identities alone, and no
+// door gives a password or an accepted seat to a person whose
+// identity PII was never written (api/address-holder.ts).
 export async function addressStandingOf(
     db: DbAdapter,
     email: string,
 ): Promise<AddressStanding> {
-    const holder = holderOf(await deriveIdentityPiiRows(db), email);
+    const holder = await addressHolderOf(db, email);
     if (holder === undefined) return FREE;
-    const identityId = holder.id;
-    if (await deriveIdentityKind(db, identityId) !== 'person') {
-        return ACCOUNT;
+    if (holder.source === 'member-pii') {
+        return { kind: 'unclaimed', identityId: holder.id };
     }
-    if (await personHasAccount(db, identityId)) return ACCOUNT;
-    const piiHead = await db.messagePairs.getHeadPair(
-        identityPrefixFor(identityId), PII_DOCUMENT_NAME,
-    );
-    if (piiHead === null || piiHead.method !== 'PUT') return FREE;
-    return {
-        kind: 'unclaimed',
-        identityId,
-        piiHeadId: piiHead.id,
-        pii: piiEntityOf(identityId, headDocumentOf(piiHead)),
-    };
+    return ACCOUNT;
 }
 
 export async function signUpLinkIsUsed(

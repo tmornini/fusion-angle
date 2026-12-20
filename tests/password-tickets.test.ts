@@ -63,6 +63,12 @@ import {
     seedServiceIdentity,
 } from './identity-fixtures.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+    landMembership,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 
 // The set-password ticket: a document named by the sha256
 // of its token, and the verdict a redemption reads. Spent,
@@ -197,9 +203,6 @@ Deno.test('a minted token is 32 random bytes in base64url,'
 Deno.test('a fresh ticket is live', async () => {
     const db = await freshDb();
     const identityId = await seededPerson(db);
-    // A later version of the PII: the verdict reads the head.
-    const pii = { ...piiOf('ann@example.com'), phone: '555-0199' };
-    await seedIdentityPii(db, identityId, pii);
     const ticket = await landedTicket(db, identityId);
     assertEquals(await judged(db, ticket), {
         kind: 'live',
@@ -207,11 +210,59 @@ Deno.test('a fresh ticket is live', async () => {
         ticketHeadId: await headIdAt(
             db, PASSWORD_TICKETS_PATH, ticket.name,
         ),
-        piiHeadId: await headIdAt(
-            db, identityPrefixFor(identityId), PII_DOCUMENT_NAME,
-        ),
-        pii: { id: identityId, ...pii },
+        address: { source: 'identity-pii' },
     });
+});
+
+// The verdict reads the seat's member PII where no identity PII
+// was ever written, and no seat's state: a revoked seat's
+// address is the same address.
+Deno.test('a ticket for a person with no identity PII is live with'
+    + ' their seat\'s address', async () => {
+    const db = await freshDb();
+    const organizationId = generateIdentifier();
+    const identityId = await seedUnwrittenInvitee(
+        db, organizationId, 'ann@example.com', EXPIRES_AT,
+    );
+    const ticket = await landedTicket(db, identityId);
+    const live: TicketVerdict = {
+        kind: 'live',
+        identityId,
+        ticketHeadId: await headIdAt(
+            db, PASSWORD_TICKETS_PATH, ticket.name,
+        ),
+        address: { source: 'member-pii', email: 'ann@example.com' },
+    };
+    assertEquals(await judged(db, ticket), live);
+    await landMembership(
+        db, organizationId, identityId, 'revoked', 'member', EXPIRES_AT,
+    );
+    assertEquals(await judged(db, ticket), live);
+});
+
+Deno.test('two addresses under a person with no identity PII throw'
+    + ' at the verdict', async () => {
+    const db = await freshDb();
+    const identityId = await seedUnwrittenInvitee(
+        db, generateIdentifier(), 'ann@example.com', EXPIRES_AT,
+    );
+    const other = generateIdentifier();
+    await landMembership(
+        db, other, identityId, 'pending', 'member', EXPIRES_AT,
+    );
+    await landMemberPii(db, other, identityId, {
+        name: '', email: 'bo@example.com', phone: '', bio: '',
+    });
+    const ticket = await landedTicket(db, identityId);
+    const fault = await assertRejects(() => judged(db, ticket), Error);
+    assertStrictEquals(
+        fault.message,
+        'identity ' + identityId + ' holds member PII of two addresses',
+    );
+    assertStrictEquals(fault instanceof ValidationError, false);
+    for (const address of ['ann@example.com', 'bo@example.com']) {
+        assertStrictEquals(fault.message.includes(address), false);
+    }
 });
 
 Deno.test('a name never written is unknown', async () => {
@@ -319,6 +370,8 @@ Deno.test('a ticket for an identity with no live address is'
     await seedIdentityPii(
         db, undocumented, piiOf('slot@example.com'),
     );
+    // A person with no identity PII whose seats hold no
+    // address: here, no seat at all.
     const unaddressed = generateIdentifier();
     await seedIdentityDocument(db, unaddressed, 'person');
     const removed = await seededPerson(db);
@@ -330,8 +383,18 @@ Deno.test('a ticket for an identity with no live address is'
     ));
     const blank = generateIdentifier();
     await seedPersonIdentity(db, blank, piiOf(''));
+    // A person with no identity PII whose revoked seat's
+    // address the operator removed.
+    const seatOrganization = generateIdentifier();
+    const erased = await seedUnwrittenInvitee(
+        db, seatOrganization, 'erased@example.com', EXPIRES_AT,
+    );
+    await landMembership(
+        db, seatOrganization, erased, 'revoked', 'member', EXPIRES_AT,
+    );
+    await landMemberPiiRemoval(db, seatOrganization, erased);
     for (const identityId of [
-        service, undocumented, unaddressed, removed, blank,
+        service, undocumented, unaddressed, removed, blank, erased,
     ]) {
         const ticket = await landedTicket(db, identityId);
         assertEquals(

@@ -9,6 +9,7 @@ import {
     requestHandlerFor,
     type ApiRequestHandler,
 } from '../api/api.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { basicAuthorization } from '../api/authentication.ts';
 import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
@@ -36,7 +37,11 @@ import {
     type MailOutcome,
 } from '../api/mail.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
-import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
+import {
+    MEMBERSHIPS_PATH,
+    membershipOfHead,
+    organizationMembershipHeads,
+} from '../api/memberships.ts';
 import {
     membershipProfilePathOf,
     PII_DOCUMENT_NAME,
@@ -93,7 +98,12 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { sharedMockDb, testHashPassword } from './mock-seed.ts';
-import { acceptBodyWith } from './membership-fixtures.ts';
+import {
+    acceptBodyWith,
+    landMemberPii,
+    landMembership,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import {
     putOrganizationDocument,
     seedSeat,
@@ -102,8 +112,9 @@ import { organizationToken } from './token-fixtures.ts';
 
 // An invitation to an address. An organization admin names
 // an address and nothing else. Where no identity holds it,
-// one statement lands the identity, its address-only PII,
-// the pending membership, and a set-password ticket, under
+// one statement lands the identity, the pending membership,
+// the seat's member PII of the address, and a set-password
+// ticket, and no identity PII, under
 // the identity-creation hold; where one does, the
 // membership lands as before, with a ticket only when that
 // person has no password to sign in with. The mail goes
@@ -617,7 +628,7 @@ async () => {
     assertStrictEquals(message.to, NEW);
     const token = tokenOf(message);
     assert(linkOf(message).endsWith('&name'));
-    // The statement: the received request and five documents,
+    // The statement: the received request and four documents,
     // and after it the delivery event, alone.
     const rows = await landedBy(fx.db, answer);
     const deliveries = deliveriesPath(name);
@@ -628,8 +639,6 @@ async () => {
             name: 'pending' },
         { method: 'PUT', path: MEMBERSHIPS_PATH, name },
         { method: 'PUT', path: IDENTITIES, name: identityId },
-        { method: 'PUT', path: identityPrefixFor(identityId),
-            name: PII_DOCUMENT_NAME },
         { method: 'PUT', path: PASSWORD_TICKETS_PATH,
             name: ticketName },
         { method: 'PUT', path: membershipProfilePathOf(name),
@@ -648,9 +657,15 @@ async () => {
         ).response),
         { name: '', email: NEW, phone: '', bio: '' },
     );
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
     assertEquals(
-        bodyOf(rowAt(stated, identityPrefixFor(identityId)).response),
-        { name: '', email: NEW, phone: '', bio: '' },
+        await addressHolderOf(fx.db, NEW),
+        { id: identityId, source: 'member-pii' },
     );
     assertEquals(
         bodyOf(rowAt(stated, MEMBERSHIPS_PATH).response),
@@ -884,9 +899,10 @@ Deno.test('without a password it gets a ticket', async () => {
         assertStrictEquals(door.sender.messages.length, 1);
         const message = door.sender.messages[0]!;
         assertStrictEquals(message.to, email);
-        // The link asks for a name only of a person with none.
+        // Each holds identity PII, an empty name among them,
+        // so the link asks for no name.
         assertStrictEquals(
-            linkOf(message).endsWith('&name'), name === '', email,
+            linkOf(message).endsWith('&name'), false, email,
         );
         const tickets = await ticketsOf(fx.db);
         const rows = await landedBy(fx.db, answer);
@@ -1140,9 +1156,10 @@ Deno.test('the mail is sent after the statement commits, and the'
     // Reads outside any transaction: what is committed.
     const mail = mailOf({
         async postMailMessage(): Promise<MailOutcome> {
-            const [identityId] = await holdersOf(fx.db, NEW);
-            assert(identityId !== undefined, 'the identity landed');
-            const name = membershipNameOf(fx.organization, identityId);
+            const holder = await addressHolderOf(fx.db, NEW);
+            assert(holder !== undefined, 'the identity landed');
+            assertStrictEquals(holder.source, 'member-pii');
+            const name = membershipNameOf(fx.organization, holder.id);
             seen.push({
                 state: await invitationStateOf(fx.db, name),
                 tickets: (await ticketsOf(fx.db)).length,
@@ -1205,8 +1222,10 @@ Deno.test('a sender that throws is a 500 whose words reach no'
     }
     // The statement had committed: the invitation is pending,
     // its ticket rests, and no event says a mail went.
-    const [identityId] = await holdersOf(fx.db, NEW);
-    assert(identityId !== undefined);
+    const holder = await addressHolderOf(fx.db, NEW);
+    assert(holder !== undefined);
+    assertStrictEquals(holder.source, 'member-pii');
+    const identityId = holder.id;
     const name = membershipNameOf(fx.organization, identityId);
     assertStrictEquals(await invitationStateOf(fx.db, name), 'pending');
     assertStrictEquals((await ticketsOf(fx.db)).length, 1);
@@ -1603,6 +1622,123 @@ Deno.test('the 201 says the same of a new address as of a person'
     assertEquals(answers[0], answers[1]);
 });
 
+// An invitee's identity PII slot is their own first
+// statement's. A pending seat is no seat at the identity
+// fence, so the organization admin who invited them names an
+// identity outside the organization: neither a planted
+// address nor an empty one lands, nor does a removal, and
+// the address's holder stays the invitee by their seat's
+// member PII.
+Deno.test('an organization admin writes no identity PII for an'
+    + ' invitee', async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    const invited = await door.handle(
+        fx.db, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(invited.status, 201);
+    const { identity_id: invitee } =
+        await invited.json() as MembershipEntity;
+    await door.mail.supervisor.settled();
+    const planted = 'planted@example.com';
+    const path = IDENTITIES + invitee + '/pii';
+    const before = await ownerPairsOf(fx.db);
+    for (const email of [planted, '']) {
+        const answer = await door.handle(fx.db, apiRequest({
+            method: 'PUT',
+            path,
+            token: fx.token,
+            headers: { 'If-None-Match': '*' },
+            body: { name: 'Planted', email, phone: '', bio: '' },
+        }));
+        assertStrictEquals(answer.status, 403, email);
+        assertEquals(await answer.clone().json(), {
+            error: 'forbidden: PUT ' + path
+                + ' names an identity outside this organization',
+        }, email);
+        assertEquals(await landedBy(fx.db, answer), [], email);
+    }
+    const removal = await door.handle(fx.db, apiRequest({
+        method: 'DELETE', path, token: fx.token,
+    }));
+    assertStrictEquals(removal.status, 403);
+    assertEquals(await removal.clone().json(), {
+        error: 'forbidden: DELETE ' + path
+            + ' names an identity outside this organization',
+    });
+    assertEquals(await landedBy(fx.db, removal), []);
+    assertEquals(await ownerPairsOf(fx.db), before);
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(invitee), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
+    assertEquals(
+        await addressHolderOf(fx.db, NEW),
+        { id: invitee, source: 'member-pii' },
+    );
+    assertStrictEquals(await addressHolderOf(fx.db, planted), undefined);
+});
+
+// A person an invitation made holds no password and no
+// identity PII, so sign-in and forgot password, which read
+// live identity PII alone, find no account at the address.
+Deno.test('an invited person with no password is answered sign-in\'s'
+    + ' 401 and forgot password\'s 202 with no mail', async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    const ann = await personHolding(fx.db, 'Ann', ANN);
+    await withCredential(fx.db, ann, 'set');
+    const invited = await door.handle(
+        fx.db, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(invited.status, 201);
+    await invited.body?.cancel();
+    await door.mail.supervisor.settled();
+    const invitations = door.sender.messages.length;
+    assertStrictEquals(invitations, 1);
+    const signInAs = (email: string): Promise<Response> => door.handle(
+        fx.db,
+        authorizeWith(
+            basicAuthorization(email, PASSWORD),
+            { method: 'password', client_id: CLIENT, ...CHALLENGE },
+        ),
+    );
+    const { result: refusal } = await logged(
+        () => signInAs('nobody@example.com'),
+    );
+    const expected = await wholeAnswerOf(refusal, new Map());
+    assertStrictEquals(expected.status, 401);
+    assertStrictEquals(expected.body, '{"error":"invalid_grant"}');
+    const { result: signIn } = await logged(() => signInAs(NEW));
+    assertEquals(await wholeAnswerOf(signIn, new Map()), expected);
+    const forgot = (email: string): Promise<Response> => door.handle(
+        fx.db, apiRequest({
+            method: 'POST', path: FORGOT, body: { email },
+        }),
+    );
+    await logged(async () => {
+        const unmatched = await forgot(NEW);
+        assertStrictEquals(unmatched.status, 202);
+        await unmatched.body?.cancel();
+        await door.mail.supervisor.settled();
+    });
+    assertStrictEquals(door.sender.messages.length, invitations);
+    // The door is live: an account's address is mailed.
+    await logged(async () => {
+        const known = await forgot(ANN);
+        assertStrictEquals(known.status, 202);
+        await known.body?.cancel();
+        await door.mail.supervisor.settled();
+    });
+    assertEquals(
+        door.sender.messages.slice(invitations)
+            .map((message) => message.to),
+        [ANN],
+    );
+});
+
 // The race the creation hold decides, ordered by the test:
 // another organization's whole invitation lands after this
 // one has read that no identity holds the address and
@@ -1629,7 +1765,10 @@ Deno.test('an invitation whose address gains an identity between'
     const won = await winner.json() as MembershipEntity;
     const lost = await loser.json() as MembershipEntity;
     assertStrictEquals(lost.identity_id, won.identity_id);
-    assertEquals(await holdersOf(fx.db, NEW), [won.identity_id]);
+    assertEquals(
+        await addressHolderOf(fx.db, NEW),
+        { id: won.identity_id, source: 'member-pii' },
+    );
     // The loser lands its own membership, its seat's member
     // PII, and a ticket of its own, and no identity.
     assertEquals(placesOf(await landedBy(fx.db, loser)), placesOf([
@@ -1654,6 +1793,173 @@ Deno.test('an invitation whose address gains an identity between'
         admitsLeft(door.mail, fx.organization, NEW),
         INVITATION_MAIL_LIMIT - 1,
     );
+});
+
+// The race of the same hold against a person with no
+// identity PII: another organization's seat comes to hold the
+// address after this invitation has read that no one does and
+// before it takes the hold. Under the hold it reads again by
+// member PII too, and attaches.
+Deno.test('an invitation whose address gains a holder with no'
+    + ' identity PII between its read and its hold attaches to them',
+async () => {
+    const fx = await world();
+    const other = (await placeIn(fx.db)).organization;
+    const door = mailHandler(alwaysSent);
+    let seeded: Id | undefined;
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
+        seeded = await seedUnwrittenInvitee(fx.db, other, NEW, AT);
+    }]);
+    const answer = await door.handle(
+        raced, invitationRequest(fx, NEW, AT),
+    );
+    assertStrictEquals(answer.status, 201);
+    assert(seeded !== undefined);
+    const membership = await answer.json() as MembershipEntity;
+    assertStrictEquals(membership.identity_id, seeded);
+    assertEquals(
+        (await organizationMembershipHeads(
+            fx.db, fx.organization, { kind: 'every' },
+        ))
+            .map((head) => membershipOfHead(head).identity_id)
+            .filter((identityId) => identityId !== ADMIN),
+        [seeded],
+    );
+    assertEquals(await holdersOf(fx.db, NEW), []);
+});
+
+// One person with no identity PII whose two seats hold two
+// addresses is the store's fault: an invitation of either is a
+// 500 that lands and sends nothing, and one of an address that
+// names neither is answered as if the fault were not there.
+Deno.test('an invitation of an address two seats of one person'
+    + ' disagree on is a 500 that lands and sends nothing', async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    const first = 'first@example.com';
+    const second = 'second@example.com';
+    const third = 'third@example.com';
+    const faulted = await seedUnwrittenInvitee(
+        fx.db, (await placeIn(fx.db)).organization, first, AT,
+    );
+    const elsewhere = (await placeIn(fx.db)).organization;
+    await landMembership(
+        fx.db, elsewhere, faulted, 'pending', 'member', AT,
+    );
+    await landMemberPii(fx.db, elsewhere, faulted, {
+        name: '', email: second, phone: '', bio: '',
+    });
+    const fault = 'identity ' + faulted
+        + ' holds member PII of two addresses';
+    for (const email of [first, second]) {
+        const before = await ownerPairsOf(fx.db);
+        const { result: answer, lines } = await logged(
+            () => door.handle(fx.db, invitationRequest(fx, email, AT)),
+        );
+        assertStrictEquals(answer.status, 500, email);
+        assertEquals(await answer.json(), { error: 'internal error' });
+        assertStrictEquals(lines.length, 1, email);
+        const [label, , failure] = lines[0]!;
+        assertStrictEquals(label, 'request failed');
+        assert(failure instanceof Error);
+        assertStrictEquals(failure.message, fault);
+        const texts = textsOf(lines);
+        for (const address of [first, second]) {
+            assert(
+                !texts.some((text) => text.includes(address)),
+                'a log line holds an address',
+            );
+        }
+        assertEquals(await ownerPairsOf(fx.db), before, email);
+        await door.mail.supervisor.settled();
+        assertEquals(door.sender.messages, [], email);
+    }
+    const { result: answer, lines } = await logged(
+        () => door.handle(fx.db, invitationRequest(fx, third, AT)),
+    );
+    assertStrictEquals(answer.status, 201);
+    const membership = await answer.clone().json() as MembershipEntity;
+    assert(membership.identity_id !== faulted, 'the faulted person');
+    assertStrictEquals(
+        (await landedBy(fx.db, answer))
+            .filter((row) => row.path === IDENTITIES).length,
+        1,
+    );
+    assertEquals(lines, []);
+    await door.mail.supervisor.settled();
+    assertEquals(
+        door.sender.messages.map((message) => message.to), [third],
+    );
+});
+
+// A second organization invites a person with no identity
+// PII, typed in another case: it attaches to the identity the
+// first one's seat holds, mints none, and the link asks for a
+// name. Revoked and invited again, it is the same identity.
+Deno.test('an invitation finds a person with no identity PII by'
+    + ' another organization\'s seat, in any case', async () => {
+    const fx = await world();
+    const other = (await placeIn(fx.db)).organization;
+    const door = mailHandler(alwaysSent);
+    const seeded = await seedUnwrittenInvitee(fx.db, other, NEW, AT);
+    const answer = await door.handle(
+        fx.db, invitationRequest(fx, NEW.toUpperCase(), stampOf(1)),
+    );
+    assertStrictEquals(answer.status, 201);
+    const membership = await answer.clone().json() as MembershipEntity;
+    assertStrictEquals(membership.identity_id, seeded);
+    const rows = await landedBy(fx.db, answer);
+    assertEquals(rows.filter((row) => row.path === IDENTITIES), []);
+    assertEquals(
+        rows.filter((row) => row.path === identityPrefixFor(seeded)),
+        [],
+    );
+    await door.mail.supervisor.settled();
+    assertStrictEquals(door.sender.messages.length, 1);
+    const message = door.sender.messages[0]!;
+    assertStrictEquals(message.to, NEW);
+    assert(linkOf(message).endsWith('&name'), 'the link asks a name');
+    await revoked(fx, fx, membership.id, stampOf(2));
+    const again = await door.handle(
+        fx.db, invitationRequest(fx, NEW, stampOf(3)),
+    );
+    assertStrictEquals(again.status, 201);
+    const reinvited = await again.json() as MembershipEntity;
+    assertStrictEquals(reinvited.identity_id, seeded);
+});
+
+// K2: a person who erased their identity PII is never found
+// by a seat's member PII. Invited again at their old address,
+// the address is a new person's, and the erased account's
+// password signs no one in.
+Deno.test('an erased person invited again at their old address is a'
+    + ' new person', async () => {
+    const fx = await world();
+    const other = (await placeIn(fx.db)).organization;
+    const door = mailHandler(alwaysSent);
+    const ann = await personHolding(fx.db, 'Ann', ANN);
+    await withCredential(fx.db, ann, 'set');
+    await landMembership(fx.db, other, ann, 'accepted', 'member', AT);
+    await landMemberPii(fx.db, other, ann, {
+        name: 'Ann', email: ANN, phone: '', bio: '',
+    });
+    await removedPii(fx.db, ann);
+    const answer = await door.handle(
+        fx.db, invitationRequest(fx, ANN, AT),
+    );
+    assertStrictEquals(answer.status, 201);
+    const membership = await answer.json() as MembershipEntity;
+    assertMatch(membership.identity_id, IDENTIFIER);
+    assert(membership.identity_id !== ann, 'the erased account');
+    const { result: signIn } = await logged(() => door.handle(
+        fx.db,
+        authorizeWith(
+            basicAuthorization(ANN, 'an old password'),
+            { method: 'password', client_id: CLIENT, ...CHALLENGE },
+        ),
+    ));
+    assertStrictEquals(signIn.status, 401);
+    assertStrictEquals(await signIn.text(), '{"error":"invalid_grant"}');
 });
 
 Deno.test('an address that changes hands under three attempts is'
@@ -1792,7 +2098,7 @@ Deno.test('a statement the ledger refuses lands no part of it and'
     assertEquals(await answer.json(), {
         error: 'the invitation contended; retry',
     });
-    assertEquals(await holdersOf(fx.db, NEW), []);
+    assertStrictEquals(await addressHolderOf(fx.db, NEW), undefined);
     assertEquals(await ticketsOf(fx.db), []);
     await door.mail.supervisor.settled();
     assertEquals(door.sender.messages, []);
@@ -1802,8 +2108,12 @@ Deno.test('a statement the ledger refuses lands no part of it and'
         fx.db, invitationRequest(fx, NEW, AT),
     );
     assertStrictEquals(again.status, 201);
-    await again.body?.cancel();
-    assertStrictEquals((await holdersOf(fx.db, NEW)).length, 1);
+    const { identity_id: identityId } =
+        await again.json() as MembershipEntity;
+    assertEquals(
+        await addressHolderOf(fx.db, NEW),
+        { id: identityId, source: 'member-pii' },
+    );
 });
 
 // The seed's one pending invitation lands through a door of
