@@ -4106,10 +4106,10 @@ browser, and Postgres loops, test first, commit before any
   backend records that statement's payload among a test's bells, so a
   ticket path's bells are that payload and then the delivery event's
   ring (Decisions).
-- **A Resend's ticket** rides only where the invitee holds no password
-  credential of any status (`latestPasswordCredential(heads) ===
-  null`); every other invitee is mailed the notice (Decisions). No
-  task mints a ticket for a person and mails it to an address that
+- **A ticket's address.** No door moves an identity PII address
+  (`ADDRESS_FROZEN`, `api/routes.ts`), so a live identity PII holds
+  the address its holder was found by, which is the seat's. No task
+  mints a ticket for a person and mails it to an address that
   person's sign-in does not hold or its redemption will not give them.
 - **The past-door invitee.** Until Task 42 the door makes no person
   without identity PII, so Tasks 37–41 make one with
@@ -4197,10 +4197,10 @@ Each choice "Left to the builder" that stage 3 needs, made once.
 | How a first password lands | `formStateWrite` of the same `grantWrite`, then `landHoldingAddress(backed, address.email, identityId, formed)`; `'diverged'`, `stale`, and `refused` start the next attempt; three attempts, then 409 `set-password contended`, as today. A person who holds identity PII lands by `runStateWrite` as today, outside the hold | 40 |
 | Resend's store-fault check | after the 412, before the credential read and the cap, so a fault spends nothing; words `'a pending invitation holds no pending-era member PII: ' + name`; the pending-era document is a PUT whose `name`, `phone`, and `bio` are `''` and whose `email` is not | 37 |
 | Resend's name hint | `latestPasswordCredential(heads) === null` on the one credential read that also decides the ticket (design L2) | 37 |
-| Resend's ticket | rides only where the invitee holds no password credential of any status, the value that is also the name hint; every other invitee is mailed the notice, and one whose password is revoked recovers by forgot password, which mails their identity PII's address. Amended after Task 37 was built, on a security finding against its commit: minted wherever no live password stood (`holdsLivePassword`) and mailed to the seat's address, a ticket could reach an address its person had left, where they had set a password, moved their identity PII, and revoked that password, and the verdict would answer it live. A person with no password credential has never signed in, so has never moved their address. The design's L2 is corrected to it. The invitation's own statement keeps `holdsLivePassword`: it mails the address by which it found its holder | 37 |
+| Resend's ticket | rides where the invitee holds no live password (`holdsLivePassword`), as the invitation's does and as the design's L2 says. A stricter rule, a ticket only where no password credential of any status stands, was built on a finding that a ticket could reach an address its person had left, and withdrawn: no door moves an identity PII address (`ADDRESS_FROZEN`), so the seat's address is the live identity PII's; a tombstone's ticket is refused at the verdict; and a guard against a state no door makes would have split one question into two rules | 37 |
 | The bells a Resend test reads | raw: the memory backend records a statement of `EVENT_FOR_NOBODY` as that event's payload, so a ticket path's bells are `[nobody, ring]`, the notice path's `[ring]`, and a throwing sender's `[nobody]`, as `tests/operation-bell.test.ts` asserts `[NOBODY]`; the hub delivers that event to no stream. Amended after Task 38's brief, which said `[ring]` and `[]`; no filter and no stream pin | 38 |
 | Resend's ticket context | a `SiblingContext` of the received pair's `operationId`, `requestId`, `requesterIdentityId`, and `requestAt`, with `event: EVENT_FOR_NOBODY` | 38 |
-| A Resend ticket's charge | ringing nobody, the ticket's statement is charged to its actor's sign-ins (`accountsOf`: a person's statement that rings no organization), no longer to the organization and the actor's writes; `happensOnce` never refuses it, so no answer changes. The move is bounded by the invitation mail caps (`ORGANIZATION_MAIL_LIMIT` 50 a day, 20 for a young organization; `RESEND_MAIL_LIMIT` 3 an hour for one invitation) against `SMALL_WRITE_BUDGET`'s 10,000 rows, and `accountsOf` keeps its one rule | 38 |
+| A Resend ticket's charge | ringing nobody, the ticket's statement is charged to its actor's sign-ins (`accountsOf`: a person's statement that rings no organization), no longer to the organization and the actor's writes; `happensOnce` never refuses it, so no Resend's answer changes; the row is still charged, so the count it reaches can refuse the actor's later statement, as it could refuse their later write before, and TODO.md's "Invitation timing" names that (Task 48). The move is bounded by the invitation mail caps (`ORGANIZATION_MAIL_LIMIT` 50 a day, 20 for a young organization; `RESEND_MAIL_LIMIT` 3 an hour for one invitation) against `SMALL_WRITE_BUDGET`'s 10,000 rows, and `accountsOf` keeps its one rule | 38 |
 | A person with no identity PII in a test | `seedUnwrittenInvitee(db, organizationId, email, at): Promise<Id>` in `tests/membership-fixtures.ts` | 37 |
 | The link of such a person in a memory test | the link a Resend mails them through the door (`tests/api-set-password.test.ts`'s `unwrittenWorld`); in `tests/pg-races.test.ts` a ticket landed past the doors (`unwrittenWithLink`), since a Resend there needs a second token shape for nothing the pin decides | 40 |
 | The first password's Postgres pins | no fifth copy of `racedUnderPause`'s probe loop: the hold's wait against a holder is already pinned by 'a sign-up and a set-password link for one person' (`racedUnderHolder`, `raced.blocked`), which Task 42 turns onto the first password; Task 40 adds the read-again pin by `pausedBeforeTransaction` and the read committed pin by `onceAfter`, both standing seams | 40, 42 |
@@ -4316,14 +4316,11 @@ organization admin that a person erased their account (K1).
   PII by `pendingEraAddressOf(head: VisiblePair | null): string |
   undefined`, a function beside it, the `email` of a PUT whose `name`,
   `phone`, and `bio` are `''` and whose `email` is not; `undefined`
-  throws the fault's Error. Then one `deriveCredentialHeadsFor`: one
-  value, `latestPasswordCredential(heads) === null`, says both that a
-  ticket rides and that the link carries the name hint (Decisions,
-  "Resend's ticket"; as first written this step minted by
-  `!holdsLivePassword(heads)`, which the commit "Mint a Resend ticket
-  only before a first password" corrects). The cap, the ticket, and
+  throws the fault's Error. Then one `deriveCredentialHeadsFor`:
+  `ticketRides = !holdsLivePassword(heads)`, `nameBlank =
+  latestPasswordCredential(heads) === null`. The cap, the ticket, and
   the send follow as today, `deliverInvitation(db, mail, email,
-  ticket, …)` with that value. Delete the identity PII read and
+  ticket, nameBlank, …)`. Delete the identity PII read and
   `RESEND_NO_ADDRESS`; drop the imports `deno check` names unused.
   Rewrite the function's comment: the seat's member PII is read first
   and the head after it, and the seat is judged on the later read
@@ -5298,11 +5295,7 @@ numbers are this plan's commit's; find each by its words.
   mails the seat's member PII address, reads no identity PII, and
   rings once, with its delivery event: the ticket's statement rings
   nobody. "a new ticket where the person still holds no live password,
-  else the notice" becomes: a new ticket, and the set-password link
-  with its name hint, only where the invitee holds no password
-  credential of any status, else the notice; one whose password is
-  revoked recovers by forgot password, which mails their own address,
-  since the seat's address may be one they have left. The 409 row:
+  else the notice" stands. The 409 row:
   "the invitation is not pending, or has expired by the request's
   moment". The 500 row adds "a pending invitation
   whose member PII is not the pending-era document, the store's
@@ -5351,9 +5344,7 @@ Weight: mechanical.
   seat's member PII's; the seat's document is read before the head;
   no identity PII is read; the ticket's statement rings nobody, so
   every Resend rings once. "holds no live password, else the notice"
-  (`:1253-1256`) becomes: a ticket rides only where the invitee holds
-  no password credential of any status, else the notice, so no ticket
-  is mailed to an address its person has left.
+  (`:1253-1256`) stands.
 - [ ] **Step 3:** The address gates (`:1270-1302`): "the identity PII
   entity, which the PII PUT and the invitation's new person both form"
   becomes "which the PII PUT, the first password, and sign-up form";
@@ -5451,9 +5442,16 @@ Weight: mechanical. Ranks stand unless a step says otherwise.
 - [ ] **Step 5: Correct** "Invitation timing" (`:1769-1777`): two more
   rows than one to a known person, the identity and the ticket; and
   Resend lands one statement more, its ticket's, where the invitee
-  holds no password credential (L2); and the holder's second source runs
+  holds no live password (L2); and the holder's second source runs
   only where no live identity PII holds the address, so such an
-  invitation also reads more than one to an account.
+  invitation also reads more than one to an account. And it names
+  the write budget: a ticket is one row more against a count that
+  refuses, the actor's writes for an invitation and the actor's
+  sign-ins for a Resend (`accountsOf`, `api/write-budget.ts`), so an
+  organization admin who brings that count to one row below
+  `SMALL_WRITE_BUDGET` reads, from a later 429, whether a ticket
+  rode. The oracle gains: an invitation and a Resend charge the same
+  rows whether or not a ticket rides. Its `Rank:` stands.
 - [ ] **Step 6: Correct** "A person's stored PII holds an `id` from one
   door and none from two" (`:1842-1862`): the two doors that store the
   four keys are the first password and sign-up, both by
