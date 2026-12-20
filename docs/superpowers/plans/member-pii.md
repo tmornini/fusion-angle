@@ -2515,7 +2515,7 @@ Each choice "Left to the builder" that stage 2 needs, made once.
 | What the search reads | `pii.name` and `pii.email` alone, from Task 25; phone and bio are read, not searched (design) | 25 |
 | The join's Postgres seam | a new seam, `pausedAfterRosterHeadsRead(inner, organization)`, in `tests/pg-races.test.ts` beside `pausedAfterRosterRead`, with the client name `PAUSED_READ`. It pauses after the first `getCollectionHeadPairsContaining(MEMBERSHIPS_PATH, contains)` in a transaction whose `contains['organization_id']` is `organization`: the roster GET's `organizationMembershipHeads` read (`api/memberships.ts:353-364`). `pausedAfterRosterRead` stays exactly as it is: it wraps only `getCollectionHeadPairsBatch`, the flow write law's roster read (`api/routes.ts:1403-1409`), which the roster GET never sends, and flow writes also read seats by `getCollectionHeadPairsContaining` (`api/write-budget.ts:172`), so widening it would move the flow races' pause | 25 |
 | The inviter read's Postgres seam | `pausedAfterSeatRead(inner, inviterSeat, 'transaction')` as it stands: the inviter read runs in a `readTransaction`, which is the backend's `transaction('readonly')` (`api/db-backed.ts:109-116`) | 29 |
-| An inviter other than the fixture's organization admin in `tests/pg-races.test.ts` | `invitationFrom(organization, inviter, email)`, which `invitationTo` calls with Tony's id; no default parameter | 29 |
+| An inviter other than the fixture's organization admin in `tests/pg-races.test.ts` | `invitationFrom(organization, inviter, email)`, which `invitationTo` calls with Tony's id; no default parameter. It signs the POST with `claimToken({ sub: inviter, organization, organizations: [organization], roles: ['admin:' + organization] })`, since `organizationToken` mints `admin:` for Tony alone | 29 |
 | The accept's details in a test | `acceptBodyWith(at, pii)` in `tests/membership-fixtures.ts`; `acceptBodyOf(at)` calls it with `ACCEPT_PII` | 25 |
 | A seeded human in the memory fixtures | `seedHumanMember` (`tests/member-fixtures.ts:274-315`) lands the seat's member PII with the four keys it lands in identity PII, as the mock seed lands one for every seated person; `seedSeat` stays as it is, and so do the tests that rely on a seat with no document | 25 |
 | The detail's latch | `HumanMemberDetail` gains `piiLatch: Latch`, read by a private `getSeatMemberPii`, the twin of `getMembershipProfile`: 404 or 410 is `{ pii: { present: false }, latch: 'creates' }` | 26 |
@@ -2527,7 +2527,7 @@ Each choice "Left to the builder" that stage 2 needs, made once.
 | A member with no member PII in the presenter fixtures | `makeHumanMemberWithoutPii(id: string): HumanMember` in `tests/member-fixtures.ts`, replacing `makeRefusedHumanMember`: `{ present: true, ...humanDetail() }` for its profile, `{ present: false }` for its member PII, and `seatedMembership(id, 'person')` for its membership, which joins no `pii` and no `invitee_*` key | 27 |
 | The invitations list's address | `sentViewOf` sets `inviteeEmail` where the row carries `pii` and its `email` is not `''`, as the join's absence is the address's | 27 |
 | The G46 page wait | each load waits on the read that names its people: `/api/identities/<Tony>/pii` on the Identities loads, the roster's `/api/organizations/<Stark>/memberships/` on the rest | 27 |
-| Helpers with no caller after Task 28 | `seatedIdentityPiiHistories` is deleted; `identityPiiHistories` and `identityPiiFromHistories` lose `export` (`deriveIdentityPiiOf` still calls both); `joinedOf` in `api/membership-search.ts` goes in Task 25 if nothing reads it | 25, 28 |
+| Helpers with no caller after Task 28 | `seatedIdentityPiiHistories` is deleted; `identityPiiHistories` and `identityPiiFromHistories` lose `export` (`deriveIdentityPiiOf` still calls both); `joinedOf` in `api/membership-search.ts` goes in Task 25, since only the two lines Step 5 replaces read it | 25, 28 |
 | The inviter read's 404 and 410 words | below, Task 29, Step 4: the 410 too, since an organization admin's DELETE on the organization's door also removes an inviter's details (B1) | 29 |
 | The walk's case numbers | G52 to G56, after G51 (`TEST-PLAN.md:7490`): the design numbers them "after the sibling's G50", and G51 exists. "A plain member reads a co-member's phone and bio" amends G50, whose PASS line it reverses, rather than repeating its steps | 33 |
 
@@ -2559,7 +2559,8 @@ Weight: mechanical. A rename only; no line changes meaning.
   `tests/member-pii-body.test.ts:102-110` are the member PII
   validator's label and stay.
 - [ ] **Step 2: Rename** each of the 24 with no other change. `git grep
-  -nwE 'IdentityPii|getIdentityPii'` answers 0 before it.
+  -nwE 'IdentityPii|getIdentityPii' -- client shared web-app` answers 0
+  before it.
 - [ ] **Step 3: Verify.** The same Step 1 command answers 0; `git grep
   -nwE 'IdentityPii|getIdentityPii' -- client shared web-app | wc -l`
   answers 24. Run `adapters-identities`, `presenter-identity-detail`,
@@ -2702,7 +2703,8 @@ and two server readers move to it.
   - `membershipSearchFields` replaces its two `joinedOf(body,
     'invitee_…')` lines with the joined `pii`'s `name` and `email`
     where `'pii' in body`, in a `memberPiiFieldsOf(body)` beside
-    `profileFieldsOf`. Delete `joinedOf` if nothing reads it.
+    `profileFieldsOf`. Delete `joinedOf` (`:120-125`): only those two
+    lines read it, and `noUnusedLocals` refuses it left behind.
 - [ ] **Step 6: Flip what reads the join.** Each test below states
   after what the join serves; the three identity PII keys stay in each
   expectation until Task 28.
@@ -2760,7 +2762,12 @@ and two server readers move to it.
     `landMemberPii(db, ORGANIZATION, id, { name: personName, email:
     <the same address>, phone: '', bio: '' })` (`:808-814` and
     `:842-847` give the name and address; the second test's id is
-    `member`). The expectations stay as they are.
+    `member`). The expectations stay as they are. The comment above
+    `:800` (`:798-799`), "The join's names ride the body-indexed seat
+    read and the PII histories on each store.", is false once the join
+    names by member PII: reword it to "The join's names ride the
+    body-indexed seat read and each seat's member PII head on each
+    store."
   - The completeness check. Every other test that reads the join's
     names or searches it seats its people by `seedHumanMember`, whose
     document the first bullet lands, or by the mock seed, which lands
@@ -2911,7 +2918,8 @@ its identity PII reads until Task 27.
   `tests/adapters-invitations.test.ts`,
   `tests/browser/member-address.test.ts`,
   `tests/browser/member-save-conflict.test.ts`,
-  `tests/browser/membership-profile.test.ts`
+  `tests/browser/membership-profile.test.ts`,
+  `tests/browser/removed-pii.test.ts`
 
 **Interfaces:**
 - Consumes: Task 24's `IdentityPii`, `getIdentityPii`; Task 25's
@@ -2977,8 +2985,15 @@ its identity PII reads until Task 27.
     `type="email"`, and `value="` + `ESCAPED_ADDRESS` + `"`;
     `MARKUP_ADDRESS` nowhere in the output; and no read-only Email
     text. The `'reading'` leg stands as it is.
-- [ ] **Step 3: Run** the four files. Expect red: no `piiLatch`, no
-  `reduceMemberPiiSave`, no Email input.
+- [ ] **Step 3: Run** the four files. Expect red: no `piiLatch` and
+  no Email input, in the files that load.
+  `tests/members-detail-reduce.test.ts` imports `reduceMemberPiiSave`
+  before `member-panel.ts` exports it, and the edit loop runs
+  `--no-check`, so that file's first red is the load failure, "The
+  requested module '…/member-panel.ts' does not provide an export
+  named 'reduceMemberPiiSave'", and none of its tests reports a name.
+  That failure is the expected red for the file; its named reds
+  (`piiLatch`, `reduceMemberPiiSave`) come after Step 4.
 - [ ] **Step 4: Implement.**
   - `shared/types.ts`: `MemberPii` with a comment in the voice of
     `MembershipProfile`'s; `HumanMember` holds it; its comment on
@@ -3007,9 +3022,11 @@ its identity PII reads until Task 27.
     HumanMemberDraft`; `CONTACT_FIELDS` is `['name', 'email', 'phone',
     'bio']`; `changedFields` reads `present`.
   - `member-panel.ts`: `HumanState`'s two arms carry `piiLatch`;
-    `reduceSave` copies it; `reduceMemberPiiSave` beside
-    `reduceProfileSave`; `saveHumanMember` takes `name, email, phone,
-    bio` from the patch, and where `changed.contact` is not empty sends
+    `beginEdit` (`:630`), which builds the editing arm from
+    `profileLatch` (`:639`), carries `piiLatch` too; `reduceSave`
+    copies it; `reduceMemberPiiSave` beside `reduceProfileSave`;
+    `saveHumanMember` takes `name, email, phone, bio` from the patch,
+    and where `changed.contact` is not empty sends
     `putMemberPii(ctx, memberId, { latch: s.piiLatch, body: { name,
     email, phone, bio } })` and holds its answer by
     `reduceMemberPiiSave` while `pageContainer === container`, as the
@@ -3069,13 +3086,31 @@ its identity PII reads until Task 27.
     (`kind` and `variant: 'human'`) and every `{ member, profileLatch
     }` read gains `piiLatch: 'creates'`, in the tests at `:77`, `:98`,
     `:118`, `:165`, `:195`, `:261`, `:422`, `:437`, `:452`, and `:515`.
+  - `tests/adapters-members.test.ts`'s `sentPiiOf` (`:530-539`) matches
+    `/identities/<id>/pii`, a path no save sends after Step 4, so its
+    two callers (`:558`, in the `:541` test, and `:585`, in the `:565`
+    test) would find no PUT and fail their `assert`. It matches the
+    seat's door instead:
+    `r.path.endsWith('/' + membershipResource(id) + '/pii')`
+    (`membershipResource`, `:80`).
   - The imports that lose their last reader (`noUnusedLocals` is on):
     `IdentityPiiEntity` in `tests/member-fixtures.ts:11`,
     `tests/members-detail-reduce.test.ts:29`,
     `tests/command-palette-search.test.ts:18`,
     `tests/adapters-members-union.test.ts:46`, and
     `tests/presenter-member-detail.test.ts:10`; and `responseMessage`
-    in `tests/adapters-members-union.test.ts:88`.
+    in `tests/adapters-members-union.test.ts:88`; and
+    `deleteIdentityPii` in `tests/adapters-members.test.ts:46`: its
+    one reader there is `:575`, in the `:565` test Step 1 rewrites to
+    `landMemberPiiRemoval`. The `:400` test that Step 6 names above
+    is in `tests/adapters-members-union.test.ts`, whose own
+    `deleteIdentityPii` import (`:85`) keeps that reader.
+  - The comment at `tests/presenter-member-detail.test.ts:430-431`,
+    "The address is frozen at the PII PUT: both modes show it as
+    escaped text, and no control carries it.", is false once the
+    editing leg is gone from the loop: reword it to say that the
+    reading mode shows the address as escaped text, and the Edit
+    form's Email input holds it escaped in `value`.
 
   Then run `deno check --frozen api client shared server tests
   web-app` and fix what it lists; a site in a file this task does not
@@ -3095,7 +3130,19 @@ its identity PII reads until Task 27.
     /identities/<Lisa>/invitations/<seat>/pii` (204), then the Edit
     form's four fields are empty, a name and an address typed and saved
     answer 201, and the panel's `h2` reads that name. `:248` 'a person
-    on their own detail page sees their address as text' stands.
+    on their own detail page sees their address as text' flips its
+    editing leg, since the Edit form's Email is an input (Decisions)
+    and Tony Stark, an organization admin, edits himself: after
+    `beginEdit(page)`, in place of `assertReadOnlyAddress`, it asserts
+    `document.querySelector('#member-email').value` is `ADMIN_EMAIL`
+    (`page.evaluate<string>`, `assertStrictEquals`). Its reading leg,
+    before `beginEdit`, stands. The test becomes 'a person on their own
+    detail page sees their address as text, and an input holding it
+    when editing', and the file's header comment (`:8-10`) is reworded
+    to say what is true: the detail page shows the address as text
+    while reading, and the Edit form's Email is an input holding it,
+    which a save sends with the other three fields to the seat's
+    member PII.
   - `tests/browser/member-save-conflict.test.ts:604` 'Cancel after a
     refused contact hop shows the stored phone, and the next save
     lands': `piiPath` (`:613`) is the seat's member PII on the
@@ -3106,9 +3153,31 @@ its identity PII reads until Task 27.
     `:374` 'a retry after a lost contact hop saves the member' holds and
     fails the member PII PUT (`isPiiPut`, `:334-337`, matches
     `/invitations/` and `/pii`) and reads the stored phone from the
-    seat's member PII.
+    seat's member PII. Both tests hold by URL pattern
+    (`withHeldRequests(page, urlPattern, holds, fn)`,
+    `tests/browser/fixtures.ts:1465`), which pauses only the requests
+    its pattern matches, and both patterns are `'*/identities/*'`, a
+    path the member PII PUT no longer takes. So the `:385-386` hold
+    becomes `'*/invitations/*'`: with the old pattern `hold.next()`
+    waits on a request that is never paused and times out. The
+    `:91-92` hold becomes `'*/api/*'`, with `isPiiPut` as it stands:
+    it sees both doors, the seat's and the identity's, so its count of
+    0 can fail; with the old pattern the count is 0 whatever the page
+    sends, and the test passes vacuously.
+  - `tests/browser/removed-pii.test.ts:90` 'no page load asks for PII
+    that was removed (G46)': Step 4 makes `getHumanMember` read the
+    seat's member PII, which the erase of Jessica Park's identity PII
+    leaves (5b), so the `members?id=<Jessica Park>` load's panel
+    probably no longer reads 'Member without PII' at this commit, and
+    Step 8's run of this file would show it. The implementer first runs
+    the file, by the browser loop, once Step 4 is in, reports what the
+    `#member-panel h2` leg shows, and then flips that leg's `says` to
+    what the page now reads. The expected reading is 'Jessica Park'.
+    The Identities panel's leg ('Identity without PII'), each `Load`'s
+    wait, and `:131`'s `HELD` count stay for Task 27.
 - [ ] **Step 8: Run** every file Steps 1–7 name, the browser files by
-  the browser loop. Expect green.
+  the browser loop (`member-address`, `member-save-conflict`,
+  `membership-profile`, and `removed-pii`). Expect green.
 - [ ] **Step 9: Commit**, subject "Edit a member's details on their
   seat". Then `./bin/test validate --syntax` and `./bin/test`; amend
   until green.
@@ -3125,7 +3194,7 @@ request. Closes two TODO.md entries.
 - Modify: `client/members.ts:112-184` (`buildHumanMemberMap`,
   `getSeatedHumanMembers`, `getHumanMemberMap`)
 - Modify: `client/members-union.ts:20`, `:40-78`, `:130-185`
-- Modify: `client/invitations.ts:96`, `:115-135`
+- Modify: `client/invitations.ts:83-88`, `:96`, `:115-135`
 - Modify: `TODO.md:1270-1291`, `:3825-3832`
 - Create: `tests/browser/member-pii-readers.test.ts`
 - Modify: `tests/browser/removed-pii.test.ts`
@@ -3156,12 +3225,15 @@ request. Closes two TODO.md entries.
   `tests/browser/removed-pii.test.ts`. `:90` 'no page load asks for
   PII that was removed (G46)': each `Load` names the read it waits on
   (Decisions); the Members panel on Jessica Park reads 'Jessica Park',
-  her member PII's name, which the erase leaves (5b); the Identities
-  panel still reads 'Identity without PII'. `:131` 'the palette asks
+  her member PII's name, which the erase leaves (5b), as Task 26's
+  Step 7 already flipped it; the Identities panel still reads
+  'Identity without PII'. `:131` 'the palette asks
   for no PII that was removed (G46)': `sentTo(requests.sent,
   HELD).length` is 0, beside `REMOVED`'s 0.
-- [ ] **Step 3: Run** both by the browser loop. Expect red: the map
-  reads each seat's identity PII.
+- [ ] **Step 3: Run** both by the browser loop. Expect red: `:131`'s
+  `HELD` count, since the map reads each seat's identity PII, and
+  each `Load`'s new wait. `:90`'s Members panel leg is already green
+  from Task 26, so it is no part of this red.
 - [ ] **Step 4: Implement.**
   - `buildHumanMemberMap` builds each member's `MemberPii` from the
     row's `pii` (`{ present: true, ...pii }`, or `{ present: false }`
@@ -3175,7 +3247,12 @@ request. Closes two TODO.md entries.
     `memberPiiName(member.pii())`, its roster branch gone;
     `humanMemberEmail` reads `member.pii()` alone: present where
     `present` and the address is not `''`.
-  - `sentViewOf` reads `row.pii` per Decisions.
+  - `sentViewOf` reads `row.pii` per Decisions. The comment above
+    `SentInvitation` (`client/invitations.ts:83-88`), "The invitee's
+    address is joined from live PII when the slot holds one; erasure
+    omits it.", is false once the row's `pii` carries it: reword it to
+    "The invitee's address is joined from the seat's member PII when
+    the seat holds one; a removed member PII omits it."
 - [ ] **Step 5: Flip the memory tests.**
   - `tests/adapters-members-union.test.ts`: `:210` and `:228` name
     'Sarah Test' through the join (her seat's member PII by
@@ -3201,6 +3278,11 @@ request. Closes two TODO.md entries.
     'u1@example.com' }`, and `makeHumanMemberWithoutPii('hw_9')` and
     `makeUnaddressedHumanMember('hw_8', 'Ann Lee')` read `{ present:
     false }`.
+  - The comment at `tests/member-fixtures.ts:50-54`, "The display name
+    lives with the kind — ai_members.name, identity_pii.name.", is
+    false once a human is named by the roster's member PII: reword it
+    to "The display name lives with the kind — ai_members.name, or the
+    seat's member PII name."
   - The fixtures (`tests/member-fixtures.ts:124-158`):
     `makeRefusedHumanMember` becomes `makeHumanMemberWithoutPii(id:
     string): HumanMember` (Decisions), a member with no member PII:
@@ -3331,7 +3413,8 @@ Weight: mechanical. The contract: nothing reads the three keys.
 
   lists only `shared/types.ts`: the three fields (`:1427-1429`) and
   four comments that name the `identity_pii` store (`:453`, `:513`,
-  `:652`, `:666`), which stay. A line in `client/` or `api/` is a
+  `:652`, `:666`). `:453` and `:513` are true as they stand and are
+  left; Step 4 rewords `:652` and `:666`. A line in `client/` or `api/` is a
   reader Tasks 25–27 left; stop and report it. In the tests:
 
   ```bash
@@ -3346,6 +3429,8 @@ Weight: mechanical. The contract: nothing reads the three keys.
   and stay: `api-identities-create:40`, `api-invitations-fence:188`,
   `head-reads-identity:66`, `mock-data-pairs:142`,
   `pin-invitation-client-rehome-parity:27`, and `validators:85`.
+  `tests/member-fixtures.ts:53` names `identity_pii.name` until Task
+  27 rewords it, so it is no seventh line.
 - [ ] **Step 2: Flip the expectations first**, so the run is red: drop
   `identity_pii`, `invitee_name`, and `invitee_email` from
   `membershipJoinReader`, `withIdentityKind`, `invitationRow`
@@ -3388,7 +3473,13 @@ Weight: mechanical. The contract: nothing reads the three keys.
   `identityPiiFromHistories` lose `export`; drop each import that
   loses its reader (`deno check` names them). `MembershipReadEntity`
   and its comment say a row carries its kind, its seat's member PII,
-  its profile, and a pending row its latest delivery. With the type,
+  its profile, and a pending row its latest delivery. Two comments in
+  `shared/types.ts` name a store that no longer names a member:
+  `:652`, "the display name lives with the kind (ai_members.name,
+  identity_pii.name)", says "(ai_members.name, or the seat's member PII
+  name)", and `:666`, "Contact PII (name/email/phone/bio) lives in
+  identity_pii.", says "Contact PII (name/email/phone/bio) lives in the
+  seat's member PII." With the type,
   each object literal passed to `responseMessage<MembershipReadEntity>`
   that names one of the three keys is an excess-property error
   (`responseMessage<T>(body: T)`,
@@ -3447,7 +3538,14 @@ the document by H1, with the invitee as its reader.
   A live document `memberPiiServes(head, false)` refuses is 404. The
   404 is `Not found: inviter/<name>`; the 410 `Gone: inviter/<name>`.
   In tests: `invitationFrom(organization: string, inviter: Id, email:
-  string): Promise<Request>`.
+  string): Promise<Request>`, which signs its POST with the
+  inviter's own token, `claimToken({ sub: inviter, organization,
+  organizations: [organization], roles: ['admin:' + organization] })`
+  (`tests/token-fixtures.ts:100`), since `organizationToken` mints
+  `admin:` for Tony alone and any other inviter's POST would be 403;
+  `tests/pg-races.test.ts` imports `claimToken` beside
+  `organizationToken` from `./token-fixtures.ts`. `invitationTo`
+  passes Tony's id (`XXZruirZyAOoRpNxaDnpSA`).
 
 - [ ] **Step 1: Flip the inviter's memory pins** in
   `tests/api-invitation-names.test.ts`. `seedWorld` lands
@@ -3553,7 +3651,10 @@ the document by H1, with the invitee as its reader.
 - [ ] **Step 5: Run** Step 3's files and `api-documentation-answers`.
   Expect green. Regenerate and check the documentation.
 - [ ] **Step 6: Write the race,** red, in `tests/pg-races.test.ts`:
-  `invitationFrom` per Interfaces; 'an inviter read under an
+  `invitationFrom` per Interfaces, built as `invitationTo` is built
+  today (`:1025-1041`) but signed by the inviter's `claimToken`, with
+  `invitationTo` now calling it with Tony's id, and the file's
+  `claimToken` import added; 'an inviter read under an
   invitation of the removed inviter answers 404'. A person (Pepper's
   part) seated admin with a member's document invites an invitee with
   an identity of their own (`seedPersonIdentity`); the inviter's seat
@@ -3686,12 +3787,25 @@ continuation (G50, `:7477-7489`).
     decides the views join the pending-era document.
   - G19, `:7344-7354`: the panel reads and writes the seat's member PII
     on `…/invitations/:membership-id/pii`. G20, `:7375-7377`: Email is
-    an input; its pin, `:7394-7400`, names Task 26's member-address
-    tests. G21, `:7427-7430`, AA9, `:1041-1042`, AA41, `:1718-1731`,
-    and G41, `:7971-8004`: the contact hop is the member PII PUT.
+    an input; its pin, `:7394-7400`, cites Task 26's new names for the
+    two tests it cites now: 'an organization admin edits a co-member's
+    address, and the save lands in member PII' and 'a member whose
+    member PII holds no address saves one'; and its parenthesis says
+    they decide that Email is an input holding the seat's address, empty
+    where there is none, and that a save sends it. G21, `:7427-7430`,
+    AA9, `:1041-1042`, AA41, `:1718-1731`, and G41, `:7971-8004`: the
+    contact hop is the member PII PUT. AA41's pin (`:1727-1730`) cites
+    'an organization admin edits a co-member's address, and the save
+    lands in member PII' in place of 'an organization admin sees a
+    co-member address as text and a name save keeps it', and says it
+    decides that a save lands the address in the seat's member PII.
   - G46, `:7648-7654`: no seat joins presence; Members names Jessica
-    Park by her member PII; its pins, `:7663-7666`, keep the identity
-    half; `:7696-7698` names `getIdentityPii`, which only the
+    Park by her member PII; its pin, `:7663-7666`, cites Task 28's new
+    name for the test it cites now, 'a removed identity PII reads
+    absent on its identity, held PII reads held, and the roster still
+    names its person', and says it decides the identity half and that
+    the roster names the person; its other two pins stand;
+    `:7696-7698` names `getIdentityPii`, which only the
     Identities page and the accept form call.
   - G50, `:7480-7482`: PASS: the panel shows the person's name, email,
     phone, title, department, bio, and strengths; no Edit, no Remove.
