@@ -105,6 +105,14 @@ function byAtThenIdentity(
     );
 }
 
+// A seat's member PII as the roster joined it: whole, or
+// absent where it joined none.
+export function memberPiiOf(pii: MemberPiiBody | undefined): MemberPii {
+    return pii === undefined
+        ? { present: false }
+        : { present: true, ...pii };
+}
+
 export function seatedHumanParent(
     id: MemberId,
 ): MemberEntity {
@@ -133,9 +141,7 @@ export function buildHumanMemberMap(
                 profile === undefined
                     ? { present: false }
                     : { present: true, ...profile },
-                pii === undefined
-                    ? { present: false }
-                    : { present: true, ...pii },
+                memberPiiOf(pii),
                 membership,
             ),
         );
@@ -223,7 +229,7 @@ type HeldMemberPii = {
     readonly latch: Latch;
 };
 
-async function getSeatMemberPii(
+export async function getSeatMemberPii(
     ctx: RequestContext,
     identityId: Id,
 ): Promise<HeldMemberPii> {
@@ -335,6 +341,19 @@ export async function putMemberPii(
     );
     notifyHumanMemberChanges();
     return saved;
+}
+
+// A member PII removal on the organization's door names the
+// head it removes: the read, or the save, it was formed
+// from. Only a document that stands is removed, so the
+// latch is never a create.
+export async function deleteMemberPii(
+    ctx: RequestContext,
+    id: Id,
+    latch: Exclude<Latch, 'creates'>,
+): Promise<void> {
+    await ctx.DELETE(memberPiiItem(ctx, id), latch);
+    notifyHumanMemberChanges();
 }
 
 // The membership PUT that ends the seat — the identity

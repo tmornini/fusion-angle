@@ -26,6 +26,7 @@ import {
     buildMemberEditActions,
     buildMemberReadonlyActions,
     buildMemberShell,
+    buildRemoveDetailsAffordance,
     type SeatRemoval,
 } from './member-detail-chrome.ts';
 
@@ -485,7 +486,13 @@ export class HumanMemberDetailPresenter {
         mutateSlot(
             container,
             '.member-actions-slot',
-            buildMemberReadonlyActions(this.#removal),
+            html`${buildMemberReadonlyActions(this.#removal)}${
+                buildRemoveDetailsAffordance(
+                    this.#removal.viewerIsOrganizationAdmin
+                        && this.#member.pii().present,
+                    this.#removal.isSelf,
+                )
+            }`,
         );
         mutateSlot(
             container,

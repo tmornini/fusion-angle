@@ -284,7 +284,7 @@ function headerFieldsWithOperationId(
 // pathAndNameOf keeps its literal-tail rule — widening it
 // would rename every operation (transition, rotation,
 // acceptance).
-const PII_ROUTE_PATTERN = 'identities/:id/pii';
+export const PII_ROUTE_PATTERN = 'identities/:id/pii';
 export const PII_DOCUMENT_NAME = 'pii';
 export const PROFILE_ROUTE_PATTERN =
     'organizations/:id/invitations/:membership-id/profile';

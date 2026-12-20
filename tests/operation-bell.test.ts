@@ -25,7 +25,7 @@ import {
     bytesToBase64Url,
 } from '../shared/base64url.ts';
 import { sha256Bytes } from '../shared/digest.ts';
-import { nowUtc } from '../shared/types.ts';
+import { nowUtc, type MemberPiiBody } from '../shared/types.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
 import { seededMockDb, testHashPassword } from './mock-seed.ts';
 import { seedIdentityCredential } from './identity-fixtures.ts';
@@ -249,38 +249,6 @@ async () => {
     assertEquals(rungOf(step), [scoped([STARK], [ADMIN])]);
 });
 
-Deno.test('an organization admin edit rings that organization',
-async () => {
-    const world = await recordedWorld();
-    const token = await organizationToken(ADMIN, STARK);
-    const step = await stepOf(world, async () => {
-        const response = await handleRequest(
-            world.db,
-            apiRequest({
-                method: 'PUT',
-                path: '/identities/' + MEMBER + '/pii',
-                token,
-                // The member's own address: an edit cannot
-                // change it.
-                body: {
-                    name: 'Ada',
-                    email: MEMBER_SEEDED.email,
-                    phone: '',
-                    bio: '',
-                },
-            }),
-        );
-        await response.text();
-        assert(
-            response.status === 200 || response.status === 201,
-            String(response.status),
-        );
-    });
-    assertEquals(
-        rungOf(step), [scoped([STARK], [MEMBER, ADMIN])],
-    );
-});
-
 Deno.test('an invitation rings its organization, invitee, and'
     + ' actor',
 async () => {
@@ -487,10 +455,15 @@ async () => {
     assertEquals(rungOf(step), [scoped([STARK], [ADMIN])]);
 });
 
+// An organization admin revokes a co-member's refresh token:
+// a write a request may make on another identity's route.
 Deno.test('writeEventFor names the route identity and the actor',
 () => {
     assertEquals(
-        writeEventFor('identities/:id/pii', [MEMBER], STARK, ADMIN),
+        writeEventFor(
+            'identities/:id/token-revocations/:rid',
+            [MEMBER, generateIdentifier()], STARK, ADMIN,
+        ),
         {
             kind: 'scoped',
             organizationIds: [STARK],
@@ -541,7 +514,7 @@ async function memberPiiWrites(
         method: 'GET', path, token,
     }));
     const tag = read.headers.get('etag');
-    const body = await read.json();
+    const body: MemberPiiBody = await read.json();
     assertEquals(read.status, 200, JSON.stringify(body));
     assert(tag !== null);
     const put = await stepOf(world, async () => {

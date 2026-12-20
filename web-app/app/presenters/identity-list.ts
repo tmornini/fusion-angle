@@ -7,8 +7,8 @@ import { buildPageUrl } from '../navigation.ts';
 import { mutedEmptyNote } from './empty-note.ts';
 import { ICON_SIZE, iconShield } from '../icons.ts';
 import {
-    IDENTITY_WITHOUT_PII_NAME,
     UNNAMED_SERVICE_NAME,
+    memberPiiName,
     type IdentityRosterRow,
 } from '../../../client/index.ts';
 
@@ -37,19 +37,19 @@ function buildServiceAvatar(): SafeHtml {
 
 function nameOf(row: IdentityRosterRow): string {
     return row.kind === 'person'
-        ? (row.pii.deleted
-            ? IDENTITY_WITHOUT_PII_NAME
-            : row.pii.name)
+        ? memberPiiName(row.pii)
         : (row.service.named
             ? row.service.name
             : UNNAMED_SERVICE_NAME);
 }
 
+// A person's sub line is their member PII's address, as
+// memberPiiName reads their name: an empty one is none.
 function subOf(row: IdentityRosterRow): string {
     return row.kind === 'person'
-        ? (row.pii.deleted
-            ? DISPLAY_ABSENT
-            : row.pii.email)
+        ? (row.pii.present && row.pii.email !== ''
+            ? row.pii.email
+            : DISPLAY_ABSENT)
         : (row.service.named
             ? row.service.detail
             : DISPLAY_ABSENT);

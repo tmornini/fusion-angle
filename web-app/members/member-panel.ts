@@ -53,6 +53,7 @@ import {
     HTTP_GONE,
 } from '../../shared/http-errors.ts';
 import {
+    deleteMemberPii,
     getHumanMember,
     putMemberPii,
     putMembershipProfile,
@@ -619,6 +620,11 @@ function onClick(e: MouseEvent): void {
         void performRemove();
         return;
     }
+    if (action === 'confirm-remove-details') {
+        closeDialog('confirm-remove-details');
+        void performRemoveDetails();
+        return;
+    }
 
     const chip = target.closest(
         '.strength-chip',
@@ -790,6 +796,38 @@ async function performRemove(): Promise<void> {
     }
     showToast('Member removed', 'success');
     navigateTo('members');
+}
+
+// The seat's member PII goes, and the seat stays: the panel
+// and the list read again on the change it rings. The
+// affordance is drawn only where member PII stands, and a
+// dialog open in the panel holds the paint and not the read,
+// so a create latch at the confirm is a removal that landed
+// under it: the panel shows that read as the confirm closes.
+async function performRemoveDetails(): Promise<void> {
+    if (
+        !state
+        || state.kind !== 'reading'
+        || state.variant !== 'human'
+    ) {
+        return;
+    }
+    const latch = state.piiLatch;
+    if (latch === 'creates') {
+        showToast('Details removed', 'success');
+        return;
+    }
+    const id = state.member.idForLink();
+    const ctx = sessionContext();
+    try {
+        await deleteMemberPii(ctx, id, latch);
+    } catch (err) {
+        reportFault(ctx, 'Failed to remove details', err);
+        // Read again, so the next try names the newest head.
+        rings?.ring();
+        return;
+    }
+    showToast('Details removed', 'success');
 }
 
 // How the log names either half of a person's save that

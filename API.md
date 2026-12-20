@@ -81,19 +81,43 @@ every request (`incomingContext`), then `dispatched`:
    fixed body, no auto-exchange), `authorizeRequest`.
 6. **Identity fence.** On a route in
    `PATH_IDENTITY_ONLY_ROUTES` (`api/api.ts`), which holds
-   `identities/:id/invitations/:membership-id/pii`
-   alone, every actor who is not the path's identity
-   is answered 403 `forbidden: <METHOD> <path> answers
-   its own identity alone`, on every verb, before the
+   `identities/:id/pii` and
+   `identities/:id/invitations/:membership-id/pii`,
+   every actor who reaches it, past the organization
+   fence (`fenceRequest`) and the role policy or by the
+   fence's exemption (a GET of `identities/:id/pii`,
+   every verb of the member PII door), who is not the
+   path's identity is answered 403 `forbidden: <METHOD>
+   <path> answers its own identity alone`, before the
    seat read below, the body's parse, the conditional,
-   and the DELETE table; nothing else runs. That
+   and the DELETE table; nothing else runs. So a GET,
+   PUT, or DELETE of another identity there is that 403
+   to every seated caller, an organization admin
+   included, whatever the identity holds or whether it
+   exists. The role policy runs first: on either route a
+   seated caller's HEAD or OPTIONS, which no role holds,
+   and their POST, PATCH, or QUERY without the `admin`
+   role, the person's own included, are its 403
+   `forbidden: <METHOD> <path> requires a role this
+   principal lacks` (a HEAD's status alone on the wire),
+   and an organization admin's POST,
+   PATCH, or QUERY is this 403 on another identity and
+   405 on their own once step 7's body parse and a
+   QUERY's media type and `q` pass, since neither route
+   has a POST, PATCH, or QUERY handler. A caller
+   `fenceRequest` refuses, an invitee whose one seat is
+   pending among them, reaches the member PII door by
+   its exemption and meets no role policy: their HEAD,
+   OPTIONS, POST, PATCH, or QUERY there is this 403 on
+   another identity's door and, once the same parse
+   passes, 405 on their own. The self-only
    refusal comes after the membership-name gate
    (`membershipNameGate`, `api/api.ts`), which answers
    a membership id whose identity half is not the
-   path's 404 to every caller (Member PII). When the
-   matched route's first segment is `identities` and
-   the second is `:id`, and the path identity is not
-   the actor,
+   path's 404 to every caller who reaches it (Member
+   PII). When the matched route's first segment is
+   `identities` and the second is `:id`, and the path
+   identity is not the actor,
    `membershipOf` must find an accepted seat in the
    claim organization. Null answers 403 and nothing
    else runs. The body is `forbidden: <METHOD> <path>
@@ -105,14 +129,8 @@ every request (`incomingContext`), then `dispatched`:
    in another organization is its own: the write is 403
    `forbidden: <METHOD> <path> names an identity
    seated in another organization, which it alone may
-   change`, and nothing else runs, unless the route is
-   in `MEMBER_DETAIL_WRITES` (`api/api.ts`), which
-   holds `PUT identities/:id/pii` alone: its body,
-   `{ name, email, phone, bio }`, is the name, phone,
-   and bio every organization admin may write, though no
-   page sends it (the Members Edit form writes the
-   seat's member PII), the address
-   frozen for every caller. Pending, declined, revoked,
+   change`, and nothing else runs, on every route that
+   reaches it. Pending, declined, revoked,
    and removed seats do not count. A plain member is
    not asked: its write is refused as it always was,
    with no read of other seats (ARCHITECTURE.md
@@ -128,12 +146,10 @@ every request (`incomingContext`), then `dispatched`:
    roster: it lists co-members of the claim
    organization, AI and service members included.
    It and `GET identities/:id` serve each identity
-   with `pii`, `'held'` or `'absent'`, derived from
-   its PII slot when served and never stored: a
-   removed slot, or one never written, is `'absent'`,
-   so a reader asks `GET identities/:id/pii` only of
-   held PII.
-7. **Body parse** for PUT/POST/PATCH, then **the
+   as stored, `{ id, kind }`, and tell nothing of its
+   identity PII.
+7. **Body parse** for PUT/POST/PATCH and a QUERY (after
+   its media type), then **the
    conditional** (`preconditionRefusal`): its
    presence and form, per route and verb, with no
    head read. See Conditional classes.
@@ -349,7 +365,7 @@ Status ladder:
   colon); a bad `?state=` or any other query
   parameter on a view
 - **403** — among the gate's refusals, a foreign path
-  at the organization fence (`forbidden: path
+  at the organization path fence (`forbidden: path
   organization does not match the token
   organization`) and a caller the route policy refuses
   (`ROUTE_POLICY`, `api/authorization.ts`); Dispatch
@@ -450,7 +466,7 @@ string means what it means on the route's GET.
 |---|---|
 | 401 | no bearer, or one that does not verify |
 | 400 | no Content-Type (RFC 10008 §2); the body is not a JSON object; `q` absent or not a string; `q` longer than `QUERY_TEXT_MAX_LENGTH` (256) characters; a query string the GET refuses |
-| 403 | a foreign path, at the organization fence, as for a GET; a caller the role policy refuses (`ROUTE_POLICY`, `api/authorization.ts`: a member may QUERY under `/organizations/:id`, an organization admin anywhere) |
+| 403 | a foreign path, at the organization path fence, as for a GET; a caller the role policy refuses (`ROUTE_POLICY`, `api/authorization.ts`: a member may QUERY under `/organizations/:id`, an organization admin anywhere) |
 | 405 | a route with no `selectMatching` |
 | 415 | a Content-Type whose media type is not `application/json` (parameters such as `charset` pass; RFC 9110 §15.5.16) |
 
@@ -851,7 +867,9 @@ PUT is 409 `member PII is for a human seat; an AI or a
 service member has its own document`.
 
 Each door refuses a caller before it reads anything of
-the seat or the document. On both, no bearer is 401 and
+the seat or the document, but for the caller's own seats,
+which `fenceRequest` reads to resolve a token that names
+no organization (step 5). On both, no bearer is 401 and
 an id that does not parse is 400 `membership-id must be
 two identifiers joined by one colon`. On the
 organization's door, in order: a caller with no accepted
@@ -862,6 +880,7 @@ fixed body of step 5; a plain member's PUT or DELETE is
 id whose organization half is not the path's is 403
 `forbidden: invitations/<membership-id> belongs to a
 different organization`. On the person's door, in order:
+a request the role policy refuses is its 403 (step 6);
 an id whose identity half is not the path's is 404
 `Not found: <path>`, the person's own request included;
 then every caller but the path's identity is step 6's
@@ -974,9 +993,17 @@ pair's response
 
 `GET identities/:id/pii` is fence-exempt for its own
 identity: a person with no seat reads their own identity
-PII, the accept form's fill; another identity's is 403 at
-the identity fence, and their writes there are 403
-`forbidden: identity has no organization`.
+PII, the accept form's fill; another identity's is the
+identity fence's self-only 403 of step 6, and their PUT,
+DELETE, POST, PATCH, QUERY, HEAD, and OPTIONS there, of
+their own identity or another's, are 403 `forbidden:
+identity has no organization` (`forbidden: no longer a
+member of this organization` where the token's
+`organizations` claim does not hold the organization the
+fence resolves; a HEAD's answer carries the status alone).
+No caller but the person reads, writes,
+or removes identity PII; an organization admin removes a
+seat's member PII on the organization's door.
 
 **Chats.**
 `…/:id/chat/`, `…/:id/chat/:message-id`, and the

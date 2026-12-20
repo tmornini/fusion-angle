@@ -29,7 +29,6 @@ import {
 import { imfFixdate } from '../shared/pair-root.ts';
 import {
     deriveIdentityKindsOf,
-    deriveIdentityPiiOf,
 } from '../api/derive-identity-spine.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import {
@@ -409,25 +408,6 @@ export async function seatProfileOf(
     }
     const { id: _id, ...profile } = bodyOf(head.response);
     return profile;
-}
-
-// The reader an identity read serves with: each identity's
-// PII presence, 'held' where its slot is live and 'absent'
-// where it was removed or never written.
-export async function identityJoinReader(
-    db: DbAdapter,
-    parts: readonly HttpMessage<{ id: string }>[],
-): Promise<Reader> {
-    const ids = new Set(
-        parts.map((part) => part.body().toValue().id),
-    );
-    const pii = await deriveIdentityPiiOf(db, ids);
-    return {
-        sees: 'joined',
-        joined: new Map([...ids].map((id) => [
-            id, { pii: pii.has(id) ? 'held' : 'absent' },
-        ])),
-    };
 }
 
 // The reader an organization admin's membership read on the organization

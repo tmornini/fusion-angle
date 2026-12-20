@@ -6632,21 +6632,23 @@ FSM, unlike `flows/detail`).
   plus "Service account" + "—", then a "Service"
   badge. For Stark organization admin Tony, the list is
   one row for each identity that holds an accepted
-  Stark membership. The person rows are Emily
-  Rodriguez, Sarah Chen, Lisa Wang, Marcus Johnson, Tony
-  Stark, and Jessica Park. Jordan Rivera is added if
-  AA5's invitation was accepted, and any seat an earlier case
-  removed drops out (B28 removes Marcus Johnson). Riley
-  Okafor holds no membership and the Wayne-only members
-  hold no Stark seat, so the identity fence lists
-  neither, and no "Identity without PII" row stands in
-  for them. The service rows are the four seeded AIs
-  (Claude Opus 4.8, Claude Sonnet 4.6, GPT-5.5, and
-  Grok 4.3), plus a fifth for AA7a's "Ops Assistant" if
-  that case held, each a `service` identity unnamed on
-  this page. The system identity holds no seat and
-  never lists. An empty roster
-  renders "No identities yet."
+  Stark membership, read in one request of the accepted
+  roster and shown in the seats' grant order; a person
+  row's name and email are the seat's member PII. The
+  person rows are Emily Rodriguez, Sarah Chen, Lisa
+  Wang, Marcus Johnson, Tony Stark, and Jessica Park.
+  Jordan Rivera is added if AA5's invitation was
+  accepted, and any seat an earlier case removed drops
+  out (B28 removes Marcus Johnson). Riley Okafor holds
+  no membership and the Wayne-only members hold no Stark
+  seat, so the roster lists neither, and no "Member
+  without PII" row stands in for them. The service rows
+  are the four seeded AIs (Claude Opus 4.8, Claude
+  Sonnet 4.6, GPT-5.5, and Grok 4.3), plus a fifth for
+  AA7a's "Ops Assistant" if that case held, each a
+  `service` identity unnamed on this page. The system
+  identity holds no seat and never lists. An empty
+  roster renders "No identities yet."
   Source: `web-app/identities/index.ts`,
   `web-app/app/presenters/identity-list.ts`
   (`IdentityRosterPresenter`).
@@ -6661,7 +6663,12 @@ FSM, unlike `flows/detail`).
        empty state when no identities';
        tests/api-identity-fence.test.ts 'GET identities/
        lists only the claim organization' (decides the
-       list is the claim organization's accepted seats);
+       API's identity list is the claim organization's
+       accepted seats; the page reads the roster);
+       tests/adapters-identity-roster.test.ts 'the roster
+       names each person by their seat's member PII and
+       sends no identity PII request' (decides the one
+       request and the names);
        tests/adapters-identity-roster.test.ts
        'getIdentityRoster omits a membership-less person'
        (decides Riley's absence);
@@ -7356,7 +7363,7 @@ FSM, unlike `flows/detail`).
   a non-admin one, and `MEMBER_VERBS` grants a member no
   route the cases that run as him, G19 through G23a and
   G24 through G26, need (no row for `/identities`,
-  `/identities/:id`, `/identities/:id/pii`,
+  `/identities/:id`,
   `PUT organizations/:id/invitations/:membership-id/profile`,
   `/identities/:id/tokens` GET, `/identities/:id/
   providers`, `/identities/:id/registration`, or `PUT
@@ -7526,7 +7533,9 @@ FSM, unlike `flows/detail`).
        reads the session organization's member PII'
 - [ ] **G54** As Tony, edit Lisa Wang's Email on Members
   and save. PASS: the row and the panel show the new
-  address; Identities shows the old one.
+  address; her row on Identities shows the new one too,
+  from the same member PII. Her identity PII keeps the
+  old one, which she alone reads.
   Pin: tests/browser/member-address.test.ts 'an
        organization admin edits a co-member's address, and
        the save lands in member PII'
@@ -7540,16 +7549,39 @@ FSM, unlike `flows/detail`).
        and names them'; tests/api-member-pii-own.test.ts
        'an organization admin's PUT over a member's own
        removal lands, and the member may remove again'
+- [ ] **G56** As Tony, open Lisa Wang's row on Members,
+  named by the name G55 saved, and click "Remove details"
+  (`#member-remove-details-btn`). PASS: the dialog reads
+  "Remove this member's details?" and "Their name, email,
+  phone, and bio are removed from this organization.
+  Their membership and their own account stay." Confirm
+  with its "Remove details"
+  (`data-member-action="confirm-remove-details"`). PASS:
+  a "Details removed" toast; her row and her panel read
+  "Member without PII", and her panel offers no Remove
+  details. Then sign in as Sarah Chen and open any
+  member on Members. PASS: a plain member's panel offers
+  no Remove details.
+  Pin: tests/presenter-member-detail.test.ts 'an
+       organization admin is offered Remove details on a
+       member whose member PII stands, and no one else is'
+       and 'Remove details speaks to an organization admin
+       on their own seat'; tests/browser/member-panel.test.ts
+       'an organization admin removes a member's details,
+       and the member reads Member without PII' and 'a
+       removal under the open confirm reads as removed, and
+       sends no second DELETE'; exploratory — the live
+       dialog and toast
 
 ### Member panel — AI (`members/index.html?id=<ai_*>`)
 
 - [ ] **G24** Be signed in as Tony Stark
   (`seed-data+tony.stark@fusionangle.com`); sign in again
   if the session is another's: G52 signs in as Riley
-  Okafor, and G55 sends a request as Lisa Wang. From
-  `members/index.html`, click any AI member's row. PASS:
-  the panel holds that AI. Read mode shows the AI Member
-  card (Name, Model as
+  Okafor, G55 sends a request as Lisa Wang, and G56 ends
+  as Sarah Chen. From `members/index.html`, click any AI
+  member's row. PASS: the panel holds that AI. Read mode
+  shows the AI Member card (Name, Model as
   "{name} — {provider}", Description, Skill Focus), a
   link to the AI's identity, and a Remove button; there
   is no Auth Token section.
@@ -7631,19 +7663,32 @@ FSM, unlike `flows/detail`).
   Source: `web-app/identities/index.ts`.
   Pin: tests/browser/dialogs.test.ts 'the identities
        page offers no create'.
-- [ ] **G45** From the roster, click a person row
-  (`.list-detail-row[data-identity-id]`). PASS: the panel
-  beside the list holds that identity, the address
-  gains `?id=<id>`, and the panel renders the
-  name + a kind badge, a "Personal Information"
-  card (Name/Email/Phone/Bio — each empty field rendered
-  as "—" via `DISPLAY_ABSENT`), a "Connections" card
-  (Identity Providers / Tokens buttons), and — for a
-  person — a "Remove PII" button
-  (`#identity-remove-btn`). A service identity instead
-  shows no Credentials card and NO remove button (only
-  persons carry removable PII). Source:
-  `web-app/identities/index.ts`,
+- [ ] **G45** As Tony, from the roster, click your own
+  row (`.list-detail-row[data-identity-id]`). PASS: the
+  panel beside the list holds that identity, the address
+  gains `?id=<id>`, and the panel renders the name + a
+  kind badge, a "Personal Information" card
+  (Name/Email/Phone/Bio from your own identity PII — each
+  empty field rendered as "—" via `DISPLAY_ABSENT`), a
+  "Connections" card (Identity providers / Tokens
+  buttons), and a "Remove PII" button
+  (`#identity-remove-btn`). Click a person row other than
+  your own. PASS: the panel renders the name, by the
+  seat's member PII, the kind badge, and Connections,
+  and no Personal Information card and no Remove PII:
+  another person's identity PII is theirs alone. A
+  service identity shows neither; it shows a "Client
+  registration" card and Connections. Back on your own
+  row, click "Remove PII" to open the native
+  `<dialog id="confirm-remove-dialog">`
+  (`role="alertdialog"`, title "Remove personal
+  information?", body "The identity itself survives;
+  only its personal information is removed from the
+  application."), then Cancel
+  (`data-dialog-cancel="confirm-remove"`). PASS: the
+  dialog closes and the card is unchanged. Do not
+  confirm: it ends Tony's sign-in for the rest of the
+  walk. Source: `web-app/identities/index.ts`,
   `web-app/identities/identity-panel.ts`,
   `web-app/app/presenters/identity-detail.ts`.
   Pin: tests/presenter-identity-detail.test.ts 'person
@@ -7651,72 +7696,77 @@ FSM, unlike `flows/detail`).
        fields' (decides the Personal
        Information card, and the Providers/Tokens links for
        a person); tests/presenter-identity-detail.test.ts
+       'the caller's own person offers Remove PII, never
+       erase' (decides the remove button's presence on
+       your own, by `data-identity-action="remove"`);
+       tests/presenter-identity-detail.test.ts 'another
+       person's detail draws no Personal Information card
+       and no Remove PII' (decides another person's title
+       by member PII, their Connections, no card, and no
+       button, and a service's `#identity-remove-btn`
+       absent); tests/presenter-identity-detail.test.ts
        'named service detail shows its name and Service
-       badge, never the secret' (decides a service instead
-       shows no Credentials card and no Personal
+       badge, never the secret' (decides a service
+       instead shows no Credentials card and no Personal
        Information card, and never the secret);
-       tests/presenter-identity-detail.test.ts 'a person
-       with PII offers Remove PII, never erase' (decides
-       the remove button's presence for a person, by
-       `data-identity-action="remove"`); exploratory — the
-       live click-through navigation and the remove
-       button's absence for a service (no test asserts
-       `#identity-remove-btn` absent)
-- [ ] **G46** On Jessica Park's identity detail (any
-  Stark-visible person row other than the signed-in admin
-  works, but never Sarah Chen — R21 and SV6/SV7/SV10
-  sign in as `seed-data+sarah.chen@fusionangle.com` later in the walk,
-  and login resolves that email to her identity by
-  scanning the live `identity_pii` rows
-  (`identityByEmail`, `api/authentication.ts`); removing
-  her PII would remove that row and strand all three
-  later cases unable to sign her in), click "Remove PII"
-  (`#identity-remove-btn`) to open the native `<dialog
-  id="confirm-remove-dialog">` (`role="alertdialog"`,
-  title "Remove personal information?", body "The identity
-  itself survives; only its personal information is
-  removed from the application."); confirm via the
-  `data-action="confirm-remove"` button. PASS:
-  `deleteIdentityPii` runs, a "Personal information
-  removed" toast appears, and the view re-renders in
-  place — the name becomes "Identity without PII"
-  (`IDENTITY_WITHOUT_PII_NAME`) and Email/Phone/Bio all
-  read "—" (`DISPLAY_ABSENT`); the identity row still
-  exists in the roster (removal writes a DELETE head at
-  `identities/:id/pii` only, leaving the identity and
-  every `member_id` reference intact). The surviving pair at the document is
-  the bodyless DELETE tombstone (head). The removed name
-  remains in superseded pairs in the owner-only ledger;
-  derived reads and login show none. Then load
-  Identities, Members, Ideas, and Workbox, open Jessica
-  Park on Identities and on Members, and open the
-  command palette. PASS: Members at Stark Industries
-  still names Jessica Park, by her seat's member PII,
-  which the erasure leaves as it was; no request on any
-  of them answers 410, since no seat joins presence, and
-  Identities alone asks for an identity's PII, only
-  where its read says it is held (`pii` on an identity).
-  Cancel/Escape
-  (`data-dialog-cancel="confirm-remove"`) leaves the PII
-  unchanged. Source: `web-app/identities/identity-panel.ts`
-  (`performRemove` → `deleteIdentityPii`). Drive the
-  native `<dialog>` directly — no `window.confirm` stub
-  needed.
-  Pin: tests/api-identities.test.ts 'deleting pii on
-       the subtree leaves the identity' (decides the PII
-       read answers 410 while the identity survives);
-       tests/api-pii-tombstone.test.ts 'a removed
-       identity PII reads absent on its identity, held PII
-       reads held, and the roster still names its person'
-       (decides the identity half and that the roster
-       names the person);
-       tests/browser/removed-pii.test.ts 'no
+       tests/identity-detail-remove-wording.test.ts 'the
+       remove dialog asks to remove personal
+       information' and 'the remove dialog confirms with
+       Remove' (decide the dialog's title, body, and
+       confirm label); exploratory — the live
+       click-through navigation and the dialog's Cancel
+- [ ] **G46** Jessica Park erases her own identity PII by
+  a request on her own door; no page offers it to a
+  plain member, whose own Identities panel never draws:
+  `GET identities/:id` is an organization admin's alone,
+  and G45's Remove PII is Tony's own, which the walk
+  keeps. No later case signs Jessica in or reads her
+  identity PII. In C2b's shell, sign in as
+  Jessica Park by C2b's lines, with `USERNAME` and
+  `PASSWORD` her line among the seeded sign-ins the
+  deploy printed (`seed-data+jessica.park@fusionangle.com`),
+  which set `$TOKEN`. Run C2b's `OPERATION_ID` line,
+  then send `DELETE
+  /api/identities/zyGBRshxOnKHUfcyFRqowg/pii` to the walk
+  origin with `Authorization: Bearer $TOKEN` and
+  `Operation-ID: $OPERATION_ID`, and no precondition (the
+  route's is optional). PASS: the DELETE answers 204.
+  Sign in as Jessica again by the same lines. PASS: the
+  first curl answers sign-in's 401
+  `{"error":"invalid_grant"}`. The removal writes a
+  DELETE head at `identities/:id/pii` only, leaving the
+  identity and every `member_id` reference intact: the
+  surviving pair at the document is the bodyless DELETE
+  tombstone (head), the removed name remains in
+  superseded pairs in the owner-only ledger, and derived
+  reads and sign-in show none. Then, in the browser as
+  Tony Stark (sign in again if the session is another's),
+  load Identities, Members, Ideas, and Workbox, open
+  Jessica Park on Identities and on Members, and open
+  the command palette. PASS: Members and Identities at
+  Stark Industries name her "Jessica Park", by her
+  seat's member PII, which the erasure leaves as it was;
+  no request on any of them answers 410, since no page
+  asks for another person's identity PII. Source:
+  `client/identities.ts` (`deleteIdentityPii`, the
+  caller's own), `api/api.ts`
+  (`PATH_IDENTITY_ONLY_ROUTES`).
+  Pin: tests/api-pii-tombstone.test.ts 'a removed
+       identity PII leaves its identity, and the roster
+       still names its person' (decides her own DELETE is
+       204, her read of it 410, her identity served as
+       stored, and the roster's member PII for her as
+       seeded); tests/browser/removed-pii.test.ts 'no
        page load asks for PII that was removed (G46)'
        and 'the palette asks for no PII that was removed
        (G46)' (decide no page sends the read that answers
-       410); tests/api-member-pii.test.ts 'erasing
-       identity PII leaves every member PII as it was'
-       (decides the DELETE of a person's identity PII
+       410, and the Identities and Members panels name
+       her "Jessica Park"); tests/api-identities.test.ts
+       'deleting pii on the subtree leaves the identity'
+       (decides the PII read answers 410 while the
+       identity survives); tests/api-member-pii.test.ts
+       'erasing identity PII leaves every member PII as it
+       was' (decides the DELETE of a person's identity PII
        leaves the seat's member PII served as written,
        in its one pair);
        tests/api-pii-tombstone.test.ts 'PUT-DELETE leaves
@@ -7725,28 +7775,16 @@ FSM, unlike `flows/detail`).
        tests/api-pii-tombstone.test.ts 'deleted PII
        remains in superseded pairs; login is 401'
        (decides the superseded pairs keep the name and
-       login shows none);
-       tests/head-reads-identity.test.ts 'a deleted PII
-       answers 410'; tests/presenter-identity-detail.test.ts
-       'deleted person shows IDENTITY_WITHOUT_PII_NAME and
-       the absent marker for the blanked fields' (decides
-       the name fallback and that AT LEAST ONE "—" absent
-       marker renders; `assert.match(out, /—/)` proves one
-       such marker exists, not that Email, Phone, AND Bio
-       each individually show one);
-       tests/identity-detail-remove-wording.test.ts 'the
-       remove dialog asks to remove personal
-       information', 'the remove dialog confirms with
-       Remove', and 'removing PII toasts in the remove
-       wording' (together decide the dialog's title,
-       body, and confirm label and both toasts' wording);
-       exploratory — the live
-       native `<dialog>` confirm/cancel interaction, the
-       toast, the in-place re-render, whether
-       Email/Phone/Bio each independently read "—", and
-       `getIdentityPii`'s mapping of 404, 410, and 403 to
-       `{ deleted: true }` (`client/identities.ts`; only
-       the Identities page and the accept form call it),
+       sign-in's 401); tests/head-reads-identity.test.ts
+       'a deleted PII answers 410';
+       tests/api-identity-pii-gate.test.ts 'the person is
+       served in every state' (decides the person's own
+       DELETE is served); exploratory — the shell's
+       DELETE and second sign-in against a real origin,
+       and `getIdentityPii`'s mapping of 404 and 410 to
+       `{ deleted: true }` for the caller's own identity
+       PII (`client/identities.ts`; only the Identities
+       page's own card and the accept form call it),
        which no Layer 1 test pins
 - [ ] **G47** On the members page (organization admin
   session), add a new Service member "CI bot" as in

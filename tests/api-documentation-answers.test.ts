@@ -597,15 +597,24 @@ Deno.test("the claim's and the create's 403 name the assignment", () => {
     );
 });
 
+// Each of a person's two doors: their member PII and their
+// identity PII.
+const PERSON_DOORS = [
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN, 'identities/:id/pii',
+];
+
 Deno.test("the person's door's 403 names the person alone", () => {
-    for (const verb of ['get', 'put', 'delete']) {
-        assertEquals(
-            forbiddenLineOf(verb, IDENTITY_MEMBER_PII_ROUTE_PATTERN),
-            'The path names an identity other than yours: this door'
-                + ' answers its own person alone. An organization admin'
-                + ' reads and writes a member\'s member PII on the'
-                + ' organization\'s door.',
-            verb,
-        );
+    for (const pattern of PERSON_DOORS) {
+        for (const verb of ['get', 'put', 'delete']) {
+            assertEquals(
+                forbiddenLineOf(verb, pattern),
+                'The path names an identity other than yours: this'
+                    + ' door answers its own person alone. An'
+                    + ' organization admin reads and writes a'
+                    + ' member\'s member PII on the organization\'s'
+                    + ' door.',
+                pattern + ' ' + verb,
+            );
+        }
     }
 });

@@ -20,6 +20,7 @@ import {
     acceptedMemberships,
     buildHumanMemberMap,
     isHumanSeat,
+    memberPiiOf,
     requireOrganization,
 } from './members.ts';
 import {
@@ -143,12 +144,7 @@ export function memberPiiName(pii: MemberPii): string {
 export function membershipReadName(
     membership: MembershipReadEntity,
 ): string {
-    const { pii } = membership;
-    return memberPiiName(
-        pii === undefined
-            ? { present: false }
-            : { present: true, ...pii },
-    );
+    return memberPiiName(memberPiiOf(membership.pii));
 }
 
 export function humanMemberName(member: HumanMember): string {

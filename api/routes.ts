@@ -274,7 +274,6 @@ import {
 import {
     credentialsPrefixFor,
     deriveIdentityKind,
-    deriveIdentityPiiOf,
     providersPrefixFor,
     tokenRevocationsPrefixFor,
     piiEntityOf,
@@ -2745,10 +2744,9 @@ function livePiiOf(
 // address that is no mailbox is 400 before any read, so
 // that answer says nothing of what is stored. The name, the
 // phone, and the bio are judged last, each against what the
-// slot holds; the gate admits only the slot's self or an
-// organization admin, who may read it. '' is no name: a
-// slot that holds it may keep it, and no slot that holds a
-// name is emptied.
+// slot holds; the gate admits only the slot's self. '' is
+// no name: a slot that holds it may keep it, and no slot
+// that holds a name is emptied.
 export async function putIdentityPii(
     db: DbAdapter,
     id: Id,
@@ -4101,22 +4099,6 @@ const openNotificationStream: StreamHandler = async (
     });
 };
 
-// Each identity's PII presence, derived from its slot when
-// served: a reader that holds 'absent' never asks for PII
-// the API would answer 410 or 404.
-async function identityPiiJoin(
-    db: DbAdapter,
-    identityIds: ReadonlySet<Id>,
-): Promise<Reader> {
-    const live = await deriveIdentityPiiOf(db, identityIds);
-    return {
-        sees: 'joined',
-        joined: new Map([...identityIds].map((id) => [
-            id, { pii: live.has(id) ? 'held' : 'absent' },
-        ])),
-    };
-}
-
 export const routes: Route[] = [
     route('identities/', {
         // Accepted seats of the fenced organization,
@@ -4141,28 +4123,15 @@ export const routes: Route[] = [
             }
             const listed = heads.filter((head) =>
                 seated.has(head.name));
-            return {
-                ...wholeCollectionSelection(listed, 'stateless'),
-                reader: await identityPiiJoin(
-                    db, new Set(listed.map((head) => head.name)),
-                ),
-            };
+            return wholeCollectionSelection(listed, 'stateless');
         },
     }),
     // GET rides the generic documentSelect(IDENTITIES_WIRING)
-    // and serves the stored head, joined with its PII's
-    // presence. PUT is putIdentityDocument, which refuses a
-    // change of kind before postIdentityDocumentOp writes.
-    // Verbs stay {get, put}.
+    // and serves the stored head. PUT is putIdentityDocument,
+    // which refuses a change of kind before
+    // postIdentityDocumentOp writes. Verbs stay {get, put}.
     route('identities/:id', {
-        select: async (db, p, ...rest) => ({
-            ...await documentSelect(IDENTITIES_WIRING)(
-                db, p, ...rest,
-            ),
-            reader: await identityPiiJoin(
-                db, new Set([param(p, 0)]),
-            ),
-        }),
+        select: documentSelect(IDENTITIES_WIRING),
         put: (db, p, body, actor, messagePair) =>
             putIdentityDocument(
                 db, param(p, 0), body, actor, messagePair,
@@ -4233,21 +4202,26 @@ export const routes: Route[] = [
     }),
     documentVersionsSelectRoute(IDENTITIES_WIRING),
     documentVersionSelectRoute(IDENTITIES_WIRING),
-    // PII is a facet of the identity's own subtree: GET is
-    // self-or-admin, PUT/DELETE self-or-admin (enforced in
-    // the request gate, mirroring
-    // /identities/:id/default-organization). There is no
-    // flat identity-pii collection (retired, router 404).
+    // PII is a facet of the identity's own subtree, and
+    // answers that identity alone. Before anything of it is
+    // read, in this order (api/api.ts): on any verb but GET,
+    // the organization fence refuses a token that resolves
+    // to no organization, or to one outside its
+    // `organizations` claim; the role policy refuses a
+    // caller that fence passed whose roles do not hold the
+    // verb; and the identity fence refuses every caller
+    // left who is not that identity. The first two refuse
+    // the person's own request on the same terms. There is
+    // no flat identity-pii collection (retired, router 404).
     // PUT/DELETE each append a message pair in the same
     // transaction as the write. DELETE is a marked tombstone.
     // The pattern's last segment ('pii') is not a :param:
     // storedPathAndNameOf keeps the document at the identity's
     // own prefix under the name 'pii'. GET serves the stored
     // head.
-    // authorizeIdentityPii restricts a GET to self or
-    // admin. The identity fence has already refused a
-    // path identity outside the organization, so this
-    // selector reads the head as a document.
+    // The identity fence has already refused every caller
+    // but the path's identity, so this selector reads the
+    // head as a document.
     route('identities/:id/pii', {
         select: async (db, p) => {
             const identityId = param(p, 0);

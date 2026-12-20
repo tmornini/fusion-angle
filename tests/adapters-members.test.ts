@@ -32,6 +32,7 @@ import { deriveIdentityPii } from
     '../api/derive-identity-spine.ts';
 import {
     buildHumanMemberMap,
+    deleteMemberPii,
     featuredHumanMembers,
     getAdminSeatIds,
     getHumanMember,
@@ -39,6 +40,7 @@ import {
     postMembershipRemoval,
     putMemberPii,
     putMembershipProfile,
+    subscribeHumanMemberChanges,
 } from '../client/members.ts';
 import { getAIMember } from '../client/ai-members.ts';
 import { getServiceMember } from '../client/service-members.ts';
@@ -665,6 +667,41 @@ Deno.test('a member save over a removed member PII creates it,'
             .body().toValue(),
         MEMBER_PII,
     );
+});
+
+Deno.test('deleteMemberPii removes the seat\'s member PII on the'
+    + ' organization\'s door, latched on its read', async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const piiLatch = member.piiLatch;
+    assert(piiLatch !== 'creates');
+    sent.length = 0;
+    let humans = 0;
+    const stopHumans = subscribeHumanMemberChanges(() => {
+        humans += 1;
+    });
+    try {
+        await deleteMemberPii(ctx, id, piiLatch);
+    } finally {
+        stopHumans();
+    }
+    assertStrictEquals(humans, 1);
+    assertEquals(
+        sent.map((r) => [r.method, r.path, r.ifMatch]),
+        [[
+            'DELETE', '/api/' + memberPiiResource(id),
+            piiLatch[0].query('header.etag').toText(),
+        ]],
+    );
+    const after = await getHumanMember(ctx, id);
+    assert(after !== null);
+    assertEquals(after.member.pii(), { present: false });
 });
 
 Deno.test('a member save cannot open a membership-less'

@@ -732,18 +732,21 @@ creates (a work order), a conditional PUT on a foreign
 id is 404. A foreign-id DELETE, claim, release, bind,
 or transition is 404 (RFC 9110 §15.5.4 lets a server
 hide existence, so no cross-tenant oracle). A foreign
-PATH is 403 at the organization fence in `api/api.ts`,
-and so is a membership name whose organization half is
-not the path's. Global-plane reads disclose an owner: a
+PATH is 403 at the organization path fence in
+`api/api.ts`, and so is a membership name whose
+organization half is not the path's. Global-plane
+reads disclose an owner: a
 GET on a real organization the caller is no member of
 is 403 (an absent one 404), and so is a GET of a
 foreign identity's PII or credentials. Another person's
-door to their member PII,
-`identities/:id/invitations/:membership-id/pii`, is 403 to
-every caller but its person, a co-member and an
+identity PII, `identities/:id/pii`, and their door to
+their member PII,
+`identities/:id/invitations/:membership-id/pii`, are 403
+to every caller but their person, a co-member and an
 organization admin alike, before anything of the person
 is read; a membership id whose identity half is not the
-path's is 404 there to every caller, the person included.
+path's is 404 at the second to every caller, the person
+included, unless the role policy refuses the verb first.
 The fence is the gate.
 
 ### HTTP only

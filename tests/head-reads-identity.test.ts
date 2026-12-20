@@ -74,8 +74,8 @@ Deno.test('a foreign identity\'s deleted PII answers 403, never'
     + ' Gone', async () => {
     const db = await seededMockDb();
     const stranger = await organizationToken();
-    const theirAdmin = await organizationToken(ME, ORGANIZATION_TWO);
     const theirs = await seedSeatedIdentity(db, ORGANIZATION_TWO);
+    const own = await organizationToken(theirs, ORGANIZATION_TWO);
     const path = '/identities/' + theirs + '/pii';
     const live = await handleRequest(db, apiRequest({
         method: 'GET', path, token: stranger,
@@ -83,11 +83,11 @@ Deno.test('a foreign identity\'s deleted PII answers 403, never'
     assertStrictEquals(live.status, 403);
     await live.body?.cancel();
     const deleted = await handleRequest(db, apiRequest({
-        method: 'DELETE', path, token: theirAdmin,
+        method: 'DELETE', path, token: own,
     }));
     assertStrictEquals(deleted.status, 204);
     const gone = await handleRequest(db, apiRequest({
-        method: 'GET', path, token: theirAdmin,
+        method: 'GET', path, token: own,
     }));
     assertStrictEquals(gone.status, 410);
     await gone.body?.cancel();

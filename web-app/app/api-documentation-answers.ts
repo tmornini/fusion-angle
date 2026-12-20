@@ -24,7 +24,7 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
-import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
+import { PATH_IDENTITY_ONLY_ROUTES } from '../../api/api.ts';
 import {
     IDENTITY_MEMBER_PII_ROUTE_PATTERN,
     MEMBER_PII_ROUTE_PATTERNS,
@@ -626,14 +626,10 @@ function unauthorizedOf(facts: Facts): AnswerRule | undefined {
         + ' again.');
 }
 
-// A write under identities/:id that MEMBER_DETAIL_WRITES
-// does not hold: the identity's own once it is seated in
-// another organization too.
+// A write under identities/:id: the identity's own once it
+// is seated in another organization too.
 function seatedElsewhereOf(facts: Facts): string {
     return facts.verb !== 'get' && facts.verb !== 'query'
-        && !MEMBER_DETAIL_WRITES.has(
-            facts.verb.toUpperCase() + ' ' + facts.pattern,
-        )
         ? ' An organization admin is refused too when the'
             + ' identity is seated in another organization as'
             + ' well: no other identity may change this.'
@@ -677,7 +673,7 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             + chatWriterOf(facts));
     }
     if (facts.nest === IDENTITIES && facts.owned) {
-        if (facts.pattern === IDENTITY_MEMBER_PII_ROUTE_PATTERN) {
+        if (PATH_IDENTITY_ONLY_ROUTES.has(facts.pattern)) {
             return provokedBy(HTTP_FORBIDDEN, 'The path names an'
                 + ' identity other than yours: this door answers its'
                 + ' own person alone. An organization admin reads and'

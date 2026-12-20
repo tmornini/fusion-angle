@@ -32,12 +32,15 @@ import { ACCESS_TTL_SECONDS } from
 import { bytesToBase64Url } from '../shared/base64url.ts';
 import { sha256Bytes } from '../shared/digest.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     HEARTBEAT_FRAME,
     RING_FRAME,
 } from '../shared/notification-frames.ts';
 import {
     type Id,
+    type IdentityPiiEntity,
+    type MemberPiiBody,
     MS_PER_SECOND,
     nowUtc,
     resetClock,
@@ -91,9 +94,6 @@ function membersOf(organization: Id): readonly Id[] {
 }
 
 const MEMBER = membersOf(STARK)[0]!;
-const MEMBER_EMAIL = buildMembers().find(
-    (member) => member.id === MEMBER,
-)!.email;
 const BYSTANDER = membersOf(STARK)[1]!;
 const WAYNE_MEMBER = membersOf(ORGANIZATION_TWO)[0]!;
 // A writer in each organization who is not ADMIN: its write
@@ -363,6 +363,16 @@ Deno.test(
     + ' organization',
     async () => {
         const db = await servedWorld();
+        const token = await organizationToken(ADMIN, STARK);
+        const path = '/organizations/' + STARK + '/invitations/'
+            + membershipNameOf(STARK, MEMBER) + '/pii';
+        const read = await handleRequest(db, apiRequest({
+            method: 'GET', path, token,
+        }));
+        const tag = read.headers.get('etag');
+        const held: MemberPiiBody = await read.json();
+        assertStrictEquals(read.status, 200, JSON.stringify(held));
+        assert(tag !== null);
         await underFakeTime(async (time) => {
             // Neither the member edited nor the
             // organization admin who edits: the
@@ -372,22 +382,74 @@ Deno.test(
                 await streamToken(BYSTANDER, STARK),
             );
             await answered(await handleRequest(db, apiRequest({
-                method: 'PUT',
-                path: '/identities/' + MEMBER + '/pii',
-                token: await organizationToken(ADMIN, STARK),
-                // The member's own address: an edit cannot
-                // change it.
+                method: 'PUT', path, token,
                 body: {
                     name: 'Ada',
-                    email: MEMBER_EMAIL,
-                    phone: '',
-                    bio: '',
+                    email: held.email,
+                    phone: held.phone,
+                    bio: held.bio,
                 },
+                headers: { 'If-Match': tag },
             })), 200);
             assertStrictEquals(
                 await frameAtBeat(time, reader), RING_FRAME,
             );
             await reader.cancel();
+        });
+    },
+);
+
+// ADMIN sits at Stark and at Wayne, and writes their own
+// identity PII under a Stark token.
+Deno.test(
+    'a person\'s own identity PII write rings the organization'
+    + ' their token names and them, and no other organization',
+    async () => {
+        const db = await servedWorld();
+        const token = await organizationToken(ADMIN, STARK);
+        const path = '/identities/' + ADMIN + '/pii';
+        const read = await handleRequest(db, apiRequest({
+            method: 'GET', path, token,
+        }));
+        const tag = read.headers.get('etag');
+        const held: IdentityPiiEntity = await read.json();
+        assertStrictEquals(read.status, 200, JSON.stringify(held));
+        assert(tag !== null);
+        await underFakeTime(async (time) => {
+            const stark = await openedStream(
+                db, BYSTANDER, await streamToken(BYSTANDER, STARK),
+            );
+            const wayne = await openedStream(
+                db, WAYNE_MEMBER,
+                await streamToken(WAYNE_MEMBER, ORGANIZATION_TWO),
+            );
+            // The writer's own stream under its Wayne token,
+            // which the write's organization does not name.
+            const own = await openedStream(
+                db, ADMIN, await streamToken(ADMIN, ORGANIZATION_TWO),
+            );
+            await answered(await handleRequest(db, apiRequest({
+                method: 'PUT', path, token,
+                body: {
+                    name: 'Rung',
+                    email: held.email,
+                    phone: held.phone,
+                    bio: held.bio,
+                },
+                headers: { 'If-Match': tag },
+            })), 200);
+            assertStrictEquals(
+                await frameAtBeat(time, stark), RING_FRAME,
+            );
+            assertStrictEquals(
+                await frameAtBeat(time, own), RING_FRAME,
+            );
+            assertStrictEquals(
+                await frameAtBeat(time, wayne), HEARTBEAT_FRAME,
+            );
+            await stark.cancel();
+            await own.cancel();
+            await wayne.cancel();
         });
     },
 );

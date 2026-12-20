@@ -3,7 +3,7 @@ import { handleRequest } from '../../api/api.ts';
 import { HTTP_NO_CONTENT } from '../../shared/http-errors.ts';
 import { apiRequest } from '../http-fixtures.ts';
 import {
-    adminToken, recordRequests, sentTo, useBrowser, withAdminPage,
+    recordRequests, sentTo, useBrowser, withAdminPage,
     withTimeout, type Origin, type Page,
 } from './fixtures.ts';
 import { registryUrl } from
@@ -11,6 +11,7 @@ import { registryUrl } from
 import { flowIdNamed, ONBOARDING } from './canvas.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
+import { organizationToken } from '../token-fixtures.ts';
 
 const browser = useBrowser();
 // The seed's Jessica Park, whose PII G46 removes, and Tony
@@ -19,21 +20,23 @@ const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
 const TONY_STARK = 'XXZruirZyAOoRpNxaDnpSA';
 const REMOVED = '/api/identities/' + JESSICA_PARK + '/pii';
 const HELD = '/api/identities/' + TONY_STARK + '/pii';
-// The roster, which names the people on every page but
-// Identities.
+// The roster, which names the people on every page.
 const ROSTER = '/api/organizations/' + STARK_ORGANIZATION
     + '/memberships/';
 // How long a page that read its people waits for a read
 // it should not send.
 const QUIET_MS = 500;
 
-// G46 through the API on the test origin: the pages under
-// test read, and none of them removes.
+// G46 through the API on the test origin, by her own
+// token: the pages under test read, and none of them
+// removes.
 async function removeJessicaParkPii(origin: Origin): Promise<void> {
     const removed = await handleRequest(origin.db, apiRequest({
         method: 'DELETE',
         path: '/identities/' + JESSICA_PARK + '/pii',
-        token: await adminToken(),
+        token: await organizationToken(
+            JESSICA_PARK, STARK_ORGANIZATION,
+        ),
     }));
     assertStrictEquals(removed.status, HTTP_NO_CONTENT);
 }
@@ -72,13 +75,13 @@ type Load = {
 
 function loads(flowId: string): readonly Load[] {
     return [
-        { key: 'identities', waitsOn: HELD },
+        { key: 'identities', waitsOn: ROSTER },
         {
             key: 'identities', query: 'id=' + JESSICA_PARK,
-            waitsOn: HELD,
+            waitsOn: ROSTER,
             panel: {
                 name: '#identity-panel h2',
-                says: 'Identity without PII',
+                says: 'Jessica Park',
             },
         },
         { key: 'members', waitsOn: ROSTER },

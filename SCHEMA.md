@@ -356,14 +356,14 @@ owner-only ledger, and the fence hides them from
 `fa_api`. Credentials and registration stay append-only /
 tombstone.
 
-The person removes their own. An organization admin
-removes a co-member's only while that person is seated
-in their organization alone; once the person holds an
-accepted seat elsewhere too, the removal is theirs
-(ARCHITECTURE.md `## Tenancy`). A removal ends the
+The person removes their own identity PII, and no one
+else does: the route answers its own identity alone
+(API.md, Dispatch order, step 6). That removal ends the
 person's sign-in in every organization, and no caller can
 write the address back: after a DELETE the slot admits
-the empty address alone (`putIdentityPii`).
+the empty address alone (`putIdentityPii`). An
+organization admin removes a seat's member PII on the
+organization's door, as the next paragraph says.
 
 A seat's member PII is removed on its own doors (API.md,
 Member PII). Its person removes it on their door in

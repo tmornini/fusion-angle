@@ -1029,53 +1029,77 @@ actor, an accepted membership in the claim organization
 admits the request. Absent, orphan, and foreign answer
 the same 403, body `forbidden: <METHOD> <path> names an
 identity outside this organization`. Self stays self.
+Two routes answer their own identity alone, before any
+seat of the path's identity is read: identity PII,
+`identities/:id/pii`, and the person's door to their
+member PII,
+`identities/:id/invitations/:membership-id/pii`
+(`PATH_IDENTITY_ONLY_ROUTES`, `api/api.ts`). The
+organization fence (`fenceRequest`) runs first, then the
+role policy, then this check (API.md, Dispatch order). A
+caller the fence refuses, one with no accepted seat among
+them, meets no role policy: they reach this check on a
+GET of identity PII and on every verb of the member PII
+door, and any other verb of identity PII is the fence's
+403 (API.md, Member PII). A seated caller's GET, PUT, or
+DELETE of another identity there, a co-member's and an
+organization admin's alike, is 403 `forbidden: <METHOD>
+<path> answers its own identity alone`, whatever the
+identity holds or whether it exists, once a membership
+id's identity half names the path's (else 404, below); a
+seated caller's HEAD or OPTIONS, and their POST, PATCH,
+or QUERY without the `admin` role, is the role policy's
+403 first, the person's own included. A caller the fence
+refuses is answered that self-only 403 on every verb of
+another identity's member PII door, and 405 on their own
+door for a verb it does not serve.
 The organization admin's `/` rows stay and reach only
 co-members and the claim organization.
 
 A shared member's account is their own. Once the path
 identity holds an accepted seat in an organization other
-than the claim organization, an organization admin may
-make one write under its `identities/:id`: `PUT
-identities/:id/pii`, the name, phone, and bio, which the
-operator ruled every organization admin may write for every
-member, a member seated elsewhere too, though no page sends
-it (`MEMBER_DETAIL_WRITES`, `api/api.ts`). The Members Edit
-form writes the seat's member PII. The address in
-that body is frozen for every caller, so no edit moves
-where a person's mail goes. Every other write there is
+than the claim organization, an organization admin makes
+no write under its `identities/:id`. Every write there is
 the identity's own, and the organization admin's is 403
 `forbidden: <METHOD> <path> names an identity seated in
 another organization, which it alone may change`, in the
 fence, before the body is read: a token document, a
 provider link, a session's rotation or revocation, a
-sign-out stamp, a credential, the PII's DELETE, the
-identity, its registration, its default organization,
-and an invitation's answer. Without the rule the
-organization admin of one of a person's two
-organizations could mark as issued again a refresh token
-that rotation spent or a revocation killed, and mint as
-the person in the other organization; store a way of
-signing in as them; spend their refresh token; end their
-sessions everywhere; leave them no password; or end
-their account in every organization by removing their
-PII. Pending, declined, revoked, and removed seats do not
-count, and reads do not change. While the identity is
-seated in the claim organization alone, an organization
-admin there makes every write. The check binds an
+sign-out stamp, a credential, the identity, its
+registration, its default organization, and an
+invitation's answer. The two self-only routes above are
+refused before this check, on every seat. An organization
+admin edits a member's details in the seat's member PII
+(the Members Edit form) and removes them there (Remove
+details). Without the rule the organization admin of one
+of a person's two organizations could mark as issued
+again a refresh token that rotation spent or a revocation
+killed, and mint as the person in the other organization;
+store a way of signing in as them; spend their refresh
+token; end their sessions everywhere; or leave them no
+password. Pending, declined, revoked, and removed seats
+do not count, and reads do not change. While the
+identity is seated in the claim organization alone, this
+check does not bind an organization admin there: the
+role policy and each route's handler decide, and the two
+self-only routes above, the default organization's PUT
+(`putIdentityDefaultOrganization`,
+`api/organization-requests.ts`), and an invitation's
+answer (`requireInvitee`, `api/invitations-domain.ts`)
+stay the identity's own. The check binds an
 organization admin alone and asks that first: a plain
 member's write is refused as it always was, without a
 read of other seats, so its answer is the same for a
 shared identity and an unshared one and tells nothing of
 seats elsewhere. A write route added later under
 `identities/:id` is closed to the organization admin of
-a shared identity until it joins `MEMBER_DETAIL_WRITES`.
+a shared identity, with no exception to join.
 The check reads and the write follows, so a seat
 accepted between them is not seen, and it does not undo
 what an organization admin wrote while the identity was
 seated with them alone (TODO.md). Who may sign a shared
-member out everywhere, revoke their password, or erase
-their personal information is the operator's to open,
-each one line in `MEMBER_DETAIL_WRITES`. Path
+member out everywhere or revoke their password is the
+operator's to open (TODO.md). Path
 `:organization-id` on an org-nested route must equal the
 claim org else 403. A membership name's organization
 half must equal the path's (403). Its identity half
@@ -1346,13 +1370,9 @@ after `normalizedEmail`; an empty slot, never written,
 DELETEd, or written empty, admits the empty address
 alone. Every refusal is one 409, `the address cannot be
 changed here`, for every caller. The name, phone, and
-bio stay editable. A person's PII can still be DELETEd,
-by the person, or by an organization admin for a
-co-member seated in their organization alone (the route
-sits under the `/` rows of `ROUTE_POLICY`,
-`authorizeIdentityPii` admits an organization admin for
-another identity, and the identity fence refuses one
-seated elsewhere too), and a DELETE ends that person's
+bio stay editable. A person's identity PII can still be
+DELETEd, by the person alone (`PATH_IDENTITY_ONLY_ROUTES`,
+`api/api.ts`), and a DELETE ends that person's
 sign-in, which finds a person by the address a live PII
 slot holds, until TODO.md's "A verified change of a
 person's address" ships. The Members detail page edits
@@ -1442,10 +1462,12 @@ identity nest is self-only access to that same
 document, including the invitee's accept and decline
 PUTs, and it is not a second organization view. Its
 `invitations/:membership-id/pii` is the person's door to
-the seat's member PII, beside the organization's: the
-identity fence answers every caller but the path's
-identity 403 there, an organization admin included, and
-the door is fence-exempt, so a person with no seat reads
+the seat's member PII, beside the organization's: on a
+membership id whose identity half is the path's, every
+caller but the path's identity is 403 there, an
+organization admin included, by the role policy or the
+identity fence (`## Tenancy`), and the organization
+fence exempts the door, so a person with no seat reads
 and removes their own.
 
 ## Derivation

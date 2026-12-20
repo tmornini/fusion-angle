@@ -32,6 +32,7 @@ import {
     IDENTITY_MEMBER_PII_ROUTE_PATTERN,
     MESSAGE_PAIR_WIRED_ROUTE_PATTERNS,
     NEVER_WRITTEN_ROUTE_PATTERNS,
+    PII_ROUTE_PATTERN,
 } from './message-pair.ts';
 import {
     REQUEST_HEADERS,
@@ -81,7 +82,6 @@ import {
     authenticateRequest,
     fenceRequest,
     authorizeRequest,
-    authorizeIdentityPii,
     parseObjectBody,
 } from './request-auth.ts';
 import {
@@ -446,20 +446,13 @@ const SELF_ONLY_TOKEN_ROUTES: ReadonlySet<string> = new Set([
 // path's identity, on every verb, before it reads anything of
 // that identity: one status and one body for every caller it
 // refuses. An organization admin's door to a member's member
-// PII is the organization's.
-const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> = new Set([
-    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
-]);
-
-// The writes an organization admin makes for a member who
-// is also seated in another organization: the name, phone,
-// and bio, which every organization admin edits. The
-// address in that body is frozen for
-// every caller (`ADDRESS_FROZEN`). A route absent here is
-// that identity's own.
-export const MEMBER_DETAIL_WRITES: ReadonlySet<string> = new Set([
-    'PUT identities/:id/pii',
-]);
+// PII is the organization's; no one but its person reads or
+// writes identity PII.
+export const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> =
+    new Set([
+        IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+        PII_ROUTE_PATTERN,
+    ]);
 
 function finish(
     ctx: IncomingContext,
@@ -698,8 +691,7 @@ async function dispatched(
                             + 'notifications'
                     && !(
                         method === 'GET'
-                        && fencePattern
-                            === 'identities/:id/pii'
+                        && fencePattern === PII_ROUTE_PATTERN
                     )
                     && !(
                         method === 'PUT'
@@ -750,11 +742,7 @@ async function dispatched(
                         { status: HTTP_FORBIDDEN },
                     );
                 }
-                const authzFailure =
-                    fencePattern === 'identities/:id/pii'
-                        ? authorizeIdentityPii(
-                            fenced, param(fenceParams, 0))
-                        : authorizeRequest(fenced);
+                const authzFailure = authorizeRequest(fenced);
                 if (authzFailure !== null) {
                     return Response.json(
                         { error: authzFailure },
@@ -890,21 +878,18 @@ async function dispatched(
                 );
             }
             // An identity seated in another organization
-            // too is its own, but for MEMBER_DETAIL_WRITES.
-            // Pending, declined, revoked, and removed seats
-            // do not count. This binds an organization admin
-            // alone: a member's write is refused without a
-            // read of other seats, so its answer tells nothing
-            // of seats elsewhere. This does not close a seat
-            // accepted between this read and the write, nor
-            // undo what an organization admin wrote while
-            // the identity was seated with them alone.
+            // too is its own. Pending, declined, revoked, and
+            // removed seats do not count. This binds an
+            // organization admin alone: a member's write is
+            // refused without a read of other seats, so its
+            // answer tells nothing of seats elsewhere. This
+            // does not close a seat accepted between this
+            // read and the write, nor undo what an
+            // organization admin wrote while the identity was
+            // seated with them alone.
             if (
                 callerIsAdmin
                 && isWriteMethod(method)
-                && !MEMBER_DETAIL_WRITES.has(
-                    method + ' ' + routePattern,
-                )
                 && (await membershipsOfIdentity(
                     adapter, pathIdentity,
                 )).some((seat) =>

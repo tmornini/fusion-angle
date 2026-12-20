@@ -426,7 +426,9 @@ Deno.test('a removed member PII\'s address does not match, and an'
         db, 'Oriana Fallaci', 'oriana@example.com', ENGINEER,
     );
     await sent(
-        db, req('DELETE', '/identities/' + oriana.id + '/pii', admin),
+        db, req(
+            'DELETE', '/identities/' + oriana.id + '/pii', oriana.token,
+        ),
         204,
     );
     assertEquals(

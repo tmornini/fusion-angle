@@ -217,8 +217,8 @@ async function world(name: string): Promise<World> {
 }
 
 // A world whose person is a member of an organization that
-// has an organization admin, who reaches her PII and her
-// credentials as a co-member.
+// has an organization admin, who reaches her credentials as
+// a co-member.
 async function seatedWorld(name: string): Promise<World & {
     readonly organization: Id;
     readonly adminToken: string;
@@ -604,14 +604,18 @@ function piiPath(id: Id): string {
     return '/identities/' + id + '/pii';
 }
 
-// The organization admin removes a co-member's PII.
+// The person removes their own PII.
 async function piiRemoved(
-    fx: { readonly door: Door; readonly db: MemoryDbAdapter },
-    adminToken: string,
+    fx: {
+        readonly door: Door;
+        readonly db: MemoryDbAdapter;
+        readonly organization: Id;
+    },
     id: Id,
 ): Promise<void> {
     const erased = await fx.door.handle(fx.db, apiRequest({
-        method: 'DELETE', path: piiPath(id), token: adminToken,
+        method: 'DELETE', path: piiPath(id),
+        token: await organizationToken(id, fx.organization),
     }));
     assertStrictEquals(erased.status, 204);
 }
@@ -890,7 +894,7 @@ Deno.test('every refused ticket answers sign-in\'s 401, whole,'
     }
     // A live ticket, then her address removed: a tombstone.
     const orphaned = await linkToken(fx);
-    await piiRemoved(fx, fx.adminToken, fx.ann);
+    await piiRemoved(fx, fx.ann);
     for (const extra of extras) {
         const said = JSON.stringify(extra);
         const gone = await sent(
@@ -1079,7 +1083,7 @@ Deno.test('a named person\'s PII removed between the verdict and'
     const fx = await seatedWorld('Ann');
     const token = await linkToken(fx);
     const raced = interleaved(fx.db, 1, async () => {
-        await piiRemoved(fx, fx.adminToken, fx.ann);
+        await piiRemoved(fx, fx.ann);
     });
     const { response } = await sent(
         fx, raced, redemption(token, NEW, {}),

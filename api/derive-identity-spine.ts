@@ -51,9 +51,7 @@ import { addUtcSeconds } from '../shared/work-order-claims.ts';
 // inside one readonly transaction. Rows needs it: the
 // identities collection and then one document per id
 // agree only as one snapshot. The single-slot read
-// cannot tear. deriveIdentityPiiOf reads one history
-// per given id inside one readonly transaction and
-// validates after that transaction returns.
+// cannot tear.
 //
 // Role-grants RETIRED: membership `type` bakes claim roles at
 // mint; Gate-16 response-body deviation deleted with the family.
@@ -185,62 +183,6 @@ export async function deriveIdentityPii(
             }
             return piiEntityOf(id, document);
         },
-    );
-}
-
-// Row reads only: no derive and no validator. A caller
-// inside a transaction passes that view.
-async function identityPiiHistories(
-    db: DbAdapter,
-    identityIds: ReadonlySet<Id>,
-): Promise<[Id, VisiblePair[]][]> {
-    const read: [Id, VisiblePair[]][] = [];
-    for (const identityId of identityIds) {
-        const prefix = identityPrefixFor(identityId);
-        read.push([
-            identityId,
-            await db.messagePairs.getDocumentHistory(
-                prefix, PII_DOCUMENT_NAME,
-            ),
-        ]);
-    }
-    return read;
-}
-
-// A DELETE-head slot (erasure) or an identity with no
-// slot is absent.
-function identityPiiFromHistories(
-    histories: readonly (readonly [
-        Id,
-        readonly VisiblePair[],
-    ])[],
-): ReadonlyMap<Id, IdentityPiiEntity> {
-    const pii = new Map<Id, IdentityPiiEntity>();
-    for (const [identityId, history] of histories) {
-        const document = deriveDocumentsAt(
-            history, identityPrefixFor(identityId),
-        ).get(PII_DOCUMENT_NAME);
-        if (document === undefined) continue;
-        pii.set(
-            identityId, piiEntityOf(identityId, document),
-        );
-    }
-    return pii;
-}
-
-// Live PII for the given ids. One history per identity
-// is read inside one readonly transaction. A DELETE-head
-// slot (erasure) or an identity with no slot is absent.
-// Derive and validate run after that transaction
-// returns.
-export async function deriveIdentityPiiOf(
-    db: DbAdapter,
-    identityIds: ReadonlySet<Id>,
-): Promise<ReadonlyMap<Id, IdentityPiiEntity>> {
-    return identityPiiFromHistories(
-        await db.readTransaction((view) =>
-            identityPiiHistories(view, identityIds),
-        ),
     );
 }
 

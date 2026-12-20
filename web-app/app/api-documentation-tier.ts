@@ -3,8 +3,7 @@
 // status route, which the gate answers before its bearer
 // check (api/api.ts dispatched), then the route policy
 // (api/authorization.ts) asked whether a member may pass,
-// else the organization admin. A route the gate judges by a
-// rule of its own names that rule in TIER_EXCEPTIONS.
+// else the organization admin.
 
 import { isPermitted } from '../../api/authorization.ts';
 import {
@@ -22,24 +21,8 @@ import type { ApiDocTier } from '../api-documentation/shapes.ts';
 const PARAMETER_STAND_IN = 'x';
 const MEMBER_ROLES: readonly string[] = ['member'];
 
-export const TIER_EXCEPTIONS: ReadonlyMap<string, {
-    readonly tier: ApiDocTier;
-    readonly because: string;
-}> = new Map([
-    ['identities/:id/pii', {
-        tier: 'member',
-        because: 'The gate judges the PII facet by its own'
-            + ' rule, not the route policy: the identity'
-            + ' itself, or an organization admin, may read'
-            + ' and write it (api/api.ts,'
-            + ' authorizeIdentityPii).',
-    }],
-]);
-
 export function tierOf(row: Route, verb: HttpVerb): ApiDocTier {
     const pattern = routePatternOf(row);
-    const exception = TIER_EXCEPTIONS.get(pattern);
-    if (exception !== undefined) return exception.tier;
     if (
         AUTHENTICATION_ROUTES.has(pattern) || pattern === STATUS_ROUTE
     ) {

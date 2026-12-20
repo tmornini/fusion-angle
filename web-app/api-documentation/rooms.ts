@@ -163,11 +163,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '403',
                 line:
-                    'The path names an identity other than yours that your r'
-                    + 'ole may not act for, or one outside your organization'
-                    + '. An organization admin is refused too when the ident'
-                    + 'ity is seated in another organization as well: no oth'
-                    + 'er identity may change this.',
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
             },
             {
                 code: '404',
@@ -2710,9 +2709,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '403',
                 line:
-                    'The path names an identity other than yours that your r'
-                    + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
             },
             {
                 code: '404',
@@ -11377,9 +11377,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             {
                 code: '403',
                 line:
-                    'The path names an identity other than yours that your r'
-                    + 'ole may not act for, or one outside your organization'
-                    + '.',
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
             },
             {
                 code: '409',

@@ -98,10 +98,9 @@ async function pairsAtPii(
     );
 }
 
-function outside(method: string, path: string): string {
+function refusal(method: string, path: string): string {
     return 'forbidden: ' + method + ' ' + path
-        + ' names an identity outside this'
-        + ' organization';
+        + ' answers its own identity alone';
 }
 
 async function assertOrphanPiiForbidden(
@@ -115,7 +114,7 @@ async function assertOrphanPiiForbidden(
     ));
     assertStrictEquals(res.status, 403);
     assertEquals(await res.json(), {
-        error: outside('PUT', path),
+        error: refusal('PUT', path),
     });
     assertStrictEquals((await pairsAtPii(db, id)).length, 0);
     assertStrictEquals(
@@ -398,8 +397,9 @@ Deno.test('PUT-PUT-DELETE adds exactly three pairs (no document'
     assertStrictEquals(head?.method, 'DELETE');
 });
 
-// An unseated id never reaches the tombstone story.
-Deno.test('a membership-less identity PII put is forbidden',
+// Another identity's PII never reaches the tombstone story.
+Deno.test('an organization admin\'s PUT of another identity\'s PII'
+    + ' is forbidden and lands nothing',
 async () => {
     await assertOrphanPiiForbidden(
         await freshDb(), 'tyqfBGunVEufdtzApefuyw',
@@ -435,7 +435,7 @@ async () => {
     ));
     assertStrictEquals(other.status, 403);
     assertEquals(await other.json(), {
-        error: outside('GET', sarahPath),
+        error: refusal('GET', sarahPath),
     });
     const write = await handleRequest(db, req(
         'PUT', '/identities/' + PERSON + '/pii',
@@ -565,7 +565,7 @@ async () => {
         );
         assertEquals(
             answers[0],
-            outside('GET', '/identities/<id>/pii'),
+            refusal('GET', '/identities/<id>/pii'),
             label,
         );
     }
@@ -604,49 +604,43 @@ Deno.test('stored PUT body equals piiEntityOf', async () => {
     assertEquals(stored, await got.json());
 });
 
-// ── A removed identity PII reads absent on its identity ──
+// ── A removed identity PII leaves its identity ──
 
 // The seed's Jessica Park, a Stark co-member of SELF.
 const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
 
-Deno.test('a removed identity PII reads absent on its identity,'
-+ ' held PII reads held, and the roster still names its person',
+Deno.test('a removed identity PII leaves its identity, and the'
++ ' roster still names its person',
 async () => {
     const db = await seededMockDb();
-    const token = await organizationToken();
+    const jessica = await organizationToken(
+        JESSICA_PARK, STARK_ORGANIZATION,
+    );
+    const tony = await organizationToken();
     const removed = await handleRequest(db, req(
-        'DELETE', '/identities/' + JESSICA_PARK + '/pii', token,
+        'DELETE', '/identities/' + JESSICA_PARK + '/pii', jessica,
     ));
     assertStrictEquals(removed.status, 204);
     const gone = await handleRequest(db, req(
-        'GET', '/identities/' + JESSICA_PARK + '/pii', token,
+        'GET', '/identities/' + JESSICA_PARK + '/pii', jessica,
     ));
     assertStrictEquals(gone.status, 410);
     await gone.body?.cancel();
-    const presence = async (id: string) => {
-        const got = await handleRequest(db, req(
-            'GET', '/identities/' + id, token,
-        ));
-        assertStrictEquals(got.status, 200);
-        return (await got.json()).pii;
-    };
-    assertStrictEquals(await presence(JESSICA_PARK), 'absent');
-    assertStrictEquals(await presence(SELF), 'held');
-    const identities = await partBodiesOf<{
-        id: string; pii: string;
-    }>(await handleRequest(db, req('GET', '/identities/', token)));
-    const listed = new Map(
-        identities.map((row) => [row.id, row.pii]),
+    const identity = await handleRequest(db, req(
+        'GET', '/identities/' + JESSICA_PARK, tony,
+    ));
+    assertStrictEquals(identity.status, 200);
+    assertEquals(
+        await identity.json(),
+        { id: JESSICA_PARK, kind: 'person' },
     );
-    assertStrictEquals(listed.get(JESSICA_PARK), 'absent');
-    assertStrictEquals(listed.get(SELF), 'held');
     const seats = await partBodiesOf<{
         identity_id: string; pii?: MemberPiiBody;
     }>(await handleRequest(db, req(
         'GET',
         '/organizations/' + STARK_ORGANIZATION
             + '/memberships/?state=accepted',
-        token,
+        tony,
     )));
     const seated = new Map(
         seats.map((row) => [row.identity_id, row.pii]),

@@ -9,16 +9,23 @@ import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { PUT } from '../in-page-facade.ts';
 import { operationIdHeader } from '../operation-id-header.ts';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
 
 const browser = useBrowser();
 // Marcus Johnson, and the service account GPT-5.5 acts as.
 const PERSON_ID = 'SsVAZghfSzMZRZmxNKIizw';
 const SERVICE_ID = 'TUEVODaACdRpdCoetLSzZg';
-const PII_PATH = `identities/${PERSON_ID}/pii`;
+// Marcus Johnson's member PII on Stark's door, which names
+// him on the panel.
+const PII_PATH = `organizations/${STARK_ORGANIZATION}/invitations/`
+    + `${STARK_ORGANIZATION}:${PERSON_ID}/pii`;
 // Tony Stark, the signed-in organization admin: his own
-// panel reads his default organization beside his name.
+// panel reads his default organization beside his name,
+// and names him by his seat's member PII.
 const SELF_ID = 'XXZruirZyAOoRpNxaDnpSA';
-const SELF_PII_PATH = `identities/${SELF_ID}/pii`;
+const SELF_SEAT_PII_PATH = `organizations/${STARK_ORGANIZATION}`
+    + `/invitations/${STARK_ORGANIZATION}:${SELF_ID}/pii`;
 const REGISTRATION_PATH = `identities/${SERVICE_ID}/registration`;
 const RENAMED = 'Renamed Behind';
 // Time enough for a read or a repaint that should not come.
@@ -96,7 +103,7 @@ Deno.test(
                         `performance.getEntriesByType('resource')`
                         + `.some(e => new URL(e.name).pathname`
                         + `.endsWith(${JSON.stringify(
-                            '/' + SELF_PII_PATH,
+                            '/' + SELF_SEAT_PII_PATH,
                         )}))`,
                         'the old name read',
                     );
@@ -106,7 +113,7 @@ Deno.test(
                         + `.dataset.painted = 'before'`,
                     );
                     await rewriteBehind(
-                        origin, SELF_PII_PATH, { name: RENAMED },
+                        origin, SELF_SEAT_PII_PATH, { name: RENAMED },
                     );
                     await page.until(
                         `document.querySelector(`

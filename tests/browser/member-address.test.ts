@@ -8,6 +8,7 @@ import {
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { memberLisa } from '../../api/mock-data/lead-to-close-flow.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 import { DISPLAY_ABSENT } from '../../web-app/app/format.ts';
@@ -22,7 +23,7 @@ import { organizationToken } from '../token-fixtures.ts';
 const browser = useBrowser();
 // The seed's Lisa Wang: a Stark co-member of the demo
 // organization admin.
-const LISA_WANG = 'RPzLGrWcstxLaHoBcViPLQ';
+const LISA_WANG = memberLisa;
 const LISA_SEAT = STARK_ORGANIZATION + ':' + LISA_WANG;
 const ADMIN_MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
 const NEW_NAME = 'Lisa W. Wang';
@@ -61,9 +62,11 @@ async function memberPiiOf(origin: Origin): Promise<Pii> {
         .pii;
 }
 
+// Her identity PII, as she alone reads it.
 async function identityPiiOf(origin: Origin): Promise<Pii> {
     return (await readPii(
-        IDENTITY_PII_PATH, origin, await adminToken(),
+        IDENTITY_PII_PATH, origin,
+        await organizationToken(LISA_WANG, STARK_ORGANIZATION),
     )).pii;
 }
 

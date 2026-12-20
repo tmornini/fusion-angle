@@ -10,9 +10,9 @@ import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 
 // Every page that names people names them by the roster's
-// member PII, so no page but Identities asks for another
-// person's identity PII: an organization admin's pages and
-// a plain member's alike.
+// member PII, so no page asks for another person's
+// identity PII: an organization admin's pages and a plain
+// member's alike.
 const browser = useBrowser();
 // The seed's Tony Stark, the organization admin; Sarah
 // Chen, a plain member at Stark; and Jessica Park, the
@@ -44,8 +44,19 @@ type Load = {
     readonly panel?: { readonly name: string; readonly says: string };
 };
 
+// Identities, which the organization admin alone opens.
+const IDENTITIES_LOADS: readonly Load[] = [
+    { key: 'identities', waitsOn: ROSTER, answers: 1 },
+    {
+        key: 'identities', query: 'id=' + JESSICA_PARK,
+        waitsOn: ROSTER, answers: 1,
+        panel: { name: '#identity-panel h2', says: 'Jessica Park' },
+    },
+];
+
 function loads(flowId: string, reader: string): readonly Load[] {
     return [
+        ...(reader === TONY_STARK ? IDENTITIES_LOADS : []),
         { key: 'dashboard', waitsOn: OBJECTIVES, answers: 1 },
         { key: 'members', waitsOn: ROSTER, answers: 1 },
         {
@@ -187,8 +198,7 @@ async function askedOnEveryPage(
 }
 
 Deno.test(
-    'no page but Identities asks for another person\'s'
-    + ' identity PII',
+    'no page asks for another person\'s identity PII',
     async () => {
         await withAdminPage(browser.get(), async (page, origin) => {
             assertEquals(

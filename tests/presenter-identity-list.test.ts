@@ -1,9 +1,9 @@
 import { assertMatch, assertNotMatch } from '@std/assert';
+import type { IdentityRosterRow } from '../client/index.ts';
+import { DISPLAY_ABSENT } from '../web-app/app/format.ts';
 import {
     IdentityRosterPresenter,
 } from '../web-app/app/presenters/identity-list.ts';
-import type { IdentityPiiEntity } from '../shared/types.ts';
-import { responseMessage } from './fixtures/response-message.ts';
 
 // identity-list.ts never reads localStorage (checked
 // against the full product tree); window/document are
@@ -41,13 +41,9 @@ Deno.test('person row shows name, email, and Person badge',
         {
             id: 'pnXmXrxOWayANgDLdCjuBw', kind: 'person',
             pii: {
-                deleted: false, name: 'Ada',
-                email: 'ada@x.io', phone: 'AjdvjuECVZEgZoFajaIEkg', bio: 'b',
-                message: responseMessage<IdentityPiiEntity>({
-                    id: 'pnXmXrxOWayANgDLdCjuBw', name: 'Ada',
-                    email: 'ada@x.io', phone: 'AjdvjuECVZEgZoFajaIEkg',
-                    bio: 'b',
-                }),
+                present: true, name: 'Ada',
+                email: 'ada@x.io', phone: 'AjdvjuECVZEgZoFajaIEkg',
+                bio: 'b',
             },
         },
     ]).render(rec.container);
@@ -98,21 +94,50 @@ async () => {
     );
 });
 
-Deno.test('deleted person falls back to the named constant',
+Deno.test('a person with no member PII reads Member without PII',
 async () => {
-    const { IDENTITY_WITHOUT_PII_NAME } = await import(
-        '../client/identities.ts'
+    const { MEMBER_WITHOUT_PII_NAME } = await import(
+        '../client/members-union.ts'
     );
     const rec = record();
     new IdentityRosterPresenter([
         {
             id: 'prBESZPjJDiuXCeZLmbiVw', kind: 'person',
-            pii: { deleted: true },
+            pii: { present: false },
         },
     ]).render(rec.container);
     assertMatch(
-        rec.html(), new RegExp(IDENTITY_WITHOUT_PII_NAME),
+        rec.html(), new RegExp(MEMBER_WITHOUT_PII_NAME),
     );
+});
+
+Deno.test('a person with no email, or no member PII, reads the'
++ ' absent marker on the sub line', () => {
+    const rows: readonly IdentityRosterRow[] = [
+        {
+            id: 'pnXmXrxOWayANgDLdCjuBw', kind: 'person',
+            pii: {
+                present: true, name: 'Ada', email: '', phone: '',
+                bio: '',
+            },
+        },
+        {
+            id: 'prBESZPjJDiuXCeZLmbiVw', kind: 'person',
+            pii: { present: false },
+        },
+    ];
+    for (const row of rows) {
+        const rec = record();
+        new IdentityRosterPresenter([row]).render(rec.container);
+        assertMatch(
+            rec.html(),
+            new RegExp(
+                '<p class="list-detail-row-meta truncate">'
+                + DISPLAY_ABSENT + '</p>',
+            ),
+            row.id,
+        );
+    }
 });
 
 Deno.test('renders an empty state when no identities', () => {

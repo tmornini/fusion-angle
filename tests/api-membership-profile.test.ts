@@ -822,7 +822,7 @@ async () => {
 
 Deno.test('the profile outlives the removal of the PII',
 async () => {
-    const { db, stark } = await world();
+    const { db, stark, member } = await world();
     const path = profilePath(STARK, MEMBER);
     await seedIdentityPii(db, MEMBER, {
         name: 'Sarah Chen',
@@ -834,7 +834,7 @@ async () => {
     await assertStatus(
         await send(
             db, 'DELETE', '/identities/' + MEMBER + '/pii',
-            stark,
+            member,
         ),
         204,
     );

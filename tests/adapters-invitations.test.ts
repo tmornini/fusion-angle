@@ -419,10 +419,9 @@ function itemRequests(
 // intact and the "deleted" identity would still show up in the
 // derived read. The live DELETE appends a bodyless
 // tombstone pair, matching what an actual erasure does.
-// `actor` is the caller (self or admin);
-// `organization` only needs to resolve a valid fenced token —
-// authorizeIdentityPii's self-or-admin check does not itself
-// consult org membership.
+// `actor` is the person, since the route answers its own
+// identity alone; `organization` only needs to resolve a
+// valid fenced token.
 async function eraseIdentityPii(
     db: DbAdapter,
     actor: string,

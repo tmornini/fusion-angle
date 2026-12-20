@@ -4,15 +4,14 @@ import {
     type ClientRegistrationEntity,
     type ClientStatus,
     type Id,
+    type IdentityEntity,
     type IdentityPiiEntity,
-    type IdentityReadEntity,
     type IdentityPii,
-    type PiiPresence,
+    type MemberPii,
 } from '../shared/types.ts';
 import {
     RequestError,
     HTTP_NOT_FOUND,
-    HTTP_FORBIDDEN,
     HTTP_GONE,
 } from '../shared/http-errors.ts';
 import type { RequestContext } from './request-context.ts';
@@ -21,10 +20,13 @@ import type { HttpMessage } from
 import {
     createSubscriptionChannel,
 } from './channels.ts';
+import { getOrganizationSeats } from './admin.ts';
+import { getSeatMemberPii, memberPiiOf } from './members.ts';
 
-// The identity surfaces derive from these stores: roster
-// and detail read identities + PII + the AI facet; the
-// detail's credential state reads identity_credentials.
+// The identity surfaces derive from these stores: the
+// roster and the detail read the seats, their member PII,
+// and the caller's own identity PII; the detail's
+// credential state reads identity_credentials.
 const identityChanges =
     createSubscriptionChannel();
 
@@ -34,32 +36,49 @@ export function subscribeIdentityChanges(
     return identityChanges.subscribe(fn);
 }
 
-// One identity and its PII facet, as the identity detail
-// shows it.
+// The caller's own identity PII, which only the caller's
+// own detail holds.
+export type OwnIdentityPii =
+    | { readonly mine: true; readonly pii: IdentityPii }
+    | { readonly mine: false };
+
+// One identity as the identity detail shows it: named by
+// its seat's member PII, with the caller's own identity
+// PII where it is the caller's.
 export type IdentityDetail = {
     readonly identity: Identity;
-    readonly pii: IdentityPii;
+    readonly memberPii: MemberPii;
+    readonly own: OwnIdentityPii;
 };
 
-// The PII is read only when the identity's read says it is
-// held.
+// A person reads their seat's member PII; a service holds
+// none. The identity PII is read for the caller's own id
+// alone.
 export async function getIdentity(
     ctx: RequestContext,
     id: Id,
 ): Promise<IdentityDetail> {
-    const entity = (await ctx.GET<IdentityReadEntity>(
+    const identity = new Identity((await ctx.GET<IdentityEntity>(
         `identities/${id}`,
-    )).body().toValue();
-    return {
-        identity: new Identity(entity),
-        pii: await getIdentityPii(ctx, id, entity.pii),
-    };
+    )).body().toValue());
+    const [memberPii, own] = await Promise.all([
+        identity.isPerson()
+            ? getSeatMemberPii(ctx, id).then((held) => held.pii)
+            : Promise.resolve<MemberPii>({ present: false }),
+        id === ctx.identity.id
+            ? getIdentityPii(ctx).then(
+                (pii): OwnIdentityPii => ({ mine: true, pii }),
+            )
+            : Promise.resolve<OwnIdentityPii>({ mine: false }),
+    ]);
+    return { identity, memberPii, own };
 }
 
-// The display name for a person identity whose PII is absent —
-// deleted, or never recorded. An identity is NOT a member, so
-// this is distinct from the member-domain MEMBER_WITHOUT_PII_NAME:
-// each domain names the absence in its own vocabulary.
+// The display name for the caller's own identity PII where
+// it is absent — removed, or never recorded. An identity is
+// NOT a member, so this is distinct from the member-domain
+// MEMBER_WITHOUT_PII_NAME: each domain names the absence in
+// its own vocabulary.
 export const IDENTITY_WITHOUT_PII_NAME = 'Identity without PII';
 
 // The display name for a service identity with no name visible
@@ -79,14 +98,15 @@ export type ServiceFacet =
     | { readonly named: false };
 
 // One roster row, discriminated by kind. A person carries its
-// PII facet (present or deleted); a service carries its service
-// facet (named or not). Neither branch ever falls back to the
-// raw id — the CALLER decides how to render an absent name.
+// seat's member PII (present or absent); a service carries its
+// service facet (named or not). Neither branch ever falls back
+// to the raw id — the CALLER decides how to render an absent
+// name.
 export type IdentityRosterRow =
     | {
         readonly kind: 'person';
         readonly id: Id;
-        readonly pii: IdentityPii;
+        readonly pii: MemberPii;
     }
     | {
         readonly kind: 'service';
@@ -106,47 +126,39 @@ function serviceFacet(
         : { named: false };
 }
 
-// GET identities, then fill each person via nested
-// GET identities/:id/pii where its row says the PII is
-// held. Service rows stay unnamed
+// The accepted roster, in the seats' grant order, each
+// person named by the member PII the roster joined to the
+// seat. Service rows stay unnamed
 // (serviceFacet(undefined)); an AI member has a service
 // identity, so it reads as a row too.
 export async function getIdentityRoster(
     ctx: RequestContext,
 ): Promise<IdentityRosterRow[]> {
-    const identities = (await ctx.GETCollection<
-        IdentityReadEntity
-    >('identities/')).map((m) => m.body().toValue());
-    return Promise.all(identities.map(async identity =>
-        identity.kind === 'service'
+    const seats = (await getOrganizationSeats(ctx))
+        .map((seat) => seat.body().toValue());
+    return seats.map((seat): IdentityRosterRow =>
+        seat.identity_kind === 'service'
             ? {
                 kind: 'service',
-                id: identity.id,
+                id: seat.identity_id,
                 service: serviceFacet(undefined),
             }
             : {
                 kind: 'person',
-                id: identity.id,
-                pii: await getIdentityPii(
-                    ctx, identity.id, identity.pii,
-                ),
-            }));
+                id: seat.identity_id,
+                pii: memberPiiOf(seat.pii),
+            });
 }
 
-// Nested facet only. PII a read said is absent is never
-// asked for. Of held PII, 404 (absent), 410 (removed since
-// that read), and 403 (not self, not an organization
-// admin) all surface as deleted — the CALLER, not this
-// adapter, decides the display.
+// The caller's own identity PII. 404 (never written) and
+// 410 (removed) surface as deleted — the CALLER, not this
+// adapter, decides the display; any other refusal throws.
 export async function getIdentityPii(
     ctx: RequestContext,
-    id: Id,
-    presence: PiiPresence,
 ): Promise<IdentityPii> {
-    if (presence === 'absent') return { deleted: true };
     try {
         const message = await ctx.GET<IdentityPiiEntity>(
-            `identities/${id}/pii`,
+            `identities/${ctx.identity.id}/pii`,
         );
         const row = message.body().toValue();
         return {
@@ -160,18 +172,16 @@ export async function getIdentityPii(
     } catch (error) {
         if (error instanceof RequestError
             && (error.status === HTTP_NOT_FOUND
-                || error.status === HTTP_GONE
-                || error.status === HTTP_FORBIDDEN)) {
+                || error.status === HTTP_GONE)) {
             return { deleted: true };
         }
         throw error;
     }
 }
 
-// One service identity's display facet — its name from the
-// ai-members row, or { named: false } when that row is not
-// visible. Mirrors getIdentityPii; the CALLER redacts an
-// absent name rather than leaking the id.
+// One service identity's display facet, unnamed: no read here
+// names a service (serviceFacet(undefined)). The CALLER
+// redacts an absent name rather than leaking the id.
 export async function getServiceFacet(
     _ctx: RequestContext,
     _id: Id,
@@ -179,15 +189,15 @@ export async function getServiceFacet(
     return serviceFacet(undefined);
 }
 
-// An erase over held PII names the head it replaces; over
-// absent PII there is no head to name.
+// The caller's removal of their own identity PII. Over held
+// PII it names the head it replaces; over absent PII there
+// is no head to name.
 export async function deleteIdentityPii(
     ctx: RequestContext,
-    id: Id,
     current: IdentityPii,
 ): Promise<void> {
     await ctx.DELETE(
-        `identities/${id}/pii`,
+        `identities/${ctx.identity.id}/pii`,
         current.deleted ? undefined : [current.message],
     );
     identityChanges.notify();

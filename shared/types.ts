@@ -462,19 +462,6 @@ export type IdentityEntityFields = { kind: IdentityKind };
 export type IdentityEntity =
     IdentityEntityFields & { id: Id };
 
-// Whether an identity's PII slot holds a live document, as
-// a read derives it from the slot's head when it serves:
-// a removed slot, or one never written, is 'absent'. A
-// reader asks for the PII only when it is 'held'.
-export type PiiPresence = 'held' | 'absent';
-
-// An identity as its reads serve it: the stored document
-// and its PII's presence, derived when served and never
-// stored.
-export type IdentityReadEntity = IdentityEntity & {
-    pii: PiiPresence;
-};
-
 // The person-PII facet, keyed by the shared identity id. A
 // separately-erasable row: erasing PII splices THIS row;
 // the identity, the member, and every member_id reference

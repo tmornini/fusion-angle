@@ -320,7 +320,7 @@ Deno.test('a removed member PII\'s address does not match, and an'
         [],
     );
     const erased = await handleRequest(w.db, req(
-        'DELETE', '/identities/' + w.oriana.id + '/pii', w.admin,
+        'DELETE', '/identities/' + w.oriana.id + '/pii', w.oriana.token,
     ));
     assertStrictEquals(erased.status, 204);
     await erased.body?.cancel();

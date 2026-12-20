@@ -184,7 +184,7 @@ async function refresh(): Promise<void> {
 async function acceptFillOf(
     ctx: RequestContext,
 ): Promise<MemberPiiBody> {
-    const pii = await getIdentityPii(ctx, ctx.identity.id, 'held');
+    const pii = await getIdentityPii(ctx);
     if (pii.deleted) {
         return { name: '', email: '', phone: '', bio: '' };
     }

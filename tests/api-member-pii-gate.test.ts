@@ -53,6 +53,8 @@ const WAYNE_MEMBER = generateIdentifier();
 const THIRD_MEMBER = generateIdentifier();
 // Seated nowhere.
 const OUTSIDER = generateIdentifier();
+// A person whose one seat, at Stark, is pending.
+const INVITEE = generateIdentifier();
 // A service seated at Stark.
 const SERVICE = generateIdentifier();
 const AT = '2026-04-01T00:00:00.000000Z';
@@ -275,6 +277,147 @@ Deno.test('the person\'s door answers that 403 before the'
         }
     }
     assertEquals(await ownerPairsOf(fx.db), before);
+});
+
+// The role policy runs before the identity fence, and holds
+// POST and QUERY here for the `admin` role alone; no handler
+// serves either.
+Deno.test('the person\'s member PII door answers POST and QUERY as'
++ ' the identity PII door does', async () => {
+    const fx = await world();
+    await landMembership(
+        fx.db, STARK, PERSON, 'accepted', 'member', AT,
+    );
+    const tony = await organizationToken(TONY, STARK);
+    const callers: readonly [string, string, string, (
+        method: string, path: string,
+    ) => [number, string]][] = [
+        ['the person of their own', own(STARK),
+            await organizationToken(PERSON, STARK),
+            (method, path) => [403, 'forbidden: ' + method + ' '
+                + path + ' requires a role this principal lacks']],
+        ['Tony of the person\'s', own(STARK), tony,
+            (method, path) => [403, refusal(method, path)]],
+        ['Tony of his own', doorOf(TONY, STARK), tony,
+            (method, path) => [
+                405, 'Method ' + method + ' not allowed on ' + path,
+            ]],
+    ];
+    const before = await ownerPairsOf(fx.db);
+    const mark = fx.calls().length;
+    for (const [who, path, token, expected] of callers) {
+        for (const [method, body] of [
+            ['POST', {}], ['QUERY', { q: 'x' }],
+        ] as const) {
+            const what = method + ' as ' + who;
+            const response = await send(fx.db, method, path, token, body);
+            const [status, error] = expected(method, path);
+            assertStrictEquals(response.status, status, what);
+            assertEquals(await response.json(), { error }, what);
+        }
+    }
+    const bellsSince = (from: number): number => fx.calls().slice(from)
+        .filter((call) => call.method === 'executeLedger').length;
+    assertEquals(await ownerPairsOf(fx.db), before);
+    assertStrictEquals(bellsSince(mark), 0);
+    const ownMark = fx.calls().length;
+    const created = await send(
+        fx.db, 'PUT', own(STARK), await organizationToken(PERSON, STARK),
+        MEMBER_BODY, CREATE,
+    );
+    assertStrictEquals(created.status, 201, 'the person\'s own PUT');
+    await created.body?.cancel();
+    assertStrictEquals(
+        (await ownerPairsOf(fx.db)).length, before.length + 1,
+    );
+    assertStrictEquals(bellsSince(ownMark), 1);
+});
+
+// The organization fence passes this door on every verb, so
+// a token that resolves to no organization meets no role
+// policy: the invitee's own request reaches the dispatch's
+// 405, and a stranger's the identity fence. A seated caller
+// meets the role policy first, where no role holds HEAD or
+// OPTIONS and the `admin` role alone holds PATCH.
+Deno.test('a seated caller\'s HEAD, OPTIONS, and PATCH on the person\'s'
++ ' door meet the role policy, and a seatless one\'s do not',
+async () => {
+    const fx = await world();
+    await landMembership(
+        fx.db, STARK, PERSON, 'accepted', 'member', AT,
+    );
+    await landMemberPii(fx.db, STARK, PERSON, MEMBER_BODY);
+    await seedPersonIdentity(fx.db, INVITEE, {
+        name: 'Ivy Ng', email: 'ivy@example.com', phone: '', bio: '',
+    });
+    await landMembership(
+        fx.db, STARK, INVITEE, 'pending', 'member', AT,
+    );
+    const tony = await organizationToken(TONY, STARK);
+    const role = (method: string, path: string): [number, string] =>
+        [403, 'forbidden: ' + method + ' ' + path
+            + ' requires a role this principal lacks'];
+    const unhandled = (method: string, path: string): [number, string] =>
+        [405, 'Method ' + method + ' not allowed on ' + path];
+    // Under a token that names no organization, a pending
+    // seat resolves none: the fence's refusal, which this
+    // door is exempt from, is `identity has no organization`.
+    const invitee = await reachableToken(INVITEE, []);
+    const callers: readonly [
+        string, string, string, readonly string[], (
+            method: string, path: string,
+        ) => [number, string],
+    ][] = [
+        ['the person of their own', own(STARK),
+            await organizationToken(PERSON, STARK),
+            ['HEAD', 'OPTIONS', 'PATCH'], role],
+        ['Tony of his own', doorOf(TONY, STARK), tony,
+            ['HEAD', 'OPTIONS', 'PATCH'],
+            (method, path) => method === 'PATCH'
+                ? unhandled(method, path)
+                : role(method, path)],
+        ['Tony of the person\'s', own(STARK), tony,
+            ['HEAD', 'OPTIONS', 'PATCH'],
+            (method, path) => method === 'PATCH'
+                ? [403, refusal(method, path)]
+                : role(method, path)],
+        ['the invitee of their own', doorOf(INVITEE, STARK), invitee,
+            ['HEAD', 'OPTIONS', 'PATCH', 'POST', 'QUERY'],
+            (method, path) => method === 'HEAD' || method === 'OPTIONS'
+                ? [405, 'Method ' + method + ' not allowed']
+                : unhandled(method, path)],
+        ['a caller seated nowhere of the invitee\'s',
+            doorOf(INVITEE, STARK), await reachableToken(OUTSIDER, []),
+            ['HEAD', 'POST'],
+            (method, path) => [403, refusal(method, path)]],
+    ];
+    const bodies: Readonly<Record<string, unknown>> = {
+        PATCH: {}, POST: {}, QUERY: { q: 'x' },
+    };
+    const before = await ownerPairsOf(fx.db);
+    const mark = fx.calls().length;
+    for (const [who, path, token, methods, expected] of callers) {
+        for (const method of methods) {
+            const what = method + ' as ' + who;
+            const response = await send(
+                fx.db, method, path, token, bodies[method],
+            );
+            const [status, error] = expected(method, path);
+            assertStrictEquals(response.status, status, what);
+            assertEquals(await response.json(), { error }, what);
+        }
+    }
+    assertEquals(await ownerPairsOf(fx.db), before);
+    assertStrictEquals(
+        fx.calls().slice(mark)
+            .filter((call) => call.method === 'executeLedger').length,
+        0,
+    );
+    const read = await send(
+        fx.db, 'GET', own(STARK), await organizationToken(PERSON, STARK),
+    );
+    assertStrictEquals(read.status, 200, 'the person\'s own GET');
+    assertEquals(await read.json(), MEMBER_BODY);
 });
 
 Deno.test('a stranger\'s request on the person\'s door reads nothing'

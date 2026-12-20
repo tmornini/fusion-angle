@@ -351,7 +351,7 @@ async () => {
     assertStrictEquals(identity.status, 200);
     assertEquals(
         await identity.json(),
-        { id, kind: 'service', pii: 'absent' },
+        { id, kind: 'service' },
     );
     const agent = await read(
         db, admin,
@@ -401,7 +401,7 @@ async () => {
     assertStrictEquals(identity.status, 200);
     assertEquals(
         await identity.json(),
-        { id, kind: 'service', pii: 'absent' },
+        { id, kind: 'service' },
     );
     const service = await read(
         db, admin,

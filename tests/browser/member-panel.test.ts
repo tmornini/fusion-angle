@@ -1,16 +1,25 @@
-import { assert, assertFalse, assertStrictEquals } from '@std/assert';
 import {
-    adminToken, rewriteBehind, stays, useBrowser, withAdminPage,
-    withHeldRequests,
+    assert, assertEquals, assertFalse, assertStrictEquals,
+} from '@std/assert';
+import { handleRequest } from '../../api/api.ts';
+import { apiRequest } from '../http-fixtures.ts';
+import { organizationToken } from '../token-fixtures.ts';
+import { HTTP_GONE, HTTP_OK } from '../../shared/http-errors.ts';
+import { MEMBER_WITHOUT_PII_NAME } from
+    '../../client/members-union.ts';
+import {
+    adminToken, recordRequests, rewriteBehind, stays, TEXT_OF,
+    useBrowser, withAdminPage, withHeldRequests,
     type Origin, type Page, type PausedRequest,
 } from './fixtures.ts';
-import { GET, PUT } from '../in-page-facade.ts';
+import { DELETE, GET, PUT } from '../in-page-facade.ts';
 import { operationIdHeader } from '../operation-id-header.ts';
 import type { MembershipEntity } from '../../shared/types.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
+import { memberLisa } from '../../api/mock-data/lead-to-close-flow.ts';
 
 const browser = useBrowser();
 // Marcus Johnson, seeded at Stark as a member.
@@ -33,7 +42,8 @@ async function openPerson(page: Page, origin: Origin): Promise<void> {
     await page.waitFor('#member-edit-btn');
 }
 
-// Another organization admin's change to the open member.
+// The organization admin's change to the open member, as
+// from another tab.
 function retitleBehind(origin: Origin): Promise<void> {
     return rewriteBehind(origin, PROFILE_PATH, { title: THEIRS });
 }
@@ -257,7 +267,8 @@ const ADMIN_MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
 const REMOVE_OFFERED = `document.getElementById(`
     + `'member-remove-btn') !== null`;
 
-// Another organization admin seats Marcus as a second one.
+// The organization admin seats Marcus as a second one, as
+// from another tab.
 async function seatAsAdminBehind(origin: Origin): Promise<void> {
     const path = `organizations/${STARK_ORGANIZATION}`
         + `/invitations/${STARK_ORGANIZATION}:${PERSON_ID}`;
@@ -309,6 +320,183 @@ Deno.test(
                 );
             });
             assert(await page.evaluate<boolean>(REMOVE_OFFERED));
+        });
+    },
+);
+
+// The seed's Lisa Wang, a Stark member, whose details the
+// organization admin removes.
+const LISA_WANG = memberLisa;
+const LISA_MEMBER_PII = '/organizations/' + STARK_ORGANIZATION
+    + '/invitations/' + STARK_ORGANIZATION + ':' + LISA_WANG
+    + '/pii';
+const LISA_IDENTITY_PII = '/identities/' + LISA_WANG + '/pii';
+
+// An answer as a test compares two: its status, its etag,
+// and its body.
+async function answerAt(
+    origin: Origin, path: string, token: string,
+): Promise<[number, string | null, string]> {
+    const res = await handleRequest(origin.db, apiRequest({
+        method: 'GET', path, token,
+    }));
+    return [res.status, res.headers.get('etag'), await res.text()];
+}
+
+Deno.test(
+    'an organization admin removes a member\'s details, and the'
+    + ' member reads Member without PII',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            const lisaToken = await organizationToken(
+                LISA_WANG, STARK_ORGANIZATION,
+            );
+            const identityPiiBefore = await answerAt(
+                origin, LISA_IDENTITY_PII, lisaToken,
+            );
+            assertStrictEquals(identityPiiBefore[0], HTTP_OK);
+            await page.navigate(registryUrl(
+                origin.baseUrl, 'members', 'id=' + LISA_WANG,
+            ));
+            await page.ready('members');
+            await page.waitFor('#member-remove-details-btn');
+            await page.evaluate(
+                `document.getElementById(`
+                + `'member-remove-details-btn').click()`,
+            );
+            await page.waitFor('#confirm-remove-details-dialog[open]');
+            await page.evaluate(
+                `document.querySelector('[data-member-action=`
+                + `"confirm-remove-details"]').click()`,
+            );
+            await page.until(
+                `[...document.querySelectorAll('.toast')]`
+                + `.some((t) => t.textContent.includes(`
+                + `'Details removed'))`,
+                'the removal told',
+            );
+            const row = `[data-member-id="${LISA_WANG}"]`
+                + ` .list-detail-row-title`;
+            await page.until(
+                `${TEXT_OF('#member-panel h2')} === `
+                + `${JSON.stringify(MEMBER_WITHOUT_PII_NAME)}`
+                + ` && ${TEXT_OF(row)} === `
+                + `${JSON.stringify(MEMBER_WITHOUT_PII_NAME)}`,
+                'the panel and her row read Member without PII',
+            );
+            assertStrictEquals(
+                (await answerAt(
+                    origin, LISA_MEMBER_PII, await adminToken(),
+                ))[0],
+                HTTP_GONE,
+            );
+            assertEquals(
+                await answerAt(origin, LISA_IDENTITY_PII, lisaToken),
+                identityPiiBefore,
+            );
+        });
+    },
+);
+
+const PERSON_MEMBER_PII = `organizations/${STARK_ORGANIZATION}`
+    + `/invitations/${STARK_ORGANIZATION}:${PERSON_ID}/pii`;
+// The accepted seats, which the panel reads for its admin
+// seats and the list for its roster.
+const SEATS = `organizations/${STARK_ORGANIZATION}/memberships/`;
+const REMOVE_DETAILS_OPEN = `document.querySelector(`
+    + `'#confirm-remove-details-dialog[open]') !== null`;
+// Each toast shown, its kind and its words.
+const TOASTS = `JSON.stringify([...document.querySelectorAll(`
+    + `'.toast')].map((t) => [t.className, `
+    + `t.querySelector('.toast-message').textContent]))`;
+
+// The organization admin removes Marcus's details, as from
+// another tab: the viewer's own token.
+async function removeDetailsBehind(origin: Origin): Promise<void> {
+    await DELETE(
+        origin.db, PERSON_MEMBER_PII, await adminToken(),
+        operationIdHeader(),
+    );
+}
+
+Deno.test(
+    'a removal under the open confirm reads as removed, and sends'
+    + ' no second DELETE',
+    async () => {
+        await withAdminPage(browser.get(), async (page, origin) => {
+            await openPerson(page, origin);
+            await page.evaluate(
+                `document.getElementById(`
+                + `'member-remove-details-btn').click()`,
+            );
+            await page.waitFor('#confirm-remove-details-dialog[open]');
+            assertStrictEquals(await page.evaluate<string>(TOASTS), '[]');
+            const recorded = recordRequests(page);
+            try {
+                await page.evaluate('performance.clearResourceTimings()');
+                await removeDetailsBehind(origin);
+                // The panel's read again finds the details gone.
+                await page.until(
+                    `performance.getEntriesByType('resource')`
+                    + `.some((e) => decodeURIComponent(`
+                    + `new URL(e.name).pathname) === `
+                    + `${JSON.stringify('/api/' + PERSON_MEMBER_PII)}`
+                    + ` && e.responseStatus === ${HTTP_GONE})`,
+                    'the panel read the removal',
+                );
+                // The read again ends with the seats, read
+                // once the member's own reads are in.
+                await page.until(
+                    `(() => {`
+                    + ` const at = (e) => decodeURIComponent(`
+                    + `new URL(e.name).pathname);`
+                    + ` const all = performance`
+                    + `.getEntriesByType('resource');`
+                    + ` const gone = all.find((e) => at(e) === `
+                    + `${JSON.stringify('/api/' + PERSON_MEMBER_PII)});`
+                    + ` return all.some((e) => at(e) === `
+                    + `${JSON.stringify('/api/' + SEATS)}`
+                    + ` && e.startTime >= gone.responseEnd); })()`,
+                    'the panel read the seats',
+                );
+                assert(await page.evaluate<boolean>(REMOVE_DETAILS_OPEN));
+                await page.evaluate(
+                    `document.querySelector('[data-member-action=`
+                    + `"confirm-remove-details"]').click()`,
+                );
+                await page.until(
+                    `document.querySelector('.toast') !== null`,
+                    'a toast',
+                );
+                await stays(page, TOASTS, HELD_MS);
+                assertEquals(
+                    JSON.parse(await page.evaluate<string>(TOASTS)),
+                    [['toast toast-success', 'Details removed']],
+                );
+                await page.until(
+                    `${TEXT_OF('#member-panel h2')} === `
+                    + `${JSON.stringify(MEMBER_WITHOUT_PII_NAME)}`,
+                    'the panel reads Member without PII',
+                );
+                assertStrictEquals(
+                    await page.evaluate<boolean>(
+                        `document.querySelector('#member-panel`
+                        + ` #member-remove-details-btn') === null`,
+                    ),
+                    true,
+                );
+            } finally {
+                recorded.off();
+            }
+            const toDetails = (method: string): number =>
+                recorded.sent.filter((request) =>
+                    request.method === method
+                    && decodeURIComponent(
+                        new URL(request.url).pathname,
+                    ) === '/api/' + PERSON_MEMBER_PII
+                ).length;
+            assertStrictEquals(toDetails('GET'), 1);
+            assertStrictEquals(toDetails('DELETE'), 0);
         });
     },
 );

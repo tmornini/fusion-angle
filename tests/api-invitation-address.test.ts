@@ -1623,12 +1623,11 @@ Deno.test('the 201 says the same of a new address as of a person'
 });
 
 // An invitee's identity PII slot is their own first
-// statement's. A pending seat is no seat at the identity
-// fence, so the organization admin who invited them names an
-// identity outside the organization: neither a planted
-// address nor an empty one lands, nor does a removal, and
-// the address's holder stays the invitee by their seat's
-// member PII.
+// statement's. The route answers its own identity alone, so
+// the organization admin who invited them is refused:
+// neither a planted address nor an empty one lands, nor
+// does a removal, and the address's holder stays the
+// invitee by their seat's member PII.
 Deno.test('an organization admin writes no identity PII for an'
     + ' invitee', async () => {
     const fx = await world();
@@ -1654,7 +1653,7 @@ Deno.test('an organization admin writes no identity PII for an'
         assertStrictEquals(answer.status, 403, email);
         assertEquals(await answer.clone().json(), {
             error: 'forbidden: PUT ' + path
-                + ' names an identity outside this organization',
+                + ' answers its own identity alone',
         }, email);
         assertEquals(await landedBy(fx.db, answer), [], email);
     }
@@ -1664,7 +1663,7 @@ Deno.test('an organization admin writes no identity PII for an'
     assertStrictEquals(removal.status, 403);
     assertEquals(await removal.clone().json(), {
         error: 'forbidden: DELETE ' + path
-            + ' names an identity outside this organization',
+            + ' answers its own identity alone',
     });
     assertEquals(await landedBy(fx.db, removal), []);
     assertEquals(await ownerPairsOf(fx.db), before);

@@ -9,10 +9,7 @@ import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import {
-    handleRequest,
-    MEMBER_DETAIL_WRITES,
-} from '../api/api.ts';
+import { handleRequest } from '../api/api.ts';
 import { matchRoute, routes } from '../api/routes.ts';
 import { routePatternOf } from '../api/route-surface.ts';
 import { pathSegmentsOf } from '../api/path-segments.ts';
@@ -291,11 +288,11 @@ Deno.test('an organization admin cannot seat a person to'
     });
     const read = await call(fx.db, 'GET', piiPath, token);
     assertEquals(read, {
-        status: 403, error: outside('GET', piiPath),
+        status: 403, error: selfOnly('GET', piiPath),
     });
     const erase = await call(fx.db, 'DELETE', piiPath, token);
     assertEquals(erase, {
-        status: 403, error: outside('DELETE', piiPath),
+        status: 403, error: selfOnly('DELETE', piiPath),
     });
     assertStrictEquals(await pairCount(fx.db), before);
 });
@@ -362,7 +359,7 @@ Deno.test('an invitation revoked cannot be seated to reach'
         + '/credentials/';
     assertEquals(
         await call(fx.db, 'GET', piiPath, token),
-        { status: 403, error: outside('GET', piiPath) },
+        { status: 403, error: selfOnly('GET', piiPath) },
     );
     assertEquals(
         await call(fx.db, 'GET', credentialsPath, token),
@@ -373,7 +370,7 @@ Deno.test('an invitation revoked cannot be seated to reach'
     );
     assertEquals(
         await call(fx.db, 'DELETE', piiPath, token),
-        { status: 403, error: outside('DELETE', piiPath) },
+        { status: 403, error: selfOnly('DELETE', piiPath) },
     );
     assertStrictEquals(await pairCount(fx.db), before);
 });
@@ -454,8 +451,7 @@ function hopIds(): HopIds {
 
 // A request on each route and verb under identities/:id of
 // memberA or memberB, with a body that lands, and what B's
-// organization admin is answered for memberB. The erasure
-// is last, since it ends the PII the hops before it read.
+// organization admin is answered for memberB.
 function identityHops(fx: World, ids: HopIds): readonly Hop[] {
     const ownSeat = (id: string): string =>
         id === fx.memberA
@@ -481,7 +477,8 @@ function identityHops(fx: World, ids: HopIds): readonly Hop[] {
             label: 'GET pii',
             method: 'GET',
             pathOf: (id) => '/identities/' + id + '/pii',
-            coMember: 200,
+            coMember: 403,
+            selfOnly: true,
         },
         {
             label: 'PUT pii',
@@ -493,7 +490,8 @@ function identityHops(fx: World, ids: HopIds): readonly Hop[] {
                 phone: '',
                 bio: '',
             }),
-            coMember: 200,
+            coMember: 403,
+            selfOnly: true,
         },
         {
             label: 'GET credentials',
@@ -728,7 +726,8 @@ function identityHops(fx: World, ids: HopIds): readonly Hop[] {
             label: 'DELETE pii',
             method: 'DELETE',
             pathOf: (id) => '/identities/' + id + '/pii',
-            coMember: 204,
+            coMember: 403,
+            selfOnly: true,
         },
     ];
 }
@@ -812,7 +811,7 @@ Deno.test('an admin names only co-members on identity'
 });
 
 // Each write `routes` offers under identities/:id, as
-// `<METHOD> <pattern>`, the shape of MEMBER_DETAIL_WRITES.
+// `<METHOD> <pattern>`.
 function identityWrites(): readonly string[] {
     const verbs = [
         ['put', 'PUT'],
@@ -983,21 +982,14 @@ async function writeAs(
     };
 }
 
-Deno.test('an organization admin writes no other document'
-    + ' of a shared member', async () => {
+Deno.test('an organization admin writes no document of a'
+    + ' shared member', async () => {
     const { fx, ids } = await memberAWorld('accepted');
     const admins = [
         ['A', await adminAToken(fx)],
         ['B', await adminToken(fx.organizationB)],
     ] as const;
-    for (const write of MEMBER_DETAIL_WRITES) {
-        assert(
-            identityWrites().includes(write),
-            write + ' is no route',
-        );
-    }
-    const refused = writeHops(identityHops(fx, ids), fx.memberA)
-        .filter(({ write }) => !MEMBER_DETAIL_WRITES.has(write));
+    const refused = writeHops(identityHops(fx, ids), fx.memberA);
     assert(refused.length > 0, 'nothing is refused');
     const answers: WriteAnswer[] = [];
     const expected: WriteAnswer[] = [];
@@ -1023,73 +1015,58 @@ Deno.test('an organization admin writes no other document'
     assertEquals(answers, expected);
 });
 
-Deno.test('an organization admin makes each member detail'
-    + ' write of a shared member', async () => {
-    for (const admin of ['A', 'B']) {
-        for (const write of MEMBER_DETAIL_WRITES) {
-            const { fx, ids } = await memberAWorld('accepted');
-            const token = admin === 'A'
-                ? await adminAToken(fx)
-                : await adminToken(fx.organizationB);
-            const found = writeHops(
-                identityHops(fx, ids), fx.memberA,
-            ).find((row) => row.write === write);
-            assertExists(found, write);
-            const made = await writeAs(
-                fx, admin, token, write, found.hop,
-            );
-            assert(
-                made.status >= 200 && made.status < 300,
-                write + ' by ' + admin + ': '
-                    + JSON.stringify(made),
-            );
-            assert(made.changed, write + ' changed nothing');
-        }
-    }
-});
-
 Deno.test("an organization admin edits a shared member's"
     + ' details', async () => {
     const { fx } = await memberAWorld('accepted');
-    const path = '/identities/' + fx.memberA + '/pii';
+    const identityPath = '/identities/' + fx.memberA + '/pii';
+    const own = await memberToken(fx.memberA, fx.organizationA);
+    const identityBefore = await answer(
+        fx.db, 'GET', identityPath, own,
+    );
+    assertStrictEquals(identityBefore.status, 200);
+    const doorOf = (organization: string): string =>
+        '/organizations/' + organization + '/invitations/'
+        + membershipNameOf(organization, fx.memberA) + '/pii';
     const tokenA = await adminAToken(fx);
     const tokenB = await adminToken(fx.organizationB);
     const turns = [
-        ['A', tokenA, tokenB],
-        ['B', tokenB, tokenA],
+        ['A', fx.organizationA, tokenA, fx.organizationB, tokenB],
+        ['B', fx.organizationB, tokenB, fx.organizationA, tokenA],
     ] as const;
-    for (const [admin, writer, reader] of turns) {
+    for (const [admin, organization, writer, other, reader] of turns) {
+        const path = doorOf(organization);
+        const otherBefore = await answer(
+            fx.db, 'GET', doorOf(other), reader,
+        );
+        const latch = await answer(fx.db, 'GET', path, writer);
+        assertStrictEquals(latch.status, 404, admin);
         const details = {
             name: 'Named by ' + admin,
+            email: fx.memberAEmail,
             phone: '555-010' + admin,
             bio: 'Written by ' + admin,
         };
-        const put = await answer(fx.db, 'PUT', path, writer, {
-            ...details, email: fx.memberAEmail,
-        });
-        assertStrictEquals(put.status, 200, admin);
-        const read = await answer(fx.db, 'GET', path, reader);
-        assertStrictEquals(read.status, 200, admin);
-        const held = read.body as Record<string, unknown>;
+        const put = await handleRequest(fx.db, apiRequest({
+            method: 'PUT', path, token: writer, body: details,
+            headers: { 'If-None-Match': '*' },
+        }));
+        assertStrictEquals(put.status, 201, admin);
+        await put.body?.cancel();
         assertEquals(
-            {
-                name: held['name'],
-                phone: held['phone'],
-                bio: held['bio'],
-                email: held['email'],
-            },
-            { ...details, email: fx.memberAEmail },
+            await answer(fx.db, 'GET', path, writer),
+            { status: 200, body: details },
+            admin,
         );
-        const before = await pairCount(fx.db);
-        const moved = await answer(fx.db, 'PUT', path, writer, {
-            ...details, email: 'elsewhere@b.test',
-        });
-        assertEquals(moved, {
-            status: 409,
-            body: { error: 'the address cannot be changed here' },
-        });
-        assertStrictEquals(await pairCount(fx.db), before);
+        assertEquals(
+            await answer(fx.db, 'GET', doorOf(other), reader),
+            otherBefore,
+            admin,
+        );
     }
+    assertEquals(
+        await answer(fx.db, 'GET', identityPath, own),
+        identityBefore,
+    );
 });
 
 Deno.test('she still writes them herself', async () => {
@@ -1112,22 +1089,19 @@ Deno.test('she still writes them herself', async () => {
     assertStrictEquals(signOut.status, 201);
 });
 
-Deno.test('reads do not change', async () => {
+Deno.test('reads other than identity PII do not change',
+async () => {
     const { fx } = await memberAWorld('accepted');
+    const path = '/identities/' + fx.memberA + '/pii';
     for (
         const token of [
             await adminAToken(fx),
             await adminToken(fx.organizationB),
         ]
     ) {
-        const pii = await answer(
-            fx.db, 'GET', '/identities/' + fx.memberA + '/pii',
-            token,
-        );
-        assertStrictEquals(pii.status, 200);
-        assertStrictEquals(
-            (pii.body as { email: string }).email,
-            fx.memberAEmail,
+        assertEquals(
+            await answer(fx.db, 'GET', path, token),
+            { status: 403, body: { error: selfOnly('GET', path) } },
         );
         const tokens = await handleRequest(fx.db, apiRequest({
             method: 'GET',
@@ -1138,25 +1112,6 @@ Deno.test('reads do not change', async () => {
         assertStrictEquals(
             (await partBodiesOf(tokens)).length, 2,
         );
-    }
-});
-
-// None of the operator's three open choices (signing a
-// member out everywhere, revoking their password, erasing
-// their PII) opens these: each hands one organization a way
-// to sign in as a person, or to end their session, in
-// another.
-Deno.test('a shared member\'s tokens and providers stay'
-    + ' closed', () => {
-    for (
-        const write of [
-            'PUT identities/:id/tokens/:jti',
-            'POST identities/:id/tokens/:jti/rotation',
-            'PUT identities/:id/providers/:eid',
-        ]
-    ) {
-        assert(identityWrites().includes(write), write);
-        assert(!MEMBER_DETAIL_WRITES.has(write), write);
     }
 });
 
@@ -1183,8 +1138,7 @@ Deno.test('a member learns nothing of where else a co-member'
         [fx.organizationA, organization],
         [fx.organizationB, organization],
     ]);
-    const refused = writeHops(hops, fx.memberA)
-        .filter(({ write }) => !MEMBER_DETAIL_WRITES.has(write));
+    const refused = writeHops(hops, fx.memberA);
     assert(refused.length > 0, 'nothing is refused');
     for (const { write, hop } of refused) {
         const held = await ledger(fx.db);
