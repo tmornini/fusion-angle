@@ -3,6 +3,11 @@ import {
     skipViewTransitionsIntoRoot,
     subscribeFragmentChanges,
 } from '../web-app/app/adapters/location.ts';
+import { withinDeadline } from './fixtures/notification-stream.ts';
+import {
+    REJECTION_REPORT_WAIT_MS,
+    timerDueAtFirstPoll,
+} from './fixtures/rejection-report.ts';
 
 const ORIGIN = 'http://fusion-angle.test';
 const ROOT_PAGE = ORIGIN + '/';
@@ -52,9 +57,14 @@ function transitionRejecting(fault: unknown): {
 
 // Runs one body against a window that takes the adapter's
 // pageswap listener, and returns every rejection the body
-// left unhandled. The runtime reports those after the
-// microtasks that could still handle them, so one timer
-// later they are all in.
+// left unhandled. The body's rejections are all made in
+// microtasks, which have run once a timer has; the
+// runtime, as measured on Deno 2.9, reports rejections
+// none handled in the order they were made, and later
+// than a timer already due. So the helper makes a
+// rejection of its own once that timer has run, and when
+// the listener takes it, it has taken every one the body
+// made.
 async function withPageSwap(
     body: (swap: (event: PageSwap) => void) => void,
 ): Promise<unknown[]> {
@@ -69,10 +79,16 @@ async function withPageSwap(
             if (type === 'pageswap') listeners.push(listener);
         },
     };
+    const last = new Error('the page swap is over');
+    const lastTaken = Promise.withResolvers<void>();
     const unhandled: unknown[] = [];
     const collect = (event: PromiseRejectionEvent): void => {
         event.preventDefault();
-        unhandled.push(event.reason);
+        if (event.reason === last) {
+            lastTaken.resolve();
+        } else {
+            unhandled.push(event.reason);
+        }
     };
     globalThis.addEventListener('unhandledrejection', collect);
     try {
@@ -80,7 +96,13 @@ async function withPageSwap(
         body((event) => {
             for (const listener of listeners) listener(event);
         });
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await timerDueAtFirstPoll();
+        void Promise.reject(last);
+        await withinDeadline(
+            lastTaken.promise,
+            "the helper's own rejection unreported",
+            REJECTION_REPORT_WAIT_MS,
+        );
     } finally {
         globalThis.removeEventListener(
             'unhandledrejection', collect,

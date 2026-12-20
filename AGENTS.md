@@ -691,7 +691,15 @@ when asked.
   `fetch` will not send as given: a method in any case or
   form, a request target in authority form, or bytes
   without `fetch`'s own Accept-Encoding and
-  decompression; its read bounded by a deadline), and
+  decompression; its read bounded by a deadline),
+  `rejection-report.ts` (what a test that listens for
+  `unhandledrejection` shares: `timerDueAtFirstPoll`, a
+  timer of 0 ms outwaited before the event loop first
+  polls, so that poll runs it ahead of the report of a
+  rejection none handled, the order a loaded worker
+  gives at random; and `REJECTION_REPORT_WAIT_MS`, the
+  bound such a test waits for that report, since a wait
+  that ends with a timer can miss it), and
   `whole-answer.ts` (an answer as a
   caller receives it, its status, every header in order,
   and its body, a collection's parts each such an answer,

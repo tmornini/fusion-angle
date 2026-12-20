@@ -3506,16 +3506,6 @@ measurement, and internal work.
   each backend that a blind DELETE over a live head
   with no response body lands its tombstone.
   Rank: 4 · I · C1
-- A channels test fails in a loaded run.
-  `tests/channels.test.ts`, 'a handler of many channels
-  reports its own failure', has failed in two whole
-  memory runs. The first time it failed with an uncaught
-  `a page read failed` and passed alone in five runs of
-  five; the second time it passed alone in three runs of
-  three, and the whole suite passed when run again.
-  Oracle: the cause named, and a pin that
-  fails on it in every run.
-  Rank: 4 · I · C1
 - A lock-wait probe accepts any waiter.
   `tests/pg-races.test.ts`, `lockWaitersBlockedBy`,
   returns every session in the database waiting on a

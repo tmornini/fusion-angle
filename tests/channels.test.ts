@@ -7,6 +7,11 @@ import {
     subscribeToAny,
     type SubscriptionChannel,
 } from '../client/channels.ts';
+import { withinDeadline } from './fixtures/notification-stream.ts';
+import {
+    REJECTION_REPORT_WAIT_MS,
+    timerDueAtFirstPoll,
+} from './fixtures/rejection-report.ts';
 
 Deno.test('subscribe receives subsequent send', () => {
     const ch = createChannel<number>();
@@ -169,8 +174,8 @@ function reportedDuring(body: () => void): unknown[] {
 }
 
 // One turn of the event loop: every microtask queued
-// before it has run, and a rejection none handled has been
-// reported.
+// before it has run. A rejection none handled is reported
+// in a turn of its own, which this timer can precede.
 function turn(): Promise<void> {
     return new Promise((resolve) => {
         setTimeout(resolve, 0);
@@ -267,7 +272,10 @@ Deno.test('a notify, then a ring a turn later, runs it twice',
 // A handler that throws is reported where an uncaught
 // error goes, and one that rejects where an unhandled
 // rejection goes, as a handler on one channel is; another
-// subscriber of the channel still hears.
+// subscriber of the channel still hears. The throw is
+// reported inside the handler's run, and the rejection
+// later, after a timer already due, so the test listens
+// past that timer until the rejection comes.
 Deno.test('a handler of many channels reports its own failure',
     async () => {
         const first = createSubscriptionChannel();
@@ -276,6 +284,7 @@ Deno.test('a handler of many channels reports its own failure',
         const rejected = new Error('a page read failed');
         const errors: unknown[] = [];
         const reasons: unknown[] = [];
+        const rejectionReported = Promise.withResolvers<void>();
         const takeError = (event: Event): void => {
             event.preventDefault();
             errors.push((event as ErrorEvent).error);
@@ -285,6 +294,7 @@ Deno.test('a handler of many channels reports its own failure',
         ): void => {
             event.preventDefault();
             reasons.push(event.reason);
+            rejectionReported.resolve();
         };
         let othersHeard = 0;
         const detach = [
@@ -309,7 +319,12 @@ Deno.test('a handler of many channels reports its own failure',
         try {
             first.notify();
             second.notify();
-            await turn();
+            await timerDueAtFirstPoll();
+            await withinDeadline(
+                rejectionReported.promise,
+                'no unhandled rejection reported',
+                REJECTION_REPORT_WAIT_MS,
+            );
         } finally {
             globalThis.removeEventListener('error', takeError);
             globalThis.removeEventListener(
