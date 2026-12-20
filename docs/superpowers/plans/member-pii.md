@@ -2234,8 +2234,18 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
   stale `If-Match`'s 412 is the true answer. Nothing is stored." Its
   oracle: "a memory pin that pauses the accept between its two reads,
   lands the revocation and the removal, and is answered 412".
-  And two the build uncovered and did not cause, each in the file's
+  And three the build uncovered and did not cause, each in the file's
   entry form at the least consequence class the file uses:
+  - Under Reliability (I): "A DELETE row matches a live head with no
+    response body." Its body: "The statement's classifier, in memory
+    (`shared/ledger-statement.ts`, `rawOutcome`) and in SQL
+    (`api/ledger-statement-sql.ts`), matches a DELETE row to any head
+    whose response body equals its own, which is empty. Every such
+    head is a tombstone today. A route that stored a live document
+    with no response body would have its blind DELETE store nothing
+    and answer 204 while the document stood." Its oracle: "a pin on
+    each backend that a blind DELETE over a live head with no response
+    body lands its tombstone".
   - Under Reliability (I): "A channels test fails once in a loaded
     run." Its body: "`tests/channels.test.ts`, 'a handler of many
     channels reports its own failure', failed once in a whole memory
