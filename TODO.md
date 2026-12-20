@@ -2001,6 +2001,34 @@ measurement, and internal work.
   shows as empty. Oracle: a phone or a bio that is not
   empty and holds no visible character is 400.
   Rank: 2 · III · C1
+- A method no handler serves answers 403 or 405 by the
+  caller's role. The role policy (`authorizeRequest`,
+  `api/request-auth.ts`; `isPermitted`,
+  `api/authorization.ts`) answers every caller the
+  organization fence passes before the matched route is
+  asked for a handler (`api/api.ts`). So where a route
+  has no handler for a method, a caller whose roles do
+  not hold that method on that path is answered 403
+  `forbidden: <METHOD> <path> requires a role this
+  principal lacks`, and a caller whose roles hold it is
+  answered 405 once the route's other fences pass. On
+  `identities/:id/pii` a plain member's own POST or
+  QUERY is that 403 and an organization admin's own is
+  405 ('a person's own POST and QUERY are the role
+  policy's 403, an organization admin's own the 405',
+  `tests/api-identity-pii-gate.test.ts`), and `POST
+  identities/` answers the same two (API.md, `##
+  Dispatch order`, step 6). The 403's words are untrue
+  there: no role makes that request succeed. Nothing is
+  disclosed, and no page sends either request. Which
+  refusal answers first is a design call. Fix, if 405 is
+  to answer every caller: ask the matched route for the
+  method before the role policy, and send `Allow` with
+  the 405, which carries none ("Cachability"). Oracle:
+  in that pin, the plain member's own POST and QUERY
+  answer 405 as the organization admin's do, and nothing
+  lands.
+  Rank: 2 · III · C1
 - A double-click's second press under an open panel
   re-fits the camera under Auto Fit. The panel callback
   `(open) => ...` (`web-app/flows/detail.ts:1110-1117`)
@@ -3530,6 +3558,48 @@ measurement, and internal work.
   Oracle: the cause named, and a pin that fails on it
   in every run.
   Rank: 4 · I · C1
+- The gates run a Deno the image does not. `Dockerfile`
+  builds and runs on `denoland/deno:2.9.8`
+  (`tests/server-zip-metafile.test.ts` pins the runtime
+  line), and README.md and AGENTS.md name 2.9.8, but no
+  script holds a checkout to it: `./bin/test` prints
+  `deno --version` (`run_check`) and the SHA result
+  cache names its entries by it
+  (`bin/sha-result-cache-lib`), and neither refuses
+  another. On the machine that gated the member PII unit
+  `deno --version` says 2.9.9, so Layer 1, Layer 2, and
+  the Postgres suite passed on a runtime the image does
+  not carry, and `tests/fixtures/rejection-report.ts`
+  rests on an event-loop ordering measured on 2.9.9.
+  Fix: the version stated once, read by the Dockerfile,
+  the documents, and the gates, and a gate that refuses
+  a `deno` of another version; or the pins moved to the
+  version the gates run. Oracle: a test fails when the
+  version `deno --version` reports is not the
+  Dockerfile's tag.
+  Rank: 4 · I · C1
+- `./bin/measure` neither finishes nor passes on the
+  machine that runs the gates. On 2026-12-20 five full
+  `--check` sweeps there, two of master `5030fbdf1` and
+  three of the member PII unit's tip, all stopped short:
+  four with `measure failed: CDP socket closed`, the
+  7th, 14th, 14th, and 17th of 24 pages the last named,
+  and one with `page:ready on auth (run 23/25) timed out
+  after 120000ms`. Chrome 159.0.8154.112, Deno 2.9.9, a
+  one-minute load of 1 to 6 on 16 cores. The browser
+  suite, one Chrome a file, passes there. On 2026-12-19
+  a sweep of the "Chats" tip finished there and failed
+  its budgets on pages no change had touched: `landing`
+  32.7 against 25, `not-found` 32.6 against 25,
+  `workbox` 71.6 against 58. No cause is established for
+  either. Find what closes the socket, why one page
+  never became ready, and whether the budgets hold for
+  one machine and load alone. Oracle: three full sweeps
+  in a row finish on that machine with the cause named,
+  and `--check` passes on a commit that changes no page,
+  or `measurements/budgets.json` says which machine and
+  load it holds for.
+  Rank: 4 · I · C1
 - No browser type fence exists. Ambient
   Node globals unlock per `deno check` invocation: one
   `node:` specifier anywhere in the checked graph gives
@@ -4406,6 +4476,37 @@ measurement, and internal work.
   link sets no name. Set your password to continue."
   Oracle: a page pin that the 400 `the name is already
   set` shows words that claim no name.
+  Rank: 4 · V · C1
+- Eight calls made during the "Chats" build await the
+  operator's word.
+  `docs/superpowers/specs/chats-design.md`, "Calls made
+  during the build", lists b1 to b8, each made by the
+  master session where the page passage was silent, and
+  says "The operator has not yet confirmed these." The
+  product ships all eight: a write's answer is what the
+  page holds (b1); one edit at a time (b2); a save keeps
+  what was typed while it was out (b3); the chat's own
+  gestures never leave focus on the page (b4); a failed
+  first read is one row of the message list (b5); a
+  save's 412 owes a read (b6); a send-on's reopen on a
+  held draft is the person's open (b7); an unchanged
+  Save writes nothing (b8). Oracle: the design says of
+  each call that the operator confirmed it, or what
+  replaced it, and a call replaced has its red test
+  first.
+  Rank: 4 · V · C1
+- Two cites in TODO.md name a line past their file's
+  end. `tests/api-member-documents.test.ts:407`
+  ("Comments name absent code.") is in a file of 222
+  lines, and
+  `web-app/app/presenters/flow-designer-view.ts:457`
+  ("Fewer body decodes.") in one of 439. Nothing checks
+  a cite, so one whose line still exists can name other
+  code than its entry means, and none of the about 460
+  `path:line` cites here is known to be right. Fix:
+  correct the two, and a check that fails on a cite
+  naming a missing file or a line past its file's end.
+  Oracle: that check, green over TODO.md.
   Rank: 4 · V · C1
 - Stale-history comment cleanup as one pass — comments
   still describe a past state as present. Sampled:
