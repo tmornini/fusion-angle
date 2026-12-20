@@ -1581,16 +1581,40 @@ first; this unit corrects that entry and does not fix it.
   state the handler has not read.
 - Call: **the invitee's credential heads choose Resend's
   mail, and its ticket rings nobody** (L2). Resend reads
-  the credential heads, as today (`holdsLivePassword`,
-  `:1199-1204`; `:1593-1595`): the notice for a live
-  password, else the set-password link, with the name
-  hint (`setPasswordLinkOf`, `api/mail-messages.ts:23-30`)
+  the credential heads, as today (`:1593-1595`): the
+  set-password link, with the name hint
+  (`setPasswordLinkOf`, `api/mail-messages.ts:23-30`),
   where the invitee holds no password credential of any
-  status. From stage 3 that is the person whose identity
-  PII was never written, since the statement that lands a
-  person's first password credential lands their identity
-  PII; where it is not, the page's own recovery shows or
-  hides the field (`web-app/auth/set-password.ts:537-558`).
+  status, else the notice. From stage 3 that is the
+  person whose identity PII was never written, since the
+  statement that lands a person's first password
+  credential lands their identity PII; where it is not,
+  the page's own recovery shows or hides the field
+  (`web-app/auth/set-password.ts:537-558`). A person who
+  ever set a password is mailed the notice, whatever that
+  credential's status now, and one whose password is
+  revoked recovers by forgot password, which mails their
+  identity PII's address. The reason (the controller's
+  call, on a security finding against stage 3's first
+  commit): the seat's address is the one the organization
+  typed, and a person who set a password may since have
+  moved their identity PII to another address and revoked
+  that password. A ticket mailed to the seat's address
+  would then let whoever reads the address they left set
+  their password, since the verdict reads a live identity
+  PII and a credential older than the ticket as live
+  (`judgePasswordTicket`). A person with no password
+  credential has never signed in, so has never moved their
+  address. Today Resend mints wherever no live password
+  stands (`holdsLivePassword`, `:1199-1204`), which is
+  safe only while it mails identity PII's own address, the
+  read K1 removes. The invitation's own statement keeps
+  that rule: it mails the address by which it found its
+  holder. Not taken: reading identity PII's head to mint
+  only where it holds the seat's address, the read K1
+  removes; and a ticket that keeps the address it was
+  mailed to, refused where identity PII holds another,
+  which "The ticket holds no address" rules out.
   That read reaches the mailed text, which only the
   invitee reads, and nothing an organization admin is
   answered or hears. The ticket lands in a statement of
@@ -3101,6 +3125,12 @@ The invitation and the accept:
 - A Resend's ticket statement rings nobody: a Resend rings
   once, its delivery event's, whether a ticket rides or
   not (L2).
+- A Resend mints no ticket for an invitee who ever set a
+  password: one whose password is revoked, and one who
+  also moved their identity PII to another address, are
+  each mailed the notice at the seat's address, and
+  answered as an invitee with no password credential is
+  (L2).
 - An accept that lands between Resend's two reads, after
   the member PII's and before the head's, answers the 409
   of a seat that is not pending and sends no mail (L1).
@@ -3263,8 +3293,8 @@ Corrected:
   seat's member PII, and no identity PII.
 - "Invitation timing" (`:1743`): two more rows, not three;
   and it names Resend, which lands one statement more,
-  its ticket's, where the invitee holds no live password
-  (L2).
+  its ticket's, where the invitee holds no password
+  credential (L2).
 - "A person's stored PII holds an `id` from one door and
   none from two" (`:1816`): the doors that store four keys
   are the first password and sign-up.
