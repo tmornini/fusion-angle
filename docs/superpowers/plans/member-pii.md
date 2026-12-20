@@ -5982,7 +5982,8 @@ and the server's gate is Task 54's.
   `deleteIdentityPii`, and their comments), `client/members.ts`
   (export `getSeatMemberPii`)
 - Modify: `web-app/identities/identity-panel.ts` (`loadIdentity`,
-  `LoadedIdentity`, `performRemove`; `removeFailedWords` goes),
+  `LoadedIdentity`, `presenterOf`, `performRemove`;
+  `removeFailedWords` goes),
   `web-app/invitations/index.ts` (`getIdentityPii(ctx)`)
 - Modify: `web-app/app/presenters/identity-detail.ts`
   (`IdentityDetailView`, `buildTitleSection`, `buildPersonalInfoCard`,
@@ -6045,7 +6046,8 @@ and the server's gate is Task 54's.
     toasts in the remove wording': `showToast('Failed to remove PII',
     'error')` in place of `removeFailedWords(err)`; the rest stands.
   - `tests/adapters-identities.test.ts` 'an admin cannot erase a
-    membership-less PII': deleted; the client names no other identity,
+    membership-less PII': deleted, with its `deleteIdentityPii`
+    import; the client names no other identity,
     and the refusal is pinned by `tests/adapters-identity-roster
     .test.ts` 'an admin cannot erase a membership-less person' and
     Task 54's gate pins. 'getIdentity refuses a membership-less person'
@@ -6065,8 +6067,10 @@ and the server's gate is Task 54's.
   `removed-pii`, `member-pii-readers`, and `invitation-accept-form`.
   Expect the pins and flips red as named.
 - [ ] **Step 4:** Write the verbs, the panel, and the presenters as
-  Decisions gives them. `performRemove` runs only where
-  `lastLoaded.own.mine`, with `deleteIdentityPii(sessionContext(),
+  Decisions gives them. `performRemove` throws `new
+  Error('Remove PII offered on another identity')` unless
+  `lastLoaded.own.mine`, as Task 51 throws on a `'creates'` latch;
+  there it sends `deleteIdentityPii(sessionContext(),
   lastLoaded.own.pii)`.
 - [ ] **Step 5: Run** the files of Step 3 and the memory suite by the
   edit loop over `tests/*.test.ts` with `--parallel`. Expect green.
@@ -6084,7 +6088,9 @@ person holds identity PII (spec path 3).
 **Files:**
 - Modify: `api/routes.ts` (`identityPiiJoin` goes; the two identity
   routes and their comments), `api/derive-identity-spine.ts`
-  (Decisions), `shared/types.ts` (`PiiPresence`,
+  (`deriveIdentityPiiOf`, `identityPiiHistories`,
+  `identityPiiFromHistories`, and the module comment's
+  `deriveIdentityPiiOf` sentence go), `shared/types.ts` (`PiiPresence`,
   `IdentityReadEntity`), `client/identities.ts` (`IdentityEntity`)
 - Modify: `tests/http-fixtures.ts` (`identityJoinReader` goes),
   `tests/head-reads-collections.test.ts`
@@ -6099,7 +6105,9 @@ person holds identity PII (spec path 3).
   is served as stored, with no pii key': as Tony, `GET identities/`'s
   every part and `GET identities/<co-member>` equal the stored head's
   body, `{ id, kind }`, for a person who holds live identity PII and
-  one whose PII is removed. Red: each carries `pii`.
+  one whose PII is removed by her own DELETE (her
+  `organizationToken(<id>, STARK_ORGANIZATION)`, 204), never Tony's,
+  which Task 54 refuses. Red: each carries `pii`.
 - [ ] **Step 2: The flips.**
   - `tests/drift-identities.test.ts` 'identities wire is the accepted
     roster; derive stays global; an absent id is forbidden': `served`
@@ -6112,8 +6120,10 @@ person holds identity PII (spec path 3).
   - `tests/api-pii-tombstone.test.ts` 'a removed identity PII reads
     absent on its identity, held PII reads held, and the roster still
     names its person' becomes 'a removed identity PII leaves its
-    identity, and the roster still names its person': the DELETE is
-    Jessica Park's own; her GET is 410; `GET identities/<her>` is `{
+    identity, and the roster still names its person': the DELETE and
+    the GET that follows are Jessica Park's own
+    (`organizationToken(JESSICA_PARK, STARK_ORGANIZATION)`, the test's
+    one `token`); her GET is 410; `GET identities/<her>` is `{
     id, kind: 'person' }`, the presence legs gone; the roster's member
     PII legs stand.
   - `tests/head-reads-collections.test.ts` '/identities/ serves its
@@ -6141,8 +6151,11 @@ paths 1 and 2, the rule after).
 - Modify: `api/request-auth.ts` (`authorizeIdentityPii` goes),
   `api/authorization.ts` (`MEMBER_VERBS`), `api/message-pair.ts`
   (export `PII_ROUTE_PATTERN`), `api/api.ts` (the import, the
-  `authzFailure` ternary, `PATH_IDENTITY_ONLY_ROUTES` and its export,
-  `MEMBER_DETAIL_WRITES`, the guard's conjunct and comment),
+  `authzFailure` ternary, `PATH_IDENTITY_ONLY_ROUTES`, its export, and
+  its comment, whose last sentence becomes "An organization admin's
+  door to a member's member PII is the organization's; no one but its
+  person reads or writes identity PII.", `MEMBER_DETAIL_WRITES`, the
+  guard's conjunct and comment),
   `api/routes.ts` (the PII route's comments; `putIdentityPii`'s "the
   gate admits only the slot's self or an organization admin, who may
   read it" becomes "the gate admits only the slot's self")
@@ -6206,7 +6219,8 @@ paths 1 and 2, the rule after).
     200, `ownerPairsOf` holds one pair more, and one `executeLedger`
     call is logged. Red on the tree: Tony at Stark's GET is 200, his
     PUT 412 under `If-None-Match: *` and 200 under `If-Match`, his
-    DELETE 204, and his POST and QUERY 405 (the `admin` branch);
+    DELETE 204 of `PERSON` and the seated-elsewhere 403 of `SHARED`,
+    and his POST and QUERY 405 (the `admin` branch);
     Tony at Wayne's of `PERSON` are the identity fence's `outside`;
     Sarah's and the service's POST and QUERY are
     `authorizeIdentityPii`'s "writing another identity's pii requires
@@ -6256,7 +6270,7 @@ paths 1 and 2, the rule after).
     `forbidden: identity has no organization`, whole, nothing landed.
     Green on the tree; seen red under a scratch edit that exempts PUT
     of `identities/:id/pii` from the organization fence (the own PUT
-    lands).
+    is no longer `forbidden: identity has no organization`).
   - `tests/api-documentation-answers.test.ts` "the person's door's 403
     names the person alone": its loop covers `identities/:id/pii` too.
     Red: the member-tier words.
@@ -6365,6 +6379,7 @@ paths 1 and 2, the rule after).
     writes no document of a shared member': no set precheck and no
     filter, every write, the `pii` hops `selfOnly`. 'a member learns
     nothing of where else a co-member is seated' loses the filter.
+    `identityWrites`' comment ends at "as `<METHOD> <pattern>`".
   - Moved to member PII: `api-identity-fence` "an organization admin
     edits a shared member's details": each of A's and B's organization
     admin PUTs her member PII on their own organization's door, latched
@@ -6400,7 +6415,8 @@ paths 1 and 2, the rule after).
     stand.
   - Compile: `api-documentation-tier` 'the PII facet is the one tier
     exception' goes, with `TIER_EXCEPTIONS`; `PII_REFUSALS` goes and
-    `isRefused` reads the role suffix alone; 'a member reaches its own
+    `isRefused` reads the role suffix alone, and the comment above
+    `PII_REFUSALS` goes with it; 'a member reaches its own
     PII' and 'each tier agrees with who gets past authorization'
     stand. `tests/adapters-invitations.test.ts` `eraseIdentityPii`'s
     comment: the actor is the person.
@@ -6445,7 +6461,9 @@ fence in `api/api.ts` first; each step states what they do.
   goes, so a write of an identity seated elsewhere is 403 on every
   route; the identity reads serve each identity as stored, `{ id, kind
   }`, the `'held'`/`'absent'` sentence gone. The self-only 403 answers
-  GET, PUT, and DELETE of another identity; the role policy runs
+  GET, PUT, and DELETE of another identity; "every actor who is not
+  the path's identity … on every verb" becomes "every actor the role
+  policy passes who is not the path's identity"; the role policy runs
   first, so a POST or QUERY on `identities/:id/pii` by a caller
   without the `admin` role, the person included, is its 403
   `forbidden: <METHOD> <path> requires a role this principal lacks`,
@@ -6459,7 +6477,7 @@ fence in `api/api.ts` first; each step states what they do.
 - [ ] **Step 3: The grep.**
 
   ```bash
-  grep -nE "MEMBER_DETAIL_WRITES|'held'|'absent'|authorizeIdentityPii|self-or-admin|organization admin may write" API.md
+  grep -nE "MEMBER_DETAIL_WRITES|'held'|'absent'|authorizeIdentityPii|self-or-admin|organization admin may write|on every verb" API.md
   ```
 
   answers 0.
@@ -6688,7 +6706,9 @@ Weight: integration.
   this plan or of the design made during the build changes only files
   under `docs/superpowers/` and stays apart, ahead of the feature. The
   script sets its two trailers itself, and passes over a commit that
-  changes no path, which a cherry-pick would stop on as empty.
+  changes no path, which a cherry-pick would stop on as empty. `T1`
+  names Fable 5.2, as the branch's earlier commits do: confirm the
+  session running this task is that model before the run.
 
   ```bash
   T1='Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
