@@ -2529,7 +2529,7 @@ Each choice "Left to the builder" that stage 2 needs, made once.
 | The G46 page wait | each load waits on the read that names its people: `/api/identities/<Tony>/pii` on the Identities loads, the roster's `/api/organizations/<Stark>/memberships/` on the rest | 27 |
 | Helpers with no caller after Task 28 | `seatedIdentityPiiHistories` is deleted; `identityPiiHistories` and `identityPiiFromHistories` lose `export` (`deriveIdentityPiiOf` still calls both); `joinedOf` in `api/membership-search.ts` goes in Task 25, since only the two lines Step 5 replaces read it | 25, 28 |
 | The inviter read's 404 and 410 words | below, Task 29, Step 4: the 410 too, since an organization admin's DELETE on the organization's door also removes an inviter's details (B1) | 29 |
-| The walk's case numbers | G52 to G56, after G51 (`TEST-PLAN.md:7490`): the design numbers them "after the sibling's G50", and G51 exists. "A plain member reads a co-member's phone and bio" amends G50, whose PASS line it reverses, rather than repeating its steps | 33 |
+| The walk's case numbers | G52 to G55, after G51 (`TEST-PLAN.md:7490`): the design numbers them "after the sibling's G50", and G51 exists. "A plain member reads a co-member's phone and bio" amends G50, whose PASS line it reverses, rather than repeating its steps. 5b rides G46, which already erases Jessica Park's identity PII and reads Members after it: a case of its own before G46 would leave G46 nothing to erase | 33 |
 
 ---
 
@@ -3832,11 +3832,13 @@ continuation (G50, `:7477-7489`).
     and names them'; `tests/api-member-pii-own.test.ts` 'an
     organization admin's PUT over a member's own removal lands, and the
     member may remove again'.
-  - G56 (5b): Jessica Park erases her identity PII on Identities; Members
-    at each organization still names her. Pin:
-    `tests/browser/removed-pii.test.ts` 'no page load asks for PII that
-    was removed (G46)'; `tests/api-member-pii.test.ts` 'erasing
-    identity PII leaves every member PII as it was'.
+  - 5b rides G46, with no case of its own: G46 erases Jessica Park's
+    identity PII, and its PASS says Members at Stark Industries, her
+    one organization, still names her by her seat's member PII. G46
+    takes the pins `tests/browser/removed-pii.test.ts` 'no page load
+    asks for PII that was removed (G46)' and
+    `tests/api-member-pii.test.ts` 'erasing identity PII leaves every
+    member PII as it was'.
 - [ ] **Step 3: Commit**, subject "Walk the member PII readers in
   TEST-PLAN.md". Then `./bin/test validate --syntax`.
 
