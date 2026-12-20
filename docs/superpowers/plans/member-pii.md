@@ -2234,6 +2234,23 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
   stale `If-Match`'s 412 is the true answer. Nothing is stored." Its
   oracle: "a memory pin that pauses the accept between its two reads,
   lands the revocation and the removal, and is answered 412".
+  And two the build uncovered and did not cause, each in the file's
+  entry form at the least consequence class the file uses:
+  - Under Reliability (I): "A channels test fails once in a loaded
+    run." Its body: "`tests/channels.test.ts`, 'a handler of many
+    channels reports its own failure', failed once in a whole memory
+    run with an uncaught `a page read failed`, and passed five runs of
+    five alone." Its oracle: "the cause named, and a pin that fails on
+    it in every run".
+  - Under Clarity (V): "The documentation's 403 names two of the
+    gate's four refusals." Its body: "The generated 403 line of a route
+    under an organization's path names a path of another organization
+    and a role below the route's. The gate also answers 403 to a caller
+    seated nowhere, and to a membership id whose organization half is
+    not the path's (`api/api.ts`, the fence and `membershipNameGate`).
+    Every such route's entry reads so, the profile's and the member
+    PII's among them." Its oracle: "a pin that every 403 the gate gives
+    a route is named in that route's entry".
 - [ ] **Step 3: Leave the rest to their stages.** The entries the spec
   closes and the other corrections are stage 2's, 3's, and 4's; this
   stage closes none.
@@ -2245,18 +2262,46 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
 ### Task 23: Squash and run the gates
 
 - [ ] **Step 1: Rebase** onto master if it moved: `git rebase master`.
-- [ ] **Step 2: Squash stage 1 to one commit.** Every commit before
+- [ ] **Step 2: Squash stage 1 to its commits.** Every commit before
   Task 1's (the design, this plan, and their corrections) stays as it
   is. The anchor is Task 1's subject, which no other commit on the
-  branch carries. `T1` and `T2` are the squashing session's own
-  trailers.
+  branch carries. Two kinds of commit made during the build are not
+  the stage's feature, and each stays apart, ahead of it:
+  - a correction of this plan or of the design, which changes only
+    files under `docs/superpowers/`;
+  - the statement fix the build found, "Answer a repeated removal as
+    the gate's table does", with any `fixup!` of it. A DELETE whose
+    document another removal took after the gate's read was answered
+    200 by the statement and 204 by the gate's table, on every route;
+    the spec's "The organization hold" asks 204, and API.md's status
+    list says it. The fix also adds to
+    `tests/api-member-pii-hold.test.ts`, a file Task 9 creates; that
+    part is the stage's.
+
+  `T1` and `T2` are the squashing session's own trailers.
 
   ```bash
   TIP=$(git rev-parse HEAD)
   FIRST=$(git log --format=%H -1 master..HEAD \
       --grep='^Move the address refusal to the mailbox module$')
   test -n "$FIRST" || { echo 'anchor missing'; exit 1; }
-  ONE=$(git commit-tree "$TIP^{tree}" -p "$FIRST^" \
+  FIX='Answer a repeated removal as the gate.s table does$'
+  FIXES=$(git rev-list --reverse "$FIRST^..$TIP" \
+      --grep="^$FIX" --grep="^fixup! $FIX")
+  test -n "$FIXES" || { echo 'statement fix missing'; exit 1; }
+  git reset --hard "$FIRST^"
+  for C in $(git rev-list --reverse "$FIRST^..$TIP"); do
+      git diff-tree --no-commit-id --name-only -r "$C" \
+          | grep -qv '^docs/superpowers/' || git cherry-pick "$C"
+  done
+  for C in $FIXES; do
+      git diff "$C^" "$C" -- . \
+          ':(exclude)tests/api-member-pii-hold.test.ts' \
+          | git apply --3way --index
+  done
+  git commit -C "$(echo "$FIXES" | head -1)"
+  ./bin/test validate --syntax
+  ONE=$(git commit-tree "$TIP^{tree}" -p HEAD \
       -m 'Add the member PII document' -m "$T1
   $T2")
   git reset --hard "$ONE"
@@ -2264,9 +2309,10 @@ phone: '', bio: '' }`. The typed name is judged before anything lands
   git log --oneline master..HEAD
   ```
 
-  Expect no anchor missing, an empty diff, and the commits before Task
-  1's followed by "Add the member PII document". `$TIP` stays in the
-  reflog.
+  Expect no anchor missing, no statement fix missing, a green syntax
+  gate at the statement fix, an empty diff, and, after the commits
+  before Task 1's: each correction of the plan, the statement fix, and
+  "Add the member PII document" last. `$TIP` stays in the reflog.
 - [ ] **Step 3: Layer 1.** Run `./bin/test validate`. Fix each red with
   `git commit --fixup HEAD`, then `git rebase --autosquash master`. Run
   again until green.
@@ -2347,7 +2393,8 @@ then `./bin/deploy --render TOKEN --commit SHA --postgres mock-data`
   exists twice, lifted in Task 2. The documentation's `forbiddenOf`
   would give the person's door the invitation's 403 sentence; Task 10
   gives it G1's.
-- **Proportion.** 22 commits before the squash, one after it. The
+- **Proportion.** 22 task commits before the squash, one after it,
+  behind the statement fix the build found (Task 23, Step 2). The
   person's door and its refusal (G1) land in one commit, so no commit
   serves the door to another caller. The spec's size estimate puts
   stage 1 at about 280 lines of module and 1,440 lines of tests; Tasks
