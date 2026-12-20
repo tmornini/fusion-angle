@@ -79,9 +79,21 @@ every request (`incomingContext`), then `dispatched`:
    unmatched 404, identifier params, `fenceRequest`,
    nested org must equal fenced org (mismatch 403,
    fixed body, no auto-exchange), `authorizeRequest`.
-6. **Identity fence.** When the matched route's
-   first segment is `identities` and the second is
-   `:id`, and the path identity is not the actor,
+6. **Identity fence.** On a route in
+   `PATH_IDENTITY_ONLY_ROUTES` (`api/api.ts`), which holds
+   `identities/:id/invitations/:membership-id/pii`
+   alone, every actor who is not the path's identity
+   is answered 403 `forbidden: <METHOD> <path> answers
+   its own identity alone`, on every verb, before the
+   seat read below, the body's parse, the conditional,
+   and the DELETE table; nothing else runs. That
+   refusal comes after the membership-name gate
+   (`membershipNameGate`, `api/api.ts`), which answers
+   a membership id whose identity half is not the
+   path's 404 to every caller (Member PII). When the
+   matched route's first segment is `identities` and
+   the second is `:id`, and the path identity is not
+   the actor,
    `membershipOf` must find an accepted seat in the
    claim organization. Null answers 403 and nothing
    else runs. The body is `forbidden: <METHOD> <path>
@@ -498,8 +510,8 @@ through E are the write shapes the spec audits
 
 | Conditional | Takes | Routes |
 |---|---|---|
-| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release, the membership profile's included |
-| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile`; the chat message PUTs `…/chat/:message-id` |
+| `optional` | If-Match, If-None-Match: *, or neither; a DELETE's useful one is If-Match (If-None-Match: * passes the gate, but a live head refuses it 412) | class A document PUTs; every DELETE but the release, the membership profile's and the member PII's included |
+| `required` | If-Match or If-None-Match: * | class B: the flow, work-order, and organization document PUTs; the organization's AI and service member document PUTs; the instance PATCH; the organization-nest membership item `organizations/:id/invitations/:membership-id`; the membership profile PUT `organizations/:id/invitations/:membership-id/profile`; the member PII PUT on either door, `…/invitations/:membership-id/pii`; the chat message PUTs `…/chat/:message-id` |
 | `in-order` | If-Match, one tag per document the operation derives from | class C operations: conversion, undo, claim and release, transition, binding, the identity-nest membership PUTs (accept and decline), and Resend, `organizations/:id/invitations/:membership-id/deliveries/`, whose If-Match names the invitation's head and holds when any tag of its list names it (RFC 9110 §13.1.1) |
 | `none` | no conditional | class D POST creates; class E operations: the invitation POST, token rotation and revocation |
 
@@ -639,7 +651,12 @@ statement, in a transaction that first takes the
 identity-creation hold (`holdIdentityCreation`; SCHEMA.md
 `## The fence`) and reads the address's holder again:
 the received POST, at `/invitations/<name>/` named
-`pending`; the pending membership, the parent; for a new
+`pending`; the pending membership, the parent; the
+seat's member PII, pending-era: the typed address and
+three empty keys, a genesis where the slot holds no
+pair, else in order on its head, a tombstone included,
+and skipped where it repeats that head (Member PII,
+below); for a new
 address, `PUT /identities/<id>` `{ id, kind: 'person' }`
 and its PII `{ name: '', email, phone: '', bio: '' }`,
 each a handler genesis; and, where the person holds no
@@ -648,8 +665,9 @@ invitation or fourteen days after the request, whichever
 is earlier (`invitationTicketExpiry`,
 `api/password-tickets.ts`); the invitation keeps the
 lifetime its client chose. A holder that changed between the two reads,
-or a statement that finds the membership head moved since
-its read (stale or refused), lands nothing and the attempt
+or a statement that finds the membership head or the
+member PII head moved since its read (stale or refused),
+lands nothing and the attempt
 starts again, so a double submit is served the first
 one's invitation, never a 409 or a 412. After the
 commit the mail goes: a set-password link where a ticket
@@ -665,7 +683,7 @@ email under one organization names one document,
 | 200 | a pending invitation sent again, a double submit's second among them: its head, served; nothing stored, sent, or counted |
 | 400 | a body fault, as above; any conditional |
 | 403 | a member token, or a foreign organization path, before any read |
-| 409 | an accepted membership here (`no transition from accepted to pending for the admin`, `ALREADY_MEMBER_REFUSAL`, `shared/membership-refusal.ts`, which the client tells apart); three attempts whose holder or membership head moved under them (`the invitation contended; retry`) |
+| 409 | an accepted membership here (`no transition from accepted to pending for the admin`, `ALREADY_MEMBER_REFUSAL`, `shared/membership-refusal.ts`, which the client tells apart); three attempts whose holder, membership head, or member PII head moved under them (`the invitation contended; retry`) |
 | 429 | the invitation counter, five an hour per organization and address (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), `too many invitations to that address`; or the organization's count, `too many invitation mails from this organization today`: fifty in 24 hours (`ORGANIZATION_MAIL_LIMIT`), or twenty for a young organization, one a sign-up made less than 30 days ago (`YOUNG_ORGANIZATION_MAIL_LIMIT`, `YOUNG_ORGANIZATION_DAYS`), invitations and Resends together. Each is asked once the membership is judged and before any statement: nothing lands, nothing is sent, and no counter counts |
 | 503 | the count all young organizations share, a hundred invitation mails in 24 hours (`YOUNG_TOTAL_MAIL_LIMIT`), is spent: `new organizations cannot send invitations right now, try again later`, logged as `young organizations mail cap reached` with the request id and no address |
 | 500 | a handler built with no mail; a sender that throws, after the statement landed, with no delivery event |
@@ -786,6 +804,152 @@ membership's removal and the removal of the identity's
 PII. Removing it hides its earlier pairs from the
 `fa_api` login (SCHEMA.md `## The fence`); `fa_owner`
 reads them all.
+
+**Member PII.**
+`organizations/:id/invitations/:membership-id/pii`, the
+organization's door, and
+`identities/:id/invitations/:membership-id/pii`, the
+person's: one document, what one organization's members
+read of the person in one human seat. It is stored at
+`('/invitations/<organization-id>:<identity-id>/',
+'pii')`, beside the profile. The body is exactly
+`{ name, email, phone, bio }`, with no `id`, and a GET
+serves those four keys whole or answers 404 or 410. One
+builder forms it at every door (`validateMemberPiiEntity`,
+`api/validators.ts`): any other key is 400 `unexpected
+key "<key>" for MemberPii`, `email` is normalized and is
+`''` or a mailbox (400 `email is not a mailbox
+address`), and the other three are trimmed. A write then
+judges the name, the phone, and the bio as new text by
+their rules (Names, below; `validateMemberPiiWrite`). An
+AI or a service seat takes none: its GET is 404, and its
+PUT is 409 `member PII is for a human seat; an AI or a
+service member has its own document`.
+
+Each door refuses a caller before it reads anything of
+the seat or the document. On both, no bearer is 401 and
+an id that does not parse is 400 `membership-id must be
+two identifiers joined by one colon`. On the
+organization's door, in order: a caller with no accepted
+seat anywhere is 403 `forbidden: identity has no
+organization`; another organization's path is 403, the
+fixed body of step 5; a plain member's PUT or DELETE is
+403 at the role policy, their own seat's included; and an
+id whose organization half is not the path's is 403
+`forbidden: invitations/<membership-id> belongs to a
+different organization`. On the person's door, in order:
+an id whose identity half is not the path's is 404
+`Not found: <path>`, the person's own request included;
+then every caller but the path's identity is step 6's
+403, one status and one body for a request whoever sends
+it, whatever the document holds, and whatever its
+precondition or body. Only then come the body's parse,
+the precondition (Conditional classes), a PUT body's
+400, the DELETE table, and the handlers. By seat state,
+for a human seat, where Own is the person on their own
+door:
+
+| Seat | Plain member GET | Organization admin GET | Own GET |
+|---|---|---|---|
+| pending | 404 | 200 | 200 |
+| accepted | 200 | 200 | 200 |
+| declined | 404 | 200 | 200 |
+| revoked | 404 | 200 | 200 |
+| removed | 200 | 200 | 200 |
+
+| Seat | PUT | Organization admin DELETE | Own DELETE |
+|---|---|---|---|
+| pending | 409 | 409 | 409 |
+| accepted | lands | lands | lands |
+| declined | 409 | 409 | lands |
+| revoked | 409 | 409 | lands |
+| removed | 409 | lands | lands |
+
+A PUT is an organization admin's on the organization's
+door and the person's on their own, and answers the same
+on both; a DELETE answers by its door. A plain member's
+GET reads the seat first (`visibleHead`): a seat
+`memberships/` does not serve them, pending, declined, or
+revoked, is 404 `Not found: invitations/<membership-id>`,
+and its document is not read. A document never written
+is 404 `Not found: member_pii/<membership-id>`, and a
+removed one 410 `Gone: member_pii/<membership-id>`. A
+pending-era document, known by its empty name, serves an
+organization admin and no other reader of the
+organization's door: a plain member's GET that reads one
+is answered a pending seat's 404, whatever seat was read
+before it (`memberPiiServes`, `api/membership-gate.ts`).
+The person's GET reads the document and nothing of the
+seat, in every seat state, pending included, seated
+anywhere or nowhere: 200 where it is live, 410 where it
+was removed, and 404 where none was written, which is the
+answer too for an id that names no seat of theirs. A
+former member reads and removes their own and replaces
+nothing: on a removed seat their PUT is 409, and their
+GET and DELETE are served with no seat anywhere, since
+the person's door is fence-exempt. On an accepted seat a
+PUT lands in order over a live document, and under
+If-None-Match: * over a removal, a member's own included,
+so a member's removal does not bind the organization, and
+the member may remove again.
+
+A write runs under the organization hold
+(`writeMemberPiiUnderHold`, `api/member-pii.ts`). It
+reads the seat before any transaction; then, in one
+transaction, it takes the seat's organization's hold
+(`holdOrganization`, the share a flow write takes), reads
+the seat again and, for a PUT, its identity's kind,
+judges the seat on that second read, and runs the pair
+the gate formed under the request's own precondition. A
+seat move lands before the hold or after the commit, so
+the seat a write is judged on is the seat it lands on.
+A PUT is answered in this order: 404 `Not found:
+invitations/<membership-id>` where no seat stands, with
+no transaction opened; under the hold, 409 `member PII is
+written for an accepted membership; this one is <state>`,
+or the AI and service seat's 409; then the statement's
+412, for an If-Match that does not name the head or
+If-None-Match: * over a live document. It lands as 201
+for a create and 200 for a replace, each answering the
+four keys stored. A DELETE is answered in this order: the
+DELETE table's 404 for a document never written, and 204,
+appending nothing, for one already removed; under the
+hold, 409 `an organization admin removes the member PII
+of an accepted or a removed membership; this one is
+<state>` on the organization's door, or `member PII stays
+as its invitation wrote it while the membership is
+pending` on the person's; then the statement, 204, or 412
+for an If-Match that does not name the head, a tombstone
+another removal landed after the table's read included,
+where the same DELETE with no If-Match answers 204 and
+appends nothing. No 410 and no 409 of its own reach a
+write: If-None-Match: * carries the nil latch, which lands
+over a tombstone, and a blind DELETE that loses three
+succession races answers the tree's 409 (Conditional
+classes). A write rings the seat's organization, the
+seat's identity, and its actor, from either door
+(`writeEventFor`, `api/write-events.ts`), as a
+membership's writes do; one that stores nothing rings
+nobody.
+
+The invitation POST writes the pending-era document,
+`{ name: '', email: <typed>, phone: '', bio: '' }`, the
+accept replaces it with the member's, and sign-up lands
+its founder's (each in its own composition). The accept's
+form on the invitations page fills from the person's own
+identity PII (`acceptFillOf`, `web-app/invitations/index.ts`);
+an accept writes no identity PII, and a PUT or DELETE of
+`identities/:id/pii` writes no member PII, so neither
+document changes when the other does. The accepted text
+is stored in the member PII's own slot and in no other
+pair's response
+(`tests/api-invitation-accept-pii.test.ts`).
+
+`GET identities/:id/pii` is fence-exempt for its own
+identity: a person with no seat reads their own identity
+PII, the accept form's fill; another identity's is 403 at
+the identity fence, and their writes there are 403
+`forbidden: identity has no organization`.
 
 **Chats.**
 `…/:id/chat/`, `…/:id/chat/:message-id`, and the
@@ -918,7 +1082,11 @@ change it, and blocks no other field. Since `''` is no
 name, a name once set is edited and never emptied; a
 person not yet named keeps `''`, and spaces alone store
 it. The set-password link and sign-up take a person's
-first name by the same rule.
+first name by the same rule. The member PII's `name`, on
+both doors and at the accept, is judged as new text
+(`assertNewText`, in `validateMemberPiiWrite`), so `''`
+is refused there and the empty name is the invitation's
+alone.
 
 `PUT identities/:id/pii` bounds a phone and a bio as
 well, each stored trimmed and, as a name is, judged only
@@ -1065,7 +1233,21 @@ The identity-nest item is `in-order`. Accept
 (`pending` → `accepted`) and decline
 (`pending` → `declined`) are the invitee's PUTs.
 Accept writes that membership `accepted`. It does not
-write a seat. The organization-nest item is
+write a seat. An invitee's accept carries `pii`, the
+member PII's four keys, required exactly then, and
+400 on every other membership request
+(`validateMembershipRequest`, `api/validators.ts`); the
+accept's one statement lands the received pair, the
+membership, and the member's document in order on the
+pending-era head (Member PII, above), and a stale
+If-Match lands neither. The body is judged before the
+invitee rule, and neither reads the invitation: a member
+of an organization where the invitee holds an accepted
+seat passes the identity fence, and is answered the
+body's 400 before 403 `forbidden: only the invitee may
+accept`; nothing lands for them
+(`tests/api-invitation-accept-pii.test.ts`). The
+organization-nest item is
 `required` and takes If-Match, or `If-None-Match: *`,
 which can only answer 404 (a name never written) or
 412 (over a written one). A name never written is
@@ -1277,19 +1459,21 @@ logged as `invalid sign-up link: <reason>`. The address
 is the link's alone; the request never names one. On
 success one statement, in a transaction that first
 takes the identity-creation hold and reads the address's
-holder again, lands nine rows for an address no one
-holds, or eight for an invitation's person, completed:
+holder again, lands ten rows for an address no one
+holds, or nine for an invitation's person, completed:
 the received pair, the credential, the code, the used
 mark (`/authentication/sign-up-links/<jti>`, SCHEMA.md
 `## Secrets`), the identity and its PII or the PII
 successor that keeps its phone and bio, the
 organization, with no domain and no billing date, its
-accepted `admin` membership dated the request, and the
-default organization naming it. A holder that changed
-under the hold, or a stale statement, lands nothing and
-starts again from the link, and the third attempt is 409
-`sign-up contended`, with the link alive. The answer is
-a code, as the password method's is.
+accepted `admin` membership dated the request, the
+founder's member PII, the typed name and the link's
+address with an empty phone and bio, a handler genesis,
+and the default organization naming it. A holder that
+changed under the hold, or a stale statement, lands
+nothing and starts again from the link, and the third
+attempt is 409 `sign-up contended`, with the link alive.
+The answer is a code, as the password method's is.
 
 ## Why composition is store-level
 
@@ -1306,8 +1490,8 @@ HTTP nest. Validators, crypto, hash, and
 
 ## Seed pair formation
 
-Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2585`, root
-included; bootstrap nine, root included. Pinned by
+Mock seed `EXPECTED_MESSAGE_PAIR_COUNT = 2598`, root
+included; bootstrap ten, root included. Pinned by
 `tests/mock-data-pairs.test.ts`. A pair's request holds
 what was received, or nothing. A seeded row was never
 received, so every seeded row stores an empty request,

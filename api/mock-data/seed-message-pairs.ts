@@ -45,6 +45,7 @@ import {
     formWriteMessagePair,
     IF_MATCH_HEADER,
     IF_NONE_MATCH_HEADER,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
     PROFILE_ROUTE_PATTERN,
     strongEtagOf,
 } from '../message-pair.ts';
@@ -115,6 +116,7 @@ import {
 import {
     buildMembers,
     buildUnaffiliatedIdentity,
+    ORGANIZATION_ADMIN_CONTACT_AT_ORGANIZATION_TWO,
     organizationAdminTitleAt,
 } from './members.ts';
 import type { SeedHumanMember } from './members.ts';
@@ -1130,6 +1132,21 @@ export function membershipProfileSeedBody(
     };
 }
 
+// A human seat's member PII: its member's four values, but
+// for the organization admin's phone and bio at
+// ORGANIZATION_TWO. The one construction pass 1 forms the
+// pair from and pass 2 writes.
+export function memberPiiSeedBody(
+    member: SeedHumanMember,
+    organization: Id,
+): Record<string, unknown> {
+    const body = humanMemberPiiSeedBody(member);
+    return member.id === 'XXZruirZyAOoRpNxaDnpSA'
+            && organization === ORGANIZATION_TWO
+        ? { ...body, ...ORGANIZATION_ADMIN_CONTACT_AT_ORGANIZATION_TWO }
+        : body;
+}
+
 // The bootstrap seat's profile: the bootstrap keeps the
 // title 'Admin'.
 export function bootstrapCurrentProfileBody():
@@ -1474,6 +1491,25 @@ export function buildMockDataInvocations():
                     member, organization,
                 ),
                 operation: profileKey,
+            });
+            // The seat's member PII, beside its profile.
+            const memberPiiKey = seedMessagePairKey(
+                ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+                member.id + '-' + n,
+            );
+            invocations.push({
+                key: memberPiiKey,
+                routePattern: ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+                idParams: [
+                    organization,
+                    membershipNameOf(
+                        organization, member.id,
+                    ),
+                ],
+                organization,
+                requesterIdentityId: SYSTEM_MEMBER_ID,
+                body: memberPiiSeedBody(member, organization),
+                operation: memberPiiKey,
             });
         });
         const identityKey = seedMessagePairKey(
@@ -2677,6 +2713,7 @@ export async function formBootstrapMessagePair(
     readonly membershipMessagePair: MessagePair;
     readonly piiMessagePair: MessagePair;
     readonly profileMessagePair: MessagePair;
+    readonly memberPiiMessagePair: MessagePair;
     readonly systemIdentityMessagePair: MessagePair;
     readonly defaultOrganizationMessagePair: MessagePair;
     readonly organizationMessagePair: MessagePair;
@@ -2764,6 +2801,28 @@ export async function formBootstrapMessagePair(
         requestAt,
         generateIdentifier(),
     );
+    const memberPiiKey = seedMessagePairKey(
+        ORGANIZATION_MEMBER_PII_ROUTE_PATTERN, 'current-0',
+    );
+    const memberPiiMessagePair = await formSeedMessagePair(
+        {
+            key: memberPiiKey,
+            routePattern: ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+            idParams: [
+                STARK_ORGANIZATION,
+                membershipNameOf(
+                    STARK_ORGANIZATION,
+                    'XXZruirZyAOoRpNxaDnpSA',
+                ),
+            ],
+            organization: STARK_ORGANIZATION,
+            requesterIdentityId: SYSTEM_MEMBER_ID,
+            body: bootstrapCurrentMemberPiiBody(),
+            operation: memberPiiKey,
+        },
+        requestAt,
+        generateIdentifier(),
+    );
     const systemIdentityKey = seedMessagePairKey(
         'identities/:id', SYSTEM_MEMBER_ID,
     );
@@ -2806,6 +2865,7 @@ export async function formBootstrapMessagePair(
         membershipMessagePair,
         piiMessagePair,
         profileMessagePair,
+        memberPiiMessagePair,
         systemIdentityMessagePair,
         defaultOrganizationMessagePair,
         organizationMessagePair,

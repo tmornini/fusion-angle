@@ -13,12 +13,12 @@
     },
     {
       "name": ":message-id",
-      "value": "jCqVHq4aWsOJz_yBb5KxGQ",
+      "value": "1M4mMGp_e9aBF1qL1Dng_A",
       "source": "put/organizations/id/flows/id/chat/message-id"
     },
     {
       "name": ":etag",
-      "value": "8kPmRH7ykB-xYDk6Zj_G0w",
+      "value": "LocvNaucjnzmz25Mz-DaJw",
       "source": "get/organizations/id/flows/id/chat/message-id"
     }
   ],
@@ -27,7 +27,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/jCqVHq4aWsOJz_yBb5KxGQ/versions/8kPmRH7ykB-xYDk6Zj_G0w",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/1M4mMGp_e9aBF1qL1Dng_A/versions/LocvNaucjnzmz25Mz-DaJw",
         "headers": [
           [
             "authorization",
@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"8kPmRH7ykB-xYDk6Zj_G0w\""
+            "\"LocvNaucjnzmz25Mz-DaJw\""
           ],
           [
             "last-modified",
@@ -71,11 +71,11 @@
           ],
           [
             "operation-id",
-            "sZVwVJJMFJ5x7UbnpdDyZw"
+            "GUOCgEnqwdQtb5_YkGcgmg"
           ],
           [
             "request-id",
-            "sLDIaj9VD-eLzr64vFmcTA"
+            "1aRQjzBvg-LCOMBjbh_R_w"
           ],
           [
             "requester-identity-id",
@@ -83,16 +83,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.005000Z"
+            "2020-01-01T00:00:02.032000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.002000Z\",\"id\":\"jCqVHq4aWsOJz_yBb5KxGQ\",\"sent_at\":\"2020-01-01T00:00:02.002000Z\",\"text\":\"Can you confirm the amount?\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.029000Z\",\"id\":\"1M4mMGp_e9aBF1qL1Dng_A\",\"sent_at\":\"2020-01-01T00:00:02.029000Z\",\"text\":\"Can you confirm the amount?\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/jCqVHq4aWsOJz_yBb5KxGQ/versions/8kPmRH7ykB-xYDk6Zj_G0w\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/1M4mMGp_e9aBF1qL1Dng_A/versions/LocvNaucjnzmz25Mz-DaJw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

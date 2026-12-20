@@ -291,16 +291,17 @@ The fence is fixed SQL beside the DDL
 whole by every seed:
 
 - Two policies on `fa_message_pairs`, both bound to
-  `fa_api`. `fa_api_select` hides, in two named cases,
+  `fa_api`. `fa_api_select` hides, in three named cases,
   every pair that precedes a DELETE at its document: a
-  `pii` pair under `/identities/`, and a `profile`
-  pair under `/invitations/`. The DELETE head and every
-  PUT after it stay visible, and so does every other
-  name at those paths: a membership's transitions,
+  `pii` pair under `/identities/`, a `profile` pair
+  under `/invitations/`, and a `pii` pair under
+  `/invitations/`, a seat's member PII. The DELETE head
+  and every PUT after it stay visible, and so does every
+  other name at those paths: a membership's transitions,
   stored at its profile's path, are never hidden.
   `fa_api_insert` admits every insert.
 - The view `fa_erasure_deletes` (`path`, `name`,
-  `response_at` of each DELETE of those two cases). The
+  `response_at` of each DELETE of those three cases). The
   select policy reads it, not its own table, which
   Postgres refuses as recursion; the view runs with its
   owner's rights.
@@ -326,6 +327,12 @@ whole by every seed:
   granted to `fa_api`: exactly the rights the first
   paragraph names.
 
+A database seeded before the third case keeps the
+two-case fence until it is wiped and reseeded: the fence
+is rebuilt only by the seed (`postFence`,
+`api/backend-postgres.ts`), and the seed refuses a
+database whose `fa_message_pairs` exists.
+
 The memory backend projects every read to the same
 twelve fields and hides the same PII and profile pairs
 in TypeScript (`isErased`, `api/backend-buffer-tx.ts`),
@@ -350,12 +357,35 @@ person's sign-in in every organization, and no caller can
 write the address back: after a DELETE the slot admits
 the empty address alone (`putIdentityPii`).
 
+A seat's member PII is removed on its own doors (API.md,
+Member PII). Its person removes it on their door in
+every seat state but pending; an organization admin
+removes it on an accepted or a removed seat, and is
+answered 409 on a pending, a declined, or a revoked one.
+A member's own removal does not bind the organization:
+an organization admin's PUT on an accepted seat lands
+over it, and the member may remove again. Removing
+identity PII touches no member PII, which stays until it
+is removed on its own. An invitation of a person whose
+seat keeps a member PII lands the pending-era document
+in order on the kept head and supersedes it, and the
+kept pairs stay where they landed; where the kept head
+is the pending-era document, byte for byte, the
+invitation lands no member PII pair and the kept one
+stays the head.
+
 A removal does not reach every copy of an address. The
 superseded PII pairs stay in the owner-only ledger, as
 above, and so does each received pair that carried one:
 an invitation POST's body, and a sign-up redemption's
 request secrets, whose spent token names the address the
-link proved. `fa_api` reads neither column.
+link proved. `fa_api` reads neither column. A member
+PII's removal does not reach two more received pairs
+that hold its text, the accept's and a member PII PUT's,
+each in its `request` column, which `fa_api` does not
+read (`VISIBLE_PAIR_COLUMNS`, `api/db.ts`). The sign-up
+redemption's `request` holds its founder's typed name
+too.
 
 A chat message's DELETE is a tombstone too (API.md,
 Chats): a bodyless DELETE head, and every version before

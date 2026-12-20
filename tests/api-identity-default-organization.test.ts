@@ -15,6 +15,7 @@ import {
 } from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import { landMembership } from
     './membership-fixtures.ts';
 import { generateIdentifier } from
@@ -495,7 +496,7 @@ Deno.test(
                 organizations: [STARK],
                 roles: ['member:' + STARK],
             }),
-            { state: 'accepted', at: LATER },
+            acceptBodyOf(LATER),
             '/identities/' + MEMBER,
         );
         await lands();

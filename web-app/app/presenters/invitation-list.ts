@@ -16,9 +16,18 @@ import {
     type SentInvitation,
 } from '../../../client/index.ts';
 import {
+    type Id,
     type InvitationDelivery,
-    type InvitationState, nowUtc,
+    type InvitationState,
+    type MemberPiiBody,
+    nowUtc,
 } from '../../../shared/types.ts';
+import { ADDRESS_MALFORMED } from '../../../shared/mailbox.ts';
+import {
+    BIO_REFUSED,
+    PERSON_NAME_REFUSED,
+    PHONE_REFUSED,
+} from '../../../shared/text-rules.ts';
 import {
     type IconSize,
     ICON_SIZE,
@@ -77,28 +86,196 @@ function inviteeDateLine(inv: InvitationView): string {
         + formatExpiresInDays(inv.expiresAt, nowUtc());
 }
 
-function buildInviteeRow(inv: InviteeRow): SafeHtml {
+export type AcceptField = 'name' | 'email' | 'phone' | 'bio';
+
+// The accept form open on one invitation's card: what it
+// holds, the server's or the page's words under a field, and
+// whether an accept is in flight.
+export type AcceptForm = {
+    readonly id: Id;
+    readonly fields: MemberPiiBody;
+    readonly refusals: Readonly<Partial<Record<AcceptField, string>>>;
+    readonly sending: boolean;
+};
+
+// One field of the accept form: its label, its control, and
+// the words the accept's gate refuses it in.
+type AcceptControl = {
+    readonly field: AcceptField;
+    readonly label: string;
+    readonly refusal: string;
+} & (
+    | {
+        readonly kind: 'input';
+        readonly type: 'text' | 'email' | 'tel';
+        readonly autocomplete: string;
+        readonly required: boolean;
+    }
+    | { readonly kind: 'textarea' }
+);
+
+const ACCEPT_CONTROLS: readonly AcceptControl[] = [
+    {
+        field: 'name', label: 'Name', refusal: PERSON_NAME_REFUSED,
+        kind: 'input', type: 'text', autocomplete: 'name',
+        required: true,
+    },
+    {
+        field: 'email', label: 'Email', refusal: ADDRESS_MALFORMED,
+        kind: 'input', type: 'email', autocomplete: 'email',
+        required: false,
+    },
+    {
+        field: 'phone', label: 'Phone', refusal: PHONE_REFUSED,
+        kind: 'input', type: 'tel', autocomplete: 'tel',
+        required: false,
+    },
+    {
+        field: 'bio', label: 'Bio', refusal: BIO_REFUSED,
+        kind: 'textarea',
+    },
+];
+
+// The field a refusal's words name, or undefined.
+export function acceptFieldOf(error: string): AcceptField | undefined {
+    return ACCEPT_CONTROLS.find(
+        (control) => control.refusal === error,
+    )?.field;
+}
+
+// The field a control's name is, or undefined.
+export function acceptFieldNamed(
+    value: string | undefined,
+): AcceptField | undefined {
+    return ACCEPT_CONTROLS.find(
+        (control) => control.field === value,
+    )?.field;
+}
+
+// A field's label, the box that holds its text, and the line
+// under it that names what is wrong with it. Every value is
+// text: the html tag escapes it.
+function buildAcceptControl(
+    control: AcceptControl,
+    form: AcceptForm,
+): SafeHtml {
+    const id = 'accept-' + control.field;
+    const refusal = form.refusals[control.field];
+    const value = form.fields[control.field];
+    const refused = refusal !== undefined;
+    const invalid = refused ? html` aria-invalid="true"` : html``;
+    const box = control.kind === 'textarea'
+        ? html`<textarea class="${
+            refused ? 'textarea input-error' : 'textarea'
+        }" id="${id}" rows="3" data-accept-field="${
+            control.field
+        }" aria-describedby="${id}-error"${invalid}>${
+            value
+        }</textarea>`
+        : html`<input class="${
+            refused ? 'input input-error' : 'input'
+        }" id="${id}" type="${control.type}" autocomplete="${
+            control.autocomplete
+        }" data-accept-field="${control.field}" value="${
+            value
+        }" aria-describedby="${id}-error"${
+            control.required ? html` aria-required="true"` : html``
+        }${invalid} />`;
+    return html`
+        <div>
+            <label class="label mb-2 block" for="${id}">${
+                control.label
+            }</label>
+            ${box}
+            <p class="${
+                refused
+                    ? 'text-sm text-error mt-1'
+                    : 'text-sm text-error mt-1 hidden'
+            }" id="${id}-error" role="alert">${
+                refused ? refusal : ''
+            }</p>
+        </div>`;
+}
+
+// The invitee's details for the organization, filled from
+// their own and sent with the accept; it stands in the card
+// in place of Accept and Decline. Its submit is disabled
+// while an accept is in flight.
+function buildAcceptForm(
+    inv: InviteeRow,
+    form: AcceptForm,
+): SafeHtml {
+    const organization = inv.organizationName !== undefined
+        ? inv.organizationName
+        : 'this organization';
+    return html`
+        <form data-accept-form novalidate class="flex flex-col gap-3">
+            <p class="text-sm text-muted">The members of ${
+                organization
+            } read these details.</p>
+            ${ACCEPT_CONTROLS.map(
+                (control) => buildAcceptControl(control, form),
+            )}
+            <div class="flex items-center gap-2">
+                <button type="submit"
+                    class="btn btn-primary btn-sm" id="accept-submit"
+                    data-invitation-action="send-accept"${
+                        form.sending ? html` disabled` : html``
+                    }
+                >Accept invitation</button>
+                <button type="button"
+                    class="btn btn-secondary btn-sm"
+                    data-invitation-action="cancel-accept"
+                >Cancel</button>
+            </div>
+        </form>`;
+}
+
+function inviteeHeader(inv: InviteeRow): SafeHtml {
+    return html`
+        <div class="flex-fill min-w-0">
+            <p class="font-medium truncate">
+                ${
+                    inv.organizationName !== undefined
+                        ? inv.organizationName
+                        : DISPLAY_ABSENT
+                }
+            </p>
+            <p class="${
+                'text-xs text-muted truncate'
+            }">${
+                inv.inviterName !== undefined
+                    ? 'Invited by ' + inv.inviterName + ' · '
+                    : ''
+            }${inviteeDateLine(inv)}</p>
+        </div>
+        ${stateBadge(inv.state)}`;
+}
+
+function buildInviteeRow(
+    inv: InviteeRow,
+    form: AcceptForm | undefined,
+): SafeHtml {
+    if (
+        form !== undefined
+        && form.id === inv.id
+        && inv.state === 'pending'
+    ) {
+        return html`
+            <div class="${
+                'list-detail-row flex flex-col gap-3'
+            }" data-invitation-id="${inv.id}">
+                <div class="flex items-center gap-4 w-full">
+                    ${inviteeHeader(inv)}
+                </div>
+                ${buildAcceptForm(inv, form)}
+            </div>`;
+    }
     return html`
         <div class="${
             'list-detail-row flex items-center gap-4'
         }" data-invitation-id="${inv.id}">
-            <div class="flex-fill min-w-0">
-                <p class="font-medium truncate">
-                    ${
-                        inv.organizationName !== undefined
-                            ? inv.organizationName
-                            : DISPLAY_ABSENT
-                    }
-                </p>
-                <p class="${
-                    'text-xs text-muted truncate'
-                }">${
-                    inv.inviterName !== undefined
-                        ? 'Invited by ' + inv.inviterName + ' · '
-                        : ''
-                }${inviteeDateLine(inv)}</p>
-            </div>
-            ${stateBadge(inv.state)}
+            ${inviteeHeader(inv)}
             ${
                 inv.state === 'pending'
                     ? inviteeActions(inv)
@@ -308,12 +485,18 @@ function buildSentFilters(
 }
 
 // The invitee's own invitations, each with Accept / Decline on
-// the pending ones. Empty → "No invitations."
+// the pending ones, and the accept form, where one is open, in
+// its invitation's card. Empty → "No invitations."
 export class InvitationListPresenter {
     readonly #rows: readonly InviteeRow[];
+    readonly #form: AcceptForm | undefined;
 
-    constructor(rows: readonly InviteeRow[]) {
+    constructor(
+        rows: readonly InviteeRow[],
+        form: AcceptForm | undefined,
+    ) {
         this.#rows = rows;
+        this.#form = form;
     }
 
     render(container: HTMLElement): void {
@@ -323,7 +506,9 @@ export class InvitationListPresenter {
         setHtml(container, html`${
             rows.length === 0
                 ? emptyState('No invitations.')
-                : html`${rows.map(buildInviteeRow)}`
+                : html`${rows.map(
+                    (row) => buildInviteeRow(row, this.#form),
+                )}`
         }`);
     }
 }

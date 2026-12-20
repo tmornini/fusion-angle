@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"dsTBffH8q-wLOIf1SHhMQg\""
+            "\"4nHIBxiWcjfAPIXTDt-99w\""
           ],
           [
             "operation-id",
@@ -37,13 +37,13 @@
           ],
           [
             "content-length",
-            "55"
+            "255"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.527000Z\"}"
+          "text": "{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.557000Z\",\"pii\":{\"name\":\"Sarah Chen\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"MJ2eVCwLI2Bv-pcpQlGUDQ\""
+            "\"fFW0TlFZbUcy4aZkMlOfqA\""
           ],
           [
             "last-modified",
@@ -79,7 +79,7 @@
           ],
           [
             "request-id",
-            "vU1gwJajJvO8d9rNanOb5g"
+            "IQ5cMk2KlsDidjsqsYYF2A"
           ],
           [
             "requester-identity-id",
@@ -87,7 +87,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.540000Z"
+            "2020-01-01T00:00:02.570000Z"
           ]
         ],
         "body": {
@@ -96,7 +96,7 @@
           "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.527000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/invitations/AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"state\":\"accepted\",\"at\":\"2020-01-01T00:00:02.557000Z\",\"pii\":{\"name\":\"Sarah Chen\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"phone\":\"+1 (555) 201-3847\",\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\"}}'"
     }
   ]
 }

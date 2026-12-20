@@ -33,6 +33,7 @@ import {
     seedServiceIdentity,
 } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import {
     apiRequest,
     invitationLatched,
@@ -413,7 +414,18 @@ type Hop = {
     readonly latched?: true;
     readonly coMember: number;
     readonly coMemberError?: string;
+    // The 403 every caller but the path's identity is
+    // answered on a route the identity fence keeps for that
+    // identity alone, before it reads anything of it.
+    readonly selfOnly?: true;
 };
+
+// The 403 a caller who is not the path's identity is
+// answered on a self-only route.
+function selfOnly(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
+}
 
 // The ids the hops name below an identity.
 type HopIds = {
@@ -644,7 +656,7 @@ function identityHops(fx: World, ids: HopIds): readonly Hop[] {
             pathOf: (id) =>
                 '/identities/' + id + '/invitations/'
                 + ownSeat(id),
-            bodyOf: () => ({ state: 'accepted', at: AT }),
+            bodyOf: () => acceptBodyOf(AT),
             latched: true,
             coMember: 403,
             coMemberError: INVITEE_ONLY,
@@ -678,6 +690,39 @@ function identityHops(fx: World, ids: HopIds): readonly Hop[] {
                 '/identities/' + id + '/invitations/'
                 + ownSeat(id) + '/versions/' + ids.etag,
             coMember: 403,
+        },
+        {
+            label: 'GET member PII',
+            method: 'GET',
+            pathOf: (id) =>
+                '/identities/' + id + '/invitations/'
+                + ownSeat(id) + '/pii',
+            coMember: 403,
+            selfOnly: true,
+        },
+        {
+            label: 'PUT member PII',
+            method: 'PUT',
+            pathOf: (id) =>
+                '/identities/' + id + '/invitations/'
+                + ownSeat(id) + '/pii',
+            bodyOf: (id) => ({
+                name: 'Renamed',
+                email: ownEmail(id),
+                phone: '',
+                bio: '',
+            }),
+            coMember: 403,
+            selfOnly: true,
+        },
+        {
+            label: 'DELETE member PII',
+            method: 'DELETE',
+            pathOf: (id) =>
+                '/identities/' + id + '/invitations/'
+                + ownSeat(id) + '/pii',
+            coMember: 403,
+            selfOnly: true,
         },
         {
             label: 'DELETE pii',
@@ -731,7 +776,11 @@ Deno.test('an admin names only co-members on identity'
             foreign,
             {
                 status: 403,
-                body: { error: outside(hop.method, foreignPath) },
+                body: {
+                    error: hop.selfOnly === true
+                        ? selfOnly(hop.method, foreignPath)
+                        : outside(hop.method, foreignPath),
+                },
             },
             hop.label + ' foreign',
         );
@@ -749,6 +798,13 @@ Deno.test('an admin names only co-members on identity'
         if (hop.coMemberError !== undefined) {
             assertEquals(
                 home.body, { error: hop.coMemberError },
+                hop.label,
+            );
+        }
+        if (hop.selfOnly === true) {
+            assertEquals(
+                home.body,
+                { error: selfOnly(hop.method, hop.pathOf(fx.memberB)) },
                 hop.label,
             );
         }
@@ -950,13 +1006,14 @@ Deno.test('an organization admin writes no other document'
             answers.push(
                 await writeAs(fx, admin, token, write, hop),
             );
+            const path = hop.pathOf(fx.memberA);
             expected.push({
                 write, admin,
                 status: 403,
                 body: {
-                    error: seatedElsewhere(
-                        hop.method, hop.pathOf(fx.memberA),
-                    ),
+                    error: hop.selfOnly === true
+                        ? selfOnly(hop.method, path)
+                        : seatedElsewhere(hop.method, path),
                 },
                 stored: 0,
                 changed: false,

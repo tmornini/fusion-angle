@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=367fef2a-f26b-4264-94d5-cb006c755c34"
+            "multipart/mixed; boundary=210ecd00-05aa-4680-b636-a2f9c091f952"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "O10f9Aduvui4C62K9dSZUA"
+            "DWoJ8okQXDZPP-A9K4sxew"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "367fef2a-f26b-4264-94d5-cb006c755c34",
+          "boundary": "210ecd00-05aa-4680-b636-a2f9c091f952",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "358"
+                  "389"
                 ],
                 [
                   "content-type",
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"AGN6cy3tVdx1x_9fXas3RQ\""
+                  "\"BD42L5-FL_bxvBDVdktRkw\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "B4zJrUNmbRWxCA6NHdkZzw"
+                  "i-jWo-hKMaaepu1iob3_EQ"
                 ],
                 [
                   "request-id",
-                  "O10f9Aduvui4C62K9dSZUA"
+                  "DWoJ8okQXDZPP-A9K4sxew"
                 ],
                 [
                   "requester-identity-id",
@@ -92,13 +92,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"actual_cost\":7000,\"description\":\"IoT sensors plus ML models that predict equipment failures before they occur.\",\"estimated_cost\":110000,\"id\":\"ORXAfsQvNowpmJfBwQAtWg\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":4,\"progress\":17,\"start_date\":\"2019-12-14\",\"state\":\"under_review\",\"target_end_date\":\"2020-03-31\",\"title\":\"Predictive Maintenance System\"}"
+                "text": "{\"actual_cost\":142000,\"description\":\"Auto-collect evidence, reconcile control mappings, and ship the annual SOC 2 dossier in hours rather than weeks.\",\"estimated_cost\":102000,\"id\":\"OjDbHdsCibzUBZCSRSqucw\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":9,\"progress\":86,\"start_date\":\"2019-10-21\",\"state\":\"approved\",\"target_end_date\":\"2020-01-13\",\"title\":\"Compliance Audit Automation\"}"
               }
             },
             {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "388"
+                  "394"
                 ],
                 [
                   "content-type",
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"CBshkKgXSNu2FRLuZP80OA\""
+                  "\"Dv4N1WhmTTOoHIVvoC4fTg\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "miM7ff6IRTAzAhuqveT9gQ"
+                  "3DFVQou-tmm4tpdymGdeDA"
                 ],
                 [
                   "request-id",
-                  "O10f9Aduvui4C62K9dSZUA"
+                  "DWoJ8okQXDZPP-A9K4sxew"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"actual_cost\":51000,\"description\":\"Machine-learning model that segments customers in real time from behavior, purchase history, and engagement.\",\"estimated_cost\":88000,\"id\":\"wqGTTFdYUGnmBxWCppmkOQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":1,\"progress\":67,\"start_date\":\"2019-11-02\",\"state\":\"approved\",\"target_end_date\":\"2020-01-31\",\"title\":\"AI-Powered Customer Segmentation\"}"
+                "text": "{\"actual_cost\":48000,\"description\":\"Replace the legacy lead workflow with a triage-first pipeline: discovery, qualification, proposal, negotiation, close.\",\"estimated_cost\":78000,\"id\":\"MBITVgcXjXZiQkMeFSivxg\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":3,\"progress\":69,\"start_date\":\"2019-11-07\",\"state\":\"approved\",\"target_end_date\":\"2020-01-26\",\"title\":\"Sales Pipeline Modernization\"}"
               }
             }
           ],

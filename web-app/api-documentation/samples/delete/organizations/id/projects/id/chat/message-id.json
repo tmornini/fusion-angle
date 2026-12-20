@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "dp_Sm2hWu8-znrYL48Jy1A",
+      "value": "u1XsclZ7MvM6SkQ3W_Jpfg",
       "source": "put/organizations/id/projects/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/dp_Sm2hWu8-znrYL48Jy1A",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/u1XsclZ7MvM6SkQ3W_Jpfg",
         "headers": [
           [
             "authorization",
@@ -30,7 +30,7 @@
           ],
           [
             "if-match",
-            "\"bkJjN9kS-7qpj6vMxtGAFg\""
+            "\"AUk2-sph2FF66MDhvRU1ZQ\""
           ],
           [
             "operation-id",
@@ -54,7 +54,7 @@
           ],
           [
             "etag",
-            "\"zrWZwZ7FIRO3GtBZdClcCg\""
+            "\"HEUWsIbRCm77eHuz6a_qUA\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "request-id",
-            "ycLaZIht_Kzu2OIIMRMZLA"
+            "bItEm3jBCE-Lt9qz3gZfQA"
           ],
           [
             "requester-identity-id",
@@ -74,14 +74,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.767000Z"
+            "2020-01-01T00:00:01.791000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/dp_Sm2hWu8-znrYL48Jy1A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/projects/wqGTTFdYUGnmBxWCppmkOQ/chat/u1XsclZ7MvM6SkQ3W_Jpfg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

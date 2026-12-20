@@ -5,6 +5,7 @@ import {
     defaultOrganizationSelectHtml,
     readDefaultOrganizationField,
 } from '../web-app/app/default-organization-field.ts';
+import { cssDeclaration } from './fixtures/css-declaration.ts';
 
 const STARK = {
     id: 'AjdvjuECVZEgZoFajaIEkg',
@@ -90,6 +91,40 @@ Deno.test(
         assertStrictEquals(
             field.includes('appearance: none'),
             false,
+        );
+    },
+);
+
+// A refused textarea wears what a refused input wears: the
+// error border, and on focus the error ring. The textarea's
+// own border comes later in the sheet.
+Deno.test(
+    'a refused textarea wears the error border',
+    () => {
+        const css = Deno.readTextFileSync(
+            'web-app/app/styles/components-inputs.css',
+        );
+        const border = 'hsl(var(--destructive))';
+        const ring = '0 0 0 2px hsl(var(--destructive) / 0.2)';
+        assertStrictEquals(
+            css.includes(`.input-error { border-color: ${border}; }`),
+            true,
+        );
+        assertStrictEquals(
+            css.includes(`.input-error:focus { box-shadow: ${ring}; }`),
+            true,
+        );
+        assertStrictEquals(
+            cssDeclaration(
+                css, '.textarea.input-error', 'border-color',
+            ),
+            border,
+        );
+        assertStrictEquals(
+            cssDeclaration(
+                css, '.textarea.input-error:focus', 'box-shadow',
+            ),
+            ring,
         );
     },
 );

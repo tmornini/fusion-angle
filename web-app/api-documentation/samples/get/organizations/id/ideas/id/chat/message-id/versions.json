@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "zqlmKcHrvXfDenCSt94iOA",
+      "value": "6IMEVdTLRWora9u0dJly7g",
       "source": "put/organizations/id/ideas/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/zqlmKcHrvXfDenCSt94iOA/versions/",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/6IMEVdTLRWora9u0dJly7g/versions/",
         "headers": [
           [
             "authorization",
@@ -50,7 +50,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=ee98a403-f206-4b87-909f-e30fd48b3dfd"
+            "multipart/mixed; boundary=62dcce15-2393-4d06-bf8a-4c3b36c174e8"
           ],
           [
             "date",
@@ -58,12 +58,12 @@
           ],
           [
             "request-id",
-            "LocvNaucjnzmz25Mz-DaJw"
+            "iX2HylKt_4N4Ge-8mOXGpw"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "ee98a403-f206-4b87-909f-e30fd48b3dfd",
+          "boundary": "62dcce15-2393-4d06-bf8a-4c3b36c174e8",
           "parts": [
             {
               "status": 200,
@@ -82,7 +82,7 @@
                 ],
                 [
                   "etag",
-                  "\"YAJw2r6AsZ3N22QZo2K6wQ\""
+                  "\"ZIeO9vWeIOpKAzbGxUy3zQ\""
                 ],
                 [
                   "last-modified",
@@ -90,11 +90,11 @@
                 ],
                 [
                   "operation-id",
-                  "7eZ1HRnRqpT9XbsfHzic9A"
+                  "mrzUFhk7sKlwwrp0SlVusg"
                 ],
                 [
                   "request-id",
-                  "LocvNaucjnzmz25Mz-DaJw"
+                  "iX2HylKt_4N4Ge-8mOXGpw"
                 ],
                 [
                   "requester-identity-id",
@@ -102,20 +102,20 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:02.074000Z"
+                  "2020-01-01T00:00:02.101000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2020-01-01T00:00:02.071000Z\",\"id\":\"zqlmKcHrvXfDenCSt94iOA\",\"sent_at\":\"2020-01-01T00:00:02.071000Z\",\"text\":\"Can you confirm the amount?\"}"
+                "text": "{\"at\":\"2020-01-01T00:00:02.098000Z\",\"id\":\"6IMEVdTLRWora9u0dJly7g\",\"sent_at\":\"2020-01-01T00:00:02.098000Z\",\"text\":\"Can you confirm the amount?\"}"
               }
             }
           ],
           "more": 0
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/zqlmKcHrvXfDenCSt94iOA/versions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/6IMEVdTLRWora9u0dJly7g/versions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

@@ -31,7 +31,10 @@ import {
 import { isYoungOrganization } from '../api/derive-organizations.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
-import { PII_DOCUMENT_NAME } from '../api/message-pair.ts';
+import {
+    membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import {
     mintSignUpToken,
@@ -79,6 +82,8 @@ import { mailHandler } from './fixtures/mail-handler.ts';
 import { TEST_NOTIFICATION_LIMITS } from
     './fixtures/notification-stream.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { pausedBeforeTransactions } from
+    './fixtures/paused-before-transactions.ts';
 import { wholeAnswerOf } from './fixtures/whole-answer.ts';
 import {
     apiRequest,
@@ -90,6 +95,7 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import { testScryptHash } from './scrypt-test-hash.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
@@ -468,45 +474,6 @@ async function credentialCount(db: DbAdapter, id: Id): Promise<number> {
     return (await deriveCredentialHeadsFor(db, id)).length;
 }
 
-// `db`, except that each transaction it opens first runs the
-// next of `betweens`, while one is left. A redemption reads
-// the link and the address, then opens one transaction an
-// attempt: so each of these runs between an attempt's read
-// and its hold.
-function pausedBeforeTransactions(
-    db: BackedDbAdapter,
-    betweens: readonly (() => Promise<void>)[],
-): DbAdapter {
-    const left = [...betweens];
-    const backend = new Proxy(db.backend, {
-        get(target, key) {
-            if (key === 'transaction') {
-                return async <R>(
-                    mode: TxMode,
-                    fn: (tx: Tx) => Promise<R>,
-                ): Promise<R> => {
-                    const between = left.shift();
-                    if (between !== undefined) await between();
-                    return target.transaction(mode, fn);
-                };
-            }
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-    return new Proxy(db, {
-        get(target, key) {
-            if (key === 'backend') return backend;
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-}
-
 // `db`, except that the first statement it runs first runs
 // `between`: set-password runs one statement an attempt,
 // after its verdict.
@@ -616,6 +583,7 @@ for (const standing of STANDINGS) {
             ['PUT', identityPrefixFor(identityId), PII_DOCUMENT_NAME],
             ['PUT', ORGANIZATIONS_PATH, organizationId],
             ['PUT', MEMBERSHIPS_PATH, seat],
+            ['PUT', membershipProfilePathOf(seat), PII_DOCUMENT_NAME],
             ['PUT', defaultOrganizationPrefix(identityId), ''],
         ];
         if (standing === 'free') {
@@ -625,7 +593,7 @@ for (const standing of STANDINGS) {
             rows.map((row) => [row.method, row.path, row.name]).sort(),
             expected.sort(),
         );
-        assertStrictEquals(rows.length, standing === 'free' ? 9 : 8);
+        assertStrictEquals(rows.length, standing === 'free' ? 10 : 9);
         // One request, asked by the person it makes or
         // completes.
         assertEquals(
@@ -692,6 +660,14 @@ for (const standing of STANDINGS) {
             state: 'accepted',
             at: requestAt,
         });
+        // The seat's member PII is a genesis whose phone and
+        // bio are empty in both standings.
+        assertEquals(stateAt(membershipProfilePathOf(seat)), {
+            name: NAME,
+            email: ADA,
+            phone: '',
+            bio: '',
+        });
         assertEquals(stateAt(defaultOrganizationPrefix(identityId)), {
             id: identityId,
             organization_id: organizationId,
@@ -732,6 +708,30 @@ for (const standing of STANDINGS) {
         assert(genesis.requester_identity_id !== SYSTEM_MEMBER_ID);
     });
 }
+
+Deno.test('a sign-up\'s founder holds a member PII of the typed'
+    + ' name and the link\'s address', async () => {
+    const fx = await world();
+    const { response } = await sent(
+        fx, fx.db, signUp(await linkFor()),
+    );
+    assertStrictEquals(response.status, 200);
+    const rows = await landedBy(fx.db, response);
+    const [identityId] = await holdersOf(fx.db);
+    assert(identityId !== undefined);
+    const [organizationId] = await madeOrganizations(fx);
+    assert(organizationId !== undefined);
+    const slot = membershipProfilePathOf(
+        membershipNameOf(organizationId, identityId),
+    );
+    const held = rows.filter((row) => row.path === slot);
+    assertStrictEquals(held.length, 1);
+    assertStrictEquals(held[0]?.method, 'PUT');
+    assertStrictEquals(held[0]?.name, PII_DOCUMENT_NAME);
+    assertEquals(bodyOf(held[0]!.response), {
+        name: NAME, email: ADA, phone: '', bio: '',
+    });
+});
 
 // A link's address is the one verify admits: a mailbox as
 // normalizedEmail leaves it. One signed otherwise is
@@ -791,7 +791,7 @@ for (const standing of STANDINGS) {
                 path: '/identities/' + identityId + '/invitations/'
                     + name,
                 token: session.access,
-                body: { state: 'accepted', at: A_YEAR_AGO },
+                body: acceptBodyOf(A_YEAR_AGO),
             })),
         );
         assertStrictEquals(accepted.status, 200);
@@ -823,7 +823,7 @@ async () => {
             method: 'PUT',
             path: '/identities/' + identityId + '/invitations/' + name,
             token: session.access,
-            body: { state: 'accepted', at: NOW },
+            body: acceptBodyOf(NOW),
         })),
     );
     assertStrictEquals(accepted.status, 200);
@@ -1066,7 +1066,7 @@ Deno.test('an invitation that lands first is completed, not'
     assert(person !== undefined);
     assertEquals(await holdersOf(fx.db), [person]);
     const rows = await landedBy(fx.db, response);
-    assertStrictEquals(rows.length, 8);
+    assertStrictEquals(rows.length, 9);
     assert(!rows.some((row) => row.path === IDENTITIES_PATH));
     const pending = await fx.db.messagePairs.getHeadPair(
         MEMBERSHIPS_PATH, membershipNameOf(fx.alpha, person),
@@ -1187,7 +1187,7 @@ Deno.test('a served adapter lands the redemption', async () => {
     );
     assertStrictEquals(response.status, 200);
     await response.body?.cancel();
-    assertStrictEquals((await landedBy(db, response)).length, 9);
+    assertStrictEquals((await landedBy(db, response)).length, 10);
 });
 
 Deno.test('the request is judged before the link', async () => {

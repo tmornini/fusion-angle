@@ -576,6 +576,11 @@ when asked.
   binds and answers in call order, and `rungOf`, the
   payloads its inserted rows rang, for pins on what an
   operation rings),
+  `call-log-backend.ts` (a memory backend that logs each
+  read scope and transaction it opens, every call on
+  each, and each statement, in call order, for pins on
+  the order a write reads and holds, and on what a
+  refused request reads),
   `notification-stream.ts` (what a test of the
   notification stream shares: `TEST_NOTIFICATION_LIMITS`,
   caps small enough to reach; `streamToken`, a bearer
@@ -619,7 +624,11 @@ when asked.
   has them, committed, for the scripts that refuse a
   dirty tree), `scratch-directory.ts` (directories
   of a test file's own, under one made before its first
-  test and removed after its last), `owner-pairs.ts`
+  test and removed after its last),
+  `paused-before-transactions.ts` (an adapter whose each
+  transaction first runs the next of a test's writes, for
+  pins on what lands between a write's reads and its
+  transaction), `owner-pairs.ts`
   (the owner's view of the ledger, every column of
   every stored pair, for a test that pins a field
   `fa_api` cannot read), `postgres-logins.ts` (the
@@ -725,8 +734,14 @@ and so is a membership name whose organization half is
 not the path's. Global-plane reads disclose an owner: a
 GET on a real organization the caller is no member of
 is 403 (an absent one 404), and so is a GET of a
-foreign identity's PII or credentials. The fence is the
-gate.
+foreign identity's PII or credentials. Another person's
+door to their member PII,
+`identities/:id/invitations/:membership-id/pii`, is 403 to
+every caller but its person, a co-member and an
+organization admin alike, before anything of the person
+is read; a membership id whose identity half is not the
+path's is 404 there to every caller, the person included.
+The fence is the gate.
 
 ### HTTP only
 
@@ -763,7 +778,7 @@ the import, not the algorithm: credentials written since the
 scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
 verification must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
-(`api/authentication.ts:2054`). `shared/password-hash.ts`
+(`api/authentication.ts:2056`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
 new passwords without touching the old ones.
 
@@ -785,7 +800,7 @@ English word: sixteen in comments and three in strings, the
 page keyword string `'flow, process,'` at
 `web-app/app/page-registry.ts:148` and two refusals that name
 the process, at `api/notification-hub.ts:73` and
-`web-app/app/api-documentation-answers.ts:1137`.
+`web-app/app/api-documentation-answers.ts:1268`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`
@@ -976,7 +991,8 @@ whole run, on an instance nothing else uses, so the
 ops' validators and hashes run inside it.
 A transaction holds its pooled connection and the row
 locks it takes — its organization's genesis row, FOR
-SHARE in a flow write and FOR UPDATE in a roster write
+SHARE in a flow write and a member PII write, and FOR
+UPDATE in a roster write
 — for its whole body; the memory backend serializes
 whole transactions, so a long body stalls every other
 op.

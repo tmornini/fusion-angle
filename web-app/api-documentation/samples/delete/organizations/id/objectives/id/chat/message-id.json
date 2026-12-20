@@ -8,12 +8,12 @@
     },
     {
       "name": ":id",
-      "value": "QVZjTYvKwffyfGpYILwkOA",
+      "value": "VhxqyRIQytSnUArslwxyog",
       "source": "get/organizations/id/objectives"
     },
     {
       "name": ":message-id",
-      "value": "hbjBOM3y8vUY5MvevBJe6w",
+      "value": "BQjcJouGQ1yC6My-7JRLWA",
       "source": "put/organizations/id/objectives/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/chat/hbjBOM3y8vUY5MvevBJe6w",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/chat/BQjcJouGQ1yC6My-7JRLWA",
         "headers": [
           [
             "authorization",
@@ -30,7 +30,7 @@
           ],
           [
             "if-match",
-            "\"urE2QPrtNlb-77T6O5cojg\""
+            "\"QiRFLqQFadMKdWKIC5upHg\""
           ],
           [
             "operation-id",
@@ -54,7 +54,7 @@
           ],
           [
             "etag",
-            "\"-N6fplj7XvUCJohs5hZCYQ\""
+            "\"Z9cuOUaWipsHbgThxbRT9A\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "request-id",
-            "G7r7-ac1q1koj-bcibxyrQ"
+            "RAGXlHvYSONYT7_wsj3cMw"
           ],
           [
             "requester-identity-id",
@@ -74,14 +74,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.757000Z"
+            "2020-01-01T00:00:01.781000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/chat/hbjBOM3y8vUY5MvevBJe6w\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/chat/BQjcJouGQ1yC6My-7JRLWA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

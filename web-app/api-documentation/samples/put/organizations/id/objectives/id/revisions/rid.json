@@ -8,12 +8,12 @@
     },
     {
       "name": ":id",
-      "value": "QVZjTYvKwffyfGpYILwkOA",
+      "value": "VhxqyRIQytSnUArslwxyog",
       "source": "get/organizations/id/objectives"
     },
     {
       "name": ":rid",
-      "value": "ade1j8uBFo0fpgdY6gcKkQ",
+      "value": "VPjYyVwmD_Hc8d7UBKKV-Q",
       "source": "get/organizations/id/objectives/id/revisions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/revisions/ade1j8uBFo0fpgdY6gcKkQ",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/revisions/VPjYyVwmD_Hc8d7UBKKV-Q",
         "headers": [
           [
             "authorization",
@@ -34,7 +34,7 @@
           ],
           [
             "if-match",
-            "\"jsRezMnTLo0i1Ky9dnE4wg\""
+            "\"GF4qmezaz48FdN7masWGIw\""
           ],
           [
             "operation-id",
@@ -42,13 +42,13 @@
           ],
           [
             "content-length",
-            "203"
+            "200"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"objective_id\":\"QVZjTYvKwffyfGpYILwkOA\",\"name\":\"Increase incomes\",\"description\":\"Grow top-line through new and existing channels\",\"member_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"at\":\"2026-01-01T00:00:00.000000Z\"}"
+          "text": "{\"objective_id\":\"VhxqyRIQytSnUArslwxyog\",\"name\":\"Raise customer NPS\",\"description\":\"Lift Net Promoter Score across the journey\",\"member_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"at\":\"2026-01-01T00:00:00.000000Z\"}"
         }
       },
       "response": {
@@ -60,7 +60,7 @@
           ],
           [
             "content-length",
-            "233"
+            "230"
           ],
           [
             "content-type",
@@ -72,7 +72,7 @@
           ],
           [
             "etag",
-            "\"jsRezMnTLo0i1Ky9dnE4wg\""
+            "\"GF4qmezaz48FdN7masWGIw\""
           ],
           [
             "last-modified",
@@ -80,28 +80,28 @@
           ],
           [
             "operation-id",
-            "vUJ3WY3_N5UuNwsyeXY1yQ"
+            "4ZmPF7i8ynLWbOiOj0Av7Q"
           ],
           [
             "request-id",
-            "JvofoOukObSZEzSU-i-g3g"
+            "BH1iGcUamI6FeN81ogk5gw"
           ],
           [
             "requester-identity-id",
-            "SsVAZghfSzMZRZmxNKIizw"
+            "MQFcPtrZPIGjMCRAXtZUnA"
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.650000Z"
+            "2020-01-01T00:00:01.662000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"description\":\"Grow top-line through new and existing channels\",\"id\":\"ade1j8uBFo0fpgdY6gcKkQ\",\"member_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"name\":\"Increase incomes\",\"objective_id\":\"QVZjTYvKwffyfGpYILwkOA\"}"
+          "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"description\":\"Lift Net Promoter Score across the journey\",\"id\":\"VPjYyVwmD_Hc8d7UBKKV-Q\",\"member_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"name\":\"Raise customer NPS\",\"objective_id\":\"VhxqyRIQytSnUArslwxyog\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/revisions/ade1j8uBFo0fpgdY6gcKkQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"objective_id\":\"QVZjTYvKwffyfGpYILwkOA\",\"name\":\"Increase incomes\",\"description\":\"Grow top-line through new and existing channels\",\"member_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"at\":\"2026-01-01T00:00:00.000000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/revisions/VPjYyVwmD_Hc8d7UBKKV-Q\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"objective_id\":\"VhxqyRIQytSnUArslwxyog\",\"name\":\"Raise customer NPS\",\"description\":\"Lift Net Promoter Score across the journey\",\"member_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"at\":\"2026-01-01T00:00:00.000000Z\"}'"
     }
   ]
 }

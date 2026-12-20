@@ -91,6 +91,7 @@ import {
     membershipOfHead,
     organizationMembershipHeads,
 } from '../api/memberships.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
@@ -697,7 +698,7 @@ Deno.test('accept writes a membership in the invitation org',
         db, 'toccYYkLEABmlbpHJalgtQ', 'AjdvjuECVZEgZoFajaIEkg',
     );
     sent.length = 0;
-    await postInvitationAcceptance(ctx, held);
+    await postInvitationAcceptance(ctx, held, ACCEPT_PII);
     assertEquals(
         itemRequests(sent, inv.id).map((request) => [
             request.method, request.ifMatch,
@@ -731,7 +732,7 @@ Deno.test('accept by a non-invitee is rejected',
     const held = await heldInvitee(sarah, inv.id);
     const dave = await ctxOn(db, daveId, 'AjdvjuECVZEgZoFajaIEkg');
     await assertRejects(
-        async () => postInvitationAcceptance(dave, held));
+        async () => postInvitationAcceptance(dave, held, ACCEPT_PII));
 }));
 
 Deno.test('decline records declined and writes no membership',
@@ -833,7 +834,7 @@ Deno.test('accept after revoke is rejected, no membership',
     );
     const err = await assertRejects(
         async () => postInvitationAcceptance(
-            toccYYkLEABmlbpHJalgtQ, current,
+            toccYYkLEABmlbpHJalgtQ, current, ACCEPT_PII,
         )) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
@@ -861,7 +862,7 @@ Deno.test('a stale accept refuses with the invitation'
         tony, await heldSent(tony, inv.id),
     );
     const err = await assertRejects(
-        () => postInvitationAcceptance(sarah, stale),
+        () => postInvitationAcceptance(sarah, stale, ACCEPT_PII),
         InvitationChangedError,
     );
     assertStrictEquals(err.current.id, inv.id);
@@ -895,6 +896,7 @@ Deno.test('accept after decline is rejected',
         async () => postInvitationAcceptance(
             toccYYkLEABmlbpHJalgtQ,
             await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+            ACCEPT_PII,
         )) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
@@ -913,6 +915,7 @@ Deno.test('decline after accept is rejected',
     await postInvitationAcceptance(
         toccYYkLEABmlbpHJalgtQ,
         await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+        ACCEPT_PII,
     );
     const err = await assertRejects(
         async () => postInvitationDecline(
@@ -1136,6 +1139,7 @@ Deno.test('accept: event author is server-derived, membership lands',
     await postInvitationAcceptance(
         toccYYkLEABmlbpHJalgtQ,
         await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+        ACCEPT_PII,
     );
     // The version landed with a non-empty etag + at.
     const ev = await newestVersion(
@@ -1245,7 +1249,7 @@ Deno.test('a repeated accept rings nobody',
             + inv.id,
     );
     await postInvitationAcceptance(
-        toccYYkLEABmlbpHJalgtQ, inviteeFrom(pending),
+        toccYYkLEABmlbpHJalgtQ, inviteeFrom(pending), ACCEPT_PII,
     );
     assertEquals(
         rungOf(statements().slice(beforeFirst)),
@@ -1259,6 +1263,7 @@ Deno.test('a repeated accept rings nobody',
             {
                 state: 'accepted',
                 at: '2026-01-01T00:00:02.000000Z',
+                pii: ACCEPT_PII,
             },
             [pending],
         ),
@@ -1370,6 +1375,7 @@ Deno.test('cookie-session accept remints via refresh POST',
         await postInvitationAcceptance(
             recording,
             await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+            ACCEPT_PII,
         );
         assertStrictEquals(refreshBodies.length, 1);
         assertEquals(refreshBodies[0], {
@@ -1418,6 +1424,7 @@ Deno.test('a failed re-mint after accept surfaces, seat kept',
         const err = await assertRejects(
             async () => postInvitationAcceptance(
                 recording, await heldInvitee(sarah, inv.id),
+                ACCEPT_PII,
             ),
         ) as Error;
         assertInstanceOf(err, SessionRemintFailedError);
@@ -1494,7 +1501,7 @@ Deno.test('the remint waits for an in-flight facade refresh',
             },
         };
         const accepting = postInvitationAcceptance(
-            recording, held,
+            recording, held, ACCEPT_PII,
         );
         for (let i = 0; i < 10; i++) {
             await new Promise(r => setImmediate(r));
@@ -1564,6 +1571,7 @@ Deno.test('a re-minted token without the seat earns one more'
         };
         await postInvitationAcceptance(
             recording, await heldInvitee(sarah, inv.id),
+            ACCEPT_PII,
         );
         assertStrictEquals(refreshBodies.length, 2);
         assertStrictEquals(session.getSessionToken(), fresh);
@@ -1612,6 +1620,7 @@ Deno.test('two re-minted tokens without the seat surface a'
         const err = await assertRejects(
             async () => postInvitationAcceptance(
                 recording, await heldInvitee(sarah, inv.id),
+                ACCEPT_PII,
             ),
         ) as Error;
         assertInstanceOf(err, SessionRemintFailedError);
@@ -1641,7 +1650,7 @@ Deno.test('a stale held invitation answers 412'
     );
     const before = (await db.messagePairs.getAll()).length;
     const err = await assertRejects(
-        async () => postInvitationAcceptance(sarah, pending),
+        async () => postInvitationAcceptance(sarah, pending, ACCEPT_PII),
         InvitationChangedError,
     );
     assertStrictEquals(err.current.state, 'revoked');

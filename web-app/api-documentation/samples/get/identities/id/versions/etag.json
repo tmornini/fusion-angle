@@ -8,7 +8,7 @@
     },
     {
       "name": ":etag",
-      "value": "Ihj3oLtCnD2ec6QMVawp2A",
+      "value": "TOi9lFbuOx_u-tI8CW5uEg",
       "source": "get/identities/id/versions"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "admin",
       "request": {
         "method": "GET",
-        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/Ihj3oLtCnD2ec6QMVawp2A",
+        "target": "/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/TOi9lFbuOx_u-tI8CW5uEg",
         "headers": [
           [
             "authorization",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"Ihj3oLtCnD2ec6QMVawp2A\""
+            "\"TOi9lFbuOx_u-tI8CW5uEg\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "eeHNW4jjtBsqrXF_QMBNEA"
+            "KPfKvN9B36eNQ3Sz7z-6Ww"
           ],
           [
             "request-id",
-            "inSktpA6kD5R6IYB92QYTQ"
+            "E8-xQvrFIRGVt0waimh0Gw"
           ],
           [
             "requester-identity-id",
@@ -73,7 +73,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.650000Z"
+            "2020-01-01T00:00:01.662000Z"
           ]
         ],
         "body": {
@@ -82,7 +82,7 @@
           "text": "{\"id\":\"XXZruirZyAOoRpNxaDnpSA\",\"kind\":\"person\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/Ihj3oLtCnD2ec6QMVawp2A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/identities/XXZruirZyAOoRpNxaDnpSA/versions/TOi9lFbuOx_u-tI8CW5uEg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

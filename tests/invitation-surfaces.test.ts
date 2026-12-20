@@ -41,6 +41,7 @@ import {
 } from './identity-fixtures.ts';
 import { inPageMailClient } from './in-page-facade.ts';
 import { ledgerFields } from './ledger-row.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -460,7 +461,7 @@ Deno.test('the memberships view still joins the name, and a'
         fx.db,
         '/identities/' + fx.ann + '/invitations/' + name,
         await organizationToken(fx.ann, fx.organization),
-        { state: 'accepted', at: ACCEPTED_AT },
+        acceptBodyOf(ACCEPTED_AT),
     );
     const memberships = '/organizations/' + fx.organization
         + '/memberships/';

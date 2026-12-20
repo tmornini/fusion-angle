@@ -16,6 +16,102 @@ export type {
 
 export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
     {
+        hash: 'delete/identities/id/invitations/membership-id/pii',
+        verb: 'DELETE',
+        uri: '/api/identities/:id/invitations/:membership-id/pii',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '409',
+                line:
+                    'The seat is pending: its member PII stays as the invita'
+                    + 'tion wrote it until the invitation is answered.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/identities/id/invitations/membership-id/pii.'
+                + 'json',
+        },
+    },
+    {
         hash: 'delete/identities/id/pii',
         verb: 'DELETE',
         uri: '/api/identities/:id/pii',
@@ -549,6 +645,101 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/delete/organizations/id/ideas/id/chat/message-id.js'
                 + 'on',
+        },
+    },
+    {
+        hash: 'delete/organizations/id/invitations/membership-id/pii',
+        verb: 'DELETE',
+        uri: '/api/organizations/:id/invitations/:membership-id/pii',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'optional',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '204',
+                line: 'Deleted, or already gone. No body.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '409',
+                line:
+                    'The seat is pending, declined, or revoked: an organizat'
+                    + 'ion admin removes the member PII of an accepted or a '
+                    + 'removed seat.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, and nothing landed. '
+                    + 'Retry-After counts the seconds to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/delete/organizations/id/invitations/membership-id/p'
+                + 'ii.json',
         },
     },
     {
@@ -1982,6 +2173,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 label: 'versions',
             },
             {
+                hash: 'get/identities/id/invitations/membership-id/pii',
+                label: 'pii',
+            },
+            {
                 hash: 'get/identities/id/invitations/membership-id/inviter',
                 label: 'inviter',
             },
@@ -2133,6 +2328,79 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             path:
                 'samples/get/identities/id/invitations/membership-id/organiz'
                 + 'ation.json',
+        },
+    },
+    {
+        hash: 'get/identities/id/invitations/membership-id/pii',
+        verb: 'GET',
+        uri: '/api/identities/:id/invitations/:membership-id/pii',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '410',
+                line:
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/identities/id/invitations/membership-id/pii.jso'
+                + 'n',
         },
     },
     {
@@ -4914,6 +5182,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 label: 'versions',
             },
             {
+                hash: 'get/organizations/id/invitations/membership-id/pii',
+                label: 'pii',
+            },
+            {
                 hash:
                     'get/organizations/id/invitations/membership-id/profile',
                 label: 'profile',
@@ -4923,6 +5195,77 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             kind: 'sample',
             path:
                 'samples/get/organizations/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'get/organizations/id/invitations/membership-id/pii',
+        verb: 'GET',
+        uri: '/api/organizations/:id/invitations/:membership-id/pii',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line: 'The document, under its ETag.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first.',
+            },
+            {
+                code: '404',
+                line:
+                    'Nothing has this id here. Use an id the listing returns'
+                    + '.',
+            },
+            {
+                code: '410',
+                line:
+                    'The document was deleted. A PUT with If-None-Match: * w'
+                    + 'rites it again.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/get/organizations/id/invitations/membership-id/pii.'
+                + 'json',
         },
     },
     {
@@ -10828,6 +11171,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 label: 'versions',
             },
             {
+                hash: 'get/identities/id/invitations/membership-id/pii',
+                label: 'pii',
+            },
+            {
                 hash: 'get/identities/id/invitations/membership-id/inviter',
                 label: 'inviter',
             },
@@ -10841,6 +11188,127 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
         sample: {
             kind: 'sample',
             path: 'samples/put/identities/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'put/identities/id/invitations/membership-id/pii',
+        verb: 'PUT',
+        uri: '/api/identities/:id/invitations/:membership-id/pii',
+        tier: 'member',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names an identity other than yours: this door '
+                    + 'answers its own person alone. An organization admin r'
+                    + 'eads and writes a member\'s member PII on the organiz'
+                    + 'ation\'s door.',
+            },
+            {
+                code: '404',
+                line:
+                    'No membership has this name: member PII is written besi'
+                    + 'de a seat.',
+            },
+            {
+                code: '409',
+                line:
+                    'The seat is not accepted, or it is an AI\'s or a servic'
+                    + 'e\'s: member PII is written for an accepted human sea'
+                    + 't.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, or, for a service, b'
+                    + 'y its organization, and nothing landed. Retry-After c'
+                    + 'ounts the seconds to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/identities/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/identities/id/invitations/membership-id/pii.jso'
+                + 'n',
         },
     },
     {
@@ -12487,6 +12955,10 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
                 label: 'versions',
             },
             {
+                hash: 'get/organizations/id/invitations/membership-id/pii',
+                label: 'pii',
+            },
+            {
                 hash:
                     'get/organizations/id/invitations/membership-id/profile',
                 label: 'profile',
@@ -12496,6 +12968,125 @@ export const API_DOC_ROOMS: readonly ApiDocRoom[] = [
             kind: 'sample',
             path:
                 'samples/put/organizations/id/invitations/membership-id.json',
+        },
+    },
+    {
+        hash: 'put/organizations/id/invitations/membership-id/pii',
+        verb: 'PUT',
+        uri: '/api/organizations/:id/invitations/:membership-id/pii',
+        tier: 'admin',
+        headerSets: [
+            {
+                when: '',
+                headers: [
+                    {
+                        name: 'authorization',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'operation-id',
+                        state: 'required',
+                        alternatives: [],
+                    },
+                    {
+                        name: 'if-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'if-none-match',
+                        state: 'alternative',
+                        alternatives: [
+                            'if-match',
+                            'if-none-match',
+                        ],
+                    },
+                    {
+                        name: 'request-id',
+                        state: 'forbidden',
+                        alternatives: [],
+                    },
+                ],
+            },
+        ],
+        query: [],
+        answers: [
+            {
+                code: '200',
+                line:
+                    'Replaced. A body equal to the stored one writes nothing'
+                    + ' and answers the same ETag.',
+            },
+            {
+                code: '201',
+                line: 'Created. The body is the stored document.',
+            },
+            {
+                code: '400',
+                line:
+                    'The body is not a JSON object, or a field fails validat'
+                    + 'ion. The error names which; fix it and send it again.',
+            },
+            {
+                code: '401',
+                line:
+                    'No bearer, or one expired or revoked. Refresh the sessi'
+                    + 'on, or sign in again.',
+            },
+            {
+                code: '403',
+                line:
+                    'The path names another organization than your token\'s.'
+                    + ' Exchange the token for that organization first. Or y'
+                    + 'our role is below organization admin.',
+            },
+            {
+                code: '404',
+                line:
+                    'No membership has this name: member PII is written besi'
+                    + 'de a seat.',
+            },
+            {
+                code: '409',
+                line:
+                    'The seat is not accepted, or it is an AI\'s or a servic'
+                    + 'e\'s: member PII is written for an accepted human sea'
+                    + 't.',
+            },
+            {
+                code: '412',
+                line:
+                    'If-Match names no current version. Read the document ag'
+                    + 'ain and retry under its ETag.',
+            },
+            {
+                code: '428',
+                line:
+                    'Send If-Match with the ETag you read, or If-None-Match:'
+                    + ' * to create.',
+            },
+            {
+                code: '429',
+                line:
+                    'Too much was written today by you, and nothing landed. '
+                    + 'Retry-After counts the seconds to midnight UTC.',
+            },
+        ],
+        related: [
+            {
+                hash: 'get/organizations/id/invitations/membership-id',
+                label: 'the item',
+            },
+        ],
+        sample: {
+            kind: 'sample',
+            path:
+                'samples/put/organizations/id/invitations/membership-id/pii.'
+                + 'json',
         },
     },
     {

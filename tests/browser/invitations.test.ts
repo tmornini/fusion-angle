@@ -28,6 +28,7 @@ const RILEY_EMAIL = seedAddress('riley.okafor');
 const INVITATIONS =
     `/organizations/${STARK_ORGANIZATION}/invitations/`;
 const ACCEPT = '[data-invitation-action="accept"]';
+const SEND_ACCEPT = '[data-invitation-action="send-accept"]';
 
 Deno.test('an accept over a revoke paints the row'
 + ' revoked (V10)', async () => {
@@ -85,6 +86,8 @@ Deno.test('an accept over a revoke paints the row'
                 assertStrictEquals(revoked.status, 200);
                 await revoked.body?.cancel();
                 await page.click(ACCEPT);
+                await page.waitFor(SEND_ACCEPT);
+                await page.click(SEND_ACCEPT);
                 await page.until(
                     `document.querySelector(`
                     + `'#invitations-list').textContent`

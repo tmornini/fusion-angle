@@ -4,6 +4,7 @@ import type {
     InvitationInviterEntity,
     InvitationOrganizationEntity,
     InvitationState,
+    MemberPiiBody,
     MembershipEntity,
     MembershipReadEntity,
 } from '../shared/types.ts';
@@ -321,20 +322,22 @@ export class InvitationChangedError extends Error {
 }
 
 // Accept an invitation — the server writes the membership in
-// the invitation's org (type:"member") and appends 'accepted'
-// in one atomic batch. Then remint via the refresh grant so
-// the access token gains the new member:O claim (roles bake
-// only at mint). The committed seat's bell rings either way.
+// the invitation's organization (type:"member"), appends 'accepted',
+// and lands `pii` as the seat's member PII in one atomic
+// batch. Then remint via the refresh grant so the access
+// token gains the new member:O claim (roles bake only at
+// mint). The committed seat's bell rings either way.
 export async function postInvitationAcceptance(
     ctx: RequestContext,
     invitation: InvitationView,
+    pii: MemberPiiBody,
 ): Promise<void> {
     const organizationId = invitation.message
         .body().toValue().organization_id;
     try {
         await ctx.PUT(
             invitationPath(ctx, invitation.id),
-            { state: 'accepted', at: nowUtc() },
+            { state: 'accepted', at: nowUtc(), pii },
             [invitation.message],
         );
     } catch (err) {

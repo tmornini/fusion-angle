@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "HnTTqPYxSgxMTe4ED9ayZQ",
+      "value": "82nhhxzPNPGXFThyknfTYQ",
       "source": "put/organizations/id/work-orders/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/xqcXYHXBJJXcLkRYkRngKA/chat/HnTTqPYxSgxMTe4ED9ayZQ",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/xqcXYHXBJJXcLkRYkRngKA/chat/82nhhxzPNPGXFThyknfTYQ",
         "headers": [
           [
             "authorization",
@@ -30,7 +30,7 @@
           ],
           [
             "if-match",
-            "\"9aG9PjTS69oiTg21hgjphQ\""
+            "\"SXXRXVXydRwKat_l5eZbGw\""
           ],
           [
             "operation-id",
@@ -54,7 +54,7 @@
           ],
           [
             "etag",
-            "\"4cRM6yl8ywnOjoOvgx0eFQ\""
+            "\"ObCA0jq9eVR1VgcYMW34qw\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "request-id",
-            "z0V9cg3dXYKTX3AGEhPFvQ"
+            "kL2d0udv3sC2p3Op9CckbQ"
           ],
           [
             "requester-identity-id",
@@ -74,14 +74,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.786000Z"
+            "2020-01-01T00:00:01.810000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/xqcXYHXBJJXcLkRYkRngKA/chat/HnTTqPYxSgxMTe4ED9ayZQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/work-orders/xqcXYHXBJJXcLkRYkRngKA/chat/82nhhxzPNPGXFThyknfTYQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

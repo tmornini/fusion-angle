@@ -12,7 +12,7 @@ import {
 import { basicAuthorization } from '../api/authentication.ts';
 import { MemoryStorageBackend } from '../api/backend-memory.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
-import type { DbAdapter, Tx, TxMode } from '../api/db.ts';
+import type { DbAdapter } from '../api/db.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import {
     deriveIdentityPiiRows,
@@ -37,8 +37,11 @@ import {
 } from '../api/mail.ts';
 import { alwaysSent, MemoryMailSender } from '../api/mail-memory.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
-import { PII_DOCUMENT_NAME, runStateWrite } from
-    '../api/message-pair.ts';
+import {
+    membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
+    runStateWrite,
+} from '../api/message-pair.ts';
 import {
     PASSWORD_TICKETS_PATH,
     passwordTicketNameOf,
@@ -72,6 +75,8 @@ import {
     mailHandler,
 } from './fixtures/mail-handler.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { pausedBeforeTransactions } from
+    './fixtures/paused-before-transactions.ts';
 import { TEST_COMMIT } from './fixtures/running-commit.ts';
 import {
     wholeAnswerOf,
@@ -88,6 +93,7 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { sharedMockDb, testHashPassword } from './mock-seed.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import {
     putOrganizationDocument,
     seedSeat,
@@ -568,45 +574,6 @@ function notingReads(db: DbAdapter, paths: string[]): DbAdapter {
     });
 }
 
-// `db`, except that each transaction it opens first runs
-// the next of `betweens`, while one is left. An invitation
-// reads who holds its address, then opens one transaction
-// an attempt: so each of these runs between an attempt's
-// read and its hold.
-function pausedBeforeTransactions(
-    db: BackedDbAdapter,
-    betweens: readonly (() => Promise<void>)[],
-): DbAdapter {
-    const left = [...betweens];
-    const backend = new Proxy(db.backend, {
-        get(target, key) {
-            if (key === 'transaction') {
-                return async <R>(
-                    mode: TxMode,
-                    fn: (tx: Tx) => Promise<R>,
-                ): Promise<R> => {
-                    const between = left.shift();
-                    if (between !== undefined) await between();
-                    return target.transaction(mode, fn);
-                };
-            }
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-    return new Proxy(db, {
-        get(target, key) {
-            if (key === 'backend') return backend;
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-}
-
 Deno.test('an invitation to a new address lands one statement',
 async () => {
     const fx = await world();
@@ -650,7 +617,7 @@ async () => {
     assertStrictEquals(message.to, NEW);
     const token = tokenOf(message);
     assert(linkOf(message).endsWith('&name'));
-    // The statement: the received request and four documents,
+    // The statement: the received request and five documents,
     // and after it the delivery event, alone.
     const rows = await landedBy(fx.db, answer);
     const deliveries = deliveriesPath(name);
@@ -665,10 +632,21 @@ async () => {
             name: PII_DOCUMENT_NAME },
         { method: 'PUT', path: PASSWORD_TICKETS_PATH,
             name: ticketName },
+        { method: 'PUT', path: membershipProfilePathOf(name),
+            name: PII_DOCUMENT_NAME },
     ]));
     assertEquals(
         bodyOf(rowAt(stated, IDENTITIES).response),
         { id: identityId, kind: 'person' },
+    );
+    // The received request shares the seat's path; the member
+    // PII is the one named pii there.
+    assertEquals(
+        bodyOf(rowAt(
+            stated.filter((row) => row.name === PII_DOCUMENT_NAME),
+            membershipProfilePathOf(name),
+        ).response),
+        { name: '', email: NEW, phone: '', bio: '' },
     );
     assertEquals(
         bodyOf(rowAt(stated, identityPrefixFor(identityId)).response),
@@ -798,7 +776,7 @@ Deno.test('that link with a name, then sign-in, then Accept,'
             path: '/identities/' + identityId + '/invitations/'
                 + pending.id,
             token: access,
-            body: { state: 'accepted', at: acceptedAt },
+            body: acceptBodyOf(acceptedAt),
         })),
     );
     assertStrictEquals(accepted.status, 200);
@@ -848,7 +826,8 @@ Deno.test('an existing identity with a password gets a notice'
     assertStrictEquals(message.to, ANN);
     assertStrictEquals(linkOf(message), SIGN_IN_LINK);
     assert(!message.text.includes('#token='));
-    // The statement is today's two rows; the event follows.
+    // The statement is three rows, the seat's member PII the
+    // third; the event follows.
     const rows = await landedBy(fx.db, answer);
     const event = rowAt(rows, deliveriesPath(name));
     assertEquals(
@@ -857,6 +836,8 @@ Deno.test('an existing identity with a password gets a notice'
             { method: 'POST', path: MEMBERSHIPS_PATH + name + '/',
                 name: 'pending' },
             { method: 'PUT', path: MEMBERSHIPS_PATH, name },
+            { method: 'PUT', path: membershipProfilePathOf(name),
+                name: PII_DOCUMENT_NAME },
         ]),
     );
     assertEquals(
@@ -1649,11 +1630,12 @@ Deno.test('an invitation whose address gains an identity between'
     const lost = await loser.json() as MembershipEntity;
     assertStrictEquals(lost.identity_id, won.identity_id);
     assertEquals(await holdersOf(fx.db, NEW), [won.identity_id]);
-    // The loser lands its own membership and a ticket of its
-    // own, and no identity.
+    // The loser lands its own membership, its seat's member
+    // PII, and a ticket of its own, and no identity.
     assertEquals(placesOf(await landedBy(fx.db, loser)), placesOf([
         { method: 'POST', path: MEMBERSHIPS_PATH + lost.id + '/' },
         { method: 'PUT', path: MEMBERSHIPS_PATH },
+        { method: 'PUT', path: membershipProfilePathOf(lost.id) },
         { method: 'PUT', path: PASSWORD_TICKETS_PATH },
         { method: 'PUT', path: deliveriesPath(lost.id) },
     ]));
@@ -1825,9 +1807,11 @@ Deno.test('a statement the ledger refuses lands no part of it and'
 });
 
 // The seed's one pending invitation lands through a door of
-// its own, with no mail: its statement is the two pairs it
-// always was.
-Deno.test('the seed\'s invitation is unchanged', async () => {
+// its own, with no mail: its statement is the received
+// pair, the pending membership, and the seat's member PII.
+Deno.test('the seed\'s invitation lands as its pair, its pending seat,'
+    + ' and the seat\'s member PII, with no ticket or delivery',
+async () => {
     const db = await sharedMockDb();
     const rows = await ownerPairsOf(db);
     const pending = rows.filter((row) =>
@@ -1847,6 +1831,9 @@ Deno.test('the seed\'s invitation is unchanged', async () => {
                 name: 'pending' },
             { method: 'PUT', path: MEMBERSHIPS_PATH,
                 name: invitation.name },
+            { method: 'PUT',
+                path: membershipProfilePathOf(invitation.name),
+                name: PII_DOCUMENT_NAME },
         ]),
     );
     assertEquals(

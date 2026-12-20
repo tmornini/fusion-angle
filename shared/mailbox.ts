@@ -33,3 +33,7 @@ export function isMailbox(value: string): boolean {
 export function normalizedEmail(raw: string): string {
     return raw.trim().toLowerCase();
 }
+
+// A write gate's refusal of an address. It repeats nothing
+// of the address.
+export const ADDRESS_MALFORMED = 'email is not a mailbox address';

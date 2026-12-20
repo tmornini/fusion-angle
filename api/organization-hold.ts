@@ -7,13 +7,14 @@ import { parsedMembershipName } from
 import { MEMBERSHIPS_PATH } from './memberships.ts';
 
 // The organization's genesis row is where a flow write and
-// a roster write of one organization meet: the flow write
-// holds it shared for its whole transaction, the roster
-// write — a PUT or DELETE of a seat, an AI, or a service —
-// takes it exclusive before its statement, so a roster
-// change lands before the flow's law read or after the
-// flow's commit, never between. The ledger only appends, so
-// the row never changes and the hold adds no data.
+// a member PII write meet a roster write of one
+// organization: each of the two holds it shared for its
+// whole transaction, the roster write — a PUT or DELETE of
+// a seat, an AI, or a service — takes it exclusive before
+// its statement, so a roster change lands before the flow's
+// law read or the member PII's seat read, or after that
+// write's commit, never between. The ledger only appends,
+// so the row never changes and the hold adds no data.
 
 // Every organization's document: this path, name = its id.
 export const ORGANIZATIONS_PATH = '/organizations/';

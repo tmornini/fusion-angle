@@ -5,6 +5,7 @@ import type {
     Constraint,
     IdentityEntityFields,
     IdentityPiiEntity,
+    MemberPiiBody,
     IdentityCredentialEntity,
     IdentityTokenRevocationEntity,
     IdentityDefaultOrganizationEntity,
@@ -68,18 +69,28 @@ import {
 import {
     isProviderModelId,
 } from './provider-models.ts';
+import type { MembershipActor } from
+    '../shared/membership-refusal.ts';
 import { ValidationError } from '../shared/types.ts';
 import { isSecretsText } from
     '../shared/http-message/credentials.ts';
 import { isIdentifier } from
     '../shared/identifier.ts';
-import { isMailbox, normalizedEmail } from
-    '../shared/mailbox.ts';
+import {
+    ADDRESS_MALFORMED,
+    isMailbox,
+    normalizedEmail,
+} from '../shared/mailbox.ts';
 import {
     AI_MEMBER_NAME_REFUSED,
+    BIO_REFUSED,
+    bioOf,
     CHAT_TEXT_REFUSED,
     chatTextOf,
     displayNameOf,
+    PERSON_NAME_REFUSED,
+    PHONE_REFUSED,
+    phoneOf,
     SERVICE_MEMBER_NAME_REFUSED,
 } from '../shared/text-rules.ts';
 import {
@@ -494,10 +505,6 @@ export function validateIdentityDocumentBody(
     };
 }
 
-// A write gate's refusal of an address. It repeats nothing
-// of the address.
-export const ADDRESS_MALFORMED = 'email is not a mailbox address';
-
 // The address a write gate stores: '', the no-address
 // value, or a mailbox (shared/mailbox.ts). `email` is
 // already normalized. A stored row is never judged again.
@@ -555,6 +562,39 @@ export function validateIdentityPiiEntity(
         phone: pickString(body, 'phone').trim(),
         bio: pickString(body, 'bio').trim(),
     };
+}
+
+// A seat's member PII as every door builds it: the keys, the
+// trim, the normalized address, and a storable address. It
+// admits an empty name, as the invitation's pending-era body
+// holds one. It reads no store.
+export function validateMemberPiiEntity(
+    body: Record<string, unknown>,
+): MemberPiiBody {
+    assertOnlyKeys(
+        body, IDENTITY_PII_BODY_KEYS, 'MemberPii',
+    );
+    const email = normalizedEmail(pickString(body, 'email'));
+    assertStorableAddress(email);
+    return {
+        name: pickString(body, 'name').trim(),
+        email,
+        phone: pickString(body, 'phone').trim(),
+        bio: pickString(body, 'bio').trim(),
+    };
+}
+
+// The HTTP-body gate for a member PII write: the entity
+// builder, then each text by its rule. The name is never
+// empty here.
+export function validateMemberPiiWrite(
+    body: Record<string, unknown>,
+): MemberPiiBody {
+    const stored = validateMemberPiiEntity(body);
+    assertNewText(stored.name, displayNameOf, PERSON_NAME_REFUSED);
+    assertNewText(stored.phone, phoneOf, PHONE_REFUSED);
+    assertNewText(stored.bio, bioOf, BIO_REFUSED);
+    return stored;
 }
 
 const IDENTITY_CREDENTIAL_BODY_KEYS:
@@ -1893,20 +1933,34 @@ export interface MembershipRequestBody {
     readonly state: InvitationState;
     readonly type?: MembershipType;
     readonly at: string;
+    readonly pii?: MemberPiiBody;
 }
 
 const MEMBERSHIP_REQUEST_KEYS: readonly string[] = [
     'state', 'at',
 ];
 
+export const ACCEPT_WITHOUT_PII = 'an accept carries "pii", the'
+    + ' details its organization shows its members';
+
+export const PII_BESIDE_ANOTHER_REQUEST =
+    '"pii" rides an invitee\'s accept alone';
+
+export const PII_NOT_AN_OBJECT =
+    '"pii" is an object of name, email, phone, and bio';
+
+// `pii` is the member's document an invitee's accept lands
+// beside the seat: required there, refused on every other
+// membership request.
 export function validateMembershipRequest(
     body: Record<string, unknown>,
+    actor: MembershipActor,
 ): MembershipRequestBody {
     assertOnlyKeys(
         body,
         MEMBERSHIP_REQUEST_KEYS,
         'MembershipRequest',
-        ['type'],
+        ['type', 'pii'],
     );
     const state = assertInvitationState(
         pickString(body, 'state'), 'MembershipRequest',
@@ -1917,12 +1971,32 @@ export function validateMembershipRequest(
             'membership type', 'MembershipRequest',
         )
         : undefined;
-    return {
+    const request = {
         state,
         ...(type !== undefined ? { type } : {}),
         at: validateTimestampField(
             body, 'at', 'MembershipRequest',
         ),
+    };
+    const accepts = actor === 'invitee' && state === 'accepted';
+    if (accepts && !('pii' in body)) {
+        throw new ValidationError(ACCEPT_WITHOUT_PII);
+    }
+    if (!accepts && 'pii' in body) {
+        throw new ValidationError(PII_BESIDE_ANOTHER_REQUEST);
+    }
+    if (!accepts) return request;
+    const pii = body['pii'];
+    if (
+        pii === null
+        || typeof pii !== 'object'
+        || Array.isArray(pii)
+    ) {
+        throw new ValidationError(PII_NOT_AN_OBJECT);
+    }
+    return {
+        ...request,
+        pii: validateMemberPiiWrite(pii as Record<string, unknown>),
     };
 }
 

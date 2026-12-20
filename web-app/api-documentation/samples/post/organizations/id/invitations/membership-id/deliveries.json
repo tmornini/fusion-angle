@@ -29,7 +29,7 @@
           ],
           [
             "if-match",
-            "\"k2rokw788knX0RXYwBjPJw\""
+            "\"yhzXGs0titDULUszLFPBiA\""
           ],
           [
             "operation-id",
@@ -43,7 +43,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.470000Z\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.500000Z\"}"
         }
       },
       "response": {
@@ -67,7 +67,7 @@
           ],
           [
             "etag",
-            "\"kiyMEz3U2lXzAfPkNVFpHQ\""
+            "\"lsjJWBs3vFq0H7hX8weY3Q\""
           ],
           [
             "last-modified",
@@ -75,7 +75,7 @@
           ],
           [
             "location",
-            "GkSK0V5bILibnTPaO4KVmQ"
+            "kyKECvi6FlTckHbqqpHMNQ"
           ],
           [
             "operation-id",
@@ -83,7 +83,7 @@
           ],
           [
             "request-id",
-            "ShaBxy65TEzah0u2wjSkEA"
+            "aXIdlGGnWXBbAgHSvnQJuw"
           ],
           [
             "requester-identity-id",
@@ -91,16 +91,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.476000Z"
+            "2020-01-01T00:00:02.506000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.474000Z\",\"outcome\":\"sent\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.504000Z\",\"outcome\":\"sent\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A/deliveries/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.470000Z\"}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:_CgIO8a_dKa_WNNUSWlA2A/deliveries/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"at\":\"2020-01-01T00:00:02.500000Z\"}'"
     }
   ]
 }

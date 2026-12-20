@@ -80,9 +80,10 @@ function headOf(
 }
 
 // The erasure row policy, as the fa_api_select policy draws
-// it: a pii pair under /identities/ (ledger fence, spec
-// decision 4) or a profile pair under /invitations/
-// (membership profile, spec decision 7) is hidden when a
+// it, in three cases: a pii pair under /identities/ (ledger
+// fence, spec decision 4), a profile pair under
+// /invitations/ (membership profile, spec decision 7), or a
+// pii pair under /invitations/ (member PII) is hidden when a
 // DELETE with its path and name has a later response_at.
 // Stamps strictly increase within a succession, so the
 // latest DELETE and every PUT after it stay visible, and a
@@ -101,6 +102,8 @@ function isErased(
     const erasable = (name === PII_DOCUMENT_NAME
             && path.startsWith(IDENTITIES_PREFIX))
         || (name === PROFILE_DOCUMENT_NAME
+            && path.startsWith(INVITATIONS_PREFIX))
+        || (name === PII_DOCUMENT_NAME
             && path.startsWith(INVITATIONS_PREFIX));
     if (!erasable) return false;
     const at = String(rec['response_at']);

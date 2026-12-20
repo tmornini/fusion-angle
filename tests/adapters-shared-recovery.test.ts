@@ -73,6 +73,7 @@ import { seedPersonIdentity } from './identity-fixtures.ts';
 import {
     postInvitationAcceptance,
 } from '../client/invitations.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import {
     compareIdentifiers,
@@ -630,7 +631,7 @@ Deno.test('a concurrent facade refresh and remint present'
             invitedAt: row.at,
             state: row.state,
             message: held,
-        }),
+        }, ACCEPT_PII),
     ]);
     // Assert on `revoked`, not `rotated`: the loser was a
     // replay, so the rotation count was already one.

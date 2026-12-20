@@ -13,7 +13,7 @@
     },
     {
       "name": ":etag",
-      "value": "BEN-6-uDxEBX_YjHhlls3A",
+      "value": "Amyr_Hf2R7RTVa8b8fes0Q",
       "source": "get/organizations/id/ideas/id/versions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/BEN-6-uDxEBX_YjHhlls3A",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/Amyr_Hf2R7RTVa8b8fes0Q",
         "headers": [
           [
             "authorization",
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"BEN-6-uDxEBX_YjHhlls3A\""
+            "\"Amyr_Hf2R7RTVa8b8fes0Q\""
           ],
           [
             "last-modified",
@@ -66,11 +66,11 @@
           ],
           [
             "operation-id",
-            "rYs3VIxYDQ3C-41luAFPhA"
+            "-GJ8eMkFQHAVq9pvad-6bQ"
           ],
           [
             "request-id",
-            "tkBQUDU-k1B_NuXdqpZ3Hg"
+            "UewMotKhXM9BQL832vxWKQ"
           ],
           [
             "requester-identity-id",
@@ -78,7 +78,7 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.650000Z"
+            "2020-01-01T00:00:01.662000Z"
           ]
         ],
         "body": {
@@ -87,7 +87,7 @@
           "text": "{\"expected_outcome\":\"Deflect 60% of tier-1 tickets and cut average response time to under 30 seconds.\",\"id\":\"MmMKBsQBLxNfbMAOlAaKkQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":8,\"problem_statement\":\"Support team handles 500+ tier-1 tickets daily, with average response time of 4 hours.\",\"proposed_solution\":\"Deploy an AI chatbot trained on historical tickets to resolve common inquiries instantly.\",\"state\":\"in_review\",\"success_metrics\":\"60% ticket deflection rate, CSAT above 4.5, average response time under 30 seconds\",\"target_users\":\"Customer support team, customers, support operations manager\",\"title\":\"AI-Powered Customer Support Chatbot\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/BEN-6-uDxEBX_YjHhlls3A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/versions/Amyr_Hf2R7RTVa8b8fes0Q\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

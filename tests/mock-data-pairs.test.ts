@@ -2,6 +2,7 @@ import {
     assert,
     assertEquals,
     assertMatch,
+    assertNotEquals,
     assertStrictEquals,
 } from '@std/assert';
 import { memoryDbAdapter } from '../api/db-memory.ts';
@@ -41,13 +42,21 @@ import {
     buildScoreSeedProjects,
     workOrderClaimEventId,
     ORGANIZATION_TWO_OBJECTIVE,
+    bootstrapCurrentMemberPiiBody,
+    formMockDataMessagePairs,
+    humanMemberPiiSeedBody,
 } from '../api/mock-data/seed-message-pairs.ts';
+import { membershipProfilePathOf } from '../api/message-pair.ts';
+import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
 import {
     humanMemberPoolsByOrganization,
     now,
     seedIdentifier,
 } from '../api/mock-data/seed-kit.ts';
-import { buildMembers } from '../api/mock-data/members.ts';
+import {
+    buildMembers,
+    buildUnaffiliatedIdentity,
+} from '../api/mock-data/members.ts';
 import { buildSeedScoreRows } from '../api/mock-data/scores.ts';
 import {
     STARK_ORGANIZATION,
@@ -55,8 +64,10 @@ import {
     MOCK_SEED_TIMESTAMP,
 } from '../api/mock-data/seed-constants.ts';
 import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
-import { membershipNameOf } from
-    '../shared/membership-name.ts';
+import {
+    membershipNameOf,
+    parsedMembershipName,
+} from '../shared/membership-name.ts';
 import { deriveOrganization } from
     '../api/derive-organizations.ts';
 import { HttpMessage } from
@@ -176,9 +187,11 @@ function messagePairJsonOf(message: string): {
 // invitation's operation + document, granted by
 // postSeedInvitation) + 12 membership profiles
 // (one per accepted human seat: ten members, and the
-// organization admin at both organizations). Measure after
-// seed — do not invent. Bootstrap absolute is 9.
-const EXPECTED_MESSAGE_PAIR_COUNT = 2585;
+// organization admin at both organizations) + 12 member PII
+// (one per accepted human seat, beside its profile) + 1
+// member PII, the seeded invitation's sibling. Measure
+// after seed — do not invent. Bootstrap absolute is 10.
+const EXPECTED_MESSAGE_PAIR_COUNT = 2598;
 
 Deno.test('a mock-data seed populates pairs',
 async () => {
@@ -550,6 +563,118 @@ Deno.test('every seeded profile holds its id, title,'
                 row.path,
             );
         }
+    }
+});
+
+// The names of the accepted seats whose identity is a
+// person.
+function acceptedHumanSeatsOf(pairs: readonly {
+    readonly path: string;
+    readonly name: string;
+    readonly response: string;
+}[]): string[] {
+    const people = new Set(
+        pairs
+            .filter(r => r.path === '/identities/'
+                && messagePairJsonOf(r.response).body['kind']
+                    === 'person')
+            .map(r => r.name),
+    );
+    return pairs
+        .filter(r => r.path === '/invitations/')
+        .map(r => messagePairJsonOf(r.response).body)
+        .filter(body => body['state'] === 'accepted'
+            && people.has(String(body['identity_id'])))
+        .map(body => String(body['id']));
+}
+
+Deno.test("every seeded human seat holds one member PII, its"
++ " person's", async () => {
+    const requests =
+        await (await sharedMockDb()).messagePairs.getAll();
+    const seats = acceptedHumanSeatsOf(requests);
+    assertStrictEquals(seats.length, 12);
+    const members = new Map(buildMembers().map(m => [m.id, m]));
+    const ORGANIZATION_ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
+    const bodyAt = (seat: string): Record<string, unknown> => {
+        const atSeat = requests.filter(
+            r => r.path === membershipProfilePathOf(seat)
+                && r.name === 'pii',
+        );
+        assertStrictEquals(atSeat.length, 1, seat);
+        return messagePairJsonOf(atSeat[0]!.response).body;
+    };
+    for (const seat of seats) {
+        const atSeat = requests.filter(
+            r => r.path === membershipProfilePathOf(seat)
+                && r.name === 'pii',
+        );
+        assertStrictEquals(atSeat.length, 1, seat);
+        const body = messagePairJsonOf(atSeat[0]!.response).body;
+        assertEquals(
+            Object.keys(body).sort(),
+            ['bio', 'email', 'name', 'phone'],
+            seat,
+        );
+        const member = members.get(
+            parsedMembershipName(seat)!.identityId,
+        );
+        assert(member, 'no seeded member seated at ' + seat);
+        if (member.id !== ORGANIZATION_ADMIN) {
+            assertEquals(body, humanMemberPiiSeedBody(member), seat);
+        }
+    }
+    const atStark = bodyAt(
+        membershipNameOf(STARK_ORGANIZATION, ORGANIZATION_ADMIN),
+    );
+    const atOrganizationTwo = bodyAt(
+        membershipNameOf(ORGANIZATION_TWO, ORGANIZATION_ADMIN),
+    );
+    assertStrictEquals(atStark['name'], atOrganizationTwo['name']);
+    assertNotEquals(atStark['phone'], atOrganizationTwo['phone']);
+    assertNotEquals(atStark['bio'], atOrganizationTwo['bio']);
+});
+
+Deno.test('the seeded invitation holds the pending-era member PII',
+async () => {
+    const invitee = buildUnaffiliatedIdentity();
+    const seat = membershipNameOf(STARK_ORGANIZATION, invitee.id);
+    const atSeat = (await (await sharedMockDb()).messagePairs.getAll())
+        .filter(r => r.path === membershipProfilePathOf(seat)
+            && r.name === 'pii');
+    assertStrictEquals(atSeat.length, 1);
+    assertStrictEquals(atSeat[0]!.method, 'PUT');
+    assertEquals(
+        messagePairJsonOf(atSeat[0]!.response).body,
+        { name: '', email: invitee.email, phone: '', bio: '' },
+    );
+});
+
+Deno.test('of the seeded member PII only the seeded invitation\'s'
++ ' holds an empty name', async () => {
+    const invitee = buildUnaffiliatedIdentity();
+    const nameless = (await (await sharedMockDb()).messagePairs.getAll())
+        .filter(r => r.path.startsWith('/invitations/')
+            && r.name === 'pii'
+            && messagePairJsonOf(r.response).body['name'] === '')
+        .map(r => r.path);
+    assertEquals(nameless, [membershipProfilePathOf(
+        membershipNameOf(STARK_ORGANIZATION, invitee.id),
+    )]);
+});
+
+Deno.test("each seeded member PII pair's event names nobody",
+async () => {
+    const seats = acceptedHumanSeatsOf(
+        await (await sharedMockDb()).messagePairs.getAll(),
+    );
+    const paths = new Set(seats.map(membershipProfilePathOf));
+    const formed = [
+        ...(await formMockDataMessagePairs(nowUtc())).values(),
+    ].filter(pair => paths.has(pair.path) && pair.name === 'pii');
+    assertStrictEquals(formed.length, 12);
+    for (const pair of formed) {
+        assertEquals(pair.event, EVENT_FOR_NOBODY, pair.path);
     }
 });
 
@@ -1187,7 +1312,7 @@ Deno.test('seed pairs verify against their hashes', async () => {
     }
 });
 
-Deno.test('a bootstrap seed populates exactly nine balanced,'
+Deno.test('a bootstrap seed populates exactly ten balanced,'
 + ' hash-verified pairs for the current identity and the'
 + ' system identity', async () => {
     const db = memoryDbAdapter();
@@ -1195,7 +1320,7 @@ Deno.test('a bootstrap seed populates exactly nine balanced,'
         hashPassword: testHashPassword,
     });
     const requests = await db.messagePairs.getAll();
-    assertStrictEquals(requests.length, 9);
+    assertStrictEquals(requests.length, 10);
     const atProfile = requests.filter(
         r => r.path
             === '/invitations/AjdvjuECVZEgZoFajaIEkg'
@@ -1206,6 +1331,17 @@ Deno.test('a bootstrap seed populates exactly nine balanced,'
     assertStrictEquals(
         messagePairJsonOf(atProfile[0]!.response).body['title'],
         'Admin',
+    );
+    const atMemberPii = requests.filter(
+        r => r.path
+            === '/invitations/AjdvjuECVZEgZoFajaIEkg'
+                + ':XXZruirZyAOoRpNxaDnpSA/'
+            && r.name === 'pii',
+    );
+    assertStrictEquals(atMemberPii.length, 1);
+    assertEquals(
+        messagePairJsonOf(atMemberPii[0]!.response).body,
+        bootstrapCurrentMemberPiiBody(),
     );
     const atIdentity = requests.filter(
         r => r.path === '/identities/'

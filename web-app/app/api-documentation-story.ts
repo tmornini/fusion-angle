@@ -46,7 +46,11 @@ import {
 } from '../../api/mock-data/work-orders.ts';
 import { buildLeadToCloseWorkload } from
     '../../api/mock-data/lead-to-close-flow.ts';
-import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
+import {
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    PROFILE_ROUTE_PATTERN,
+} from '../../api/message-pair.ts';
 import {
     CHAT_COLLECTION_PATTERNS,
     CHAT_MESSAGE_PATTERNS,
@@ -68,8 +72,10 @@ import {
 } from '../../api/route-surface.ts';
 import type { HttpVerb } from '../../api/route-surface.ts';
 import { buildFlowGraphDelta } from '../../api/flow-graph-diff.ts';
-import { membershipNameOf } from
-    '../../shared/membership-name.ts';
+import {
+    membershipNameOf,
+    parsedMembershipName,
+} from '../../shared/membership-name.ts';
 import { decodeAccessToken } from
     '../../shared/access-token-decode.ts';
 import { generateIdentifier } from '../../shared/identifier.ts';
@@ -1134,6 +1140,29 @@ async function seededDocumentPut(
     return latchedWrite(scene, path, 'PUT', body, path.values);
 }
 
+// The story member's own member PII, replaced on their door.
+// The seed wrote it on the organization's door, so the body
+// is the one written there, and the latch is read at the
+// door's own path.
+async function ownMemberPiiPut(
+    scene: WriteScene,
+): Promise<PlannedWrite | Unfilled> {
+    const path = await wholePathOf(scene);
+    if (path.kind === 'none') return path;
+    const membership = found(
+        path.pathIds.find(({ name }) => name === MEMBERSHIP_ID),
+        'membership id on ' + scene.pattern,
+    ).value;
+    const { organizationId } = found(
+        parsedMembershipName(membership), 'membership ' + membership,
+    );
+    const body = seededBodyAt(
+        ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+        [organizationId, membership],
+    );
+    return latchedWrite(scene, path, 'PUT', body, path.values);
+}
+
 // A story or listed document, latched on its head wherever
 // the route's conditional takes a latch.
 async function seededDocumentDelete(
@@ -1726,7 +1755,8 @@ async function seatPendingAgainOf(
 
 // The story member's seat made pending again; the member
 // accepts (client/invitations.ts) under the validator a
-// read of the invitation answers.
+// read of the invitation answers, with the member PII the
+// seed wrote for that seat.
 async function invitationAcceptance(
     scene: WriteScene,
 ): Promise<PlannedWrite | Unfilled> {
@@ -1745,8 +1775,14 @@ async function invitationAcceptance(
             ),
         ],
         request: writeRequestOf(
-            'PUT', target, scene.caller, [],
-            membershipStateBody('accepted')(),
+            'PUT', target, scene.caller, [], {
+                state: 'accepted',
+                at: nowUtc(),
+                pii: seededBodyAt(
+                    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+                    [STARK_ORGANIZATION, name],
+                ),
+            },
         ),
         pathIds: [...path.pathIds.slice(0, -1), {
             name: segments[segments.length - 1]!,
@@ -2467,6 +2503,11 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     )],
     ['PUT identities/:id/invitations/:membership-id',
         invitationAcceptance],
+    // The story member's own member PII, replaced and removed
+    // on their door.
+    ['PUT ' + IDENTITY_MEMBER_PII_ROUTE_PATTERN, ownMemberPiiPut],
+    ['DELETE ' + IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+        seededDocumentDelete],
     ['PUT identities/:id/pii', seededDocumentPut],
     ['DELETE identities/:id/pii', seededDocumentDelete],
     ['PUT identities/:id/providers/:eid', creatingPut(
@@ -2522,6 +2563,11 @@ const WRITE_RECIPES: ReadonlyMap<string, WriteRecipe> = new Map([
     // the organization admin.
     ['PUT ' + PROFILE_ROUTE_PATTERN, seededDocumentPut],
     ['DELETE ' + PROFILE_ROUTE_PATTERN, seededDocumentDelete],
+    // The story member's member PII, replaced and removed by
+    // the organization admin.
+    ['PUT ' + ORGANIZATION_MEMBER_PII_ROUTE_PATTERN, seededDocumentPut],
+    ['DELETE ' + ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+        seededDocumentDelete],
     ['POST organizations/:id/invitations/:membership-id'
         + '/deliveries/', invitationResend],
     ['POST organizations/:id/memberships/',

@@ -39,6 +39,7 @@ import {
     validateIdentityCredentialEntity,
     validateDefaultOrganizationBody,
     validateIdentityPiiEntity,
+    validateMemberPiiEntity,
     validateOrganizationEntity,
 } from './validators.ts';
 import { normalizedEmail } from '../shared/mailbox.ts';
@@ -90,6 +91,7 @@ import {
     formStateWrite,
     formWriteMessagePair,
     landStateWrite,
+    membershipProfilePathOf,
     PII_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
@@ -2546,6 +2548,17 @@ function signUpSiblings(input: {
         },
         {
             method: 'PUT',
+            path: membershipProfilePathOf(seat),
+            name: PII_DOCUMENT_NAME,
+            state: {
+                ...validateMemberPiiEntity({
+                    name: input.name, email, phone: '', bio: '',
+                }),
+            },
+            condition: HANDLER_GENESIS,
+        },
+        {
+            method: 'PUT',
             path: defaultOrganizationPrefix(identityId),
             name: '',
             state: {
@@ -2585,8 +2598,8 @@ function signUpSiblings(input: {
 // Each attempt judges the link again, forms its rows, and
 // lands them in one transaction that first takes the
 // identity-creation hold and reads again who holds the
-// address. ONE statement, of nine rows for a free address
-// or eight for an unclaimed one:
+// address. ONE statement, of ten rows for a free address
+// or nine for an unclaimed one:
 //   the received pair, asked for by the person it makes or
 //     completes;
 //   the credential, a set under a fresh cid, its verifier
@@ -2603,6 +2616,8 @@ function signUpSiblings(input: {
 //     person, so it is young (isYoungOrganization);
 //   the membership, accepted, `admin`, dated the request's
 //     stamp;
+//   the seat's member PII, a genesis: the typed name, the
+//     link's address, and an empty phone and bio;
 //   the default-organization document, naming the new
 //     organization, so no earlier seat moves where they
 //     land.

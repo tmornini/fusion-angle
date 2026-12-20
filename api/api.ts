@@ -29,6 +29,7 @@ import {
     attachEtag,
     httpDateOf,
     parseEntityTags,
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
     MESSAGE_PAIR_WIRED_ROUTE_PATTERNS,
     NEVER_WRITTEN_ROUTE_PATTERNS,
 } from './message-pair.ts';
@@ -441,6 +442,15 @@ const SELF_ONLY_TOKEN_ROUTES: ReadonlySet<string> = new Set([
     'POST identities/:id/tokens/:jti/revocation',
 ]);
 
+// Routes the identity fence refuses to every caller but the
+// path's identity, on every verb, before it reads anything of
+// that identity: one status and one body for every caller it
+// refuses. An organization admin's door to a member's member
+// PII is the organization's.
+const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> = new Set([
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+]);
+
 // The writes an organization admin makes for a member who
 // is also seated in another organization: the name, phone,
 // and bio, which every organization admin edits. The
@@ -647,7 +657,11 @@ async function dispatched(
                 // notification stream is of that class too:
                 // an invitee with no seat hears its
                 // invitation, on a stream that hears its
-                // identity alone.
+                // identity alone. So is the person's door to
+                // their member PII, on every verb: a former
+                // member with no seat reads and removes their
+                // own. Their identity PII is exempt for GET
+                // alone, for the accept form's fill.
                 if (
                     fencePattern
                         !== 'identities/:id/'
@@ -678,8 +692,15 @@ async function dispatched(
                             + 'invitations/:membership-id'
                             + '/inviter'
                     && fencePattern
+                        !== IDENTITY_MEMBER_PII_ROUTE_PATTERN
+                    && fencePattern
                         !== 'identities/:id/'
                             + 'notifications'
+                    && !(
+                        method === 'GET'
+                        && fencePattern
+                            === 'identities/:id/pii'
+                    )
                     && !(
                         method === 'PUT'
                         && fencePattern
@@ -842,6 +863,15 @@ async function dispatched(
             typeof pathIdentity === 'string'
             && pathIdentity !== actor
         ) {
+            if (PATH_IDENTITY_ONLY_ROUTES.has(routePattern)) {
+                return Response.json(
+                    {
+                        error: 'forbidden: ' + method + ' ' + pathname
+                            + ' answers its own identity alone',
+                    },
+                    { status: HTTP_FORBIDDEN },
+                );
+            }
             const seated = organization === undefined
                 ? null
                 : await membershipOf(

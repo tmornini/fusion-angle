@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=c9a92643-069a-4755-b523-4672c9c52371"
+            "multipart/mixed; boundary=27e3ba21-c884-49c6-880e-9f26cfc8832e"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "opGlRqrWpGbS-kxyeUfPTw"
+            "SzyVdGWNmrA-4v3Hg-P5DA"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "c9a92643-069a-4755-b523-4672c9c52371",
+          "boundary": "27e3ba21-c884-49c6-880e-9f26cfc8832e",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "188"
+                  "207"
                 ],
                 [
                   "content-type",
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"UYAxOUw9Ty5f7j31pG4zVg\""
+                  "\"BOAVE07Gs02TgjmaZkMd5w\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "rhpP_8NAQJ-PBlV8bZEVTA"
+                  "hGJKpSlXSMqf-A_Vsb-daQ"
                 ],
                 [
                   "request-id",
-                  "opGlRqrWpGbS-kxyeUfPTw"
+                  "SzyVdGWNmrA-4v3Hg-P5DA"
                 ],
                 [
                   "requester-identity-id",
@@ -92,13 +92,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"description\":\"xAI heavy-compute model.\",\"id\":\"BhdhBLQPyktOCbdJzGsggg\",\"model\":\"HpWUIcbCpXjweboJAeQvpw\",\"name\":\"Grok 4.3\",\"skill_focus\":\"High-compute exploration of open-ended problems.\"}"
+                "text": "{\"description\":\"Anthropic mid-tier — fast and capable.\",\"id\":\"MNwbRSuoYKwmVvCyxZCdwA\",\"model\":\"SPZPLkuAEWHeIabekzLYbg\",\"name\":\"Claude Sonnet 4.6\",\"skill_focus\":\"Fast drafting and everyday task execution.\"}"
               }
             },
             {
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"WCt0kjc6-_TJ7g_kYoYOIw\""
+                  "\"LaB55nNL8Z28VnEnj918uQ\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "aSwIq0s-Ln64VQeFYC68mQ"
+                  "TwAFEmmQm_Pi5EizCJJKVQ"
                 ],
                 [
                   "request-id",
-                  "opGlRqrWpGbS-kxyeUfPTw"
+                  "SzyVdGWNmrA-4v3Hg-P5DA"
                 ],
                 [
                   "requester-identity-id",
@@ -138,7 +138,7 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {

@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=23ea0678-c2c8-490d-82ca-33b4536a1e61"
+            "multipart/mixed; boundary=b6405050-353e-4350-bf36-e5ddaa96771e"
           ],
           [
             "date",
@@ -48,12 +48,12 @@
           ],
           [
             "request-id",
-            "yGr6O7liyaI2u15davs_zQ"
+            "muGNWGWrZHNBdAcnRiBp-A"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "23ea0678-c2c8-490d-82ca-33b4536a1e61",
+          "boundary": "b6405050-353e-4350-bf36-e5ddaa96771e",
           "parts": [
             {
               "status": 200,
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"BEN-6-uDxEBX_YjHhlls3A\""
+                  "\"Amyr_Hf2R7RTVa8b8fes0Q\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "rYs3VIxYDQ3C-41luAFPhA"
+                  "-GJ8eMkFQHAVq9pvad-6bQ"
                 ],
                 [
                   "request-id",
-                  "yGr6O7liyaI2u15davs_zQ"
+                  "muGNWGWrZHNBdAcnRiBp-A"
                 ],
                 [
                   "requester-identity-id",
@@ -92,7 +92,7 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "623"
+                  "458"
                 ],
                 [
                   "content-type",
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"ImgLxgXJ4MpFHMCrQeRVoQ\""
+                  "\"BElgOiTEWlur_BZ4KiL6Vw\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "bKfzQYOB2ZYX7N97Gaj0TQ"
+                  "1CSgfOmBaX8jTsSlQzwHrA"
                 ],
                 [
                   "request-id",
-                  "yGr6O7liyaI2u15davs_zQ"
+                  "muGNWGWrZHNBdAcnRiBp-A"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"expected_outcome\":\"Achieve 99.5% inventory accuracy and eliminate end-of-day manual reconciliation.\",\"id\":\"PkrEwSLQlrldLRwlAMVhRA\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":7,\"problem_statement\":\"Inventory counts rely on manual audits that lag 48 hours behind actual stock movements.\",\"proposed_solution\":\"Deploy barcode and RFID scanning with live sync to the warehouse management system.\",\"state\":\"in_review\",\"success_metrics\":\"99.5% inventory accuracy, zero manual reconciliation needed\",\"target_users\":\"Warehouse staff, supply chain team, logistics managers\",\"title\":\"Real-time Inventory Tracking System\"}"
+                "text": "{\"expected_outcome\":\"\",\"id\":\"RAHAvUqwVABJnzTniWhUTQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":5,\"problem_statement\":\"Excess inventory ties up $2M in capital while stockouts cause 8% of orders to be delayed or cancelled.\",\"proposed_solution\":\"Implement demand forecasting with automatic reorder triggers based on seasonality, trends, and lead times.\",\"state\":\"active\",\"success_metrics\":\"\",\"target_users\":\"\",\"title\":\"Smart Inventory Optimization\"}"
               }
             }
           ],

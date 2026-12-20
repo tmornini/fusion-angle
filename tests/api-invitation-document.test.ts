@@ -17,6 +17,7 @@ import { requestHashOfStored } from './ledger-row.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import { deriveInvitations } from '../api/derive-invitations.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { ACCEPT_PII, acceptBodyOf } from './membership-fixtures.ts';
 import {
     apiRequest,
     storedPutBodyText,
@@ -141,14 +142,15 @@ async () => {
     const res = await invite(db);
     assertStrictEquals(res.status, 201);
     const requests = await db.messagePairs.getAll();
-    // 11: nil root + the fixture's own membership pair
+    // 12: nil root + the fixture's own membership pair
     // (Phase 13 Task 1; role-grant retired), two seeded
     // people (an identities/:id document and its pii
     // document each), the organizations/:id document
-    // (Stage B), the grant's own 2 pairs, the password
-    // ticket that rides them (Sarah has no password),
-    // and the delivery event of the mail.
-    assertStrictEquals(requests.length, 11);
+    // (Stage B), the grant's own 2 pairs, the seat's
+    // member PII beside them, the password ticket that
+    // rides them (Sarah has no password), and the delivery
+    // event of the mail.
+    assertStrictEquals(requests.length, 12);
     const pairsAt = requests.filter(
         r => r.path === '/invitations/'
             && r.name === SARAH_NAME,
@@ -243,7 +245,7 @@ async function accept(
         'PUT',
         '/identities/' + SARAH + '/invitations/' + SARAH_NAME,
         await organizationToken(SARAH, STARK),
-        { state: 'accepted', at: acceptAt },
+        acceptBodyOf(acceptAt),
     )));
 }
 
@@ -429,6 +431,7 @@ Deno.test('deriveInvitations round-trips every terminal state:'
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
 
@@ -489,6 +492,7 @@ Deno.test('every stored invitation-family message verifies against'
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
     await invite(db, 'clark@x.com');
@@ -497,16 +501,18 @@ Deno.test('every stored invitation-family message verifies against'
         '2026-01-01T00:00:01.000000Z',
     );
     const messagePairs = await db.messagePairs.getAll();
-    // 3 grants x 4 (operation + invitation document + the
-    // password ticket of a person with no password + the
-    // mail's delivery event) + 1 accept x 3 (operation +
-    // memberships document + the invitation's terminal
-    // document PUT) + 1 decline x 2 (operation + terminal
-    // document PUT) = 17, plus the fixture's own membership
-    // pair, four seeded people (an identities/:id document
-    // and its pii document each), and the
-    // organizations/:id document = 27.
-    assertStrictEquals(messagePairs.length, 27);
+    // 3 grants x 5 (operation + invitation document + the
+    // seat's member PII + the password ticket of a person
+    // with no password + the mail's delivery event) + 1
+    // accept x 3 (the received pair + the seat's document
+    // at /invitations/ + the seat's member PII) + 1
+    // decline x 2 (the received pair + the seat's
+    // document) = 20, plus eleven the world holds: the
+    // migrations root, the organizations/:id document,
+    // the fixture's own seat at /invitations/, and four
+    // seeded people (an identities/:id document and its
+    // pii document each) = 31.
+    assertStrictEquals(messagePairs.length, 31);
     for (const row of await ownerPairsOf(db)) {
         assertStrictEquals(
             await requestHashOfStored(row),
@@ -606,6 +612,7 @@ async () => {
         INVITEE_NEST + id, await inviteeToken(), {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     ));
     assertStrictEquals(accepted.status, 428);
@@ -638,6 +645,7 @@ Deno.test('accept answers the invitation\'s state', async () => {
         INVITEE_NEST + id, await inviteeToken(), {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         }, etag,
     ));
     assertStrictEquals(res.status, 200);
@@ -671,6 +679,7 @@ Deno.test('a stale invitation tag is 412', async () => {
         INVITEE_NEST + id, await inviteeToken(), {
             state: 'accepted',
             at: '2026-01-01T00:00:02.000000Z',
+            pii: ACCEPT_PII,
         }, etag,
     ));
     assertStrictEquals(res.status, 412);

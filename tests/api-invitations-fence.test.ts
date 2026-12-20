@@ -13,6 +13,7 @@ import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { deriveInvitations } from
     '../api/derive-invitations.ts';
 import { deriveOrganizations } from
@@ -313,6 +314,7 @@ Deno.test('a pending invitee is absent from the roster', async () => {
         {
             state: 'accepted',
             at: AT,
+            pii: ACCEPT_PII,
         })));
     assertStrictEquals(acc.status, 200);
     const after = await rosterIds(db);
@@ -344,6 +346,7 @@ Deno.test('accept makes the invitation org reachable', async () => {
         {
             state: 'accepted',
             at: AT,
+            pii: ACCEPT_PII,
         })));
     const sarahOrganizations = (await allMemberships(db))
         .filter(m => m.identity_id === 'toccYYkLEABmlbpHJalgtQ')
@@ -443,6 +446,7 @@ async () => {
     const accBody = {
         state: 'accepted',
         at: ACCEPT_AT,
+        pii: ACCEPT_PII,
     };
     const sTok = await organizationToken(SARAH, STARK);
     const operationId = generateIdentifier();
@@ -665,7 +669,7 @@ Deno.test('accept: non-string at is rejected (400)', async () => {
     const res = await handleRequest(db, await invitationLatched(db, req(
         'PUT', '/identities/' + SARAH + '/invitations/' + id,
         await organizationToken(SARAH, STARK),
-        { state: 'accepted', at: 42 })));
+        { state: 'accepted', at: 42, pii: ACCEPT_PII })));
     assertStrictEquals(res.status, 400);
     await res.body?.cancel();
 });
@@ -691,6 +695,7 @@ Deno.test('a removed member who re-accepts is 409 — not a'
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         })));
     assertStrictEquals(accept.status, 200);
     await accept.body?.cancel();
@@ -716,6 +721,7 @@ Deno.test('a removed member who re-accepts is 409 — not a'
         {
             state: 'accepted',
             at: '2026-01-01T00:00:02.000000Z',
+            pii: ACCEPT_PII,
         })));
     assertStrictEquals(reaccept.status, 409);
     await reaccept.body?.cancel();

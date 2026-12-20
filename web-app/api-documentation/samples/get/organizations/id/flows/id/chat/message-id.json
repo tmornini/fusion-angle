@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "47OK_xhkJpeKcAwvhGCxgg",
+      "value": "rReE-jX5QHZG3atFp0pj_g",
       "source": "put/organizations/id/flows/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/47OK_xhkJpeKcAwvhGCxgg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/rReE-jX5QHZG3atFp0pj_g",
         "headers": [
           [
             "authorization",
@@ -54,23 +54,23 @@
           ],
           [
             "date",
-            "Wed, 01 Jan 2020 00:00:01 GMT"
+            "Wed, 01 Jan 2020 00:00:02 GMT"
           ],
           [
             "etag",
-            "\"o_eSjxAduf29MXUdnE8b0w\""
+            "\"cPGENoUB_r0icx3E3sVZJQ\""
           ],
           [
             "last-modified",
-            "Wed, 01 Jan 2020 00:00:01 GMT"
+            "Wed, 01 Jan 2020 00:00:02 GMT"
           ],
           [
             "operation-id",
-            "VE2XeoodjfSUtLKwBLcoIg"
+            "vMbLcXIElCqfPljpmpL-Pw"
           ],
           [
             "request-id",
-            "cD2STC4lu2wBxcILsFo7Pw"
+            "QGewdOw2U3NLOVmkkwZz7Q"
           ],
           [
             "requester-identity-id",
@@ -78,16 +78,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.991000Z"
+            "2020-01-01T00:00:02.018000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:01.988000Z\",\"id\":\"47OK_xhkJpeKcAwvhGCxgg\",\"sent_at\":\"2020-01-01T00:00:01.988000Z\",\"text\":\"Can you confirm the amount?\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.015000Z\",\"id\":\"rReE-jX5QHZG3atFp0pj_g\",\"sent_at\":\"2020-01-01T00:00:02.015000Z\",\"text\":\"Can you confirm the amount?\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/47OK_xhkJpeKcAwvhGCxgg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/rReE-jX5QHZG3atFp0pj_g\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

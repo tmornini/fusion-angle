@@ -8,7 +8,7 @@
     },
     {
       "name": ":jti",
-      "value": "epSeQbIjIvEYGtMfUK6U7g",
+      "value": "1NROCH6KU4jw6Jracs0Rdw",
       "source": "get/identities/id/tokens"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "POST",
-        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/epSeQbIjIvEYGtMfUK6U7g/rotation",
+        "target": "/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/1NROCH6KU4jw6Jracs0Rdw/rotation",
         "headers": [
           [
             "authorization",
@@ -63,7 +63,7 @@
           ],
           [
             "etag",
-            "\"MTGaZQ8dPFThTi8kGAuScw\""
+            "\"egOMB-sRg3u023Eu13fttQ\""
           ],
           [
             "last-modified",
@@ -75,7 +75,7 @@
           ],
           [
             "request-id",
-            "GzvGJ2lCAPSvle51QuY_TA"
+            "Bbe6OCglHqVVq9lWDGvUFQ"
           ],
           [
             "requester-identity-id",
@@ -83,16 +83,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.437000Z"
+            "2020-01-01T00:00:02.467000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:02.435000Z\",\"chain_id\":\"H-yMEJgZ5iwyoHgVLfGiLg\",\"id\":\"6t7Su00z8uGA0ONU2TiL8A\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"6t7Su00z8uGA0ONU2TiL8A\",\"parent_jti\":\"epSeQbIjIvEYGtMfUK6U7g\"}"
+          "text": "{\"action\":\"issued\",\"at\":\"2020-01-01T00:00:02.465000Z\",\"chain_id\":\"je9KmdCX3lMCP76ljYuXKQ\",\"id\":\"bix5h5QfY_zc26ttNEbazA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"jti\":\"bix5h5QfY_zc26ttNEbazA\",\"parent_jti\":\"1NROCH6KU4jw6Jracs0Rdw\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/epSeQbIjIvEYGtMfUK6U7g/rotation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/identities/MQFcPtrZPIGjMCRAXtZUnA/tokens/1NROCH6KU4jw6Jracs0Rdw/rotation\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{}'"
     }
   ]
 }

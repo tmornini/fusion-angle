@@ -489,6 +489,16 @@ export interface IdentityPiiEntity {
     bio: string;
 }
 
+// A seat's member PII as stored: what one organization's
+// members read of the person in that seat. The path names
+// it, so it holds no id.
+export interface MemberPiiBody {
+    readonly name: string;
+    readonly email: string;
+    readonly phone: string;
+    readonly bio: string;
+}
+
 export type IdentityCredentialKind = 'password';
 
 export type IdentityCredentialStatus =

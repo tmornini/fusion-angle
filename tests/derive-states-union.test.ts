@@ -14,6 +14,7 @@ import { seedOrganizationDocument } from './test-fixtures.ts';
 import { getWorkOrderEvents } from
     './fixtures/work-order-events.ts';
 import { firstProviderModel } from './member-fixtures.ts';
+import { ACCEPT_PII, acceptBodyOf } from './membership-fixtures.ts';
 import {
     DEFAULT_LOCK_TIMEOUT, nowUtc, SYSTEM_MEMBER_ID,
 } from '../shared/types.ts';
@@ -396,7 +397,7 @@ async function inviteAndAccept(
             '/identities/' + inviteeId
                 + '/invitations/' + name,
             inviteeToken,
-            { state: 'accepted', at: acceptAt },
+            acceptBodyOf(acceptAt),
         )),
     );
     assertStrictEquals(acceptRes.status, 200, 'accept failed');
@@ -711,6 +712,7 @@ Deno.test('deriveInvitationStates: a repeated accept is 409'
             {
                 state: 'accepted',
                 at: '2026-04-02T00:00:00.000001Z',
+                pii: ACCEPT_PII,
             },
         )),
     );
@@ -727,6 +729,7 @@ Deno.test('deriveInvitationStates: a repeated accept is 409'
             {
                 state: 'accepted',
                 at: '2026-04-02T00:00:00.000002Z',
+                pii: ACCEPT_PII,
             },
         )),
     );

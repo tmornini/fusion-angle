@@ -6932,7 +6932,10 @@ FSM, unlike `flows/detail`).
   ("Stark Industries"), "Invited by Tony Stark" (the V1
   inviter), a date sub-line, a state badge, and Accept
   / Decline buttons. Click Accept
-  on the V1 invitation. PASS: an "Invitation accepted"
+  on the V1 invitation. PASS: a form opens in the card with
+  Name, Email, Phone, and Bio filled from David Martinez's
+  details, and a line naming who reads them. Click Accept
+  invitation. PASS: an "Invitation accepted"
   toast fires and the row leaves the pending list. The
   membership is now `accepted` in the invitation's
   organization (Stark). It does not write a seat.
@@ -6968,7 +6971,12 @@ FSM, unlike `flows/detail`).
        at a second organization); exploratory —
        the live "Invitation accepted" toast, the row
        leaving the pending list, and the reload showing
-       the `<select>`
+       the `<select>`; tests/browser/invitation-accept-form.test.ts
+       'the accept form fills from identity PII, sends what is typed,
+       refuses an empty name in the page, and keeps what is typed
+       across a repaint'; tests/api-invitation-accept-pii.test.ts
+       'an accept lands the seat and the member PII in one
+       statement'
 - [ ] **V5 — Decline records declined and accepts no
   membership**
   Grant invitation B first (V4 consumed A). On
@@ -7161,12 +7169,14 @@ FSM, unlike `flows/detail`).
   James Miller (stdout password), in a second cookie
   jar, open `invitations/index.html`. Revoke James
   Miller's pending invitation in the first tab, then
-  click Accept on it in the second without reloading. PASS: the
+  click Accept on it in the second without reloading, then
+  Accept invitation in the form that opens. PASS: the
   accept refuses (PUT 412); the page re-reads the
   invitation and repaints its row in place with the
   Revoked badge and no Accept or Decline, and a
   warning toast reads "This invitation changed — your
-  answer did not land". The list asks for pending
+  answer did not land". The open form closes and what
+  was typed in it is gone. The list asks for pending
   invitations only, so a reload drops the row.
   Pin: tests/api-invitation-document.test.ts 'a stale
        invitation tag is 412' (decides that an accept
@@ -7313,6 +7323,19 @@ FSM, unlike `flows/detail`).
        by Resend'; exploratory — the 412's
        toast, which no test provokes on the page, and the
        two-jar drive
+- [ ] **V14 — The accept form asks for details** As the
+  seeded invitee Riley Okafor (sign in with the password
+  the server prints with the seeded sign-ins), open
+  Invitations and click Accept. PASS: the form holds Riley's name and
+  address. Clear Name and click Accept invitation.
+  PASS: the name's refusal shows under it and nothing
+  is sent. Type a name and a phone, click Cancel. PASS:
+  the card shows Accept and Decline again.
+  Pin: tests/browser/invitation-accept-form.test.ts 'the
+       accept form fills from identity PII, sends what is
+       typed, refuses an empty name in the page, and keeps
+       what is typed across a repaint'; exploratory — the
+       live form's focus and the line's words
 
 ### Member panel — Human (`members/index.html?id=<hw_*>`)
 

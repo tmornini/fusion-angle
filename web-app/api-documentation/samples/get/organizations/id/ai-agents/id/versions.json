@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "BhdhBLQPyktOCbdJzGsggg",
+      "value": "MNwbRSuoYKwmVvCyxZCdwA",
       "source": "get/organizations/id/ai-agents"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg/versions/",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA/versions/",
         "headers": [
           [
             "authorization",
@@ -41,11 +41,11 @@
           ],
           [
             "content-length",
-            "670"
+            "689"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=142ec2ff-9491-4efa-82b5-ac2d48a181d9"
+            "multipart/mixed; boundary=a58a1c6a-21b7-4292-b25b-78501de1d838"
           ],
           [
             "date",
@@ -53,19 +53,19 @@
           ],
           [
             "request-id",
-            "B_T33zyTlw9E1f1DLhTw0w"
+            "Gq8Lsi4R-TpAdUcDV3UPUA"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "142ec2ff-9491-4efa-82b5-ac2d48a181d9",
+          "boundary": "a58a1c6a-21b7-4292-b25b-78501de1d838",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "188"
+                  "207"
                 ],
                 [
                   "content-type",
@@ -77,7 +77,7 @@
                 ],
                 [
                   "etag",
-                  "\"UYAxOUw9Ty5f7j31pG4zVg\""
+                  "\"BOAVE07Gs02TgjmaZkMd5w\""
                 ],
                 [
                   "last-modified",
@@ -85,11 +85,11 @@
                 ],
                 [
                   "operation-id",
-                  "rhpP_8NAQJ-PBlV8bZEVTA"
+                  "hGJKpSlXSMqf-A_Vsb-daQ"
                 ],
                 [
                   "request-id",
-                  "B_T33zyTlw9E1f1DLhTw0w"
+                  "Gq8Lsi4R-TpAdUcDV3UPUA"
                 ],
                 [
                   "requester-identity-id",
@@ -97,20 +97,20 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"description\":\"xAI heavy-compute model.\",\"id\":\"BhdhBLQPyktOCbdJzGsggg\",\"model\":\"HpWUIcbCpXjweboJAeQvpw\",\"name\":\"Grok 4.3\",\"skill_focus\":\"High-compute exploration of open-ended problems.\"}"
+                "text": "{\"description\":\"Anthropic mid-tier — fast and capable.\",\"id\":\"MNwbRSuoYKwmVvCyxZCdwA\",\"model\":\"SPZPLkuAEWHeIabekzLYbg\",\"name\":\"Claude Sonnet 4.6\",\"skill_focus\":\"Fast drafting and everyday task execution.\"}"
               }
             }
           ],
           "more": 0
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg/versions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA/versions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

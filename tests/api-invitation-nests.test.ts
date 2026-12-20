@@ -18,6 +18,7 @@ import { seedOrganizationDocument } from
 import { seedPersonIdentity } from
     './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { deriveInvitations } from
     '../api/derive-invitations.ts';
 import { membershipsOfIdentity } from
@@ -234,6 +235,7 @@ Deno.test('invitee PUT identity nest accepted writes'
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
     assertStrictEquals(res.status, 200);
@@ -347,6 +349,7 @@ async () => {
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
     assertStrictEquals(first.status, 200);
@@ -361,6 +364,7 @@ async () => {
         {
             state: 'accepted',
             at: '2026-01-01T00:00:02.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
     assertStrictEquals(second.status, 409);
@@ -392,6 +396,7 @@ async () => {
         {
             state: 'accepted',
             at: '2026-01-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     )));
     assertStrictEquals(acc.status, 200);

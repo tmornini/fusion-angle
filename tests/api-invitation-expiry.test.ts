@@ -20,6 +20,7 @@ import {
     seedOrganizationDocument,
     seedSeat,
 } from './root-admin-fixture.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { invitationExpiredAt } from '../shared/types.ts';
 import { membershipNameOf } from
@@ -104,8 +105,11 @@ async function answer(
     const token = invitee
         ? await organizationToken(SARAH, STARK)
         : await organizationToken();
+    const body = state === 'accepted'
+        ? acceptBodyOf(at)
+        : { state, at };
     return handleRequest(db, await invitationLatched(
-        db, req('PUT', path, token, { state, at }),
+        db, req('PUT', path, token, body),
     ));
 }
 

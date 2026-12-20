@@ -64,7 +64,11 @@ export {
 export {
     InvitationListPresenter,
     SentInvitationsPresenter,
+    acceptFieldNamed,
+    acceptFieldOf,
     refusedRow,
+    type AcceptField,
+    type AcceptForm,
     type InviteeRow,
     INVITATION_NO_LONGER_PENDING,
     buildInviteReport,

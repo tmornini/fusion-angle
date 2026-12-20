@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "BUYeRiqMClXNA3aVCqD-9A",
+      "value": "d19_ed8xr8A1kAz0MGVKpw",
       "source": "put/organizations/id/flows/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "PUT",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/BUYeRiqMClXNA3aVCqD-9A",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/d19_ed8xr8A1kAz0MGVKpw",
         "headers": [
           [
             "authorization",
@@ -48,7 +48,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.591000Z\",\"at\":\"2020-01-01T00:00:02.591000Z\"}"
+          "text": "{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.628000Z\",\"at\":\"2020-01-01T00:00:02.628000Z\"}"
         }
       },
       "response": {
@@ -72,7 +72,7 @@
           ],
           [
             "etag",
-            "\"kHQrt8wRmu49NNs4c9nLlQ\""
+            "\"DWGlpK9sHBgLC7Ekg1Xdvw\""
           ],
           [
             "last-modified",
@@ -84,7 +84,7 @@
           ],
           [
             "request-id",
-            "QwiE56U7B7ccwAVe_1DAJg"
+            "_53Y2swwhOVCoS0QQNuzJA"
           ],
           [
             "requester-identity-id",
@@ -92,16 +92,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.594000Z"
+            "2020-01-01T00:00:02.631000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.591000Z\",\"id\":\"BUYeRiqMClXNA3aVCqD-9A\",\"sent_at\":\"2020-01-01T00:00:02.591000Z\",\"text\":\"Can you confirm the amount?\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.628000Z\",\"id\":\"d19_ed8xr8A1kAz0MGVKpw\",\"sent_at\":\"2020-01-01T00:00:02.628000Z\",\"text\":\"Can you confirm the amount?\"}"
         }
       },
-      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/BUYeRiqMClXNA3aVCqD-9A\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.591000Z\",\"at\":\"2020-01-01T00:00:02.591000Z\"}'"
+      "curl": "curl -i -X PUT \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/flows/esKujtyQFYUJaVSXWwavzA/chat/d19_ed8xr8A1kAz0MGVKpw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"if-none-match: *\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"text\":\"Can you confirm the amount?\",\"sent_at\":\"2020-01-01T00:00:02.628000Z\",\"at\":\"2020-01-01T00:00:02.628000Z\"}'"
     }
   ]
 }

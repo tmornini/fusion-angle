@@ -19,6 +19,7 @@ import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import {
     apiRequest,
     invitationLatched,
@@ -153,7 +154,9 @@ async function transition(
             method: 'PUT',
             path,
             token,
-            body: { state, at: ANSWERED_AT },
+            body: state === 'accepted'
+                ? acceptBodyOf(ANSWERED_AT)
+                : { state, at: ANSWERED_AT },
         }),
     ));
     assertStrictEquals(res.status, 200);

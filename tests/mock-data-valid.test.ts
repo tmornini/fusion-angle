@@ -16,8 +16,12 @@ import { deriveDocumentsAt } from
     '../api/derive-documents.ts';
 import {
     canonicalPath,
+    membershipProfilePathOf,
     responseRecordOf,
 } from '../api/message-pair.ts';
+import { buildUnaffiliatedIdentity } from
+    '../api/mock-data/members.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     validateIdeaEntity,
     validateProjectEntity,
@@ -31,6 +35,7 @@ import {
     validateStateEntity,
     validateBaselineScoreEntity,
     validateActualScoreEntity,
+    validateMemberPiiWrite,
 } from '../api/validators.ts';
 import {
     deriveIdeaSubmissions,
@@ -516,6 +521,39 @@ async () => {
         assertStrictEquals(phoneOf(phone), phone, phone);
         assertStrictEquals(bioOf(bio), bio, bio);
     }
+});
+
+// The seed writes each seat's member PII below the gate, so
+// every one it writes there is pinned to the gate's own
+// judgment, and the seeded invitation's, which lands
+// through the invitation's statement pending-era, is pinned
+// as it is: an empty name, phone, and bio, and the invited
+// address.
+Deno.test('every seeded human seat holds a valid member PII',
+async () => {
+    const db = await seededDb();
+    const invitee = buildUnaffiliatedIdentity();
+    const invitationSlot = membershipProfilePathOf(membershipNameOf(
+        STARK_ORGANIZATION, invitee.id,
+    ));
+    const held = (await db.messagePairs.getAll())
+        .filter((pair) => pair.path.startsWith('/invitations/')
+            && pair.name === 'pii');
+    const bodies = held
+        .filter((pair) => pair.path !== invitationSlot)
+        .map((pair) => responseRecordOf(pair.response));
+    assertStrictEquals(bodies.length, 12);
+    for (const body of bodies) {
+        assert(body, 'a seeded member PII holds no body');
+        assertEquals<unknown>(body, validateMemberPiiWrite(body));
+    }
+    const pending = held
+        .filter((pair) => pair.path === invitationSlot)
+        .map((pair) => responseRecordOf(pair.response));
+    assertStrictEquals(pending.length, 1);
+    assertEquals(pending[0], {
+        name: '', email: invitee.email, phone: '', bio: '',
+    });
 });
 
 // A sign-up completes an unclaimed person, and its statement

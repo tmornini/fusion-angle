@@ -1114,7 +1114,17 @@ reads two profiles. Every member of the organization
 reads it; an organization admin alone writes and removes
 it, a person's own included. It
 outlives the membership's removal and the removal of the
-identity's PII, and every roster read joins it. A
+identity's PII, and every roster read joins it. Beside
+it, at the same path and named `pii`, is the seat's
+member PII, `{ name, email, phone, bio }`: the person's
+details as that organization's members read them. So a
+human seat can hold two documents of its own beside the
+membership: the profile, the organization's words, which
+a seat may lack, and the member PII, the person's, which
+its invitation, its accept, or its sign-up lands; API.md (Member PII) says
+who reads, writes, and removes it in each seat state. It
+too outlives the membership's removal, and the removal
+of the identity's PII touches it not at all. A
 service identity
 is an AI member when it names a document in the
 organization's `ai-agents/`, and a service member when it
@@ -1155,9 +1165,12 @@ author who left is not an unknown id.
 
 An organization admin's invitation POST lands `pending`,
 to any address. Accept (invitee) lands `accepted` on
-that same document. It does not write a seat. Decline
-and revoke land their states on it. The invitee reads
-their own pending invitation on the identity nest.
+that same document. It does not write a seat. In the
+same statement it lands the member PII the invitee typed,
+in order on the pending-era one the invitation wrote, so
+the seat and its details land together or not at all.
+Decline and revoke land their states on it. The invitee
+reads their own pending invitation on the identity nest.
 
 A seat is an accepted membership. No organization admin
 seats an identity that has not accepted: a person's seat
@@ -1177,10 +1190,12 @@ hold (`fa_identity_creation_hold`, SCHEMA.md
 `## The fence`; a no-op on the memory backend, whose
 transactions are already serial), reads which identity's
 live PII holds the address, and lands one statement: the
-received pair, the pending membership, and, where no
-identity holds the address, a new `person` identity and
-its PII `{ name: '', email, phone: '', bio: '' }`, each
-a handler genesis under an id the server mints. Where
+received pair, the pending membership, the seat's member
+PII, pending-era, the typed address and three empty
+keys, and, where no identity holds the address, a new
+`person` identity and its PII `{ name: '', email,
+phone: '', bio: '' }`, each a handler genesis under an
+id the server mints. Where
 the person holds no live password, as a new one never
 does, a password ticket rides too, expiring with the
 invitation or fourteen days after the request, whichever
@@ -1193,9 +1208,10 @@ two invitations of one new address make one identity and
 the second attaches to it. An attempt whose read under
 the hold differs from its read before lands nothing and
 starts again, and so does one whose statement finds the
-membership head moved since its read (stale or refused),
-so a double submit is served the first one's invitation
-on every path; three such attempts answer 409
+membership head or the member PII head moved since its
+read (stale or refused), so a double submit is served
+the first one's invitation on every path; three such
+attempts answer 409
 `the invitation contended; retry`. The invitation counter,
 five an hour per organization and address
 (`INVITATION_MAIL_LIMIT`, `api/mail.ts`), and the
@@ -1246,49 +1262,54 @@ completes them; forgot password mails them nothing.
 
 Every gate that takes an address trims and lowercases it
 with `normalizedEmail` (`shared/mailbox.ts`, beside
-`isMailbox`): the identity
-PII entity, which the PII PUT and the invitation's new
-person both form; the invitation POST
-(`invitationFields`); and the sign-in username
-(`authorizePassword`). The reason is
-account matching, not transport: two spellings of one
-address must find one identity. Forgot password trims and
-lowercases its `email` the same way (`requestedAddressOf`,
+`isMailbox`): the identity PII entity, which the PII PUT
+and the invitation's new person both form; the member PII
+entity (`validateMemberPiiEntity`, `api/validators.ts`),
+which the member PII PUT, an accept's `pii`, the seat an
+invitation lands, and a sign-up's founder's seat all form;
+the invitation POST (`invitationFields`); and the sign-in
+username (`authorizePassword`). The reason is account
+matching, not transport: two spellings of one address must
+find one identity. Forgot password trims and lowercases
+its `email` the same way (`requestedAddressOf`,
 `api/forgot-password.ts`), so it counts and looks up the
 address sign-in matches. An invitation POST whose `email`
 is only whitespace is 400.
 
 Every gate that writes or accepts an address then judges
 its shape with `isMailbox` (`shared/mailbox.ts`), the one
-shape: exactly one `@` with text on each side, at most
-254 characters, and no whitespace, no control character,
-and none of `, ; : < > " ( ) [ ] \`. The reason is
-transport: an address written as one line is one line,
-and a `To` line that holds it holds one address. The
-gates are the PII PUT (`putIdentityPii`), 400 before any
-read; `postIdentityPiiDocumentOp`, which the seed lands
-each address through, so the seed is no way around it;
-the invitation POST (`invitationFields`), whose new
-person's PII carries the address it judged; forgot
-password, with its one 400; and `FA_MAIL_FROM` at boot
-(`server/mail-env.ts`). The two PII gates still admit
-the empty address, the no-address value, and the others
-refuse it. Every other refusal is 400 `email is not a
-mailbox address`, which repeats nothing of the address.
-A quoted local part (`"ann lee"@example.com`) and a
-domain literal (`ann@[127.0.0.1]`) are refused on
+shape: exactly one `@` with text on each side, at most 254
+characters, and no whitespace, no control character, and
+none of `, ; : < > " ( ) [ ] \`. The reason is transport:
+an address written as one line is one line, and a `To`
+line that holds it holds one address. The gates are the
+PII PUT (`putIdentityPii`), 400 before any read;
+`postIdentityPiiDocumentOp`, which the seed lands each
+address through, so the seed is no way around it; the
+member PII PUT and an accept's `pii`
+(`validateMemberPiiWrite`), and every other form of the
+member PII entity, the seat an invitation lands and a
+sign-up's founder's seat among them; the invitation POST
+(`invitationFields`), whose new person's PII and seat's
+member PII carry the address it judged; forgot password,
+with its one 400; and `FA_MAIL_FROM` at boot
+(`server/mail-env.ts`). The two PII gates and the member
+PII's still admit the empty address, the no-address value,
+and the others refuse it. Every other refusal is 400
+`email is not a mailbox address`, which repeats nothing of
+the address. A quoted local part (`"ann lee"@example.com`)
+and a domain literal (`ann@[127.0.0.1]`) are refused on
 purpose: each needs a mark the shape forbids. No dot is
-required in the domain, so `walk@localhost` is a
-mailbox. The read of a stored row is never judged: an
-address stored before the shape still reads and still
-signs in, and a PII PUT that sends it is 400. The sign-in
-page sends it too: at sign-in the page refuses only what
-it refused before the shape, less the dot it asked of a
-domain, and its other modes judge the shape
-(`web-app/auth/index.ts`). The mail
-seam judges nothing where a message is formed: forgot
-password mails a stored address only where it equals
-the one its door judged.
+required in the domain, so `walk@localhost` is a mailbox.
+The read of a stored row is never judged: an address
+stored before the shape still reads and still signs in,
+and a PII PUT that sends it is 400. The sign-in page sends
+it too: at sign-in the page refuses only what it refused
+before the shape, less the dot it asked of a domain, and
+its other modes judge the shape (`web-app/auth/index.ts`).
+The mail seam judges nothing where a message is formed:
+forgot password mails a stored address only where it
+equals the one its door judged.
 
 An address is frozen on `PUT identities/:id/pii`
 (`putIdentityPii`, `api/routes.ts`), since a changed
@@ -1311,6 +1332,16 @@ person's address" ships. The Members detail page shows
 the address as read-only text and sends the one it
 read. The freeze also keeps the address an invitations
 view joins the one the organization admin typed.
+
+A member PII's address is not frozen after the accept:
+an organization admin and the person each replace it on
+an accepted seat (`validateMemberPiiWrite` judges its
+shape alone). It is a contact for one organization: no
+sign-in reads it, no mail goes to it, and no document is
+found by it, so a changed one takes nothing over. Before
+the accept it is the address the invitation was sent
+to, and a pending seat's member PII takes no write on either
+door.
 
 An identity's kind is frozen on `PUT identities/:id`
 (`putIdentityDocument`, `api/routes.ts`): a body naming
@@ -1364,12 +1395,20 @@ from `FA_JWT_HMAC_SIGNING_KEY` that signs nothing else,
 names a normalized mailbox, and is minted only for one
 (`isSignUpAddress`, `shared/sign-up-token-decode.ts`).
 Its redemption is the authorize method `sign-up`
-(API.md).
+(API.md), whose one statement lands the founder's seat
+and its member PII, the typed name and the link's
+address (`signUpSiblings`, `api/authentication.ts`).
 
 A write through a view lands at `/invitations/`. The
 identity nest is self-only access to that same
 document, including the invitee's accept and decline
-PUTs, and it is not a second organization view.
+PUTs, and it is not a second organization view. Its
+`invitations/:membership-id/pii` is the person's door to
+the seat's member PII, beside the organization's: the
+identity fence answers every caller but the path's
+identity 403 there, an organization admin included, and
+the door is fence-exempt, so a person with no seat reads
+and removes their own.
 
 ## Derivation
 
@@ -1436,7 +1475,9 @@ instances, documents should served whole -- or not served." A record
 instance's values, projected by their read roles (`projectedBody`,
 `api/served-response.ts:204-235`), are the exception it names. A work order's
 event values are projected by the same roles (`keptEventValues`), an existing
-projection the operator has not ruled on. A list is whole responses:
+projection the operator has not ruled on. The rule covers a seat's member PII:
+every read serves its four keys whole, or answers 404 or 410, and none serves
+some of them. A list is whole responses:
 `multipart/mixed` of `application/http; msgtype=response` parts, each the unit
 a document GET serves. Nothing parts a response into a body plus picked
 headers. The client keeps each response whole, and pages and presenters read
@@ -1689,7 +1730,9 @@ one commit and rings after it, so an operation rings
 once. A route's write names its fenced organization, the
 identity its route names, and its actor; an invitation
 or a membership names its organization, its identity,
-and its actor; what the two authentication doors land
+and its actor; a member PII write names its seat's
+organization, its seat's identity, and its actor, as a
+membership does; what the two authentication doors land
 (a minted token, an authorization code, a refresh
 rotation, a rehash) and the ledger root name nobody, so
 a sign-in wakes no co-member's page.

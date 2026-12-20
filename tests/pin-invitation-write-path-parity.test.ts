@@ -7,6 +7,7 @@ import { membershipOf } from '../api/memberships.ts';
 import { ORGANIZATION_TWO } from '../api/mock-data/seed-constants.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import {
     apiRequest,
     invitationLatched,
@@ -112,6 +113,7 @@ Deno.test('membershipOf: pre-tx vs in-tx agree before and'
             inviteeToken, {
                 state: 'accepted',
                 at: '2026-06-04T00:00:01.000000Z',
+                pii: ACCEPT_PII,
             },
             operationId,
         )),

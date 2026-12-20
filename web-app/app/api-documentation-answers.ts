@@ -25,7 +25,12 @@ import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
 import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
-import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
+import {
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    MEMBER_PII_ROUTE_PATTERNS,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    PROFILE_ROUTE_PATTERN,
+} from '../../api/message-pair.ts';
 import { CHAT_COLLECTION_PATTERNS } from
     '../../api/family-registry.ts';
 import { ORGANIZATION_TWO } from
@@ -672,6 +677,13 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             + chatWriterOf(facts));
     }
     if (facts.nest === IDENTITIES && facts.owned) {
+        if (facts.pattern === IDENTITY_MEMBER_PII_ROUTE_PATTERN) {
+            return provokedBy(HTTP_FORBIDDEN, 'The path names an'
+                + ' identity other than yours: this door answers its'
+                + ' own person alone. An organization admin reads and'
+                + ' writes a member\'s member PII on the organization\'s'
+                + ' door.');
+        }
         const seated = seatedElsewhereOf(facts);
         if (
             facts.tier === 'member'
@@ -765,6 +777,13 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
     ) {
         return stated(HTTP_NOT_FOUND, 'No membership has this'
             + ' name: a profile is written beside a seat.');
+    }
+    if (
+        facts.verb === 'put'
+        && MEMBER_PII_ROUTE_PATTERNS.has(facts.pattern)
+    ) {
+        return stated(HTTP_NOT_FOUND, 'No membership has this'
+            + ' name: member PII is written beside a seat.');
     }
     if (
         facts.verb === 'post'
@@ -927,6 +946,30 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
         return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
             + ' it is an AI\'s or a service\'s: a profile is written'
             + ' for an accepted human seat.');
+    }
+    if (
+        facts.verb === 'put'
+        && MEMBER_PII_ROUTE_PATTERNS.has(facts.pattern)
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
+            + ' it is an AI\'s or a service\'s: member PII is written'
+            + ' for an accepted human seat.');
+    }
+    if (
+        facts.verb === 'delete'
+        && facts.pattern === ORGANIZATION_MEMBER_PII_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is pending, declined,'
+            + ' or revoked: an organization admin removes the member'
+            + ' PII of an accepted or a removed seat.');
+    }
+    if (
+        facts.verb === 'delete'
+        && facts.pattern === IDENTITY_MEMBER_PII_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is pending: its member'
+            + ' PII stays as the invitation wrote it until the'
+            + ' invitation is answered.');
     }
     if (facts.verb === 'put' && facts.pattern === PII_PATTERN) {
         return stated(HTTP_CONFLICT, 'The email is not the address'

@@ -19,6 +19,7 @@ import {
     type IdentityPiiEntity,
     type InvitationDelivery,
     type InvitationState,
+    type MemberPiiBody,
     type MembershipEntity,
     type MembershipProfileEntity,
 } from '../shared/types.ts';
@@ -29,6 +30,7 @@ import {
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
     validateIdentityPiiEntity,
+    validateMemberPiiEntity,
     validateMembershipCreateBody,
     validateMembershipProfileEntity,
     validateEnumField,
@@ -380,6 +382,7 @@ async function landMembership(
     stateName: string,
     parentState: Record<string, unknown>,
     condition: SiblingCondition,
+    later: readonly StateSibling[],
     answer: StateAnswerKind,
     event: NotificationEvent,
 ): Promise<WriteAnswer> {
@@ -397,7 +400,7 @@ async function landMembership(
     return runStateWrite(db, {
         kind: 'siblings',
         received: receivedPair,
-        siblings: [parent],
+        siblings: [parent, ...later],
         reader: { sees: 'whole' },
         answer,
     });
@@ -448,7 +451,7 @@ function miss(name: string): never {
     throw new EntityNotFoundError('invitations', name);
 }
 
-async function visibleHead(
+export async function visibleHead(
     db: DbAdapter,
     name: string,
     roles: readonly string[],
@@ -1103,13 +1106,19 @@ export async function postSeedInvitation(
     if (judged.kind === 'refused') {
         throw new ApiError(judged.error, HTTP_CONFLICT);
     }
+    const memberPiiHead = await db.messagePairs.getHeadPair(
+        membershipProfilePathOf(name), PII_DOCUMENT_NAME,
+    );
     const answer = await runStateWrite(db, invitationWriteOf(
         await operationPair(
             'POST', actor, requestAt, operationId, received,
             payload, name, 'pending',
             membershipEventFor(organizationId, holder.id, actor),
         ),
-        organizationId, name, [judged.parent],
+        organizationId, name, [
+            judged.parent,
+            pendingEraMemberPiiSibling(name, email, memberPiiHead),
+        ],
     ));
     return answer.response;
 }
@@ -1232,6 +1241,29 @@ export function newPersonSiblings(
     ];
 }
 
+// The seat's member PII as an invitation writes it: the typed
+// address and three empty keys, in order on whatever the
+// slot holds, a genesis where it holds no pair.
+function pendingEraMemberPiiSibling(
+    name: string,
+    email: string,
+    head: VisiblePair | null,
+): StateSibling {
+    return {
+        method: 'PUT',
+        path: membershipProfilePathOf(name),
+        name: PII_DOCUMENT_NAME,
+        state: {
+            ...validateMemberPiiEntity({
+                name: '', email, phone: '', bio: '',
+            }),
+        },
+        condition: head === null
+            ? { kind: 'genesis', declarer: 'handler' }
+            : { kind: 'in-order', head: head.id },
+    };
+}
+
 // Lands `formed` in one transaction that first takes the
 // identity-creation hold and reads again who holds `email`.
 // Where that is no longer `holder` (undefined: no one), it
@@ -1347,6 +1379,9 @@ async function deliverInvitation(
 // address:
 //   the received pair, asked for by the organization admin;
 //   the pending membership, the parent the 201 answers;
+//   the seat's member PII, pending-era: the typed address
+//     and three empty keys, in order on whatever its slot
+//     holds;
 //   for a new address, the identity and its PII, each a
 //     handler genesis;
 //   the ticket, where one rides, which expires with the
@@ -1411,6 +1446,9 @@ export async function postOrganizationInvitation(
         if (judged.kind === 'refused') {
             throw new ApiError(judged.error, HTTP_CONFLICT);
         }
+        const memberPiiHead = await db.messagePairs.getHeadPair(
+            membershipProfilePathOf(name), PII_DOCUMENT_NAME,
+        );
         const ticketRides = !holdsLivePassword(
             await deriveCredentialHeadsFor(db, identityId),
         );
@@ -1437,6 +1475,7 @@ export async function postOrganizationInvitation(
         const formed = await formStateWrite(invitationWriteOf(
             receivedPair, organizationId, name, [
                 judged.parent,
+                pendingEraMemberPiiSibling(name, email, memberPiiHead),
                 ...(holder === undefined
                     ? newPersonSiblings(identityId, email, '')
                     : []),
@@ -1453,10 +1492,12 @@ export async function postOrganizationInvitation(
             backed, email, holder?.id, formed,
         );
         // A stale or refused statement met a membership head
-        // that moved since the read; its other rows are
-        // geneses at ids minted here. So it diverged too: the
-        // next attempt reads that head and is served it, or
-        // answers its transition's refusal.
+        // or a member PII head that moved since the read; its
+        // other rows are geneses at ids minted here. So it
+        // diverged too: the next attempt reads those heads
+        // and is served the membership's, answers its
+        // transition's refusal, or lands in order on the
+        // member PII's.
         if (
             answer === 'diverged'
             || answer.outcome === 'stale'
@@ -1797,7 +1838,7 @@ async function putMembership(
     received: ReceivedRequest | undefined,
 ): Promise<Response> {
     requireWriteStamp(requestAt, operationId);
-    const request = validateMembershipRequest(payload);
+    const request = validateMembershipRequest(payload, actorKind);
     const name = membershipName(params);
     const parsed = parsedName(name);
     if (received === undefined) {
@@ -1823,6 +1864,7 @@ async function putMembership(
             received, payload, name, request.state,
             bodyOf(head.response),
             staleCondition(received, head),
+            [],
             { kind: 'parent' },
             event,
         );
@@ -1882,14 +1924,44 @@ async function putMembership(
     const condition: SiblingCondition = {
         kind: 'in-order', head: head.id,
     };
+    const later = request.pii === undefined
+        ? []
+        : [await acceptedMemberPiiSibling(db, name, request.pii)];
     const answer = await landMembership(
         db, 'PUT', actor, requestAt, operationId,
         received, payload, name, request.state,
-        storedMembership(next), condition,
+        storedMembership(next), condition, later,
         { kind: 'parent' },
         event,
     );
     return answer.response;
+}
+
+// The member's document an accept lands, in order on the
+// pending-era document its invitation wrote. A pending seat
+// whose slot holds none, or a removed one, is the store's
+// fault.
+async function acceptedMemberPiiSibling(
+    db: DbAdapter,
+    name: string,
+    pii: MemberPiiBody,
+): Promise<StateSibling> {
+    const path = membershipProfilePathOf(name);
+    const head = await db.messagePairs.getHeadPair(
+        path, PII_DOCUMENT_NAME,
+    );
+    if (head === null || head.method === 'DELETE') {
+        throw new Error(
+            'a pending seat holds no live member PII: ' + name,
+        );
+    }
+    return {
+        method: 'PUT',
+        path,
+        name: PII_DOCUMENT_NAME,
+        state: { ...pii },
+        condition: { kind: 'in-order', head: head.id },
+    };
 }
 
 // PUT /identities/:id/invitations/:membership-id

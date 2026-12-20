@@ -40,6 +40,7 @@ import {
     putInvitationOnOrganizationNest,
 } from './invitations-domain.ts';
 import { putMembershipProfile } from './membership-profile.ts';
+import { putMemberPii } from './member-pii.ts';
 import type {
     FlowCreationMessagePairs,
     RecordWriteMessagePairs,
@@ -59,6 +60,7 @@ import { hashPassword } from '../shared/password-hash.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
 import {
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
     PROFILE_ROUTE_PATTERN,
     type MessagePair,
 } from './message-pair.ts';
@@ -133,6 +135,7 @@ import {
     MEMBERSHIP_ITEM_ROUTE,
     membershipSeedBody,
     membershipProfileSeedBody,
+    memberPiiSeedBody,
     identityPersonSeedBody,
     bootstrapCurrentProfileBody,
     humanMemberPiiSeedBody,
@@ -744,36 +747,57 @@ async function postMockDataLoadIn(
         ),
     ]);
 
-    // The default-organization, invitation, and profile
-    // handlers read the seats, identities, and PII wave 1
-    // lands (Decision 8).
+    // The default-organization, invitation, profile, and
+    // member PII handlers read the seats, identities, and PII
+    // wave 1 lands (Decision 8).
     await Promise.all([
         ...members.flatMap((member, index) => {
             const organizations = seatOrganizationsOf(
                 member.id, index,
             );
-            return organizations.map((organization, n) => {
-                const messagePair = requireMessagePair(
+            return organizations.flatMap((organization, n) => {
+                const seat = [
+                    organization,
+                    membershipNameOf(organization, member.id),
+                ];
+                const profilePair = requireMessagePair(
                     messagePairs,
                     seedMessagePairKey(
                         PROFILE_ROUTE_PATTERN,
                         member.id + '-' + n,
                     ),
                 );
-                return putMembershipProfile(
-                    adapter,
-                    [
-                        organization,
-                        membershipNameOf(organization, member.id),
-                    ],
-                    membershipProfileSeedBody(member, organization),
-                    SYSTEM_MEMBER_ID,
-                    messagePair,
-                    organization,
-                    ['admin'],
-                    messagePair.requestAt,
-                    messagePair.operationId,
+                const memberPiiPair = requireMessagePair(
+                    messagePairs,
+                    seedMessagePairKey(
+                        ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+                        member.id + '-' + n,
+                    ),
                 );
+                return [
+                    putMembershipProfile(
+                        adapter,
+                        seat,
+                        membershipProfileSeedBody(member, organization),
+                        SYSTEM_MEMBER_ID,
+                        profilePair,
+                        organization,
+                        ['admin'],
+                        profilePair.requestAt,
+                        profilePair.operationId,
+                    ),
+                    putMemberPii(
+                        adapter,
+                        seat,
+                        memberPiiSeedBody(member, organization),
+                        SYSTEM_MEMBER_ID,
+                        memberPiiPair,
+                        organization,
+                        ['admin'],
+                        memberPiiPair.requestAt,
+                        memberPiiPair.operationId,
+                    ),
+                ];
             });
         }),
         ...members.map((member, index) =>
@@ -1331,6 +1355,7 @@ export async function rehearseBootstrap(
                 bootstrap.membershipMessagePair,
                 bootstrap.piiMessagePair,
                 bootstrap.profileMessagePair,
+                bootstrap.memberPiiMessagePair,
                 bootstrap.systemIdentityMessagePair,
                 bootstrap.defaultOrganizationMessagePair,
                 bootstrap.organizationMessagePair,
@@ -1363,6 +1388,7 @@ export async function postBootstrapIn(
     membershipMessagePair: MessagePair,
     piiMessagePair: MessagePair,
     profileMessagePair: MessagePair,
+    memberPiiMessagePair: MessagePair,
     systemIdentityMessagePair: MessagePair,
     defaultOrganizationMessagePair: MessagePair,
     organizationMessagePair: MessagePair,
@@ -1435,6 +1461,23 @@ export async function postBootstrapIn(
         ['admin'],
         profileMessagePair.requestAt,
         profileMessagePair.operationId,
+    );
+    // So does the seat's member PII.
+    await putMemberPii(
+        adapter,
+        [
+            STARK_ORGANIZATION,
+            membershipNameOf(
+                STARK_ORGANIZATION, 'XXZruirZyAOoRpNxaDnpSA',
+            ),
+        ],
+        bootstrapCurrentMemberPiiBody(),
+        SYSTEM_MEMBER_ID,
+        memberPiiMessagePair,
+        STARK_ORGANIZATION,
+        ['admin'],
+        memberPiiMessagePair.requestAt,
+        memberPiiMessagePair.operationId,
     );
     await putIdentityDefaultOrganization(
         adapter,

@@ -10,7 +10,12 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
-import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
+import {
+    claimToken,
+    DEV_TOKEN,
+    organizationToken,
+    reachableToken,
+} from './token-fixtures.ts';
 import {
     apiRequest, pairIdOf, storedPutBodyText,
     framedRequest, partBodiesOf,
@@ -397,6 +402,171 @@ async () => {
     await assertOrphanPiiForbidden(
         await freshDb(), 'tyqfBGunVEufdtzApefuyw',
     );
+});
+
+// The accept form fills from the person's own PII before any
+// seat exists; its writes and every other identity stay shut.
+Deno.test("a seatless person reads their own PII and no one else's",
+async () => {
+    const db = await freshDb();
+    const SARAH = 'MQFcPtrZPIGjMCRAXtZUnA';
+    const PERSON = generateIdentifier();
+    const fields = humanPii('Tony');
+    const put = await handleRequest(db, req(
+        'PUT', '/identities/' + PERSON + '/pii',
+        await organizationToken(PERSON), fields,
+    ));
+    assertStrictEquals(put.status, 201);
+    const seatless = await reachableToken(PERSON, []);
+    const own = await handleRequest(db, req(
+        'GET', '/identities/' + PERSON + '/pii', seatless,
+    ));
+    assertStrictEquals(own.status, 200);
+    const body = await own.json();
+    assertEquals(
+        ['name', 'email', 'phone', 'bio'].map(k => body[k]),
+        ['Tony', '', '', ''],
+    );
+    const sarahPath = '/identities/' + SARAH + '/pii';
+    const other = await handleRequest(db, req(
+        'GET', sarahPath, seatless,
+    ));
+    assertStrictEquals(other.status, 403);
+    assertEquals(await other.json(), {
+        error: outside('GET', sarahPath),
+    });
+    const write = await handleRequest(db, req(
+        'PUT', '/identities/' + PERSON + '/pii',
+        seatless, humanPii('Changed'),
+    ));
+    assertStrictEquals(write.status, 403);
+    assertEquals(await write.json(), {
+        error: 'forbidden: identity has no organization',
+    });
+});
+
+// What the fence answers a caller it refuses, by the token
+// that is seatless: one that names no organization, and one
+// that names a default organization it no longer reaches.
+const SEATLESS_FENCES: readonly [
+    string,
+    (id: string) => Promise<string>,
+    string,
+][] = [
+    [
+        'no organization',
+        (id) => reachableToken(id, []),
+        'forbidden: identity has no organization',
+    ],
+    [
+        'a default organization',
+        (id) => claimToken({
+            sub: id,
+            organization: STARK_ORGANIZATION,
+            organizations: [],
+            roles: [],
+        }),
+        'forbidden: no longer a member of this organization',
+    ],
+];
+
+Deno.test('a seatless caller\'s own PII answers its GET and no'
++ ' write, as the fence gives', async () => {
+    for (const [label, tokenOf, fenced] of SEATLESS_FENCES) {
+        const db = await freshDb();
+        const person = generateIdentifier();
+        const never = generateIdentifier();
+        const path = '/identities/' + person + '/pii';
+        const put = await handleRequest(db, req(
+            'PUT', path, await organizationToken(person),
+            humanPii('Tony'),
+        ));
+        assertStrictEquals(put.status, 201);
+        const seatless = await tokenOf(person);
+        const own = await handleRequest(db, req(
+            'GET', path, seatless,
+        ));
+        assertStrictEquals(own.status, 200, label);
+        assertEquals(await own.json(), {
+            id: person, ...humanPii('Tony'),
+        }, label);
+        for (const method of ['PUT', 'DELETE']) {
+            const refused = await handleRequest(db, req(
+                method, path, seatless,
+                method === 'PUT' ? humanPii('Changed') : undefined,
+            ));
+            assertStrictEquals(refused.status, 403, label + method);
+            assertEquals(
+                await refused.json(), { error: fenced },
+                label + method,
+            );
+        }
+        assertStrictEquals(
+            (await pairsAtPii(db, person)).length, 1, label,
+        );
+        // Where no PII was ever written.
+        const none = await handleRequest(db, req(
+            'GET', '/identities/' + never + '/pii',
+            await tokenOf(never),
+        ));
+        assertStrictEquals(none.status, 404, label);
+        await none.body?.cancel();
+        // Where it is removed.
+        await handleRequest(db, req(
+            'DELETE', path, await organizationToken(person),
+        )).then((answer) => answer.body?.cancel());
+        const gone = await handleRequest(db, req(
+            'GET', path, seatless,
+        ));
+        assertStrictEquals(gone.status, 410, label);
+        await gone.body?.cancel();
+    }
+});
+
+Deno.test('a seatless caller is refused another identity\'s GET'
++ ' by one body, whether it exists, is removed, or is live',
+async () => {
+    for (const [label, tokenOf] of SEATLESS_FENCES) {
+        const db = await freshDb();
+        const live = generateIdentifier();
+        const removed = generateIdentifier();
+        const absent = generateIdentifier();
+        for (const id of [live, removed]) {
+            const put = await handleRequest(db, req(
+                'PUT', '/identities/' + id + '/pii',
+                await organizationToken(id), humanPii('Ann'),
+            ));
+            assertStrictEquals(put.status, 201);
+        }
+        const erased = await handleRequest(db, req(
+            'DELETE', '/identities/' + removed + '/pii',
+            await organizationToken(removed),
+        ));
+        assertStrictEquals(erased.status, 204);
+        const caller = await tokenOf(generateIdentifier());
+        const answers: unknown[] = [];
+        for (const id of [live, removed, absent]) {
+            const path = '/identities/' + id + '/pii';
+            const answer = await handleRequest(db, req(
+                'GET', path, caller,
+            ));
+            assertStrictEquals(answer.status, 403, label + id);
+            answers.push(
+                (await answer.json() as { error: string })
+                    .error.replace(id, '<id>'),
+            );
+        }
+        assertEquals(
+            answers,
+            [answers[0], answers[0], answers[0]],
+            label,
+        );
+        assertEquals(
+            answers[0],
+            outside('GET', '/identities/<id>/pii'),
+            label,
+        );
+    }
 });
 
 // G5: stored PUT = piiEntityOf (GET derive). GET self-only

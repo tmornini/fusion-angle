@@ -31,6 +31,7 @@ import {
 } from '../api/mock-data/seed-constants.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import {
     apiRequest,
     assertPartsAreHeads,
@@ -502,7 +503,7 @@ async () => {
             '/identities/' + invitee
                 + '/invitations/' + name,
             await organizationToken(invitee, STARK_ORGANIZATION),
-            { state: 'accepted', at: acceptAt },
+            acceptBodyOf(acceptAt),
         )));
     }
 

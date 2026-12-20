@@ -1,6 +1,10 @@
 import { assert, assertEquals } from '@std/assert';
 import { handleRequest } from '../api/api.ts';
 import { writeEventFor } from '../api/write-events.ts';
+import {
+    MEMBER_PII_ROUTE_PATTERNS,
+    PROFILE_ROUTE_PATTERN,
+} from '../api/message-pair.ts';
 import { BackedDbAdapter } from '../api/db-backed.ts';
 import type { MemoryStorageBackend } from
     '../api/backend-memory.ts';
@@ -15,6 +19,7 @@ import {
 } from '../api/mock-data/members.ts';
 import { basicAuthorization } from '../api/authentication.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     base64UrlDecode,
     bytesToBase64Url,
@@ -31,9 +36,13 @@ import {
     presentedFields,
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
-import { organizationToken } from './token-fixtures.ts';
+import {
+    organizationToken,
+    reachableToken,
+} from './token-fixtures.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
+import { ownerPairsOf } from './fixtures/owner-pairs.ts';
 import {
     recordingBackend,
     rungOf,
@@ -488,4 +497,188 @@ Deno.test('writeEventFor names the route identity and the actor',
             identityIds: [MEMBER, ADMIN],
         },
     );
+});
+
+Deno.test('writeEventFor names the seat for each member PII'
+    + ' pattern',
+() => {
+    // The path's first half, which the seat's id answers for.
+    const elsewhere = generateIdentifier();
+    const name = membershipNameOf(STARK, MEMBER);
+    for (const pattern of MEMBER_PII_ROUTE_PATTERNS) {
+        for (const organization of [STARK, ORGANIZATION_TWO, undefined]) {
+            assertEquals(
+                writeEventFor(
+                    pattern, [elsewhere, name], organization, ADMIN,
+                ),
+                {
+                    kind: 'scoped',
+                    organizationIds: [STARK],
+                    identityIds: [MEMBER, ADMIN],
+                },
+                pattern + ' ' + organization,
+            );
+        }
+    }
+    assertEquals(
+        writeEventFor(PROFILE_ROUTE_PATTERN, [STARK, name], STARK, ADMIN),
+        {
+            kind: 'scoped',
+            organizationIds: [STARK],
+            identityIds: [ADMIN],
+        },
+    );
+});
+
+// A seat's member PII replaced under `If-Match`, then
+// removed, at `path` under `token`: each write's statements.
+async function memberPiiWrites(
+    world: World,
+    path: string,
+    token: string,
+): Promise<readonly (readonly RecordedStatement[])[]> {
+    const read = await handleRequest(world.db, apiRequest({
+        method: 'GET', path, token,
+    }));
+    const tag = read.headers.get('etag');
+    const body = await read.json();
+    assertEquals(read.status, 200, JSON.stringify(body));
+    assert(tag !== null);
+    const put = await stepOf(world, async () => {
+        await answered(await handleRequest(world.db, apiRequest({
+            method: 'PUT', path, token,
+            body: {
+                name: body.name,
+                email: body.email,
+                phone: body.phone,
+                bio: 'Rung.',
+            },
+            headers: { 'If-Match': tag },
+        })), 200);
+    });
+    const removal = await stepOf(world, async () => {
+        await answered(await handleRequest(world.db, apiRequest({
+            method: 'DELETE', path, token,
+        })), 204);
+    });
+    return [put, removal];
+}
+
+Deno.test('a member PII write on the organization\'s door rings'
+    + ' the seat\'s identity',
+async () => {
+    const world = await recordedWorld();
+    const steps = await memberPiiWrites(
+        world,
+        '/organizations/' + STARK + '/invitations/'
+            + membershipNameOf(STARK, MEMBER) + '/pii',
+        await organizationToken(ADMIN, STARK),
+    );
+    for (const step of steps) {
+        assertEquals(
+            rungOf(step), [scoped([STARK], [MEMBER, ADMIN])],
+        );
+    }
+});
+
+Deno.test('a member PII write on the person\'s door rings the'
+    + ' seat\'s organization',
+async () => {
+    const world = await recordedWorld();
+    const writers: readonly [string, string, string][] = [
+        [ADMIN, await organizationToken(ADMIN, ORGANIZATION_TWO),
+            scoped([STARK], [ADMIN])],
+        [MEMBER, await reachableToken(MEMBER, []),
+            scoped([STARK], [MEMBER])],
+    ];
+    for (const [identity, token, rung] of writers) {
+        const steps = await memberPiiWrites(
+            world,
+            '/identities/' + identity + '/invitations/'
+                + membershipNameOf(STARK, identity) + '/pii',
+            token,
+        );
+        for (const step of steps) {
+            assertEquals(rungOf(step), [rung], identity);
+        }
+    }
+});
+
+// One PUT or DELETE under `token` at `path`, as its own step:
+// its status, then what it rang, and that it stored nothing.
+// A step refused before the ledger rings nothing because no
+// row lands.
+async function ringsNothing(
+    world: World,
+    status: number,
+    method: 'PUT' | 'DELETE',
+    path: string,
+    token: string,
+    body?: Record<string, unknown>,
+    headers?: Record<string, string>,
+): Promise<void> {
+    const before = await ownerPairsOf(world.db);
+    const step = await stepOf(world, async () => {
+        await answered(await handleRequest(world.db, apiRequest({
+            method, path, token,
+            ...(body === undefined ? {} : { body }),
+            ...(headers === undefined ? {} : { headers }),
+        })), status);
+    });
+    assertEquals(rungOf(step), [], method + ' ' + status);
+    assertEquals(
+        await ownerPairsOf(world.db), before, method + ' ' + status,
+    );
+}
+
+Deno.test('a member PII write that stores nothing rings nothing',
+async () => {
+    const world = await recordedWorld();
+    const organizationDoor = (identity: string) =>
+        '/organizations/' + STARK + '/invitations/'
+        + membershipNameOf(STARK, identity) + '/pii';
+    const path = organizationDoor(MEMBER);
+    const adminToken = await organizationToken(ADMIN, STARK);
+    const read = await handleRequest(world.db, apiRequest({
+        method: 'GET', path, token: adminToken,
+    }));
+    const tag = read.headers.get('etag');
+    const body = await read.json();
+    assertEquals(read.status, 200, JSON.stringify(body));
+    assert(tag !== null);
+    // 1. An If-Match that does not name the head.
+    await ringsNothing(
+        world, 412, 'PUT', path, adminToken,
+        { ...body, bio: 'Stale.' },
+        { 'If-Match': '"' + generateIdentifier() + '"' },
+    );
+    // 2. A plain member writes another member's document.
+    await ringsNothing(
+        world, 403, 'PUT', organizationDoor(ADMIN),
+        await organizationToken(MEMBER, STARK),
+        { ...body, bio: 'Refused.' }, { 'If-Match': tag },
+    );
+    // 3. A seat that is not accepted: the invitee's is pending.
+    await ringsNothing(
+        world, 409, 'PUT', organizationDoor(INVITEE), adminToken,
+        { ...body, bio: 'Pending.' }, { 'If-Match': tag },
+    );
+    // 4. A caller who is not the path's identity.
+    await ringsNothing(
+        world, 403, 'DELETE',
+        '/identities/' + ADMIN + '/invitations/'
+            + membershipNameOf(STARK, ADMIN) + '/pii',
+        await reachableToken(MEMBER, []),
+    );
+    // 5. A document already removed: the first removal rings,
+    // the second stores nothing.
+    const removal = await stepOf(world, async () => {
+        await answered(await handleRequest(world.db, apiRequest({
+            method: 'DELETE', path, token: adminToken,
+        })), 204);
+    });
+    assertEquals(
+        rungOf(removal), [scoped([STARK], [MEMBER, ADMIN])],
+    );
+    await ringsNothing(world, 204, 'DELETE', path, adminToken);
 });

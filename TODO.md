@@ -252,7 +252,7 @@ processes" as a dependency.
   move stays the owner's `pg_dump`. The brainstorm
   settles whether the archiver's view also applies the
   ledger fence's hiding rule, so an archive never holds
-  removed PII or a removed profile.
+  removed PII, a removed profile, or a removed member PII.
   Cross-environment blocking, so
   `./bin/deploy --render TOKEN --commit SHA --postgres
   mock-data` can never wipe the tenant database from a
@@ -830,7 +830,9 @@ Each entry carries its oracle. The operator placed
   (`web-app/app/presenters/workbox-detail.ts:798`). No
   transition leads from `declined` or `revoked` back to
   `removed`, so after a decline it lasts until an
-  invitation is accepted. Oracle: a chat message or a
+  invitation is accepted. Inviting them again replaces
+  their seat's kept member PII with the one the
+  invitation writes. Oracle: a chat message or a
   transition whose writer was removed and invited again
   reads "Former member", and the chat takes a send
   Rank: 2 · I · C2
@@ -1125,14 +1127,19 @@ Each entry carries its oracle. The operator placed
   A plain member has no page on which to edit their own
   contact details: the Members panel offers them no
   Edit, and its save writes the profile first, which
-  only an organization admin may. The API admits a
-  person's PUT of their own PII (`authorizeIdentityPii`,
-  `api/request-auth.ts:184-200`). Offer a plain member,
-  on their own row, a form of name, phone, and bio that
-  saves the PII alone. Oracle: a red browser pin that a
-  plain member edits their own phone from the Members
-  panel and the PII GET serves it, and the panel still
-  offers them no profile field.
+  only an organization admin may. The door is built:
+  `identities/:id/invitations/:membership-id/pii`; the
+  entry is the page. On an accepted seat the page offers
+  the member their edit and their removal; a former
+  member, and the person a declined or a revoked
+  invitation names, reading and removal and no edit; the
+  person a pending invitation names reading alone. A
+  removal does not bind the organization. Oracle: a red
+  browser pin that a plain member edits their own phone
+  from the page and the door's GET serves it, that a
+  former member reads and removes and is offered no
+  edit, and that the Members panel still offers a plain
+  member no profile field.
   Rank: 3 · V · C1
 - A chat message names a document by a short reference.
   The operator placed this here on 2026-12-18, out of
@@ -1558,6 +1565,50 @@ measurement, and internal work.
   `Pacific/Honolulu` starts on that day's local date, a
   test under `tests/tz/`.
   Rank: 2 · I · C1
+- An accept that races a revocation and a removal
+  answers 500. The accept reads the membership head,
+  then the seat's member PII. A revocation and the
+  person's own removal that both land between the two
+  reads leave it a removed document on a seat read as
+  pending; the handler throws as for the store's fault,
+  where the stale `If-Match`'s 412 is the true answer.
+  Nothing is stored. Oracle: a memory pin that pauses
+  the accept between its two reads, lands the
+  revocation and the removal, and is answered 412.
+  Rank: 2 · I · C1
+- A live update drops the caret in the open accept
+  form. A ring repaints the invitations list, and the
+  open accept form with it
+  (`web-app/invitations/index.ts`, `rerender`). The form
+  keeps what was typed and the field that held focus;
+  the caret's place, a selection, and an IME
+  composition are lost, because the field is drawn
+  again. Oracle: a browser pin that types in a field,
+  takes a ring, and reads the same `selectionStart`.
+  Rank: 2 · I · C1
+- A refusal for an accept form no longer open is
+  dropped. An accept's PUT is in flight for one card;
+  the person opens the form on another card, or
+  cancels; the PUT is then answered 400 naming a field.
+  `refuseField` finds no form of that id and does
+  nothing, and no toast takes its place, so the person
+  is told nothing of the refusal
+  (`web-app/invitations/index.ts`, `sendAccept`).
+  Oracle: a browser pin that replaces the open form
+  while its accept is held, answers it 400, and reads
+  the refusal's words on the page
+  Rank: 2 · I · C1
+- A fill that fails for an abandoned Accept still
+  toasts. Accept is pressed on one card and then on
+  another; the first card's fill read fails, with an
+  answer other than 404, 410, or 403 (which fill four
+  empty fields) or with none, after the second's form
+  has opened. The press's own `catch` toasts "Failed:"
+  over a form that read is no part of
+  (`web-app/invitations/index.ts`, `onListClick`).
+  Oracle: a browser pin that fails the first press's
+  fill after the second's form opens and reads no toast
+  Rank: 2 · I · C1
 - A subscriber guards no read in flight. A ring starts
   a read of every page's list whatever is already in
   flight (`refresh`, `web-app/ideas/index.ts`; the
@@ -1701,13 +1752,15 @@ measurement, and internal work.
   invite dialog says "The invitation is no longer
   pending." and nothing is mailed, for as long as the
   head stands. An expired pending invitation to a new
-  address also leaves the identity and the address-only
-  PII its statement landed (`postOrganizationInvitation`),
-  with its unspent ticket and its delivery events; "No
-  route removes the PII of an invitee who never signed
-  in" names that PII. Oracle: inviting an address whose
-  pending invitation has expired lands a pending one
-  that is live, and mails it.
+  address also leaves the identity, the address-only
+  PII, and the seat's member PII its statement landed
+  (`postOrganizationInvitation`), with its unspent
+  ticket and its delivery events, and no organization
+  admin removes the seat's details, before a revocation
+  or after it; "No route removes the PII of an invitee
+  who never signed in" names that PII. Oracle: inviting
+  an address whose pending invitation has expired lands
+  a pending one that is live, and mails it.
   Rank: 2 · I · C1
 - Plus tags and dots. `ada+1@` and `ada+2@`, and Gmail's
   dotted spellings, are separate addresses here and one
@@ -2212,6 +2265,30 @@ measurement, and internal work.
   message whole. Oracle: a toast for a refused request
   names no URL.
   Rank: 2 · V · C1
+- The documentation's 403 names two of the gate's four
+  refusals. The generated 403 line of a route under an
+  organization's path names a path of another
+  organization and a role below the route's. The gate
+  also answers 403 to a caller seated nowhere, and to a
+  membership id whose organization half is not the
+  path's (`api/api.ts`, the fence and
+  `membershipNameGate`). Every such route's entry reads
+  so, the profile's and the member PII's among them.
+  Oracle: a pin that every 403 the gate gives a route
+  is named in that route's entry.
+  Rank: 2 · V · C1
+- The documentation's 410 on a member PII says a PUT
+  writes it again. The generated 410 line of a document
+  a PUT may write again reads "A PUT with If-None-Match:
+  * writes it again."
+  (`web-app/app/api-documentation-answers.ts`,
+  `writtenAgain`). On a member PII that is true of an
+  accepted human seat alone: on every other seat a PUT
+  is 409, at the person's door and at the
+  organization's. Oracle: the member PII's 410 line
+  names the seat state its PUT needs, pinned by the
+  documentation's own test.
+  Rank: 2 · V · C1
 - DELETE cascade. No one policy says what a delete does
   to the documents that name the deleted one. Four
   references refuse the delete today (the last
@@ -2422,11 +2499,16 @@ measurement, and internal work.
   never signed in holds no token to remove it as
   themself. So the address stays readable to `fa_api`
   whether the invitation is pending, declined, revoked,
-  or expired. Oracle: the PII of an invitee who never
+  or expired. The seat's member PII holds the typed
+  address too, and an organization admin's removal of it
+  is refused while the seat is pending, declined, or
+  revoked. Oracle: the PII of an invitee who never
   signed in and holds no accepted seat can be removed,
   by the organization admin who invited them or by the
   operator, and after its removal no `fa_api` read
-  holds the address.
+  holds the address; and the removal, whoever makes it,
+  tells an organization admin nothing of who else holds
+  the address.
   Rank: 3 · II · C1
 - A provider link written while its person was one
   organization's alone stays. Only a caller holding
@@ -2745,6 +2827,14 @@ measurement, and internal work.
   where the rule counts code points. Oracle: the panel
   shows each field's count against its bound, in code
   points, as it is typed.
+  Rank: 3 · V · C1
+- A former member reads by the name their seat keeps.
+  A removed seat's member PII stays, and every member
+  reads it, yet chat and History paint "Former member"
+  (`FormerMember.name`, `shared/types.ts:903-905`).
+  Oracle: the operator rules whether a former member is
+  named; if so, a message of theirs reads by their kept
+  name, and "Former member" where they removed it.
   Rank: 3 · V · C1
 - Attribute drag-reorder (TEST-PLAN R8)
   Rank: 3 · V · C2
@@ -3160,6 +3250,49 @@ measurement, and internal work.
   seconds, at least one. Oracle: a refusal with
   `Retry-After: 0` waits at least the keeper's backoff
   before it reopens
+  Rank: 4 · I · C1
+- A DELETE row matches a live head with no response
+  body. The statement's classifier, in memory
+  (`shared/ledger-statement.ts`, `rawOutcome`) and in
+  SQL (`api/ledger-statement-sql.ts`), matches a DELETE
+  row to any head whose response body equals its own,
+  which is empty. Every such head is a tombstone today.
+  A route that stored a live document with no response
+  body would have its blind DELETE store nothing and
+  answer 204 while the document stood. Oracle: a pin on
+  each backend that a blind DELETE over a live head
+  with no response body lands its tombstone.
+  Rank: 4 · I · C1
+- A channels test fails once in a loaded run.
+  `tests/channels.test.ts`, 'a handler of many channels
+  reports its own failure', failed once in a whole
+  memory run with an uncaught `a page read failed`, and
+  passed five runs of five alone. Oracle: the cause
+  named, and a pin that fails on it in every run.
+  Rank: 4 · I · C1
+- A lock-wait probe accepts any waiter.
+  `tests/pg-races.test.ts`, `lockWaitersBlockedBy`,
+  returns every session in the database waiting on a
+  lock the paused transaction's backend holds.
+  `racedUnderPause` and the member PII removal's pin
+  read any waiter as the write under test
+  (`.length > 0`); only the flow's pin names its waiter
+  (`.includes(PAUSED_FLOW)`). `tests/pg-fence.test.ts`
+  holds a copy of the probe that its CREATE ROLE pin
+  reads the same way. A session of another test waiting
+  on the same lock would satisfy them. Oracle: the
+  probe names the waiting statement, and a pin fails
+  when another session is the only waiter.
+  Rank: 4 · I · C1
+- A develop test fails once in a loaded run.
+  `tests/develop-cli.test.ts`, 'a down database is
+  created, seeded, and served', failed once in a whole
+  memory run, its `./bin/develop` exiting 1 where the
+  pin expects 0, and passed three runs of three alone
+  and the next whole run. The assertion prints none of
+  the script's stderr, so the red run names no cause.
+  Oracle: the cause named, and a pin that fails on it
+  in every run.
   Rank: 4 · I · C1
 - No browser type fence exists. Ambient
   Node globals unlock per `deno check` invocation: one
@@ -3795,10 +3928,10 @@ measurement, and internal work.
   the bytes, or the response sends `Vary`
   naming what selected them.
   Rank: 4 · IV · C1
-- `postServiceDocumentOp` (`api/routes.ts:2844-2861`)
+- `postServiceDocumentOp` (`api/routes.ts:2955-2972`)
   and the AI op answer an entity and write nothing when
-  given no pair; `tests/mock-data-pairs.test.ts:84-179`'s
-  count addends do not sum to 2585. Oracle: the ops
+  given no pair; `tests/mock-data-pairs.test.ts:88-193`'s
+  count addends do not sum to 2598. Oracle: the ops
   refuse a missing pair, and the addends sum to
   `EXPECTED_MESSAGE_PAIR_COUNT`.
   Rank: 4 · IV · C1

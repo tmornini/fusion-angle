@@ -57,6 +57,7 @@ import {
     validateIdeaDocumentBody,
     validateIdentityDocumentBody,
     validateMembershipProfileEntity,
+    validateMemberPiiWrite,
     validateChatMessageEntity,
     validateCredentialRevocationBody,
     validateObjectiveCreateBody,
@@ -120,6 +121,9 @@ import {
     rawIfMatchFromMessagePair,
     PII_DOCUMENT_NAME,
     PROFILE_ROUTE_PATTERN,
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    MEMBER_PII_ROUTE_PATTERNS,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
     requirePair,
 } from './message-pair.ts';
 import type {
@@ -356,6 +360,13 @@ import {
     putMembershipProfile,
     selectMembershipProfile,
 } from './membership-profile.ts';
+import {
+    deleteMemberPiiOnIdentityNest,
+    deleteMemberPiiOnOrganizationNest,
+    putMemberPii,
+    selectMemberPiiOnIdentityNest,
+    selectMemberPiiOnOrganizationNest,
+} from './member-pii.ts';
 import {
     currentMemberIdsAt,
     headsAdmitting,
@@ -3394,6 +3405,19 @@ export const WRITE_RESPONSE_SPECS:
         },
         delete: { conditional: 'optional' },
     },
+    // A seat's member PII, on each of its two doors. Class B,
+    // as the profile is. The body is the four keys and no id,
+    // so it is judged as it came.
+    ...Object.fromEntries([...MEMBER_PII_ROUTE_PATTERNS].map(
+        (pattern): [string, PerVerbWriteResponseSpec] => [pattern, {
+            put: {
+                conditional: 'required',
+                successBody: (_params, body) =>
+                    validateMemberPiiWrite(body ?? {}),
+            },
+            delete: { conditional: 'optional' },
+        }],
+    )),
     // A chat message, under each of its parents. Class B: a
     // send declares its genesis, an edit names the head it
     // replaces. Its id is the last param. DELETE is a
@@ -4193,6 +4217,14 @@ export const routes: Route[] = [
             select: getInvitationInviterOnIdentityNest,
         },
     ),
+    // The person's own door to a seat's member PII, whatever
+    // organization their token names, and with no seat at
+    // all.
+    route(IDENTITY_MEMBER_PII_ROUTE_PATTERN, {
+        select: selectMemberPiiOnIdentityNest,
+        put: putMemberPii,
+        delete: deleteMemberPiiOnIdentityNest,
+    }),
     // The notification stream: no document and no storage
     // prefix. An identity with no organization reaches it,
     // as it reaches its invitations.
@@ -5706,6 +5738,17 @@ export const routes: Route[] = [
         select: selectMembershipProfile,
         put: putMembershipProfile,
         delete: deleteMembershipProfile,
+    }),
+    // The seat's member PII: what this organization's members
+    // read of the person in the seat. Every member reads a
+    // member's; an organization admin reads every seat's, and
+    // alone writes and removes it on this door. The pattern's
+    // last segment is the document's name, as the profile's
+    // is.
+    route(ORGANIZATION_MEMBER_PII_ROUTE_PATTERN, {
+        select: selectMemberPiiOnOrganizationNest,
+        put: putMemberPii,
+        delete: deleteMemberPiiOnOrganizationNest,
     }),
     route(
         'organizations/:id/invitations/:membership-id'
