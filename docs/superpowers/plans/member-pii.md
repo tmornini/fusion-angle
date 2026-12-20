@@ -5823,8 +5823,9 @@ Most likely to bite first. Each line names the test its task adds.
    `tests/api-identity-pii-gate.test.ts` 'every caller but the person
    is answered one 403, and nothing lands or rings'.
 2. The answer is an oracle: a live, a removed, and a never-written
-   identity PII answer an organization admin, a plain member, and a
-   seatless caller differently. Task 54,
+   identity PII, and an id that names no identity, answer an
+   organization admin, a plain member, and a seatless caller
+   differently. Task 54,
    `tests/api-identity-pii-gate.test.ts` 'a live, a removed, and a
    never-written identity PII are answered the same 403, and nothing
    of them is read'.
@@ -6132,12 +6133,13 @@ person holds identity PII (spec path 3).
   - `tests/api-pii-tombstone.test.ts` 'a removed identity PII reads
     absent on its identity, held PII reads held, and the roster still
     names its person' becomes 'a removed identity PII leaves its
-    identity, and the roster still names its person': the DELETE and
-    the GET that follows are Jessica Park's own
-    (`organizationToken(JESSICA_PARK, STARK_ORGANIZATION)`, the test's
-    one `token`); her GET is 410; `GET identities/<her>` is `{
-    id, kind: 'person' }`, the presence legs gone; the roster's member
-    PII legs stand.
+    identity, and the roster still names its person': the DELETE of
+    her identity PII (204) and the GET of it that follows (410) are
+    Jessica Park's own (`organizationToken(JESSICA_PARK,
+    STARK_ORGANIZATION)`); `GET identities/<her>`, `{ id, kind:
+    'person' }`, and the roster read stay Tony's, the organization
+    admin's, since a plain member has no row for `/identities/:id`
+    (1a); the presence legs go; the roster's member PII legs stand.
   - `tests/head-reads-collections.test.ts` '/identities/ serves its
     heads as parts, each joined with its PII presence': its
     `identityJoinReader` call is `{ sees: 'whole' }`, and the test is
@@ -6239,15 +6241,19 @@ paths 1 and 2, the rule after).
     an admin role".
   - 'a live, a removed, and a never-written identity PII are answered
     the same 403, and nothing of them is read' (Review Focus 2): in
-    one `world()`, three targets: `PERSON`, live; `SHARED`, removed
-    by its own DELETE (`organizationToken(SHARED, STARK)`, 204); and
+    one `world()`, four targets: `PERSON`, live; `SHARED`, removed
+    by its own DELETE (`organizationToken(SHARED, STARK)`, 204);
     `NEVER`, a new `generateIdentifier()` seated at Stark by
-    `seedSeat(db, STARK, NEVER, 'member')` with no identity PII. For
+    `seedSeat(db, STARK, NEVER, 'member')` with no identity PII; and
+    `ABSENT`, a new `generateIdentifier()` for which nothing is
+    landed, so that it names no identity at all. For
     Tony at Stark, the plain member of Wayne, and the seatless caller,
     the GET of each target gives one whole answer per caller with the
     id named by a stand-in, and no call logged after the request's
     mark names the target's id (as `tests/api-member-pii-gate.test.ts`
-    checks). Red: Tony's three are 200, 410, and 404.
+    checks). Red: Tony's four are 200, 410, 404, and, for `ABSENT`,
+    the identity fence's `forbidden: GET <path> names an identity
+    outside this organization`.
   - 'the refusal comes before the body and the precondition': Tony's
     PUT of `PERSON` with a malformed body (`{ name: 5 }`), and with
     `IDENTITY_BODY(MEMBER_BODY.email)` under a stale `If-Match` and
