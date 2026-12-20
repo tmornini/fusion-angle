@@ -5867,7 +5867,7 @@ Each choice "Left to the builder" that stage 4 needs, made once.
 | The Identities list | one read, `getOrganizationSeats(ctx)` (`client/admin.ts`), the accepted roster with `identity_kind` and `pii` joined: a person row is `{ kind: 'person', id, pii: MemberPii }`, its `pii` the seat's through `memberPiiOf(pii: MemberPiiBody \| undefined): MemberPii`, exported from `client/members.ts`, which that file's seat read and `membershipReadName` (`client/members-union.ts`) call in place of their two copies of the conversion (one rule, no third copy); a service row as today. The list keeps the seats' grant order, the Members list's (open: see report) | 52 |
 | The Identities detail | `IdentityDetail` is `{ identity: Identity; memberPii: MemberPii; own: OwnIdentityPii }`, `OwnIdentityPii = { mine: true; pii: IdentityPii } \| { mine: false }`; `getIdentity(ctx, id)` reads `identities/:id`, then for a person the seat's member PII (`getSeatMemberPii`, exported from `client/members.ts`, its `pii`), and for the caller's own id alone `getIdentityPii(ctx)`. A service reads no member PII and holds `{ present: false }` | 52 |
 | What the page draws | a person's list name and panel title are `memberPiiName(pii)` ("Member without PII" where none stands); the list's sub line is the seat's member PII `email` where it is present and not `''`, else `DISPLAY_ABSENT`, as `memberPiiName` reads an empty name. The "Personal Information" card and the "Remove PII" button render only where `own.mine`; the card's fields stay as they are, "Identity without PII" naming an erased own card. `removeFailedWords` goes; a failed removal toasts "Failed to remove PII", a success "Personal information removed", as today | 52 |
-| Remove details | `deleteMemberPii(ctx: RequestContext, id: Id, latch: Exclude<Latch, 'creates'>): Promise<void>` in `client/members.ts`, a DELETE of `memberPiiItem(ctx, id)` under that latch, then `notifyHumanMemberChanges()`. `buildRemoveDetailsAffordance(offered: boolean): SafeHtml` in `web-app/app/presenters/member-detail-chrome.ts`, which the human presenter alone calls with `removal.viewerIsOrganizationAdmin && member.pii().present`. Words: button "Remove details" (`#member-remove-details-btn`, `data-dialog-open="confirm-remove-details"`); dialog `#confirm-remove-details-dialog`, title "Remove this member's details?", message "Their name, email, phone, and bio are removed from this organization. Their membership and their own account stay."; Cancel; confirm "Remove details" (`data-member-action="confirm-remove-details"`); toasts "Details removed" and, by `reportFault`, "Failed to remove details". The design adds it where the dispatch called it a removal (open: see report) | 51 |
+| Remove details | `deleteMemberPii(ctx: RequestContext, id: Id, latch: Exclude<Latch, 'creates'>): Promise<void>` in `client/members.ts`, a DELETE of `memberPiiItem(ctx, id)` under that latch, then `notifyHumanMemberChanges()`. `buildRemoveDetailsAffordance(offered: boolean, isSelf: boolean): SafeHtml` in `web-app/app/presenters/member-detail-chrome.ts`, which the human presenter alone calls with `removal.viewerIsOrganizationAdmin && member.pii().present` and `removal.isSelf`. Words: button "Remove details" (`#member-remove-details-btn`, `data-dialog-open="confirm-remove-details"`); dialog `#confirm-remove-details-dialog`, title "Remove this member's details?", message "Their name, email, phone, and bio are removed from this organization. Their membership and their own account stay.", and on the viewer's own seat (`isSelf`, as the seat's Remove words its consequence) title "Remove your details?", message "Your name, email, phone, and bio are removed from this organization. Your membership and your own account stay." (the operator's ask, 2026-12-20); Cancel; confirm "Remove details" (`data-member-action="confirm-remove-details"`); toasts "Details removed" and, by `reportFault`, "Failed to remove details". The design adds it where the dispatch called it a removal (open: see report) | 51 |
 | Tests whose setup is an organization admin's identity PII write | act as the person with their own token, or land past the doors (`seedIdentityPii`, `landMemberPiiRemoval`); never as another caller | 54 |
 | The fence test's hops | the three `pii` hops (`tests/api-identity-fence.test.ts`, `identityHops`) are `coMember: 403`, `selfOnly: true`, as the member PII hops are, with no `coMemberError`: 'an admin names only co-members on identity routes' already asserts the `selfOnly` body for `fx.memberB` wherever `selfOnly` is true. The `identityHops` comment's "The erasure is last, since it ends the PII the hops before it read" goes, its reason gone | 54 |
 | The walk's erase (open: see report) | G46 becomes Jessica Park's request on her own door, since Tony Stark is the seed's one organization admin and the one reader of Identities who holds a Remove PII, and his erase would end the walk's later sign-ins | 59 |
@@ -5958,10 +5958,15 @@ door), and an organization admin's DELETE there is already allowed.
   `performRemoveDetails`. `performRemoveDetails` returns unless
   `state` is a human read state (`state.kind === 'reading' &&
   state.variant === 'human'`); there its `state.piiLatch` is a `Latch`,
-  and `deleteMemberPii` takes `Exclude<Latch, 'creates'>`, so a
-  `'creates'` latch is a fault, `throw new Error('Remove details
-  offered without member PII')`, never a fallback: the affordance is
-  drawn only where member PII stands. It then sends
+  and `deleteMemberPii` takes `Exclude<Latch, 'creates'>`. The
+  affordance is drawn only where member PII stands, but a dialog open
+  in the panel holds the paint and not the read (`RingReader`), so a
+  `'creates'` latch at the confirm is a removal that landed under it:
+  no request is sent, the toast is "Details removed", and the panel
+  paints its newest read, as the server's own table answers a
+  repeated removal 204 (the review's I1; browser `member-panel` 'a
+  removal under the open confirm reads as removed, and sends no
+  second DELETE'). Otherwise it sends
   `deleteMemberPii(ctx, id, state.piiLatch)` and toasts "Details
   removed"; on a failure, `reportFault(ctx, 'Failed to remove
   details', err)`, then `rings?.ring()`, as `performRemove` does.
@@ -6076,7 +6081,7 @@ and the server's gate is Task 54's.
   each hold today; both call it, and their tests stand unchanged.
   `performRemove` throws `new
   Error('Remove PII offered on another identity')` unless
-  `lastLoaded.own.mine`, as Task 51 throws on a `'creates'` latch;
+  `lastLoaded.own.mine`, which no read under an open dialog changes;
   there it sends `deleteIdentityPii(sessionContext(),
   lastLoaded.own.pii)`.
 - [ ] **Step 5: Run** the files of Step 3 and the memory suite by the
