@@ -18,6 +18,7 @@ import {
 import type { Id } from '../shared/types.ts';
 import { pathSegmentsOf } from './path-segments.ts';
 import {
+    alreadyRemovedAnswer,
     formWriteMessagePair,
     storedPathAndNameOf,
     requestHeaderFields,
@@ -1079,13 +1080,7 @@ async function dispatched(
                     );
                 }
                 if (head.method === 'DELETE') {
-                    return new Response(null, {
-                        status: HTTP_NO_CONTENT,
-                        headers: {
-                            [RESPONSE_HEADERS.operationId]:
-                                ctx.operationId,
-                        },
-                    });
+                    return alreadyRemovedAnswer(ctx.operationId);
                 }
             }
             messagePair = await formWriteMessagePair({

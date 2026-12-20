@@ -1033,6 +1033,56 @@ Deno.test(
     },
 );
 
+Deno.test(
+    'a matched removal answers 204 with no body and rings no'
+        + ' bell',
+    async () => {
+        const { db } = openLedger();
+        await db.ensureTable();
+        await runWrite(db, 'blind', [
+            writeRow({
+                id: identifierAt(1),
+                operationId: identifierAt(2),
+                body: 'hello',
+                ifMatch: null,
+            }),
+        ], EARLY);
+        await runWrite(db, 'blind', [
+            writeRow({
+                id: identifierAt(3),
+                operationId: identifierAt(4),
+                body: '',
+                ifMatch: null,
+                method: 'DELETE',
+            }),
+        ], HEAD_STAMP);
+        const before = (await db.messagePairs.getAll())
+            .length;
+        const operationId = identifierAt(6);
+        const answer = await runWrite(db, 'blind', [
+            writeRow({
+                id: identifierAt(5),
+                operationId,
+                body: '',
+                ifMatch: null,
+                method: 'DELETE',
+            }),
+        ], LATER);
+        assertStrictEquals(answer.outcome, 'matched');
+        assertStrictEquals(answer.response.status, 204);
+        assertStrictEquals(answer.response.body, null);
+        assertEquals(
+            [...answer.response.headers],
+            [['operation-id', operationId]],
+        );
+        assertEquals(answer.bells, []);
+        assertStrictEquals(
+            (await db.messagePairs.getAll()).length,
+            before,
+        );
+    },
+);
+
 // Two live heads for the skip pins: 'same' and 'old'.
 async function twoHeads(db: BackedDbAdapter): Promise<{
     same: string,

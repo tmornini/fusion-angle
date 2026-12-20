@@ -525,6 +525,18 @@ export async function documentHeadAt(
     return db.messagePairs.getHead(path, name);
 }
 
+// A DELETE of a document already removed: 204, no body,
+// nothing appended. The gate's table answers it from a
+// tombstone head it reads, and a statement whose answering
+// row is a matched DELETE answers it from the head it meets,
+// so the two are one answer.
+export function alreadyRemovedAnswer(operationId: string): Response {
+    return new Response(null, {
+        status: HTTP_NO_CONTENT,
+        headers: { [RESPONSE_HEADERS.operationId]: operationId },
+    });
+}
+
 // The wire rendering of a stored envelope stamp: IMF-fixdate
 // seconds (new Date(at).toUTCString()) — a presentation
 // transform; the column keeps microseconds.
@@ -1653,6 +1665,23 @@ function answerOf(
     if (outcome === 'matched') {
         if (row.headResponse === null) {
             throw new Error('matched row has no head');
+        }
+        // A matched DELETE met a document already removed.
+        // The row matches a head whose response body is
+        // empty, as its own is. Every such head is a
+        // tombstone: no route stores a live document
+        // with no response body, and one that did would
+        // be answered here while its document stood.
+        if (row.method === 'DELETE') {
+            return {
+                response: alreadyRemovedAnswer(
+                    rows[index]!.operationId,
+                ),
+                outcome,
+                answeredId: row.headId,
+                bells: [],
+                rows: stated,
+            };
         }
         return {
             response: responseOfWire(servedResponse(

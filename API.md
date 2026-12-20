@@ -57,8 +57,9 @@ every request (`incomingContext`), then `dispatched`:
    a request. An operation-id groups the pairs of
    one operation (an instance PATCH and its
    revision). It is not a request-hash replay. A
-   resent document write whose body equals the head
-   matches, stores nothing, and answers 200. A
+   resent document PUT whose body equals the head
+   matches, stores nothing, and answers 200; a
+   resent DELETE stores nothing and answers 204. A
    membership PUT whose transition is not in the
    table is 409. No request hash is replayed.
 5. **Match, then the gate.** `matchRoute`, then
@@ -242,12 +243,13 @@ the same value a later GET advertises. A write through
 the former answers with its received pair's response:
 the parent document's state, projected for the
 requester, and an ETag naming the parent's new pair. A
-no-op stores nothing, not even the received pair, and
-answers 200 through the served response: this
-request's date and request-id, the head's etag and
-operation-id, the three lines from the head's
-envelope, and the head's body projected for the
-requester. A pending invitation sent again is `POST
+no-op stores nothing, not even the received pair. A
+no-op DELETE answers 204 with no body, as the DELETE
+table does; any other no-op answers 200 through the
+served response: this request's date and request-id,
+the head's etag and operation-id, the three lines from
+the head's envelope, and the head's body projected for
+the requester. A pending invitation sent again is `POST
 organizations/:id/invitations/`. It answers 200
 and stores nothing. A membership item PUT whose
 `state` is `pending` is 409. `putMembership`
@@ -307,13 +309,13 @@ Status ladder:
 - **200** — a landed PUT over a live head; a write
   whose parent lands in order; a landed
   authentication door; a document GET of a live head;
-  a collection GET that selects a head. Also a no-op,
-  through the served response: this request's date
-  and request-id, the head's etag and operation-id,
-  the three lines from the head, the head's body
-  projected, and nothing stored. Also a version of a
-  live document, and a view or version list that
-  selects at least one
+  a collection GET that selects a head. Also a no-op
+  other than a DELETE's, through the served response:
+  this request's date and request-id, the head's etag
+  and operation-id, the three lines from the head, the
+  head's body projected, and nothing stored. Also a
+  version of a live document, and a view or version
+  list that selects at least one
 - **201** — a genesis: a landed PUT with no live
   head, including a PUT after a DELETE (never a work
   order's or an organization's document PUT, which
@@ -556,8 +558,10 @@ byte for byte. A POST or PATCH row never matches. Then:
    stored.
 2. Otherwise, if a row matched and no document row
    lands, the write is a no-op: nothing is stored, the
-   received pair included, and the answer is 200 with
-   the head.
+   received pair included. Where the row that answers
+   is a DELETE, its document is already gone, and the
+   answer is the DELETE table's: 204 with no body.
+   Otherwise the answer is 200 with the head.
 3. Otherwise the statement lands. Each row whose
    outcome is land is inserted. A matched row is
    skipped and rings no bell.
