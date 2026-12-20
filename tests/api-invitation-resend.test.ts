@@ -38,6 +38,7 @@ import {
 } from '../client/index.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import {
+    membershipProfilePathOf,
     PII_DOCUMENT_NAME,
     runStateWrite,
     type StateSibling,
@@ -86,6 +87,13 @@ import {
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { inPageMailClient } from './in-page-facade.ts';
+import {
+    ACCEPT_PII,
+    landMemberPii,
+    landMemberPiiRemoval,
+    landMembership,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
 import {
     putOrganizationDocument,
@@ -126,7 +134,6 @@ const EXPIRED_AT = '2026-02-02T00:00:00.000000Z';
 // The longest an invitation's ticket lives.
 const TICKET_CAP_SECONDS = 14 * SECONDS_PER_DAY;
 const TOO_MANY = 'too many resends of that invitation';
-const NO_ADDRESS = 'the invitee holds no address to send to';
 const ORGANIZATION_TOO_MANY =
     'too many invitation mails from this organization today';
 const YOUNG_UNAVAILABLE = 'new organizations cannot send'
@@ -729,15 +736,15 @@ Deno.test('Resend to a new address mints a ticket and lands an'
         (await invitationRead(fx.db, door, fx, name)).latest_delivery,
         delivered,
     );
-    // Each statement rings the membership's organization, its
-    // invitee, and the actor: the ticket's, then the delivery
-    // event's.
+    // The ticket's statement names nobody; the delivery
+    // event's rings the membership's organization, its
+    // invitee, and the actor.
     const ring: NotificationEvent = {
         kind: 'scoped',
         organizationIds: [fx.organization],
         identityIds: [identityId, ADMIN],
     };
-    assertEquals(fx.bells.slice(rung), [ring, ring]);
+    assertEquals(fx.bells.slice(rung), [EVENT_FOR_NOBODY, ring]);
     assertEquals(lines, []);
     // The first link still sets a password.
     const { result: redeemed } = await logged(
@@ -851,19 +858,37 @@ Deno.test('Resend\'s ticket expires at the earlier of the'
     }
 });
 
-Deno.test('Resend\'s answer is byte-equal for the two paths',
-async () => {
+// The ticket path's first bell names nobody, and the hub
+// delivers that event to no stream; each path's one ring that
+// reaches anybody is its delivery event's, so a stream hears
+// nothing of whether the invitee holds a live password.
+Deno.test('Resend\'s answer is equal for the two paths, and only'
+    + ' its delivery event rings anybody', async () => {
     const fx = await world();
     const door = mailHandler(alwaysSent);
     const ann = await personHolding(fx.db, 'Ann', ANN);
     await withCredential(fx.db, ann, 'set');
     const answers: WholeAnswer[] = [];
-    for (const email of [NEW, ANN]) {
-        const { id: name } = await invited(
+    // Each path, and what its bells hold before its ring.
+    const paths: [string, NotificationEvent[]][] = [
+        [NEW, [EVENT_FOR_NOBODY]],
+        [ANN, []],
+    ];
+    for (const [email, nobody] of paths) {
+        const { id: name, identity_id: invitee } = await invited(
             fx.db, door, fx, email, EXPIRES_AT,
         );
+        const rung = fx.bells.length;
         const answer = await resent(fx.db, door, fx, name);
         assertStrictEquals(answer.status, 201, email);
+        const ring: NotificationEvent = {
+            kind: 'scoped',
+            organizationIds: [fx.organization],
+            identityIds: [invitee, ADMIN],
+        };
+        assertEquals(
+            fx.bells.slice(rung), [...nobody, ring], email,
+        );
         const { at } = await answer.clone().json() as {
             at: string;
         };
@@ -1035,22 +1060,232 @@ Deno.test('an expired one is 409', async () => {
     );
 });
 
-Deno.test('an invitee with no address is 409', async () => {
+// Resend mails the seat's member PII address and reads no
+// identity PII: an invitee whose identity PII lives, was
+// never written, was removed, or holds no address is
+// answered, mailed, and rung alike.
+Deno.test('Resend answers and rings alike whatever the invitee\'s'
+    + ' identity PII holds', async () => {
     const fx = await world();
     const door = mailHandler(alwaysSent);
-    const removed = await invited(fx.db, door, fx, BEA, EXPIRES_AT);
-    await removedPii(fx.db, removed.identity_id);
-    await refusedResend(fx, door, fx, removed.id, 409, NO_ADDRESS);
-    const blanked = await invited(fx.db, door, fx, NEW, EXPIRES_AT);
-    await blankedPii(fx.db, blanked.identity_id);
-    await refusedResend(fx, door, fx, blanked.id, 409, NO_ADDRESS);
-    assertEquals(
-        [
-            ...await deliveryEventsOf(fx.db, removed.id),
-            ...await deliveryEventsOf(fx.db, blanked.id),
-        ].length,
-        2,
+    const live = await personHolding(fx.db, 'Ann', ANN);
+    await invited(fx.db, door, fx, ANN, EXPIRES_AT);
+    const unwritten = await seedUnwrittenInvitee(
+        fx.db, fx.organization, NEW, AT,
     );
+    const removed = await personHolding(fx.db, 'Bea', BEA);
+    await invited(fx.db, door, fx, BEA, EXPIRES_AT);
+    await removedPii(fx.db, removed);
+    const blanked = await personHolding(fx.db, 'Cy', 'cy@example.com');
+    await invited(fx.db, door, fx, 'cy@example.com', EXPIRES_AT);
+    await blankedPii(fx.db, blanked);
+    const answers: WholeAnswer[] = [];
+    for (const [invitee, email] of [
+        [live, ANN],
+        [unwritten, NEW],
+        [removed, BEA],
+        [blanked, 'cy@example.com'],
+    ] as const) {
+        const name = membershipNameOf(fx.organization, invitee);
+        await nextMillisecond();
+        const request = await resendOf(fx.db, fx, name);
+        const paths: string[] = [];
+        const sent = door.sender.messages.length;
+        const rung = fx.bells.length;
+        const statements = fx.backend.statementExecutions();
+        const answer = await door.handle(
+            notingReads(fx.db, paths), request,
+        );
+        assertStrictEquals(answer.status, 201, email);
+        const delivered = await answer.clone().json() as Record<
+            string, unknown
+        >;
+        assertEquals(Object.keys(delivered).sort(), ['at', 'outcome']);
+        assertStrictEquals(delivered['outcome'], 'sent', email);
+        answers.push(await wholeAnswerOf(answer, new Map([
+            [eventNameOf(answer), '<event-name-000000000>'],
+            [name, '<invitation>'],
+            [String(delivered['at']), '<at>'],
+        ])));
+        await door.mail.supervisor.settled();
+        assertStrictEquals(door.sender.messages.length, sent + 1, email);
+        const message = door.sender.messages.at(-1)!;
+        assertStrictEquals(message.to, email);
+        const link = linkOf(message);
+        assert(link.startsWith(SET_PASSWORD_LINK), email);
+        assert(link.endsWith('&name'), email);
+        assertEquals(
+            (await deliveryEventsOf(fx.db, name)).at(-1), delivered,
+        );
+        assertStrictEquals(
+            fx.backend.statementExecutions() - statements, 2, email,
+        );
+        const ring: NotificationEvent = {
+            kind: 'scoped',
+            organizationIds: [fx.organization],
+            identityIds: [invitee, ADMIN],
+        };
+        assertEquals(
+            fx.bells.slice(rung), [EVENT_FOR_NOBODY, ring], email,
+        );
+        assertStrictEquals(
+            resendsLeft(door.mail, name), RESEND_MAIL_LIMIT - 1, email,
+        );
+        // The reads ran, and none was the invitee's identity PII.
+        assert(!paths.includes(identityPrefixFor(invitee)), email);
+        assert(paths.includes(credentialsPrefixFor(invitee)), email);
+    }
+    for (const answer of answers.slice(1)) {
+        assertEquals(answer, answers[0]);
+    }
+});
+
+// L1: Resend reads the seat's member PII, then the
+// invitation's head, and judges the seat on the later read.
+Deno.test('an accept between Resend\'s two reads is the seat\'s 409'
+    + ' and sends nothing', async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    const { id: name, identity_id: invitee } = await invited(
+        fx.db, door, fx, NEW, EXPIRES_AT,
+    );
+    const request = await resendOf(fx.db, fx, name);
+    const tickets = await ticketsOf(fx.db);
+    let accepted = false;
+    const pairs = new Proxy(fx.db.messagePairs, {
+        get(target, key) {
+            if (key !== 'getHeadPair') {
+                const value: unknown = Reflect.get(target, key, target);
+                return typeof value === 'function'
+                    ? value.bind(target)
+                    : value;
+            }
+            return async (path: string, document: string) => {
+                const read = await target.getHeadPair(path, document);
+                if (
+                    !accepted
+                    && path === membershipProfilePathOf(name)
+                    && document === PII_DOCUMENT_NAME
+                ) {
+                    await landMembership(
+                        fx.db, fx.organization, invitee,
+                        'accepted', 'member', AT,
+                    );
+                    await landMemberPii(
+                        fx.db, fx.organization, invitee, ACCEPT_PII,
+                    );
+                    accepted = true;
+                }
+                return read;
+            };
+        },
+    });
+    const db = new Proxy(fx.db, {
+        get(target, key) {
+            if (key === 'messagePairs') return pairs;
+            const value: unknown = Reflect.get(target, key, target);
+            return typeof value === 'function'
+                ? value.bind(target)
+                : value;
+        },
+    });
+    const answer = await door.handle(db, request);
+    assert(accepted, 'the accept landed between the reads');
+    assertStrictEquals(answer.status, 409);
+    assertEquals(await answer.json(), {
+        error: 'the invitation is accepted, not pending',
+    });
+    await door.mail.supervisor.settled();
+    assertStrictEquals(door.sender.messages.length, 1);
+    assertEquals(await landedBy(fx.db, answer), []);
+    assertEquals(await ticketsOf(fx.db), tickets);
+    assertStrictEquals(
+        resendsLeft(door.mail, name), RESEND_MAIL_LIMIT,
+    );
+});
+
+// A pending seat always holds its pending-era member PII, so
+// one under the tag a Resend names that holds a tombstone, a
+// member's document, or a body the gate refuses is the
+// store's fault. A tag that names another head is the 412
+// first, as for any seat.
+Deno.test('a pending seat whose member PII is not the pending-era'
+    + ' document is a 500 that sends nothing', async () => {
+    const fx = await world();
+    const door = mailHandler(alwaysSent);
+    const first = await invited(
+        fx.db, door, fx, 'first@example.com', EXPIRES_AT,
+    );
+    const second = await invited(
+        fx.db, door, fx, 'second@example.com', EXPIRES_AT,
+    );
+    const third = await invited(
+        fx.db, door, fx, 'third@example.com', EXPIRES_AT,
+    );
+    await landMemberPiiRemoval(
+        fx.db, fx.organization, first.identity_id,
+    );
+    await landMemberPii(fx.db, fx.organization, second.identity_id, {
+        name: 'Ann', email: 'second@example.com', phone: '', bio: '',
+    });
+    const thirdPii = await fx.db.messagePairs.getHeadPair(
+        membershipProfilePathOf(third.id), PII_DOCUMENT_NAME,
+    );
+    if (thirdPii === null) throw new Error('no member PII head');
+    // No `bio`: validateMemberPiiEntity refuses it.
+    await landedBelowTheGate(fx.db, {
+        method: 'PUT',
+        path: membershipProfilePathOf(third.id),
+        name: PII_DOCUMENT_NAME,
+        state: { name: '', email: 'third@example.com', phone: '' },
+        condition: { kind: 'in-order', head: thirdPii.id },
+    });
+    for (const [{ id: name }, email] of [
+        [first, 'first@example.com'],
+        [second, 'second@example.com'],
+        [third, 'third@example.com'],
+    ] as const) {
+        const stale = resendRequest(
+            fx, name, [generateIdentifier()], { at: AT },
+        );
+        const staleSent = door.sender.messages.length;
+        const { result: refusal, lines: staleLines } = await logged(
+            () => door.handle(fx.db, stale),
+        );
+        assertStrictEquals(refusal.status, 412, email);
+        await refusal.body?.cancel();
+        assertEquals(staleLines, [], email);
+        await door.mail.supervisor.settled();
+        assertStrictEquals(
+            door.sender.messages.length, staleSent, email,
+        );
+        assertEquals(await landedBy(fx.db, refusal), []);
+        const request = await resendOf(fx.db, fx, name);
+        const sent = door.sender.messages.length;
+        const tickets = await ticketsOf(fx.db);
+        const { result: answer, lines } = await logged(
+            () => door.handle(fx.db, request),
+        );
+        assertStrictEquals(answer.status, 500, email);
+        assertEquals(await answer.json(), { error: 'internal error' });
+        assertStrictEquals(lines.length, 1, email);
+        const [label, , failure] = lines[0]!;
+        assertStrictEquals(label, 'request failed');
+        assert(failure instanceof Error, email);
+        assertStrictEquals(
+            failure.message,
+            'a pending invitation holds no pending-era member PII: '
+                + name,
+        );
+        assert(!textsOf(lines).some((text) => text.includes(email)));
+        await door.mail.supervisor.settled();
+        assertStrictEquals(door.sender.messages.length, sent, email);
+        assertEquals(await landedBy(fx.db, answer), []);
+        assertEquals(await ticketsOf(fx.db), tickets);
+        assertStrictEquals(
+            resendsLeft(door.mail, name), RESEND_MAIL_LIMIT, email,
+        );
+    }
 });
 
 Deno.test('a foreign membership name is 404', async () => {
@@ -1254,12 +1489,9 @@ Deno.test('a sender that throws is a 500 whose words reach no'
     // event says the Resend's mail went.
     assertStrictEquals((await ticketsOf(fx.db)).length, 2);
     assertStrictEquals((await deliveryEventsOf(fx.db, name)).length, 1);
-    // The ticket's statement rings; no event's does.
-    assertEquals(fx.bells.slice(rung), [{
-        kind: 'scoped',
-        organizationIds: [fx.organization],
-        identityIds: [membership.identity_id, ADMIN],
-    }]);
+    // The ticket's statement names nobody, and no event
+    // landed.
+    assertEquals(fx.bells.slice(rung), [EVENT_FOR_NOBODY]);
 });
 
 Deno.test('the Resend counter answers 429 per invitation, on both'

@@ -1,3 +1,5 @@
+import type { VisiblePair } from './db.ts';
+import { bodyOf } from './derive-documents.ts';
 import type { MembershipName } from
     '../shared/membership-name.ts';
 import {
@@ -104,6 +106,19 @@ export function memberSeesState(
 ): boolean {
     return roles.includes('admin')
         || MEMBER_VISIBLE_STATES.includes(state);
+}
+
+// H1: a pending-era member PII, known by its empty name,
+// serves an organization admin and no other reader,
+// whatever seat was read before it. A member's document and
+// a removal serve every reader the seat admits.
+export function memberPiiServes(
+    document: VisiblePair,
+    readerIsOrganizationAdmin: boolean,
+): boolean {
+    return readerIsOrganizationAdmin
+        || document.method !== 'PUT'
+        || bodyOf(document.response)['name'] !== '';
 }
 
 export type MembershipNest = 'organization' | 'identity';

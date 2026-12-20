@@ -18,6 +18,7 @@ import {
 import type { Id } from '../shared/types.ts';
 import { pathSegmentsOf } from './path-segments.ts';
 import {
+    alreadyRemovedAnswer,
     formWriteMessagePair,
     storedPathAndNameOf,
     requestHeaderFields,
@@ -28,8 +29,10 @@ import {
     attachEtag,
     httpDateOf,
     parseEntityTags,
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
     MESSAGE_PAIR_WIRED_ROUTE_PATTERNS,
     NEVER_WRITTEN_ROUTE_PATTERNS,
+    PII_ROUTE_PATTERN,
 } from './message-pair.ts';
 import {
     REQUEST_HEADERS,
@@ -79,7 +82,6 @@ import {
     authenticateRequest,
     fenceRequest,
     authorizeRequest,
-    authorizeIdentityPii,
     parseObjectBody,
 } from './request-auth.ts';
 import {
@@ -440,15 +442,17 @@ const SELF_ONLY_TOKEN_ROUTES: ReadonlySet<string> = new Set([
     'POST identities/:id/tokens/:jti/revocation',
 ]);
 
-// The writes an organization admin makes for a member who
-// is also seated in another organization: the name, phone,
-// and bio, which every organization admin edits. The
-// address in that body is frozen for
-// every caller (`ADDRESS_FROZEN`). A route absent here is
-// that identity's own.
-export const MEMBER_DETAIL_WRITES: ReadonlySet<string> = new Set([
-    'PUT identities/:id/pii',
-]);
+// Routes the identity fence refuses to every caller but the
+// path's identity, on every verb, before it reads anything of
+// that identity: one status and one body for every caller it
+// refuses. An organization admin's door to a member's member
+// PII is the organization's; no one but its person reads or
+// writes identity PII.
+export const PATH_IDENTITY_ONLY_ROUTES: ReadonlySet<string> =
+    new Set([
+        IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+        PII_ROUTE_PATTERN,
+    ]);
 
 function finish(
     ctx: IncomingContext,
@@ -646,7 +650,11 @@ async function dispatched(
                 // notification stream is of that class too:
                 // an invitee with no seat hears its
                 // invitation, on a stream that hears its
-                // identity alone.
+                // identity alone. So is the person's door to
+                // their member PII, on every verb: a former
+                // member with no seat reads and removes their
+                // own. Their identity PII is exempt for GET
+                // alone, for the accept form's fill.
                 if (
                     fencePattern
                         !== 'identities/:id/'
@@ -677,8 +685,14 @@ async function dispatched(
                             + 'invitations/:membership-id'
                             + '/inviter'
                     && fencePattern
+                        !== IDENTITY_MEMBER_PII_ROUTE_PATTERN
+                    && fencePattern
                         !== 'identities/:id/'
                             + 'notifications'
+                    && !(
+                        method === 'GET'
+                        && fencePattern === PII_ROUTE_PATTERN
+                    )
                     && !(
                         method === 'PUT'
                         && fencePattern
@@ -728,11 +742,7 @@ async function dispatched(
                         { status: HTTP_FORBIDDEN },
                     );
                 }
-                const authzFailure =
-                    fencePattern === 'identities/:id/pii'
-                        ? authorizeIdentityPii(
-                            fenced, param(fenceParams, 0))
-                        : authorizeRequest(fenced);
+                const authzFailure = authorizeRequest(fenced);
                 if (authzFailure !== null) {
                     return Response.json(
                         { error: authzFailure },
@@ -841,6 +851,15 @@ async function dispatched(
             typeof pathIdentity === 'string'
             && pathIdentity !== actor
         ) {
+            if (PATH_IDENTITY_ONLY_ROUTES.has(routePattern)) {
+                return Response.json(
+                    {
+                        error: 'forbidden: ' + method + ' ' + pathname
+                            + ' answers its own identity alone',
+                    },
+                    { status: HTTP_FORBIDDEN },
+                );
+            }
             const seated = organization === undefined
                 ? null
                 : await membershipOf(
@@ -859,21 +878,18 @@ async function dispatched(
                 );
             }
             // An identity seated in another organization
-            // too is its own, but for MEMBER_DETAIL_WRITES.
-            // Pending, declined, revoked, and removed seats
-            // do not count. This binds an organization admin
-            // alone: a member's write is refused without a
-            // read of other seats, so its answer tells nothing
-            // of seats elsewhere. This does not close a seat
-            // accepted between this read and the write, nor
-            // undo what an organization admin wrote while
-            // the identity was seated with them alone.
+            // too is its own. Pending, declined, revoked, and
+            // removed seats do not count. This binds an
+            // organization admin alone: a member's write is
+            // refused without a read of other seats, so its
+            // answer tells nothing of seats elsewhere. This
+            // does not close a seat accepted between this
+            // read and the write, nor undo what an
+            // organization admin wrote while the identity was
+            // seated with them alone.
             if (
                 callerIsAdmin
                 && isWriteMethod(method)
-                && !MEMBER_DETAIL_WRITES.has(
-                    method + ' ' + routePattern,
-                )
                 && (await membershipsOfIdentity(
                     adapter, pathIdentity,
                 )).some((seat) =>
@@ -1079,13 +1095,7 @@ async function dispatched(
                     );
                 }
                 if (head.method === 'DELETE') {
-                    return new Response(null, {
-                        status: HTTP_NO_CONTENT,
-                        headers: {
-                            [RESPONSE_HEADERS.operationId]:
-                                ctx.operationId,
-                        },
-                    });
+                    return alreadyRemovedAnswer(ctx.operationId);
                 }
             }
             messagePair = await formWriteMessagePair({

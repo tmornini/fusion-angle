@@ -46,6 +46,8 @@ source "$BIN/sha-result-cache-lib"
 source "$BIN/duration-lib"
 # shellcheck source=clean-tree-lib
 source "$BIN/clean-tree-lib"
+# shellcheck source=deno-version-lib
+source "$BIN/deno-version-lib"
 # git, bundle_client, compile: cwd must be ROOT
 cd "$ROOT"
 
@@ -53,10 +55,14 @@ cd "$ROOT"
 # .git, and a worktree's .git names a directory the image
 # lacks. There is no tree to ask about there, and the
 # commit is named by a build argument below. Wherever git
-# finds a repository, its tree must be clean.
+# finds a repository, its tree must be clean. The deno
+# that compiles the binary is asked everywhere: in an
+# image build it is the image's own, which the Dockerfile
+# pins.
 if git rev-parse --git-dir > /dev/null 2>&1; then
     require_clean_tree
 fi
+require_pinned_deno
 
 # A checkout embeds the commit log of git rev-parse HEAD.
 # A local Docker build may hold only a worktree's .git

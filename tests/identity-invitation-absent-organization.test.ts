@@ -14,6 +14,7 @@ import type { DbAdapter } from '../api/db.ts';
 import { membershipNameOf } from '../shared/membership-name.ts';
 import { apiRequest, invitationLatched } from './http-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -64,10 +65,10 @@ async function seedWorld(): Promise<BackedDbAdapter> {
 }
 
 // A membership PUT's body for one state: an accept names
-// its type.
-function bodyFor(state: InvitationState): Record<string, string> {
+// its type and its member PII.
+function bodyFor(state: InvitationState): Record<string, unknown> {
     return state === 'accepted'
-        ? { state, type: 'member', at: ANSWERED_AT }
+        ? { ...acceptBodyOf(ANSWERED_AT), type: 'member' }
         : { state, at: ANSWERED_AT };
 }
 
@@ -82,7 +83,7 @@ async function acceptedAt(
         path: '/identities/' + SARAH + '/invitations/'
             + membershipNameOf(WAYNE, SARAH),
         token: await organizationToken(SARAH, STARK),
-        body: { state: 'accepted', at: ANSWERED_AT },
+        body: acceptBodyOf(ANSWERED_AT),
     }));
     const response = await handleRequest(db, new Request(
         latched.url.replace(
@@ -198,7 +199,7 @@ Deno.test("a co-member's PUT on a colleague's nest is 403,"
                 method: 'PUT',
                 path: '/identities/' + SARAH + '/invitations/' + name,
                 token: await organizationToken(caller, STARK),
-                body: { state: 'accepted', at: ANSWERED_AT },
+                body: acceptBodyOf(ANSWERED_AT),
                 headers: {
                     'If-Match': '"' + generateIdentifier() + '"',
                 },

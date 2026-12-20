@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "QVZjTYvKwffyfGpYILwkOA",
+      "value": "VhxqyRIQytSnUArslwxyog",
       "source": "get/organizations/id/objectives"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/revisions/",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/revisions/",
         "headers": [
           [
             "authorization",
@@ -41,11 +41,11 @@
           ],
           [
             "content-length",
-            "715"
+            "712"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=96d965d4-9de9-4285-bd9e-a5c8c87a2a16"
+            "multipart/mixed; boundary=8108651c-5bb1-4b13-8397-ecdb69ba8e6b"
           ],
           [
             "date",
@@ -53,19 +53,19 @@
           ],
           [
             "request-id",
-            "-rjyyIxWW2Lpi9AZX1gYHQ"
+            "aZbKyaqG-Pu81JuO-vmJdQ"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "96d965d4-9de9-4285-bd9e-a5c8c87a2a16",
+          "boundary": "8108651c-5bb1-4b13-8397-ecdb69ba8e6b",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "233"
+                  "230"
                 ],
                 [
                   "content-type",
@@ -77,7 +77,7 @@
                 ],
                 [
                   "etag",
-                  "\"jsRezMnTLo0i1Ky9dnE4wg\""
+                  "\"GF4qmezaz48FdN7masWGIw\""
                 ],
                 [
                   "last-modified",
@@ -85,32 +85,32 @@
                 ],
                 [
                   "operation-id",
-                  "vUJ3WY3_N5UuNwsyeXY1yQ"
+                  "4ZmPF7i8ynLWbOiOj0Av7Q"
                 ],
                 [
                   "request-id",
-                  "-rjyyIxWW2Lpi9AZX1gYHQ"
+                  "aZbKyaqG-Pu81JuO-vmJdQ"
                 ],
                 [
                   "requester-identity-id",
-                  "SsVAZghfSzMZRZmxNKIizw"
+                  "MQFcPtrZPIGjMCRAXtZUnA"
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"description\":\"Grow top-line through new and existing channels\",\"id\":\"ade1j8uBFo0fpgdY6gcKkQ\",\"member_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"name\":\"Increase incomes\",\"objective_id\":\"QVZjTYvKwffyfGpYILwkOA\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"description\":\"Lift Net Promoter Score across the journey\",\"id\":\"VPjYyVwmD_Hc8d7UBKKV-Q\",\"member_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"name\":\"Raise customer NPS\",\"objective_id\":\"VhxqyRIQytSnUArslwxyog\"}"
               }
             }
           ],
           "more": 0
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/QVZjTYvKwffyfGpYILwkOA/revisions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/objectives/VhxqyRIQytSnUArslwxyog/revisions/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

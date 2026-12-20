@@ -1,12 +1,25 @@
 import { assertEquals, assertStrictEquals } from
     '@std/assert';
+import { MemoryStorageBackend } from '../api/backend-memory.ts';
+import { BackedDbAdapter } from '../api/db-backed.ts';
+import type { VisiblePair } from '../api/db.ts';
 import {
     invitationsViewQueryOf,
+    memberPiiServes,
     memberSeesState,
     membershipNameRefusal,
     membershipsViewQueryOf,
     viewQueryOf,
 } from '../api/membership-gate.ts';
+import {
+    membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
+} from '../api/message-pair.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+} from './membership-fixtures.ts';
 
 const O = 'AjdvjuECVZEgZoFajaIEkg';
 const I = 'XXZruirZyAOoRpNxaDnpSA';
@@ -128,4 +141,53 @@ Deno.test('a membership name is the path\'s, foreign, or'
         membershipNameRefusal('identity', OTHER, name),
         'absent',
     );
+});
+
+async function memberPiiHead(
+    land: (db: BackedDbAdapter) => Promise<VisiblePair>,
+): Promise<VisiblePair> {
+    const db = new BackedDbAdapter(
+        new MemoryStorageBackend(), async () => {},
+    );
+    await db.postSchemaCreation();
+    await land(db);
+    const head = await db.messagePairs.getHeadPair(
+        membershipProfilePathOf(membershipNameOf(O, I)),
+        PII_DOCUMENT_NAME,
+    );
+    if (head === null) throw new Error('the slot holds no pair');
+    return head;
+}
+
+Deno.test('a pending-era member PII serves an organization admin'
+    + ' alone', async () => {
+    const head = await memberPiiHead((db) => landMemberPii(
+        db, O, I,
+        { name: '', email: 'a@example.com', phone: '', bio: '' },
+    ));
+    assertStrictEquals(memberPiiServes(head, true), true);
+    assertStrictEquals(memberPiiServes(head, false), false);
+});
+
+Deno.test("a member's member PII serves every reader",
+async () => {
+    const head = await memberPiiHead((db) => landMemberPii(
+        db, O, I,
+        { name: 'Ada', email: '', phone: '', bio: '' },
+    ));
+    assertStrictEquals(memberPiiServes(head, true), true);
+    assertStrictEquals(memberPiiServes(head, false), true);
+});
+
+Deno.test('a removed member PII serves every reader', async () => {
+    const head = await memberPiiHead(async (db) => {
+        await landMemberPii(
+            db, O, I,
+            { name: 'Ada', email: '', phone: '', bio: '' },
+        );
+        return await landMemberPiiRemoval(db, O, I);
+    });
+    assertStrictEquals(head.method, 'DELETE');
+    assertStrictEquals(memberPiiServes(head, true), true);
+    assertStrictEquals(memberPiiServes(head, false), true);
 });

@@ -24,8 +24,13 @@ import type { HttpVerb } from '../../api/route-surface.ts';
 import { documentFamilyWiring } from
     '../../api/document-family.ts';
 import { pathSegmentsOf } from '../../api/path-segments.ts';
-import { MEMBER_DETAIL_WRITES } from '../../api/api.ts';
-import { PROFILE_ROUTE_PATTERN } from '../../api/message-pair.ts';
+import { PATH_IDENTITY_ONLY_ROUTES } from '../../api/api.ts';
+import {
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    MEMBER_PII_ROUTE_PATTERNS,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    PROFILE_ROUTE_PATTERN,
+} from '../../api/message-pair.ts';
 import { CHAT_COLLECTION_PATTERNS } from
     '../../api/family-registry.ts';
 import { ORGANIZATION_TWO } from
@@ -621,14 +626,10 @@ function unauthorizedOf(facts: Facts): AnswerRule | undefined {
         + ' again.');
 }
 
-// A write under identities/:id that MEMBER_DETAIL_WRITES
-// does not hold: the identity's own once it is seated in
-// another organization too.
+// A write under identities/:id: the identity's own once it
+// is seated in another organization too.
 function seatedElsewhereOf(facts: Facts): string {
     return facts.verb !== 'get' && facts.verb !== 'query'
-        && !MEMBER_DETAIL_WRITES.has(
-            facts.verb.toUpperCase() + ' ' + facts.pattern,
-        )
         ? ' An organization admin is refused too when the'
             + ' identity is seated in another organization as'
             + ' well: no other identity may change this.'
@@ -672,6 +673,13 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
             + chatWriterOf(facts));
     }
     if (facts.nest === IDENTITIES && facts.owned) {
+        if (PATH_IDENTITY_ONLY_ROUTES.has(facts.pattern)) {
+            return provokedBy(HTTP_FORBIDDEN, 'The path names an'
+                + ' identity other than yours: this door answers its'
+                + ' own person alone. An organization admin reads and'
+                + ' writes a member\'s member PII on the organization\'s'
+                + ' door.');
+        }
         const seated = seatedElsewhereOf(facts);
         if (
             facts.tier === 'member'
@@ -724,16 +732,17 @@ function forbiddenOf(facts: Facts): AnswerRule | undefined {
 // DELETE's document never written, and a read of an
 // organization that does not exist.
 function notFoundOf(facts: Facts): AnswerRule | undefined {
-    // An invitation's names are served only while it is
-    // pending and unexpired, so any other invitation is 404
-    // as an unknown id is; an inviter with no PII document
-    // is 404 too, as identities/:id/pii answers.
+    // An invitation's names are served only while it is pending and
+    // unexpired, so any other invitation is 404 as an unknown id is;
+    // so is an inviter whose seat in the inviting organization is not
+    // accepted or removed, or holds no member's details.
     if (facts.pattern === INVITATION_INVITER_PATTERN) {
-        return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
-            + ' invitation has this id, the membership names'
-            + ' another identity than the path\'s, or the inviter'
-            + ' has no details. Use the id of a pending, unexpired'
-            + ' invitation the listing returns.');
+        return provokedBy(HTTP_NOT_FOUND,
+            'No pending, unexpired invitation has this id, the membership'
+            + ' names another identity than the path\'s, or the inviter'
+            + ' holds no member\'s details in the inviting organization.'
+            + ' Use the id of a pending, unexpired invitation the listing'
+            + ' returns.');
     }
     if (facts.pattern === INVITATION_ORGANIZATION_PATTERN) {
         return provokedBy(HTTP_NOT_FOUND, 'No pending, unexpired'
@@ -765,6 +774,13 @@ function notFoundOf(facts: Facts): AnswerRule | undefined {
     ) {
         return stated(HTTP_NOT_FOUND, 'No membership has this'
             + ' name: a profile is written beside a seat.');
+    }
+    if (
+        facts.verb === 'put'
+        && MEMBER_PII_ROUTE_PATTERNS.has(facts.pattern)
+    ) {
+        return stated(HTTP_NOT_FOUND, 'No membership has this'
+            + ' name: member PII is written beside a seat.');
     }
     if (
         facts.verb === 'post'
@@ -879,10 +895,9 @@ function notAllowedOf(facts: Facts): AnswerRule | undefined {
 // membership; a transition outside the table, the last
 // accepted organization admin, a repeated accept, decline, or
 // revoke, a seat for the system identity, and the statement's
-// resend; a Resend of an invitation that is not pending, or
-// has expired, or whose invitee has no address; a profile for
-// a seat that is not accepted or not a person's; a create
-// sent again, whose body names an id that
+// resend; a Resend of an invitation that is not pending, or has
+// expired; a profile for a seat that is not accepted or not a
+// person's; a create sent again, whose body names an id that
 // stands (the invitation POST serves its head instead); a
 // rotation of a jti that is not live; a PII PUT that would
 // change the address; an identity PUT that would change the
@@ -907,8 +922,7 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
     }
     if (facts.pattern === RESEND_PATTERN) {
         return stated(HTTP_CONFLICT, 'The invitation is not'
-            + ' pending, or it has expired, or the invitee holds no'
-            + ' address to send to. Nothing was sent.');
+            + ' pending, or it has expired. Nothing was sent.');
     }
     if (
         facts.verb === 'post'
@@ -927,6 +941,30 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
         return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
             + ' it is an AI\'s or a service\'s: a profile is written'
             + ' for an accepted human seat.');
+    }
+    if (
+        facts.verb === 'put'
+        && MEMBER_PII_ROUTE_PATTERNS.has(facts.pattern)
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is not accepted, or'
+            + ' it is an AI\'s or a service\'s: member PII is written'
+            + ' for an accepted human seat.');
+    }
+    if (
+        facts.verb === 'delete'
+        && facts.pattern === ORGANIZATION_MEMBER_PII_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is pending, declined,'
+            + ' or revoked: an organization admin removes the member'
+            + ' PII of an accepted or a removed seat.');
+    }
+    if (
+        facts.verb === 'delete'
+        && facts.pattern === IDENTITY_MEMBER_PII_ROUTE_PATTERN
+    ) {
+        return stated(HTTP_CONFLICT, 'The seat is pending: its member'
+            + ' PII stays as the invitation wrote it until the'
+            + ' invitation is answered.');
     }
     if (facts.verb === 'put' && facts.pattern === PII_PATTERN) {
         return stated(HTTP_CONFLICT, 'The email is not the address'
@@ -966,14 +1004,16 @@ function conflictOf(facts: Facts): AnswerRule | undefined {
 // ladder answers Gone for a DELETE head of every lifecycle.
 // A deleted record instance refuses its PATCH with 410, and
 // a work order's create refuses to be born bound to one. An
-// invitation's inviter whose PII is a DELETE head is 410. A
-// read's line names the history only where versions/ serve
-// it, and the write that brings the document back where one
-// does. A chat's route says its own, first.
+// invitation's inviter whose member PII in the inviting
+// organization is a DELETE head is 410. A read's line names
+// the history only where versions/ serve it, and the write
+// that brings the document back where one does. A chat's
+// route says its own, first.
 function goneOf(facts: Facts): AnswerRule | undefined {
     if (isChatPattern(facts.pattern)) return chatGoneOf(facts);
     if (facts.pattern === INVITATION_INVITER_PATTERN) {
-        return stated(HTTP_GONE, 'The inviter removed their details.');
+        return stated(HTTP_GONE, 'The inviter\'s details in the'
+            + ' inviting organization were removed.');
     }
     if (
         facts.verb === 'post'

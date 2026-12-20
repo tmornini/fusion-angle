@@ -5,6 +5,7 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -350,7 +351,7 @@ async () => {
     assertStrictEquals(identity.status, 200);
     assertEquals(
         await identity.json(),
-        { id, kind: 'service', pii: 'absent' },
+        { id, kind: 'service' },
     );
     const agent = await read(
         db, admin,
@@ -400,7 +401,7 @@ async () => {
     assertStrictEquals(identity.status, 200);
     assertEquals(
         await identity.json(),
-        { id, kind: 'service', pii: 'absent' },
+        { id, kind: 'service' },
     );
     const service = await read(
         db, admin,
@@ -522,10 +523,14 @@ Deno.test('an organization admin lands an address on a new'
     };
     await mail.supervisor.settled();
     assertEquals(
-        (await deriveIdentityPiiRows(db))
-            .filter((row) => row.email === email)
-            .map((row) => row.id),
-        [invitee],
+        (await deriveIdentityPiiRows(db)).filter(
+            (row) => row.email === email,
+        ),
+        [],
+    );
+    assertEquals(
+        await addressHolderOf(db, email),
+        { id: invitee, source: 'member-pii' },
     );
 });
 

@@ -14,11 +14,19 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import type { DbAdapter, VisiblePair } from '../api/db.ts';
+import { bodyOf } from '../api/derive-documents.ts';
 import { identityPrefixFor } from '../api/derive-identity-spine.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    ACCEPT_PII,
+    acceptBodyOf,
+    acceptBodyWith,
+    landMemberPii,
+    landMembership,
+} from './membership-fixtures.ts';
 import {
     apiRequest,
     invitationLatched,
@@ -36,6 +44,7 @@ import {
 import {
     attemptFor,
     formWriteMessagePair,
+    membershipProfilePathOf,
     PII_DOCUMENT_NAME,
     runWrite,
 } from '../api/message-pair.ts';
@@ -104,6 +113,20 @@ async function seedWorld(): Promise<MemoryDbAdapter> {
     await seedSeat(db, WAYNE, TONY, 'admin', AT);
     await seedSeat(db, STARK, PEPPER, 'admin', AT);
     await seedSeat(db, WAYNE, MARCUS, 'member', AT);
+    for (const organization of [STARK, WAYNE]) {
+        await landMemberPii(db, organization, TONY, {
+            name: 'Tony Stark',
+            email: 'tony@stark.com',
+            phone: '',
+            bio: '',
+        });
+    }
+    await landMemberPii(db, STARK, PEPPER, {
+        name: 'Pepper Potts',
+        email: PEPPER_EMAIL,
+        phone: '',
+        bio: '',
+    });
     return db;
 }
 
@@ -153,7 +176,9 @@ async function transition(
             method: 'PUT',
             path,
             token,
-            body: { state, at: ANSWERED_AT },
+            body: state === 'accepted'
+                ? acceptBodyOf(ANSWERED_AT)
+                : { state, at: ANSWERED_AT },
         }),
     ));
     assertStrictEquals(res.status, 200);
@@ -193,12 +218,14 @@ async function starkHead(db: MemoryDbAdapter): Promise<VisiblePair> {
     return head;
 }
 
+// The member PII head of `identity`'s Stark seat.
 async function piiHead(
     db: MemoryDbAdapter,
     identity: string,
 ): Promise<VisiblePair> {
     const head = await db.messagePairs.getHeadPair(
-        identityPrefixFor(identity), PII_DOCUMENT_NAME,
+        membershipProfilePathOf(membershipNameOf(STARK, identity)),
+        PII_DOCUMENT_NAME,
     );
     assert(head);
     return head;
@@ -556,8 +583,10 @@ Deno.test('a deleted organization head answers 410', async () => {
     );
 });
 
-function piiPath(identity: string): string {
-    return '/identities/' + identity + '/pii';
+// The organization's door to `identity`'s Stark member PII.
+function memberPiiPath(identity: string): string {
+    return organizationNest(STARK, membershipNameOf(STARK, identity))
+        + '/' + PII_DOCUMENT_NAME;
 }
 
 async function assertInviterNamed(
@@ -602,17 +631,18 @@ Deno.test('a bio edit keeps the body and moves the tag', async () => {
     );
     assertStrictEquals(before.status, 200);
     const beforeBody = await before.json();
-    // The bio, not the address: a PII PUT refuses a changed
-    // address with 409.
     const edited = await handleRequest(db, apiRequest({
         method: 'PUT',
-        path: piiPath(PEPPER),
+        path: memberPiiPath(PEPPER),
         token: await pepperToken(),
         body: {
             name: 'Pepper Potts',
             email: PEPPER_EMAIL,
             phone: '',
             bio: 'edited',
+        },
+        headers: {
+            'If-Match': '"' + (await piiHead(db, PEPPER)).id + '"',
         },
     }));
     assertStrictEquals(edited.status, 200);
@@ -643,15 +673,13 @@ Deno.test('an inviter\'s removed details answer 410', async () => {
         db, STARK, await pepperToken(), DAVE_EMAIL,
     );
     const erased = await handleRequest(db, apiRequest({
-        method: 'DELETE', path: piiPath(PEPPER),
+        method: 'DELETE', path: memberPiiPath(PEPPER),
         token: await pepperToken(),
     }));
     assertStrictEquals(erased.status, 204);
-    const res = await nameRead(
+    await assertInviterGone(await nameRead(
         db, await daveToken(), DAVE, name, 'inviter',
-    );
-    assertStrictEquals(res.status, 410);
-    assertStringIncludes(await res.text(), 'Gone: inviter/' + name);
+    ), name);
     const organization = await nameRead(
         db, await daveToken(), DAVE, name, 'organization',
     );
@@ -666,11 +694,9 @@ Deno.test('an inviter with no details answers 404', async () => {
     const name = await invite(
         db, STARK, await starkAdminToken(happy), DAVE_EMAIL,
     );
-    const res = await nameRead(
+    await assertInviterMissing(await nameRead(
         db, await daveToken(), DAVE, name, 'inviter',
-    );
-    assertStrictEquals(res.status, 404);
-    assertStringIncludes(await res.text(), 'Not found: inviter/' + name);
+    ), name);
 });
 
 async function rewriteSeat(
@@ -711,22 +737,192 @@ Deno.test('a demoted or removed inviter is still named', async () => {
     ), PEPPER, 'Pepper Potts');
 });
 
-Deno.test('an inviter\'s empty name is served as stored', async () => {
+async function assertInviterMissing(
+    res: Response,
+    name: string,
+): Promise<void> {
+    assertStrictEquals(res.status, 404);
+    assertEquals(await res.json(), { error: 'Not found: inviter/' + name });
+}
+
+// G3: an inviter is named only while their seat in the
+// inviting organization is accepted or removed. Each state a
+// re-invitation leaves Pepper's seat in, short of her accept,
+// leaves her unnamed, whatever its document holds.
+Deno.test('a removed inviter invited again is named once they accept',
+async () => {
     const db = await seedWorld();
-    const nameless = generateIdentifier();
-    await seedPersonIdentity(db, nameless, {
-        name: '',
-        email: 'nameless@stark.com',
-        phone: '',
+    const name = await invite(
+        db, STARK, await pepperToken(), DAVE_EMAIL,
+    );
+    const read = async () => nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    );
+    await rewriteSeat(db, PEPPER, {
+        state: 'removed', at: ANSWERED_AT,
+    });
+    const tony = await organizationToken(TONY, STARK);
+    const pepper = await reachableToken(PEPPER, []);
+    const seat = await invite(db, STARK, tony, PEPPER_EMAIL);
+    assertStrictEquals(seat, membershipNameOf(STARK, PEPPER));
+    await assertInviterMissing(await read(), name);
+    await transition(db, identityNest(PEPPER, seat), pepper, 'declined');
+    await assertInviterMissing(await read(), name);
+    await invite(db, STARK, tony, PEPPER_EMAIL);
+    await transition(db, organizationNest(STARK, seat), tony, 'revoked');
+    await assertInviterMissing(await read(), name);
+    const erased = await handleRequest(db, apiRequest({
+        method: 'DELETE',
+        path: identityNest(PEPPER, seat) + '/' + PII_DOCUMENT_NAME,
+        token: pepper,
+    }));
+    assertStrictEquals(erased.status, 204);
+    await assertInviterMissing(await read(), name);
+    await invite(db, STARK, tony, PEPPER_EMAIL);
+    const accepted = await handleRequest(db, await invitationLatched(
+        db, apiRequest({
+            method: 'PUT',
+            path: identityNest(PEPPER, seat),
+            token: pepper,
+            body: acceptBodyWith(ANSWERED_AT, {
+                name: 'Virginia Potts',
+                email: PEPPER_EMAIL,
+                phone: '',
+                bio: '',
+            }),
+        }),
+    ));
+    assertStrictEquals(accepted.status, 200);
+    await accepted.body?.cancel();
+    await assertInviterNamed(await read(), PEPPER, 'Virginia Potts');
+});
+
+// H1: a removed seat whose document is the pending-era one an
+// invitation writes serves the invitee no name, empty or not.
+Deno.test('an inviter whose removed seat holds the pending-era'
++ ' document answers 404', async () => {
+    const db = await seedWorld();
+    const name = await invite(
+        db, STARK, await pepperToken(), DAVE_EMAIL,
+    );
+    await landMembership(db, STARK, PEPPER, 'removed', 'admin', AT);
+    await landMemberPii(db, STARK, PEPPER, {
+        name: '', email: PEPPER_EMAIL, phone: '', bio: '',
+    });
+    await assertInviterMissing(await nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    ), name);
+});
+
+async function assertInviterGone(
+    res: Response,
+    name: string,
+): Promise<void> {
+    assertStrictEquals(res.status, 410);
+    assertEquals(await res.json(), { error: 'Gone: inviter/' + name });
+}
+
+// G3: a declined seat's own DELETE lands, and its removal
+// is no more the invitee's to learn of than its details.
+Deno.test('an inviter who declined and removed her details answers'
++ ' 404', async () => {
+    const db = await seedWorld();
+    const name = await invite(
+        db, STARK, await pepperToken(), DAVE_EMAIL,
+    );
+    await rewriteSeat(db, PEPPER, {
+        state: 'removed', at: ANSWERED_AT,
+    });
+    const pepper = await reachableToken(PEPPER, []);
+    const seat = await invite(
+        db, STARK, await organizationToken(TONY, STARK), PEPPER_EMAIL,
+    );
+    await transition(db, identityNest(PEPPER, seat), pepper, 'declined');
+    const erased = await handleRequest(db, apiRequest({
+        method: 'DELETE',
+        path: identityNest(PEPPER, seat) + '/' + PII_DOCUMENT_NAME,
+        token: pepper,
+    }));
+    assertStrictEquals(erased.status, 204);
+    await assertInviterMissing(await nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    ), name);
+});
+
+// G3: no door writes named details to a declined or revoked
+// seat; were one to, the read would still not name her.
+async function assertNamedDetailsUnserved(
+    state: 'declined' | 'revoked',
+): Promise<void> {
+    const db = await seedWorld();
+    const name = await invite(
+        db, STARK, await pepperToken(), DAVE_EMAIL,
+    );
+    await landMembership(db, STARK, PEPPER, state, 'admin', AT);
+    await landMemberPii(db, STARK, PEPPER, {
+        name: 'Virginia Potts', email: PEPPER_EMAIL, phone: '',
         bio: '',
     });
-    await seedSeat(db, STARK, nameless, 'admin', AT);
-    const name = await invite(
-        db, STARK, await starkAdminToken(nameless), DAVE_EMAIL,
-    );
-    await assertInviterNamed(await nameRead(
+    await assertInviterMissing(await nameRead(
         db, await daveToken(), DAVE, name, 'inviter',
-    ), nameless, '');
+    ), name);
+}
+
+Deno.test('an inviter whose declined seat holds named details'
++ ' answers 404', async () => {
+    await assertNamedDetailsUnserved('declined');
+});
+
+Deno.test('an inviter whose revoked seat holds named details'
++ ' answers 404', async () => {
+    await assertNamedDetailsUnserved('revoked');
+});
+
+// A bearer naming a Stark organization admin with no seat
+// behind it: the product mints none, but its invitation is
+// the door's own.
+Deno.test('an inviter with no seat there answers 404', async () => {
+    const db = await seedWorld();
+    const unseated = generateIdentifier();
+    const name = await invite(
+        db, STARK, await starkAdminToken(unseated), DAVE_EMAIL,
+    );
+    await assertInviterMissing(await nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    ), name);
+});
+
+Deno.test('an inviter whose removed seat has no details answers 404',
+async () => {
+    const db = await seedWorld();
+    const happy = generateIdentifier();
+    await seedSeat(db, STARK, happy, 'admin', AT);
+    const name = await invite(
+        db, STARK, await starkAdminToken(happy), DAVE_EMAIL,
+    );
+    await rewriteSeat(db, happy, { state: 'removed', at: ANSWERED_AT });
+    await assertInviterMissing(await nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    ), name);
+});
+
+Deno.test('an inviter whose removed seat\'s details were removed'
++ ' answers 410', async () => {
+    const db = await seedWorld();
+    const name = await invite(
+        db, STARK, await pepperToken(), DAVE_EMAIL,
+    );
+    await rewriteSeat(db, PEPPER, {
+        state: 'removed', at: ANSWERED_AT,
+    });
+    const erased = await handleRequest(db, apiRequest({
+        method: 'DELETE', path: memberPiiPath(PEPPER),
+        token: await organizationToken(TONY, STARK),
+    }));
+    assertStrictEquals(erased.status, 204);
+    await assertInviterGone(await nameRead(
+        db, await daveToken(), DAVE, name, 'inviter',
+    ), name);
 });
 
 // The identity an invitation minted: its name's second half.
@@ -752,8 +948,8 @@ async function seatAsAdmin(
     });
 }
 
-// An invitation to a new address stores the person's details
-// with no id of their own, and so does a first password.
+// An inviter an invitation minted is named by the member PII
+// their accept sent.
 Deno.test('an inviter minted by an invitation is named', async () => {
     const db = await seedWorld();
     const minted = await invite(
@@ -766,7 +962,7 @@ Deno.test('an inviter minted by an invitation is named', async () => {
     );
     await assertInviterNamed(await nameRead(
         db, await daveToken(), DAVE, name, 'inviter',
-    ), rhodey, '');
+    ), rhodey, ACCEPT_PII.name);
     const organization = await nameRead(
         db, await daveToken(), DAVE, name, 'organization',
     );
@@ -774,8 +970,10 @@ Deno.test('an inviter minted by an invitation is named', async () => {
     await organization.body?.cancel();
 });
 
-Deno.test('an inviter\'s name set with a first password is served',
-async () => {
+// 'James Rhodes' is his identity PII's, which the read never
+// serves.
+Deno.test('an inviter\'s first password leaves the name their accept'
++ ' sent', async () => {
     const db = await seedWorld();
     const door = mailHandler(alwaysSent);
     const invited = await door.handle(db, apiRequest({
@@ -812,12 +1010,19 @@ async () => {
     assertStrictEquals(redeemed.status, 200);
     await redeemed.body?.cancel();
     await seatAsAdmin(db, rhodey, minted);
+    const identityPii = await db.messagePairs.getHeadPair(
+        identityPrefixFor(rhodey), PII_DOCUMENT_NAME,
+    );
+    assert(identityPii);
+    assertStrictEquals(
+        bodyOf(identityPii.response)['name'], 'James Rhodes',
+    );
     const name = await invite(
         db, STARK, await starkAdminToken(rhodey), DAVE_EMAIL,
     );
     await assertInviterNamed(await nameRead(
         db, await daveToken(), DAVE, name, 'inviter',
-    ), rhodey, 'James Rhodes');
+    ), rhodey, ACCEPT_PII.name);
 });
 
 Deno.test('a resend by a second organization admin names the first',

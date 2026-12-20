@@ -8,12 +8,12 @@
     },
     {
       "name": ":id",
-      "value": "BhdhBLQPyktOCbdJzGsggg",
+      "value": "MNwbRSuoYKwmVvCyxZCdwA",
       "source": "get/organizations/id/ai-agents"
     },
     {
       "name": ":etag",
-      "value": "UYAxOUw9Ty5f7j31pG4zVg",
+      "value": "BOAVE07Gs02TgjmaZkMd5w",
       "source": "get/organizations/id/ai-agents/id/versions"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg/versions/UYAxOUw9Ty5f7j31pG4zVg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA/versions/BOAVE07Gs02TgjmaZkMd5w",
         "headers": [
           [
             "authorization",
@@ -46,7 +46,7 @@
           ],
           [
             "content-length",
-            "188"
+            "207"
           ],
           [
             "content-type",
@@ -54,11 +54,11 @@
           ],
           [
             "date",
-            "Wed, 01 Jan 2020 00:00:01 GMT"
+            "Wed, 01 Jan 2020 00:00:02 GMT"
           ],
           [
             "etag",
-            "\"UYAxOUw9Ty5f7j31pG4zVg\""
+            "\"BOAVE07Gs02TgjmaZkMd5w\""
           ],
           [
             "last-modified",
@@ -66,11 +66,11 @@
           ],
           [
             "operation-id",
-            "rhpP_8NAQJ-PBlV8bZEVTA"
+            "hGJKpSlXSMqf-A_Vsb-daQ"
           ],
           [
             "request-id",
-            "96Xf9Cf9SQzxnk1OOMfrTw"
+            "tH-9BDHoPsINMiD4nUpcMg"
           ],
           [
             "requester-identity-id",
@@ -78,16 +78,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.650000Z"
+            "2020-01-01T00:00:01.662000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"xAI heavy-compute model.\",\"id\":\"BhdhBLQPyktOCbdJzGsggg\",\"model\":\"HpWUIcbCpXjweboJAeQvpw\",\"name\":\"Grok 4.3\",\"skill_focus\":\"High-compute exploration of open-ended problems.\"}"
+          "text": "{\"description\":\"Anthropic mid-tier — fast and capable.\",\"id\":\"MNwbRSuoYKwmVvCyxZCdwA\",\"model\":\"SPZPLkuAEWHeIabekzLYbg\",\"name\":\"Claude Sonnet 4.6\",\"skill_focus\":\"Fast drafting and everyday task execution.\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg/versions/UYAxOUw9Ty5f7j31pG4zVg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA/versions/BOAVE07Gs02TgjmaZkMd5w\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

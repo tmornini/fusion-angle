@@ -269,25 +269,53 @@ function headerFieldsWithOperationId(
 // former: the route splitter, then the canonical
 // organization prefix, then the named overrides — a
 // create-shaped collection POST names its created entity
-// (createdEntityName), and PII and the membership profile
-// each name their singleton. Theirs are the two routes
-// whose literal last segment is a document name, not an
-// operation (spec 2026-09-15 exact-read folds § 3). PII:
-// `path = /identities/<id>/`, `name = pii`, the same
-// pathname as its URL. The profile: `path =
+// (createdEntityName), and PII, the membership profile, and
+// the member PII each name their singleton. Theirs are the
+// three routes whose literal last segment is a document
+// name, not an operation (spec 2026-09-15 exact-read folds
+// § 3). PII: `path = /identities/<id>/`, `name = pii`, the
+// same pathname as its URL. The profile: `path =
 // /invitations/<membership-name>/`, `name = profile`,
 // beside its membership and under no organization prefix,
-// so its URL's `organizations/<id>/` is no part of it.
+// so its URL's `organizations/<id>/` is no part of it. The
+// member PII: `path = /invitations/<membership-name>/`,
+// `name = pii`, beside the profile and under no
+// organization prefix either.
 // pathAndNameOf keeps its literal-tail rule — widening it
 // would rename every operation (transition, rotation,
 // acceptance).
-const PII_ROUTE_PATTERN = 'identities/:id/pii';
+export const PII_ROUTE_PATTERN = 'identities/:id/pii';
 export const PII_DOCUMENT_NAME = 'pii';
 export const PROFILE_ROUTE_PATTERN =
     'organizations/:id/invitations/:membership-id/profile';
 export const PROFILE_DOCUMENT_NAME = 'profile';
-// Where the membership name sits in the profile's path.
-const PROFILE_MEMBERSHIP_SEGMENT = 3;
+export const ORGANIZATION_MEMBER_PII_ROUTE_PATTERN =
+    'organizations/:id/invitations/:membership-id/pii';
+export const IDENTITY_MEMBER_PII_ROUTE_PATTERN =
+    'identities/:id/invitations/:membership-id/pii';
+// Both doors to a seat's member PII, one document.
+export const MEMBER_PII_ROUTE_PATTERNS: ReadonlySet<string> =
+    new Set([
+        ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+        IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    ]);
+// Where the membership name sits in the path of a seat's own
+// document: the profile's and the member PII's.
+const SEAT_DOCUMENT_MEMBERSHIP_SEGMENT = 3;
+
+// The name a seat's own document is stored under, by its
+// route, or undefined for every other route.
+function seatDocumentNameOf(
+    routePattern: string,
+): string | undefined {
+    if (routePattern === PROFILE_ROUTE_PATTERN) {
+        return PROFILE_DOCUMENT_NAME;
+    }
+    if (MEMBER_PII_ROUTE_PATTERNS.has(routePattern)) {
+        return PII_DOCUMENT_NAME;
+    }
+    return undefined;
+}
 
 export function membershipProfilePathOf(
     membershipName: string,
@@ -314,17 +342,21 @@ export function storedPathAndNameOf(input: {
             name: PII_DOCUMENT_NAME,
         };
     }
-    if (input.routePattern === PROFILE_ROUTE_PATTERN) {
-        const membershipName =
-            input.pathSegments[PROFILE_MEMBERSHIP_SEGMENT];
+    const seatDocumentName = seatDocumentNameOf(
+        input.routePattern,
+    );
+    if (seatDocumentName !== undefined) {
+        const membershipName = input.pathSegments[
+            SEAT_DOCUMENT_MEMBERSHIP_SEGMENT
+        ];
         if (membershipName === undefined) {
             throw new Error(
-                'a profile path names no membership',
+                'a seat document\'s path names no membership',
             );
         }
         return {
             path: membershipProfilePathOf(membershipName),
-            name: PROFILE_DOCUMENT_NAME,
+            name: seatDocumentName,
         };
     }
     const pathAndName = pathAndNameOf(
@@ -523,6 +555,18 @@ export async function documentHeadAt(
     readonly method: string;
 } | null> {
     return db.messagePairs.getHead(path, name);
+}
+
+// A DELETE of a document already removed: 204, no body,
+// nothing appended. The gate's table answers it from a
+// tombstone head it reads, and a statement whose answering
+// row is a matched DELETE answers it from the head it meets,
+// so the two are one answer.
+export function alreadyRemovedAnswer(operationId: string): Response {
+    return new Response(null, {
+        status: HTTP_NO_CONTENT,
+        headers: { [RESPONSE_HEADERS.operationId]: operationId },
+    });
 }
 
 // The wire rendering of a stored envelope stamp: IMF-fixdate
@@ -1654,6 +1698,23 @@ function answerOf(
         if (row.headResponse === null) {
             throw new Error('matched row has no head');
         }
+        // A matched DELETE met a document already removed.
+        // The row matches a head whose response body is
+        // empty, as its own is. Every such head is a
+        // tombstone: no route stores a live document
+        // with no response body, and one that did would
+        // be answered here while its document stood.
+        if (row.method === 'DELETE') {
+            return {
+                response: alreadyRemovedAnswer(
+                    rows[index]!.operationId,
+                ),
+                outcome,
+                answeredId: row.headId,
+                bells: [],
+                rows: stated,
+            };
+        }
         return {
             response: responseOfWire(servedResponse(
                 latin1(row.headResponse),
@@ -1924,6 +1985,8 @@ export const MESSAGE_PAIR_WIRED_ROUTE_PATTERNS: Set<string> = new Set([
     'identities/:id',
     'identities/:id/pii',
     PROFILE_ROUTE_PATTERN,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
     'identities/:id/credentials/:cid',
     'identities/:id/registration',
     'identities/:id/default-organization',

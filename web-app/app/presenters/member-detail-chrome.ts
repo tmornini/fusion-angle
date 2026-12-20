@@ -47,11 +47,17 @@ function buildRemoveAffordance(
     if (!removal.removable) {
         return html``;
     }
-    const consequence = removal.isSelf
-        ? 'You lose access to this organization at your'
-            + ' next token refresh.'
-        : 'Their access to this organization ends at'
-            + ' their next token refresh.';
+    const { title, consequence } = removal.isSelf
+        ? {
+            title: html`Remove yourself?`,
+            consequence: 'You lose access to this organization at'
+                + ' your next token refresh.',
+        }
+        : {
+            title: html`Remove this member?`,
+            consequence: 'Their access to this organization ends at'
+                + ' their next token refresh.',
+        };
     return html`
         <button
             class="${
@@ -69,7 +75,7 @@ function buildRemoveAffordance(
             <div class="dialog-header">
                 <h3 id="confirm-remove-title"
                     class="dialog-title">
-                    Remove this member?</h3>
+                    ${title}</h3>
             </div>
             <p id="confirm-remove-message"
                 class="text-sm text-muted">
@@ -83,6 +89,68 @@ function buildRemoveAffordance(
                 <button class="btn btn-destructive"
                     data-member-action="confirm-remove">
                     Remove
+                </button>
+            </div>
+        </dialog>`;
+}
+
+// Remove details and its confirm, Remove's shape: the
+// seat's member PII goes, and the seat and the person's
+// identity stay. Offered to an organization admin on a
+// member whose member PII stands, the last admin seat
+// among them; the dialog speaks to the viewer on their own
+// seat.
+export function buildRemoveDetailsAffordance(
+    offered: boolean,
+    isSelf: boolean,
+): SafeHtml {
+    if (!offered) {
+        return html``;
+    }
+    const { title, consequence } = isSelf
+        ? {
+            title: html`Remove your details?`,
+            consequence: 'Your name, email, phone, and bio are'
+                + ' removed from this organization. Your'
+                + ' membership and your own account stay.',
+        }
+        : {
+            title: html`Remove this member's details?`,
+            consequence: 'Their name, email, phone, and bio are'
+                + ' removed from this organization. Their'
+                + ' membership and their own account stay.',
+        };
+    return html`
+        <button
+            class="${
+                'btn btn-destructive gap-2'
+            }"
+            id="member-remove-details-btn"
+            data-dialog-open="confirm-remove-details">
+            ${iconTrash(ICON_SIZE.base, '')} Remove details
+        </button>
+        <dialog id="confirm-remove-details-dialog"
+            class="dialog dialog-narrow"
+            role="alertdialog"
+            aria-labelledby="confirm-remove-details-title"
+            aria-describedby="confirm-remove-details-message">
+            <div class="dialog-header">
+                <h3 id="confirm-remove-details-title"
+                    class="dialog-title">
+                    ${title}</h3>
+            </div>
+            <p id="confirm-remove-details-message"
+                class="text-sm text-muted">
+                ${consequence}
+            </p>
+            <div class="dialog-footer">
+                <button class="btn btn-outline"
+                    data-dialog-cancel="confirm-remove-details">
+                    Cancel
+                </button>
+                <button class="btn btn-destructive"
+                    data-member-action="confirm-remove-details">
+                    Remove details
                 </button>
             </div>
         </dialog>`;

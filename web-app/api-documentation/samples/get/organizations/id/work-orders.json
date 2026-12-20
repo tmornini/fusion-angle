@@ -40,7 +40,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=dae6786a-eb2c-40a2-adf6-ee4e74c05096"
+            "multipart/mixed; boundary=1fc6087e-3aba-49bf-ad77-3995efcb55c3"
           ],
           [
             "date",
@@ -48,12 +48,12 @@
           ],
           [
             "request-id",
-            "2XfXGi-UqXGZ4qYmg0NCpA"
+            "g0mzeAIJ5yFBBSLYhEnHiQ"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "dae6786a-eb2c-40a2-adf6-ee4e74c05096",
+          "boundary": "1fc6087e-3aba-49bf-ad77-3995efcb55c3",
           "parts": [
             {
               "status": 200,
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"ntKF29VsEluxNZDHYtHo5Q\""
+                  "\"W5QLYftOn2O7EE3CVlISaw\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "lkfMxKmQ6suWdgCmH72Osg"
+                  "kB-3EfKw6bqpZwESs0J_4A"
                 ],
                 [
                   "request-id",
-                  "2XfXGi-UqXGZ4qYmg0NCpA"
+                  "g0mzeAIJ5yFBBSLYhEnHiQ"
                 ],
                 [
                   "requester-identity-id",
@@ -92,7 +92,7 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"BPjb3MkUvtiaAsBes9f-jA\""
+                  "\"Cgq7Rhdnsdj-Wix-p-gPWw\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "DHyYAwC6Jo9TULRUjL51CQ"
+                  "QMrxGByJghZMc4Sz-lpQgA"
                 ],
                 [
                   "request-id",
-                  "2XfXGi-UqXGZ4qYmg0NCpA"
+                  "g0mzeAIJ5yFBBSLYhEnHiQ"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.651000Z"
+                  "2020-01-01T00:00:01.663000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"claim\":{\"at\":\"2019-10-25T08:33:46.000000Z\",\"expires_at\":\"2019-10-25T16:33:46.000000Z\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\"},\"events\":[{\"at\":\"2019-10-25T11:39:22.000000Z\",\"field_values\":[],\"id\":\"7nkIHk_AR0RCsGvmNbup7A\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"state\":\"LytKSQluQvgtOQMhybpCTw\"}],\"flow_graph\":{\"edges\":[{\"fromNodeId\":\"LULEVQHnhsbbJgXQzelYUg\",\"id\":\"KgGvBCeCPzmpntgQaegnOw\",\"name\":\"start\",\"toNodeId\":\"LagDAIHptwHSdzatVfndXQ\"},{\"fromNodeId\":\"LagDAIHptwHSdzatVfndXQ\",\"id\":\"KhsWtmlqxPuZtujWmKbQJQ\",\"name\":\"qualify\",\"toNodeId\":\"LkkPVSPgROtWXDFHociakw\"},{\"fromNodeId\":\"LagDAIHptwHSdzatVfndXQ\",\"id\":\"KrwXzSpsTTRmpBaKFsMyQQ\",\"name\":\"disqualify\",\"toNodeId\":\"LytKSQluQvgtOQMhybpCTw\"},{\"fromNodeId\":\"LkkPVSPgROtWXDFHociakw\",\"id\":\"KwaDgfDDjJVBijMZmsbMgg\",\"name\":\"promising\",\"toNodeId\":\"LsvHYspKZtOQKIatSBNdSA\"},{\"fromNodeId\":\"LsvHYspKZtOQKIatSBNdSA\",\"id\":\"LDlikeVTvFowleEnoVzWyw\",\"name\":\"go\",\"toNodeId\":\"LyVIxfOCfbeensszUYVBbg\"},{\"fromNodeId\":\"LsvHYspKZtOQKIatSBNdSA\",\"id\":\"LEBeFlHkwUOjPTNqtodlrg\",\"name\":\"needs info\",\"toNodeId\":\"LkkPVSPgROtWXDFHociakw\"},{\"fromNodeId\":\"LyVIxfOCfbeensszUYVBbg\",\"id\":\"LFXIHSHIURSmeBOWJZeuNQ\",\"name\":\"submit\",\"toNodeId\":\"LyniommwflehGKEnawZDnQ\"},{\"fromNodeId\":\"LyniommwflehGKEnawZDnQ\",\"id\":\"LGtgdtlSPfnJGhVXmcJvEA\",\"name\":\"won\",\"toNodeId\":\"LytKSQluQvgtOQMhybpCTw\"},{\"fromNodeId\":\"LyniommwflehGKEnawZDnQ\",\"id\":\"LUChiVyQrBtmmDQYTFjBog\",\"name\":\"revise terms\",\"toNodeId\":\"LyVIxfOCfbeensszUYVBbg\"}],\"lockTimeout\":28800,\"name\":\"Lead-to-Close\",\"nodes\":[{\"attributes\":[],\"id\":\"LULEVQHnhsbbJgXQzelYUg\",\"isArchive\":false,\"isCreate\":true,\"memberIds\":[],\"name\":\"Create\",\"positionX\":40,\"positionY\":30,\"taskInstructions\":\"\"},{\"agentIds\":[\"MNwbRSuoYKwmVvCyxZCdwA\"],\"attributes\":[],\"id\":\"LagDAIHptwHSdzatVfndXQ\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"RPzLGrWcstxLaHoBcViPLQ\"],\"name\":\"Inbound Triage\",\"positionX\":220,\"positionY\":100,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LkkPVSPgROtWXDFHociakw\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\",\"SsVAZghfSzMZRZmxNKIizw\"],\"name\":\"Discovery Call\",\"positionX\":400,\"positionY\":180,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LsvHYspKZtOQKIatSBNdSA\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\",\"SsVAZghfSzMZRZmxNKIizw\"],\"name\":\"Qualification\",\"positionX\":580,\"positionY\":260,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LyVIxfOCfbeensszUYVBbg\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"zyGBRshxOnKHUfcyFRqowg\",\"MQFcPtrZPIGjMCRAXtZUnA\"],\"name\":\"Proposal Drafting\",\"positionX\":760,\"positionY\":340,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LyniommwflehGKEnawZDnQ\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\"],\"name\":\"Negotiation\",\"positionX\":940,\"positionY\":420,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LytKSQluQvgtOQMhybpCTw\",\"isArchive\":true,\"isCreate\":false,\"memberIds\":[],\"name\":\"Archive\",\"positionX\":1120,\"positionY\":500,\"taskInstructions\":\"\"}]},\"id\":\"hw8jewl_NJtYCZOmXflUZQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":12,\"state\":\"LytKSQluQvgtOQMhybpCTw\",\"transition\":{\"at\":\"2019-10-25T11:39:22.000000Z\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\"}}"
+                "text": "{\"claim\":{\"at\":\"2019-10-28T02:12:39.000000Z\",\"expires_at\":\"2019-10-28T10:12:39.000000Z\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\"},\"events\":[{\"at\":\"2019-10-28T08:35:17.000000Z\",\"field_values\":[],\"id\":\"r-m3lQNs_1X5gQrMTKTIBw\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"state\":\"LytKSQluQvgtOQMhybpCTw\"}],\"flow_graph\":{\"edges\":[{\"fromNodeId\":\"LULEVQHnhsbbJgXQzelYUg\",\"id\":\"KgGvBCeCPzmpntgQaegnOw\",\"name\":\"start\",\"toNodeId\":\"LagDAIHptwHSdzatVfndXQ\"},{\"fromNodeId\":\"LagDAIHptwHSdzatVfndXQ\",\"id\":\"KhsWtmlqxPuZtujWmKbQJQ\",\"name\":\"qualify\",\"toNodeId\":\"LkkPVSPgROtWXDFHociakw\"},{\"fromNodeId\":\"LagDAIHptwHSdzatVfndXQ\",\"id\":\"KrwXzSpsTTRmpBaKFsMyQQ\",\"name\":\"disqualify\",\"toNodeId\":\"LytKSQluQvgtOQMhybpCTw\"},{\"fromNodeId\":\"LkkPVSPgROtWXDFHociakw\",\"id\":\"KwaDgfDDjJVBijMZmsbMgg\",\"name\":\"promising\",\"toNodeId\":\"LsvHYspKZtOQKIatSBNdSA\"},{\"fromNodeId\":\"LsvHYspKZtOQKIatSBNdSA\",\"id\":\"LDlikeVTvFowleEnoVzWyw\",\"name\":\"go\",\"toNodeId\":\"LyVIxfOCfbeensszUYVBbg\"},{\"fromNodeId\":\"LsvHYspKZtOQKIatSBNdSA\",\"id\":\"LEBeFlHkwUOjPTNqtodlrg\",\"name\":\"needs info\",\"toNodeId\":\"LkkPVSPgROtWXDFHociakw\"},{\"fromNodeId\":\"LyVIxfOCfbeensszUYVBbg\",\"id\":\"LFXIHSHIURSmeBOWJZeuNQ\",\"name\":\"submit\",\"toNodeId\":\"LyniommwflehGKEnawZDnQ\"},{\"fromNodeId\":\"LyniommwflehGKEnawZDnQ\",\"id\":\"LGtgdtlSPfnJGhVXmcJvEA\",\"name\":\"won\",\"toNodeId\":\"LytKSQluQvgtOQMhybpCTw\"},{\"fromNodeId\":\"LyniommwflehGKEnawZDnQ\",\"id\":\"LUChiVyQrBtmmDQYTFjBog\",\"name\":\"revise terms\",\"toNodeId\":\"LyVIxfOCfbeensszUYVBbg\"}],\"lockTimeout\":28800,\"name\":\"Lead-to-Close\",\"nodes\":[{\"attributes\":[],\"id\":\"LULEVQHnhsbbJgXQzelYUg\",\"isArchive\":false,\"isCreate\":true,\"memberIds\":[],\"name\":\"Create\",\"positionX\":40,\"positionY\":30,\"taskInstructions\":\"\"},{\"agentIds\":[\"MNwbRSuoYKwmVvCyxZCdwA\"],\"attributes\":[],\"id\":\"LagDAIHptwHSdzatVfndXQ\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"RPzLGrWcstxLaHoBcViPLQ\"],\"name\":\"Inbound Triage\",\"positionX\":220,\"positionY\":100,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LkkPVSPgROtWXDFHociakw\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\",\"SsVAZghfSzMZRZmxNKIizw\"],\"name\":\"Discovery Call\",\"positionX\":400,\"positionY\":180,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LsvHYspKZtOQKIatSBNdSA\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\",\"SsVAZghfSzMZRZmxNKIizw\"],\"name\":\"Qualification\",\"positionX\":580,\"positionY\":260,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LyVIxfOCfbeensszUYVBbg\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"zyGBRshxOnKHUfcyFRqowg\",\"MQFcPtrZPIGjMCRAXtZUnA\"],\"name\":\"Proposal Drafting\",\"positionX\":760,\"positionY\":340,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LyniommwflehGKEnawZDnQ\",\"isArchive\":false,\"isCreate\":false,\"memberIds\":[\"MQFcPtrZPIGjMCRAXtZUnA\"],\"name\":\"Negotiation\",\"positionX\":940,\"positionY\":420,\"taskInstructions\":\"\"},{\"attributes\":[],\"id\":\"LytKSQluQvgtOQMhybpCTw\",\"isArchive\":true,\"isCreate\":false,\"memberIds\":[],\"name\":\"Archive\",\"positionX\":1120,\"positionY\":500,\"taskInstructions\":\"\"}]},\"id\":\"9wyUSJ3SLIPMNm6XUsrhPg\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"position\":21,\"state\":\"LytKSQluQvgtOQMhybpCTw\",\"transition\":{\"at\":\"2019-10-28T08:35:17.000000Z\",\"member_id\":\"RPzLGrWcstxLaHoBcViPLQ\"}}"
               }
             }
           ],

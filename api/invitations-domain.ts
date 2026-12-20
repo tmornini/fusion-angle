@@ -16,9 +16,9 @@ import {
     nowUtc,
     type Id,
     type IdentityKind,
-    type IdentityPiiEntity,
     type InvitationDelivery,
     type InvitationState,
+    type MemberPiiBody,
     type MembershipEntity,
     type MembershipProfileEntity,
 } from '../shared/types.ts';
@@ -28,7 +28,7 @@ import {
     type MembershipCreate,
     SERVICE_ADMIN_REFUSAL,
     SYSTEM_SEAT_REFUSAL,
-    validateIdentityPiiEntity,
+    validateMemberPiiEntity,
     validateMembershipCreateBody,
     validateMembershipProfileEntity,
     validateEnumField,
@@ -52,8 +52,10 @@ import {
     staleIfMatchRefusal,
 } from './message-pair.ts';
 import { membershipEventFor } from './write-events.ts';
-import type { NotificationEvent } from
-    '../shared/notifications.ts';
+import {
+    EVENT_FOR_NOBODY,
+    type NotificationEvent,
+} from '../shared/notifications.ts';
 import {
     fullAsk,
     NO_MAIL,
@@ -92,16 +94,15 @@ import type {
 } from './message-pair.ts';
 import { bodyOf } from './derive-documents.ts';
 import {
+    addressHolderOf,
+    type AddressHolder,
+} from './address-holder.ts';
+import {
     currentPasswordCredential,
     deriveCredentialHeadsFor,
     deriveIdentityKind,
     deriveIdentityKindsOf,
-    deriveIdentityPiiOf,
-    deriveIdentityPiiRows,
-    holderOf,
-    identityPiiFromHistories,
-    identityPiiHistories,
-    identityPrefixFor,
+    latestPasswordCredential,
     type CredentialHead,
 } from './derive-identity-spine.ts';
 import { param, withoutId } from './document-family.ts';
@@ -115,6 +116,7 @@ import {
 } from './head-reads.ts';
 import {
     MEMBERSHIP_VIEW_STATES,
+    memberPiiServes,
     memberSeesState,
     type ViewQuery,
 } from './membership-gate.ts';
@@ -380,6 +382,7 @@ async function landMembership(
     stateName: string,
     parentState: Record<string, unknown>,
     condition: SiblingCondition,
+    later: readonly StateSibling[],
     answer: StateAnswerKind,
     event: NotificationEvent,
 ): Promise<WriteAnswer> {
@@ -397,7 +400,7 @@ async function landMembership(
     return runStateWrite(db, {
         kind: 'siblings',
         received: receivedPair,
-        siblings: [parent],
+        siblings: [parent, ...later],
         reader: { sees: 'whole' },
         answer,
     });
@@ -448,7 +451,7 @@ function miss(name: string): never {
     throw new EntityNotFoundError('invitations', name);
 }
 
-async function visibleHead(
+export async function visibleHead(
     db: DbAdapter,
     name: string,
     roles: readonly string[],
@@ -561,7 +564,17 @@ export async function getInvitationOrganizationOnIdentityNest(
 // GET /identities/:id/invitations/:membership-id/inviter
 // The inviter is the pending head's writer, the original
 // sender: a resend lands a delivery event and leaves that
-// head as it stands.
+// head as it stands. G3: an inviter is named only while
+// their seat in the inviting organization is accepted or
+// removed, by that seat's member PII as a reader who is not
+// an organization admin is served it. An inviter whose seat
+// there is pending, declined, or revoked, or who holds none,
+// is the 404 an inviter with no details is, and the seat's
+// document is not read. The seat and the document are two
+// statements, each seeing what is committed when it runs: a
+// re-invitation that lands between them replaces the
+// document with its pending-era one, which memberPiiServes
+// refuses, so the answer is that 404.
 export async function getInvitationInviterOnIdentityNest(
     db: DbAdapter,
     params: string[],
@@ -573,15 +586,28 @@ export async function getInvitationInviterOnIdentityNest(
 ): Promise<HeadSelection> {
     const name = membershipName(params);
     requireSelf(actor, param(params, 0), INVITEE_READ);
+    const { organizationId } = parsedName(name);
     const { inviterId, pii } = await db.readTransaction(async (view) => {
         const head = await standingInvitation(view, name, requestAt);
         const inviterId = head.requester_identity_id;
+        const inviterSeat = membershipNameOf(organizationId, inviterId);
+        const seat = await readHead(view, inviterSeat);
+        if (
+            seat === null
+            || !MEMBERSHIP_VIEW_STATES.includes(
+                membershipOfHead(seat).state,
+            )
+        ) {
+            return { inviterId, pii: null };
+        }
         const pii = await view.messagePairs.getHeadPair(
-            identityPrefixFor(inviterId), PII_DOCUMENT_NAME,
+            membershipProfilePathOf(inviterSeat), PII_DOCUMENT_NAME,
         );
         return { inviterId, pii };
     });
-    if (pii === null) throw new EntityNotFoundError('inviter', name);
+    if (pii === null || !memberPiiServes(pii, false)) {
+        throw new EntityNotFoundError('inviter', name);
+    }
     return {
         kind: 'document',
         head: pii,
@@ -599,24 +625,19 @@ export type ProfileJoin = 'joined' | 'omitted';
 
 // A membership read on the organization nest joins each
 // seat's identity kind, the one rule every roster reader
-// sorts members by, whether the identity's PII is held,
-// so a reader never asks for PII that is absent, and the
-// live PII address when the slot holds one. A seat of the
-// memberships view (accepted, removed) joins its person's
-// live name too. An invitation
-// (pending, declined, revoked) joins no name: a new address
-// has none, so a name on an invitation would tell the
-// organization admin that the address already had an
-// account (spec decision 7). A pending invitation joins its
+// sorts members by. A pending invitation joins its
 // latest delivery, when one landed, and a seat its profile,
-// when it has one. Every seat's identity has a document
-// (memberGeneses, the invitation, and postBootstrapIn write
-// both), so a seat without one is the store's bug, never
-// served bare.
+// when it has one. A seat joins `pii`, its member PII
+// whole, where that document is a live PUT the reader may
+// be served: H1 withholds an invitation's pending-era
+// document from every reader but an organization admin.
+// Every seat's identity has a document (memberGeneses, the
+// invitation, and postBootstrapIn write both), so a seat
+// without one is the store's bug, never served bare.
 function identityKindJoin(
     heads: readonly VisiblePair[],
     kinds: ReadonlyMap<Id, IdentityKind>,
-    pii: ReadonlyMap<Id, IdentityPiiEntity>,
+    memberPiis: ReadonlyMap<string, MemberPiiBody>,
     profiles: ReadonlyMap<
         string, Omit<MembershipProfileEntity, 'id'>
     >,
@@ -633,23 +654,12 @@ function identityKindJoin(
                         + membership.identity_id,
                 );
             }
-            const slot = pii.get(membership.identity_id);
             const extra: Record<string, unknown> = {
                 identity_kind: kind,
-                identity_pii: slot === undefined ? 'absent' : 'held',
             };
-            if (slot !== undefined) {
-                if (
-                    slot.name !== ''
-                    && MEMBERSHIP_VIEW_STATES.includes(
-                        membership.state,
-                    )
-                ) {
-                    extra.invitee_name = slot.name;
-                }
-                if (slot.email !== '') {
-                    extra.invitee_email = slot.email;
-                }
+            const memberPii = memberPiis.get(membership.id);
+            if (memberPii !== undefined) {
+                extra.pii = memberPii;
             }
             const profile = profiles.get(membership.id);
             if (profile !== undefined) {
@@ -675,18 +685,6 @@ function seatedIdentityKinds(
     heads: readonly VisiblePair[],
 ): Promise<ReadonlyMap<Id, IdentityKind>> {
     return deriveIdentityKindsOf(view, new Set(
-        heads.map((head) => membershipOfHead(head).identity_id),
-    ));
-}
-
-// The seats' PII histories, read in the caller's
-// transaction. Derive and validate run after that
-// transaction returns.
-function seatedIdentityPiiHistories(
-    view: DbAdapter,
-    heads: readonly VisiblePair[],
-) {
-    return identityPiiHistories(view, new Set(
         heads.map((head) => membershipOfHead(head).identity_id),
     ));
 }
@@ -733,6 +731,50 @@ function profilesOf(
         ));
     }
     return profiles;
+}
+
+// The seats' member PII heads, read in the caller's
+// transaction: one head read per seat at the document's
+// name, in every roster read.
+async function seatedMemberPiiHeads(
+    view: DbAdapter,
+    heads: readonly VisiblePair[],
+): Promise<[string, VisiblePair | null][]> {
+    const read: [string, VisiblePair | null][] = [];
+    for (const head of heads) {
+        read.push([
+            head.name,
+            await view.messagePairs.getHeadPair(
+                membershipProfilePathOf(head.name),
+                PII_DOCUMENT_NAME,
+            ),
+        ]);
+    }
+    return read;
+}
+
+// Judged, decoded, and validated after the transaction
+// returns. A seat never written a member PII, one whose
+// document was removed, and one whose document H1 withholds
+// from this reader have none.
+function memberPiisOf(
+    read: readonly (readonly [string, VisiblePair | null])[],
+    readerIsOrganizationAdmin: boolean,
+): ReadonlyMap<string, MemberPiiBody> {
+    const memberPiis = new Map<string, MemberPiiBody>();
+    for (const [name, head] of read) {
+        if (
+            head === null
+            || isDeletedHead(head, 'stateless')
+            || !memberPiiServes(head, readerIsOrganizationAdmin)
+        ) {
+            continue;
+        }
+        memberPiis.set(
+            name, validateMemberPiiEntity(bodyOf(head.response)),
+        );
+    }
+    return memberPiis;
 }
 
 // The delivery events of each pending invitation among the
@@ -794,23 +836,26 @@ export async function getOrganizationInvitations(
     params: string[],
     _actor: Id,
     _organization: Id | undefined,
-    _roles: readonly string[],
+    roles: readonly string[],
     query?: ViewQuery,
 ): Promise<HeadSelection> {
     return await selectOrganizationMemberships(
         db, param(params, 0), askedQuery(query), 'joined',
+        roles.includes('admin'),
     );
 }
 
 // The organization's memberships in the asked state, each
-// joined as the memberships GET serves it.
+// joined as the memberships GET serves it to a reader who
+// is, or is not, an organization admin.
 export async function selectOrganizationMemberships(
     db: DbAdapter,
     organization: Id,
     query: ViewQuery,
     profileJoin: ProfileJoin,
+    readerIsOrganizationAdmin: boolean,
 ): Promise<HeadSelection> {
-    const { heads, kinds, histories, profiles, events } =
+    const { heads, kinds, profiles, memberPiis, events } =
         await db.readTransaction(async (view) => {
             const heads = await organizationMembershipHeads(
                 view, organization, query,
@@ -818,12 +863,10 @@ export async function selectOrganizationMemberships(
             return {
                 heads,
                 kinds: await seatedIdentityKinds(view, heads),
-                histories: await seatedIdentityPiiHistories(
-                    view, heads,
-                ),
                 profiles: await seatedProfileHeads(
                     view, heads, profileJoin,
                 ),
+                memberPiis: await seatedMemberPiiHeads(view, heads),
                 events: await pendingDeliveryEvents(view, heads),
             };
         });
@@ -832,7 +875,7 @@ export async function selectOrganizationMemberships(
         reader: identityKindJoin(
             heads,
             kinds,
-            identityPiiFromHistories(histories),
+            memberPiisOf(memberPiis, readerIsOrganizationAdmin),
             profilesOf(profiles),
             latestDeliveriesOf(events),
         ),
@@ -848,7 +891,7 @@ export async function getInvitationOnOrganizationNest(
     roles: readonly string[],
 ): Promise<HeadSelection> {
     const name = membershipName(params);
-    const { head, kinds, histories, profiles, events } =
+    const { head, kinds, profiles, memberPiis, events } =
         await db.readTransaction(async (view) => {
             const head = await visibleHead(
                 view, name, roles, 'organization',
@@ -858,11 +901,11 @@ export async function getInvitationOnOrganizationNest(
                 kinds: await seatedIdentityKinds(
                     view, [head],
                 ),
-                histories: await seatedIdentityPiiHistories(
-                    view, [head],
-                ),
                 profiles: await seatedProfileHeads(
                     view, [head], 'joined',
+                ),
+                memberPiis: await seatedMemberPiiHeads(
+                    view, [head],
                 ),
                 events: await pendingDeliveryEvents(
                     view, [head],
@@ -876,7 +919,7 @@ export async function getInvitationOnOrganizationNest(
         reader: identityKindJoin(
             [head],
             kinds,
-            identityPiiFromHistories(histories),
+            memberPiisOf(memberPiis, roles.includes('admin')),
             profilesOf(profiles),
             latestDeliveriesOf(events),
         ),
@@ -1087,7 +1130,7 @@ export async function postSeedInvitation(
     const { email, at, expiresAt } = invitationFields(
         payload,
     );
-    const holder = holderOf(await deriveIdentityPiiRows(db), email);
+    const holder = await addressHolderOf(db, email);
     if (holder === undefined) {
         throw new Error(
             'a seeded invitation names a seeded identity',
@@ -1103,23 +1146,29 @@ export async function postSeedInvitation(
     if (judged.kind === 'refused') {
         throw new ApiError(judged.error, HTTP_CONFLICT);
     }
+    const memberPiiHead = await db.messagePairs.getHeadPair(
+        membershipProfilePathOf(name), PII_DOCUMENT_NAME,
+    );
     const answer = await runStateWrite(db, invitationWriteOf(
         await operationPair(
             'POST', actor, requestAt, operationId, received,
             payload, name, 'pending',
             membershipEventFor(organizationId, holder.id, actor),
         ),
-        organizationId, name, [judged.parent],
+        organizationId, name, [
+            judged.parent,
+            pendingEraMemberPiiSibling(name, email, memberPiiHead),
+        ],
     ));
     return answer.response;
 }
 
 // Whether the set-password page should ask for a name: the
-// person is new, or their PII holds none.
-function lacksName(holder: IdentityPiiEntity | undefined): boolean {
-    if (holder === undefined) return true;
-    const { name } = holder;
-    return name === '';
+// person is new, or holds the address by member PII alone. A
+// person who holds identity PII is asked none, whatever it
+// holds.
+function lacksName(holder: AddressHolder | undefined): boolean {
+    return holder === undefined || holder.source === 'member-pii';
 }
 
 // An invitation's attempts, as a token write's
@@ -1195,41 +1244,41 @@ function holdsLivePassword(
     return current !== null && current.entity.status === 'set';
 }
 
-// A person born at an address no identity holds: the person,
-// and a PII of that address, `name`, and the house's absence
-// markers. An invitation's person is nameless ('') and
-// replaces the name when they set a password; a sign-up's
-// gives one. `email` has passed an address gate: the
-// invitation's, or a verified sign-up link's.
-export function newPersonSiblings(
-    identityId: Id,
-    email: string,
+// A person born at an address no identity holds: the
+// identity alone, a handler genesis. Their identity PII is
+// their own first statement's, the first password's or
+// sign-up's.
+export function newPersonSiblings(identityId: Id): StateSibling[] {
+    return [{
+        method: 'PUT',
+        path: canonicalPath(undefined, '/identities/'),
+        name: identityId,
+        state: { id: identityId, kind: 'person' },
+        condition: { kind: 'genesis', declarer: 'handler' },
+    }];
+}
+
+// The seat's member PII as an invitation writes it: the typed
+// address and three empty keys, in order on whatever the
+// slot holds, a genesis where it holds no pair.
+function pendingEraMemberPiiSibling(
     name: string,
-): StateSibling[] {
-    const genesis: SiblingCondition = {
-        kind: 'genesis',
-        declarer: 'handler',
+    email: string,
+    head: VisiblePair | null,
+): StateSibling {
+    return {
+        method: 'PUT',
+        path: membershipProfilePathOf(name),
+        name: PII_DOCUMENT_NAME,
+        state: {
+            ...validateMemberPiiEntity({
+                name: '', email, phone: '', bio: '',
+            }),
+        },
+        condition: head === null
+            ? { kind: 'genesis', declarer: 'handler' }
+            : { kind: 'in-order', head: head.id },
     };
-    return [
-        {
-            method: 'PUT',
-            path: canonicalPath(undefined, '/identities/'),
-            name: identityId,
-            state: { id: identityId, kind: 'person' },
-            condition: genesis,
-        },
-        {
-            method: 'PUT',
-            path: identityPrefixFor(identityId),
-            name: PII_DOCUMENT_NAME,
-            state: {
-                ...validateIdentityPiiEntity({
-                    name, email, phone: '', bio: '',
-                }),
-            },
-            condition: genesis,
-        },
-    ];
 }
 
 // Lands `formed` in one transaction that first takes the
@@ -1247,7 +1296,7 @@ export function landHoldingAddress(
     return backed.backend.transaction('readwrite', async (tx) => {
         await tx.holdIdentityCreation();
         const view = backed.clientOn(tx);
-        const held = holderOf(await deriveIdentityPiiRows(view), email);
+        const held = await addressHolderOf(view, email);
         if (held?.id !== holder) return 'diverged';
         return landStateWrite(view, formed);
     });
@@ -1296,7 +1345,7 @@ async function deliverInvitation(
     mail: Mail,
     email: string,
     ticket: PasswordTicket | undefined,
-    nameBlank: boolean,
+    asksName: boolean,
     recorded: (outcome: MailOutcome['kind']) => StateWrite,
 ): Promise<WriteAnswer> {
     const outcome = await mail.sender.postMailMessage(
@@ -1305,7 +1354,7 @@ async function deliverInvitation(
                 email, signInLinkOf(mail.publicOrigin),
             )
             : invitationMessage(email, setPasswordLinkOf(
-                mail.publicOrigin, ticket.token, nameBlank,
+                mail.publicOrigin, ticket.token, asksName,
             )),
     );
     const delivered = await runStateWrite(
@@ -1347,8 +1396,11 @@ async function deliverInvitation(
 // address:
 //   the received pair, asked for by the organization admin;
 //   the pending membership, the parent the 201 answers;
-//   for a new address, the identity and its PII, each a
-//     handler genesis;
+//   the seat's member PII, pending-era: the typed address
+//     and three empty keys, in order on whatever its slot
+//     holds;
+//   for a new address, the identity, a handler genesis, and
+//     no identity PII;
 //   the ticket, where one rides, which expires with the
 //     invitation or fourteen days after the request,
 //     whichever is earlier (invitationTicketExpiry).
@@ -1393,10 +1445,8 @@ export async function postOrganizationInvitation(
         attempt < MAX_INVITATION_ATTEMPTS;
         attempt++
     ) {
-        const holder = holderOf(
-            await deriveIdentityPiiRows(db), email,
-        );
-        // An address no identity holds names a new one, read
+        const holder = await addressHolderOf(db, email);
+        // An address no one holds names a new identity, read
         // as any other: no membership and no credential.
         const identityId = holder === undefined
             ? generateIdentifier()
@@ -1411,6 +1461,9 @@ export async function postOrganizationInvitation(
         if (judged.kind === 'refused') {
             throw new ApiError(judged.error, HTTP_CONFLICT);
         }
+        const memberPiiHead = await db.messagePairs.getHeadPair(
+            membershipProfilePathOf(name), PII_DOCUMENT_NAME,
+        );
         const ticketRides = !holdsLivePassword(
             await deriveCredentialHeadsFor(db, identityId),
         );
@@ -1437,8 +1490,9 @@ export async function postOrganizationInvitation(
         const formed = await formStateWrite(invitationWriteOf(
             receivedPair, organizationId, name, [
                 judged.parent,
+                pendingEraMemberPiiSibling(name, email, memberPiiHead),
                 ...(holder === undefined
-                    ? newPersonSiblings(identityId, email, '')
+                    ? newPersonSiblings(identityId)
                     : []),
                 ...(ticket === undefined
                     ? []
@@ -1453,10 +1507,12 @@ export async function postOrganizationInvitation(
             backed, email, holder?.id, formed,
         );
         // A stale or refused statement met a membership head
-        // that moved since the read; its other rows are
-        // geneses at ids minted here. So it diverged too: the
-        // next attempt reads that head and is served it, or
-        // answers its transition's refusal.
+        // or a member PII head that moved since the read; its
+        // other rows are geneses at ids minted here. So it
+        // diverged too: the next attempt reads those heads
+        // and is served the membership's, answers its
+        // transition's refusal, or lands in order on the
+        // member PII's.
         if (
             answer === 'diverged'
             || answer.outcome === 'stale'
@@ -1483,7 +1539,6 @@ export async function postOrganizationInvitation(
 
 const RESEND_KEYS: readonly string[] = ['at'];
 const RESEND_CAP_REFUSAL = 'too many resends of that invitation';
-const RESEND_NO_ADDRESS = 'the invitee holds no address to send to';
 
 // The Resend body: its moment, and nothing else.
 function validateResendBody(body: Record<string, unknown>): void {
@@ -1506,22 +1561,65 @@ function latchHolds(
     return tags.includes(head.id);
 }
 
+// The address a pending seat's member PII holds: the `email`
+// of the pending-era document an invitation writes, a PUT
+// whose `name`, `phone`, and `bio` are '' and whose `email`
+// is not. An empty slot, a tombstone, a member's document,
+// and a stored body the gate refuses hold none, and each is
+// the store's fault, as storedTicketOf's is: an Error, so
+// the request is a 500. A ValidationError would answer 400
+// with its words on the wire. The Error names the seat and
+// repeats nothing the pair holds.
+function pendingEraAddressOf(
+    head: VisiblePair | null,
+    membership: string,
+): string {
+    if (head !== null && head.method === 'PUT') {
+        const body = bodyOf(head.response);
+        try {
+            const { name, email, phone, bio } =
+                validateMemberPiiEntity(body);
+            if (
+                name === '' && phone === '' && bio === ''
+                && email !== ''
+            ) {
+                return email;
+            }
+        } catch (fault) {
+            if (!(fault instanceof ValidationError)) throw fault;
+        }
+    }
+    throw new Error(
+        'a pending invitation holds no pending-era member PII: '
+            + membership,
+    );
+}
+
 // POST /organizations/:id/invitations/:membership-id/deliveries/
 // — Resend, { at }. An organization admin's.
 //
 // The tier and the body come first, before any read; the
 // gate has fenced the path and its membership name. Then
-// the invitation: none here is 404; one not pending, or
-// expired by the request's moment, is 409; an invitee whose
-// live PII holds no address (removed, or '') is 409, since
-// there is nowhere to send. An If-Match naming another head
+// the seat's member PII is read, and the invitation's head
+// after it, and the seat is judged on that later read (L1):
+// none here is 404; one not pending, or expired by the
+// request's moment, is 409. An If-Match naming another head
 // is 412; the 404 and the 409s answer first, as RFC 9110
 // §13.2.1 has a server ignore a precondition then.
 //
+// The address is the pending seat's member PII's, which a
+// pending seat always holds: a seat whose document is not
+// the pending-era one under the tag named is the store's
+// fault, an Error before anything is counted or sent. No
+// identity PII is read, so nothing answered tells whether
+// the invitee erased their details (K1).
+//
 // The invitee's credential heads are read next, on every
-// path, and decide the mail: no live password, a ticket that
-// expires with the invitation or fourteen days after the
-// Resend, whichever is earlier; one, the sign-in notice. Then
+// path, and choose the mail and the hint: no live password,
+// a ticket that expires with the invitation or fourteen days
+// after the Resend, whichever is earlier; one, the sign-in
+// notice. The link asks for a name where no password
+// credential was ever written. Then
 // the counters are asked once: the invitation's, then the
 // organization's day, or for a young one its own day and
 // the day all young ones share. Past the invitation's or
@@ -1531,11 +1629,13 @@ function latchHolds(
 //
 // A ticket lands alone, in a statement before the send, so
 // the link mailed is live; earlier tickets stand to their
-// own expiry. Then the send (deliverInvitation), then ONE
+// own expiry. Its mint rings nobody, as forgot password's
+// does, so no stream hears whether the invitee holds a live
+// password. Then the send (deliverInvitation), then ONE
 // statement: the received request and its delivery event,
-// the parent the 201 answers. Its Location is the event's
-// id, which resolves against the Resend's own target; no
-// GET serves that URL yet.
+// the parent the 201 answers, and the Resend's one ring. Its
+// Location is the event's id, which resolves against the
+// Resend's own target; no GET serves that URL.
 export async function postInvitationDelivery(
     db: DbAdapter,
     params: string[],
@@ -1558,6 +1658,9 @@ export async function postInvitationDelivery(
     if (mail === undefined) throw new Error(NO_MAIL);
     const name = membershipName(params);
     const { organizationId, identityId } = parsedName(name);
+    const memberPiiHead = await db.messagePairs.getHeadPair(
+        membershipProfilePathOf(name), PII_DOCUMENT_NAME,
+    );
     const head = await readHead(db, name);
     if (head === null) miss(name);
     const invitation = membershipOfHead(head);
@@ -1573,18 +1676,21 @@ export async function postInvitationDelivery(
             HTTP_CONFLICT,
         );
     }
-    const holder = (await deriveIdentityPiiOf(
-        db, new Set([identityId]),
-    )).get(identityId);
-    if (holder === undefined || holder.email === '') {
-        throw new ApiError(RESEND_NO_ADDRESS, HTTP_CONFLICT);
-    }
     if (!latchHolds(received, head)) {
         return staleIfMatchRefusal(MEMBERSHIPS_PATH + name);
     }
-    const ticketRides = !holdsLivePassword(
-        await deriveCredentialHeadsFor(db, identityId),
-    );
+    const email = pendingEraAddressOf(memberPiiHead, name);
+    const heads = await deriveCredentialHeadsFor(db, identityId);
+    // The seat's address is the invitee's own, so a ticket may
+    // be mailed to it. No door moves an identity PII address
+    // (ADDRESS_FROZEN): a live identity PII holds the address
+    // its holder was found by, which the invitation wrote to
+    // the seat, or none. A person whose identity PII was never
+    // written holds no other address. And a ticket for a person
+    // whose identity PII is a tombstone, or holds no address,
+    // is refused at its verdict (judgePasswordTicket).
+    const ticketRides = !holdsLivePassword(heads);
+    const asksName = latestPasswordCredential(heads) === null;
     await askInvitationMail(
         db, mail, { counter: mail.caps.resend, key: name },
         RESEND_CAP_REFUSAL,
@@ -1599,9 +1705,17 @@ export async function postInvitationDelivery(
         ? await mintPasswordTicket()
         : undefined;
     if (ticket !== undefined) {
+        // A ticket's mint rings nobody, as forgot password's
+        // does: the delivery event is the Resend's one ring.
         const minted = await runStateWrite(db, {
             kind: 'events',
-            context: receivedPair,
+            context: {
+                operationId: receivedPair.operationId,
+                requestId: receivedPair.requestId,
+                requesterIdentityId: receivedPair.requesterIdentityId,
+                requestAt: receivedPair.requestAt,
+                event: EVENT_FOR_NOBODY,
+            },
             siblings: [passwordTicketSibling(
                 ticket.name,
                 identityId,
@@ -1615,7 +1729,7 @@ export async function postInvitationDelivery(
         }
     }
     const answer = await deliverInvitation(
-        db, mail, holder.email, ticket, lacksName(holder),
+        db, mail, email, ticket, asksName,
         (outcome) => {
             const event = deliveryEventSibling(
                 name, requestAt, outcome,
@@ -1797,7 +1911,7 @@ async function putMembership(
     received: ReceivedRequest | undefined,
 ): Promise<Response> {
     requireWriteStamp(requestAt, operationId);
-    const request = validateMembershipRequest(payload);
+    const request = validateMembershipRequest(payload, actorKind);
     const name = membershipName(params);
     const parsed = parsedName(name);
     if (received === undefined) {
@@ -1823,6 +1937,7 @@ async function putMembership(
             received, payload, name, request.state,
             bodyOf(head.response),
             staleCondition(received, head),
+            [],
             { kind: 'parent' },
             event,
         );
@@ -1882,14 +1997,44 @@ async function putMembership(
     const condition: SiblingCondition = {
         kind: 'in-order', head: head.id,
     };
+    const later = request.pii === undefined
+        ? []
+        : [await acceptedMemberPiiSibling(db, name, request.pii)];
     const answer = await landMembership(
         db, 'PUT', actor, requestAt, operationId,
         received, payload, name, request.state,
-        storedMembership(next), condition,
+        storedMembership(next), condition, later,
         { kind: 'parent' },
         event,
     );
     return answer.response;
+}
+
+// The member's document an accept lands, in order on the
+// pending-era document its invitation wrote. A pending seat
+// whose slot holds none, or a removed one, is the store's
+// fault.
+async function acceptedMemberPiiSibling(
+    db: DbAdapter,
+    name: string,
+    pii: MemberPiiBody,
+): Promise<StateSibling> {
+    const path = membershipProfilePathOf(name);
+    const head = await db.messagePairs.getHeadPair(
+        path, PII_DOCUMENT_NAME,
+    );
+    if (head === null || head.method === 'DELETE') {
+        throw new Error(
+            'a pending seat holds no live member PII: ' + name,
+        );
+    }
+    return {
+        method: 'PUT',
+        path,
+        name: PII_DOCUMENT_NAME,
+        state: { ...pii },
+        condition: { kind: 'in-order', head: head.id },
+    };
 }
 
 // PUT /identities/:id/invitations/:membership-id

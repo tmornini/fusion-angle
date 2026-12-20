@@ -31,7 +31,7 @@ async function seederOf(root: string): Promise<Seeder> {
     return harness.seededMockDb;
 }
 
-// Deno 2.9.8 runs Deno.cpuUsage() but does not declare it;
+// Deno 2.9.9 runs Deno.cpuUsage() but does not declare it;
 // the cast is to its one shape, microseconds since start.
 const runtime = Deno as unknown as {
     cpuUsage(): { readonly user: number, readonly system: number },

@@ -1289,8 +1289,8 @@ async () => {
         )));
     assertStrictEquals(res.status, 404);
     // Message plane proves pb's pii still exists while the
-    // collection is gone. Nested GET of a FOREIGN-org
-    // identity: the identity fence 403s pb.
+    // collection is gone. Nested GET of another identity's:
+    // the route answers its own identity alone.
     assertStrictEquals(
         (await deriveIdentityPii(fx.db, fx.pb)).id, fx.pb);
     const foreign = await handleRequest(fx.db, req(
@@ -1304,8 +1304,7 @@ async () => {
     assertStrictEquals(
         foreignBody.error,
         'forbidden: GET /identities/' + fx.pb + '/pii'
-            + ' names an identity outside this'
-            + ' organization',
+            + ' answers its own identity alone',
     );
 });
 
@@ -1446,10 +1445,12 @@ async () => {
     );
 });
 
-// A seatless identity is outside the claim organization.
-// The identity fence refuses it. Derive still sees the slot.
+// A seatless identity is outside the claim organization:
+// the identity fence refuses its credentials, and its PII
+// answers it alone. Derive still sees the slot.
 
-Deno.test('identity-pii refuses an orphan with no membership',
+Deno.test('an orphan\'s stored identity PII answers an organization'
+    + ' admin the self-only 403',
 async () => {
     const fx = await deepDb();
     const orphan = generateIdentifier();
@@ -1479,9 +1480,7 @@ async () => {
     const body = await res.json() as { error: string };
     assertStrictEquals(
         body.error,
-        'forbidden: GET ' + path
-            + ' names an identity outside this'
-            + ' organization',
+        'forbidden: GET ' + path + ' answers its own identity alone',
     );
 });
 

@@ -34,6 +34,7 @@ import {
     getMemberMap,
     humanMemberEmail,
     memberName,
+    memberPiiName,
     MEMBER_WITHOUT_PII_NAME,
     queryMembershipEntities,
 } from '../client/members-union.ts';
@@ -43,7 +44,6 @@ import {
     isAIMember,
 } from '../shared/types.ts';
 import type {
-    IdentityPiiEntity,
     MemberId,
     Member,
     MembershipEntity,
@@ -63,9 +63,10 @@ import {
     seedAIMember,
     firstProviderModel,
     makeHumanMember,
-    makeRefusedHumanMember,
+    makeHumanMemberWithoutPii,
     makeUnaddressedHumanMember,
 } from './member-fixtures.ts';
+import { landMemberPiiRemoval } from './membership-fixtures.ts';
 import {
     seedAdminSchema,
 } from './test-fixtures.ts';
@@ -82,10 +83,10 @@ import {
     postMembershipRemoval,
     getHumanMember,
 } from '../client/members.ts';
-import { deleteIdentityPii } from '../client/identities.ts';
 import { FORMER_MEMBER_NAME } from '../shared/types.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
-import { responseMessage } from './fixtures/response-message.ts';
+
+const MEMBER_ORGANIZATION = 'AjdvjuECVZEgZoFajaIEkg';
 
 const NULL_STORAGE: Partial<Storage> = {
     getItem: () => null,
@@ -280,8 +281,8 @@ Deno.test(
 );
 
 Deno.test(
-    'memberName degrades visibly when a human'
-    + ' has no identity_pii row (deleted)',
+    'memberName degrades visibly when a seat holds no'
+    + ' member PII',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const db = memoryDbAdapter();
         await seedAdminSchema(db);
@@ -336,26 +337,32 @@ Deno.test(
 );
 
 Deno.test(
-    'getMembers fills live PII names; a deleted'
-    + ' slot stays Member without PII',
+    'getMembers names each member by the roster\'s member'
+    + ' PII; a removed one reads Member without PII',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const { db, ctx } = await adminContext();
         const aliceId = generateIdentifier();
+        const bobId = generateIdentifier();
         const agentId = generateIdentifier();
         await seedHumanMember(
             db, aliceId, 'Alice Test',
         );
+        await seedHumanMember(db, bobId, 'Bob Test');
+        await landMemberPiiRemoval(db, MEMBER_ORGANIZATION, bobId);
         await seedAIMember(
             db, agentId, 'Claude Opus',
         );
         const members = await getMembers(ctx);
+        const bob = members.find(m => m.idForLink() === bobId);
+        assert(bob && isHumanMember(bob));
+        assertEquals(bob.pii(), { present: false });
         const alice = members.find(
             m => m.idForLink() === aliceId,
         );
         assert(alice && isHumanMember(alice));
         const pii = alice.pii();
-        assert(!pii.deleted);
-        if (!pii.deleted) {
+        assert(pii.present);
+        if (pii.present) {
             assertStrictEquals(pii.name, 'Alice Test');
         }
         const agent = members.find(
@@ -367,25 +374,38 @@ Deno.test(
         assertStrictEquals(
             memberName(map, aliceId), 'Alice Test',
         );
+        assertStrictEquals(
+            memberName(map, bobId), MEMBER_WITHOUT_PII_NAME,
+        );
     }),
 );
 
 Deno.test(
-    'a plain member\'s map names a co-member from the roster'
-    + ' and holds no PII it was refused',
+    'a plain member\'s map names a co-member by the roster\'s'
+    + ' member PII and sends no PII request',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
         const { db } = await adminContext();
         const aliceId = generateIdentifier();
         const bobId = generateIdentifier();
         await seedHumanMember(db, aliceId, 'Alice Test');
         await seedHumanMember(db, bobId, 'Bob Test');
-        const ctx = inPageContext(
+        const { ctx, sent } = recordedContext(
             db, await organizationToken(aliceId),
         );
         const map = await getMemberMap(ctx);
         const bob = map.get(bobId);
         assert(bob && isHumanMember(bob));
-        assertEquals(bob.pii(), { deleted: true });
+        assertEquals(bob.pii(), {
+            present: true,
+            name: 'Bob Test',
+            email: `${bobId}@example.com`.toLowerCase(),
+            phone: '',
+            bio: '',
+        });
+        assertEquals(
+            sent.filter((row) => row.path.endsWith('/pii')),
+            [],
+        );
         assertStrictEquals(memberName(map, bobId), 'Bob Test');
         assertStrictEquals(
             memberName(map, aliceId), 'Alice Test',
@@ -398,27 +418,24 @@ Deno.test(
 );
 
 Deno.test(
-    'a plain member\'s map reads a co-member whose PII was'
-    + ' removed as Member without PII',
+    'a plain member\'s map reads a co-member whose member PII'
+    + ' was removed as Member without PII',
     () => withLocalStorageAsync(NULL_STORAGE, async () => {
-        const { db, ctx: adminCtx } = await adminContext();
+        const { db } = await adminContext();
         const aliceId = generateIdentifier();
         const bobId = generateIdentifier();
         await seedHumanMember(db, aliceId, 'Alice Test');
         await seedHumanMember(db, bobId, 'Bob Test');
-        const held = (await getMemberMap(adminCtx)).get(bobId);
-        assert(held && isHumanMember(held));
-        await deleteIdentityPii(adminCtx, bobId, held.pii());
+        await landMemberPiiRemoval(db, MEMBER_ORGANIZATION, bobId);
         const ctx = inPageContext(
             db, await organizationToken(aliceId),
         );
         const map = await getMemberMap(ctx);
         const bob = map.get(bobId);
         assert(bob && isHumanMember(bob));
-        assertEquals(bob.pii(), { deleted: true });
+        assertEquals(bob.pii(), { present: false });
         assertStrictEquals(
-            bob.membership.body().toValue().invitee_name,
-            undefined,
+            'pii' in bob.membership.body().toValue(), false,
         );
         assertStrictEquals(
             memberName(map, bobId), MEMBER_WITHOUT_PII_NAME,
@@ -732,17 +749,39 @@ Deno.test(
 );
 
 Deno.test(
-    'humanMemberEmail reads the PII, else the roster, else nothing',
+    'memberPiiName reads a name, else Member without PII',
+    () => {
+        assertStrictEquals(
+            memberPiiName({
+                present: true, name: 'Ann Lee', email: '',
+                phone: '', bio: '',
+            }),
+            'Ann Lee',
+        );
+        assertStrictEquals(
+            memberPiiName({
+                present: true, name: '', email: '', phone: '',
+                bio: '',
+            }),
+            MEMBER_WITHOUT_PII_NAME,
+        );
+        assertStrictEquals(
+            memberPiiName({ present: false }),
+            MEMBER_WITHOUT_PII_NAME,
+        );
+    },
+);
+
+Deno.test(
+    'humanMemberEmail reads the member PII, else nothing',
     () => {
         assertEquals(
             humanMemberEmail(makeHumanMember('u1', 'A')),
             { present: true, address: 'u1@example.com' },
         );
         assertEquals(
-            humanMemberEmail(
-                makeRefusedHumanMember('hw_9', 'Lisa Wang'),
-            ),
-            { present: true, address: 'hw_9@example.com' },
+            humanMemberEmail(makeHumanMemberWithoutPii('hw_9')),
+            { present: false },
         );
         assertEquals(
             humanMemberEmail(
@@ -757,17 +796,10 @@ Deno.test(
     'humanMemberEmail reads an empty PII address as none',
     () => {
         const held = makeHumanMember('u1', 'A');
-        const pii = { name: 'A', email: '', phone: '', bio: '' };
         const member = new HumanMember(
             { id: held.idForLink(), type: 'human' },
             held.profile(),
-            {
-                deleted: false,
-                ...pii,
-                message: responseMessage<IdentityPiiEntity>({
-                    id: held.idForLink(), ...pii,
-                }),
-            },
+            { present: true, name: 'A', email: '', phone: '', bio: '' },
             held.membership,
         );
         assertEquals(humanMemberEmail(member), { present: false });

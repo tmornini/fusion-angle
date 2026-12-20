@@ -17,6 +17,7 @@ import {
     GATE_LIBRARIES,
     git,
     HERMETIC_GIT,
+    PINNED_DENO_ANSWER,
     realDeno,
     type Run,
     RUN_TIMEOUT_MS,
@@ -1061,9 +1062,10 @@ const TEST = 'bin/test';
 // The real `bin/test` script and the real libraries, copied
 // into a repository of their own beside stand-ins for
 // what the script runs: a `deno` that answers
-// `--version`, notes each other call with its TZ, and
-// exits as told for the UTC pass; and a generator that
-// notes its call and says its line. The script runs
+// `--version` with the pinned version, so the version
+// door lets the script on, notes each other call with its
+// TZ, and exits as told for the UTC pass; and a generator
+// that notes its call and says its line. The script runs
 // under the shell its own first line names.
 type Replica = {
     readonly scene: Scene;
@@ -1083,10 +1085,7 @@ async function withReplica(
             join(stubs, 'deno'),
             '#!/bin/sh\n'
             + TIMER_RUNS_FOR_REAL
-            + 'if [ "$1" = "--version" ]; then\n'
-            + '    echo "deno 0.0.0 (stand-in)"\n'
-            + '    exit 0\n'
-            + 'fi\n'
+            + PINNED_DENO_ANSWER
             + 'echo "deno $1 TZ=$TZ" >> "$CALLS"\n'
             + 'if [ "$TZ" = UTC ]; then\n'
             + '    exit "$UTC_PASS_STATUS"\n'
@@ -1275,9 +1274,10 @@ async () => {
 // copied into a repository of their own beside stand-ins
 // for what the script runs: a build library whose
 // bundle_client makes the site directory, notes its call,
-// and returns as told; a `deno` that answers `--version`,
-// notes each other call and exits as told, the files'
-// call with the temp directory it was handed; and a
+// and returns as told; a `deno` that answers `--version`
+// with the pinned version, so the version door lets the
+// script on, notes each other call and exits as told, the
+// files' call with the temp directory it was handed; and a
 // Chrome that states a version. The script runs under the
 // shell its own first line names, with a temp directory
 // of its own to make its run directory in.
@@ -1301,10 +1301,8 @@ async function withBrowserReplica(
             join(stubs, 'deno'),
             '#!/bin/bash\n'
             + TIMER_RUNS_FOR_REAL
+            + PINNED_DENO_ANSWER
             + 'case "$1" in\n'
-            + '    --version)\n'
-            + '        echo "deno 0.0.0 (stand-in)"\n'
-            + '        ;;\n'
             + '    run)\n'
             + '        echo "deno run" >> "$CALLS"\n'
             + '        exit "$SEED_STATUS"\n'

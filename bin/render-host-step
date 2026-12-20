@@ -113,10 +113,14 @@ cd "$ROOT"
 # before any outside call. The step drives production once
 # and cannot be undone after the first seed, so no
 # uncommitted edit to this script or the library it
-# sources acts on it.
+# sources acts on it. Then a deno that is not the pinned
+# version is refused.
 # shellcheck source=clean-tree-lib
 . "$BIN/clean-tree-lib"
 require_clean_tree
+# shellcheck source=deno-version-lib
+. "$BIN/deno-version-lib"
+require_pinned_deno
 
 assert_render_cli
 

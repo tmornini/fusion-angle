@@ -15,6 +15,7 @@ import { organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { landMemberPii } from './membership-fixtures.ts';
 import {
     apiRequest,
     pairIdOf,
@@ -796,7 +797,7 @@ export function defineStoreAcceptance(
     });
 
     // The join's names ride the body-indexed seat read and
-    // the PII histories on each store.
+    // each seat's member PII head on each store.
     Deno.test(name + ': memberships QUERY matches by name',
     async () => {
         const { db, token } = await ready();
@@ -812,6 +813,12 @@ export function defineStoreAcceptance(
                 bio: '',
             });
             await seedSeat(db, ORGANIZATION, id, 'member', AT);
+            await landMemberPii(db, ORGANIZATION, id, {
+                name: personName,
+                email: id.toLowerCase() + '@example.com',
+                phone: '',
+                bio: '',
+            });
             ids.push(membershipNameOf(ORGANIZATION, id));
         }
         const searched = await handleRequest(db, req(
@@ -844,6 +851,12 @@ export function defineStoreAcceptance(
             bio: '',
         });
         await seedSeat(db, ORGANIZATION, member, 'member', AT);
+        await landMemberPii(db, ORGANIZATION, member, {
+            name: 'Kestrel Moss',
+            email: 'moss@example.com',
+            phone: '',
+            bio: '',
+        });
         const profiled = await handleRequest(db, req(
             'PUT',
             root + '/invitations/'

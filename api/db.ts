@@ -238,9 +238,10 @@ export interface Tx {
     ): Promise<Uint8Array | null>;
     // Hold the organization still for this transaction, on
     // its genesis row (organization-hold.ts): a flow write
-    // takes it first, so a roster write of that organization
-    // lands before the hold or after the commit. Throws when
-    // the organization has no document; a writer refuses it.
+    // and a member PII write take it first, so a roster write
+    // of that organization lands before the hold or after the
+    // commit. Throws when the organization has no document;
+    // a writer refuses it.
     holdOrganization(organizationId: string): Promise<void>;
     // Hold identity creation still for this transaction, on
     // the ledger root (ledger-root.ts): a write that may mint

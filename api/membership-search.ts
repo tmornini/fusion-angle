@@ -85,10 +85,11 @@ export async function membershipSearchJoinsOf(
     return { agents, services };
 }
 
-// A membership's own fields, the join's name, email, and
-// profile when the join served them (a deleted PII or
-// profile is not joined), and its member's AI or service
-// document.
+// A membership's own fields, the joined member PII's name
+// and email and the joined profile when the join served
+// them (a removed member PII or profile, or a member PII
+// H1 withholds, is not joined), and its member's AI or
+// service document.
 export function membershipSearchFields(
     body: Record<string, unknown>,
     joins: MembershipSearchJoins,
@@ -102,8 +103,7 @@ export function membershipSearchFields(
         pickString(body, 'identity_kind'),
         pickString(body, 'state'),
         pickString(body, 'type'),
-        ...joinedOf(body, 'invitee_name'),
-        ...joinedOf(body, 'invitee_email'),
+        ...memberPiiFieldsOf(body),
         ...profileFieldsOf(body),
         ...(agent === undefined
             ? []
@@ -117,11 +117,12 @@ export function membershipSearchFields(
     ];
 }
 
-function joinedOf(
-    body: Record<string, unknown>,
-    key: string,
-): string[] {
-    return key in body ? [pickString(body, key)] : [];
+// The joined member PII's name and email; its phone and
+// bio are read, not searched.
+function memberPiiFieldsOf(body: Record<string, unknown>): string[] {
+    if (!('pii' in body)) return [];
+    const pii = asObject(body['pii'], 'pii');
+    return [pickString(pii, 'name'), pickString(pii, 'email')];
 }
 
 // The joined profile's title and department.

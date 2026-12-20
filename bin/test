@@ -21,6 +21,8 @@ ROOT="$(cd "$BIN/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=clean-tree-lib
 . "$BIN/clean-tree-lib"
+# shellcheck source=deno-version-lib
+. "$BIN/deno-version-lib"
 # shellcheck source=sha-result-cache-lib
 . "$BIN/sha-result-cache-lib"
 # shellcheck source=duration-lib
@@ -138,7 +140,7 @@ run_lint() {
             bin/compose-lib bin/worktree-add \
             bin/sha-result-cache-lib \
             bin/duration-lib \
-            bin/clean-tree-lib \
+            bin/clean-tree-lib bin/deno-version-lib \
             bin/render-host-step bin/render-host-step.ts \
             bin/render-rotate-passwords \
             bin/render-rotate-passwords.ts \
@@ -343,11 +345,12 @@ run_validate() {
 }
 
 # Every form refuses a dirty tree (bin/clean-tree-lib),
-# in its own arm: after that arm has read its arguments,
-# so --help and a usage error answer on any tree, and
-# before its step. The two suites this script execs are
-# asked again at their own doors, where they are also run
-# directly.
+# then a deno that is not the pinned version
+# (bin/deno-version-lib), in its own arm: after that arm
+# has read its arguments, so --help and a usage error
+# answer on any tree and with any deno, and before its
+# step. The two suites this script execs are asked again
+# at their own doors, where they are also run directly.
 case "${1:-memory}" in
     --help|-h)
         usage
@@ -360,6 +363,7 @@ case "${1:-memory}" in
             exit 1
         fi
         require_clean_tree
+        require_pinned_deno
         replay_or_run_memory
         ;;
     check|lint|schema|api-docs|postgres|browser)
@@ -369,6 +373,7 @@ case "${1:-memory}" in
             exit 1
         fi
         require_clean_tree
+        require_pinned_deno
         case "$1" in
             check) timed './bin/test check' run_check ;;
             lint) replay_or_run_lint ;;
@@ -382,18 +387,22 @@ case "${1:-memory}" in
         shift
         if [ $# -eq 0 ]; then
             require_clean_tree
+            require_pinned_deno
             run_validate
         elif [ $# -eq 1 ] && [ "$1" = "--syntax" ]; then
             # Check only: it asks nothing of the
             # result cache and records nothing in it.
             require_clean_tree
+            require_pinned_deno
             timed './bin/test check' run_check
         elif [ $# -eq 1 ] && [ "$1" = "browser" ]; then
             require_clean_tree
+            require_pinned_deno
             run_validate
             exec "$BIN/test-browser"
         elif [ $# -eq 1 ] && [ "$1" = "postgres" ]; then
             require_clean_tree
+            require_pinned_deno
             run_validate
             exec "$BIN/test-postgres"
         else

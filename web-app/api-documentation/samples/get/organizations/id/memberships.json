@@ -36,11 +36,11 @@
           ],
           [
             "content-length",
-            "8254"
+            "8689"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=10f829f2-254e-4868-8b03-0752b06cb1fc"
+            "multipart/mixed; boundary=39731a0b-6741-43ea-98e3-03dda8c6768d"
           ],
           [
             "date",
@@ -48,19 +48,19 @@
           ],
           [
             "request-id",
-            "84GplrjlYXSz-w5S73xjIg"
+            "wVaae2CiDxnhTDlF0wwO-A"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "10f829f2-254e-4868-8b03-0752b06cb1fc",
+          "boundary": "39731a0b-6741-43ea-98e3-03dda8c6768d",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "434"
+                  "547"
                 ],
                 [
                   "content-type",
@@ -72,7 +72,7 @@
                 ],
                 [
                   "etag",
-                  "\"L7es0mvUZ81eXL_KRBSlBw\""
+                  "\"FcTE_PaQjOxfmN-sFaFepQ\""
                 ],
                 [
                   "last-modified",
@@ -80,11 +80,11 @@
                 ],
                 [
                   "operation-id",
-                  "G8cjgZuk28HfWVscj89wmw"
+                  "f4E0EDIPf4O-sbYxvk2hFw"
                 ],
                 [
                   "request-id",
-                  "84GplrjlYXSz-w5S73xjIg"
+                  "wVaae2CiDxnhTDlF0wwO-A"
                 ],
                 [
                   "requester-identity-id",
@@ -92,13 +92,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:RPzLGrWcstxLaHoBcViPLQ\",\"identity_id\":\"RPzLGrWcstxLaHoBcViPLQ\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+lisa.wang@fusionangle.com\",\"invitee_name\":\"Lisa Wang\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"profile\":{\"department\":\"Sales\",\"strengths\":[\"Sales Strategy\",\"Client Relations\"],\"title\":\"viewer\"},\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:XXZruirZyAOoRpNxaDnpSA\",\"identity_id\":\"XXZruirZyAOoRpNxaDnpSA\",\"identity_kind\":\"person\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"pii\":{\"bio\":\"Passionate about building products that solve real problems.\",\"email\":\"seed-data+tony.stark@fusionangle.com\",\"name\":\"Tony Stark\",\"phone\":\"+1 (555) 123-4567\"},\"profile\":{\"department\":\"Product\",\"strengths\":[\"Strategic Planning\",\"Data Analysis\",\"Stakeholder Management\"],\"title\":\"Chief Executive Officer\"},\"state\":\"accepted\",\"type\":\"admin\"}"
               }
             },
             {
@@ -106,7 +106,7 @@
               "headers": [
                 [
                   "content-length",
-                  "448"
+                  "232"
                 ],
                 [
                   "content-type",
@@ -118,7 +118,7 @@
                 ],
                 [
                   "etag",
-                  "\"UlfthHEK5-4FmYz6s7ctXA\""
+                  "\"G4ISR9PfbP2YH0e0ArwyoQ\""
                 ],
                 [
                   "last-modified",
@@ -126,11 +126,11 @@
                 ],
                 [
                   "operation-id",
-                  "BAfmQ2cW3uMuO04DW75YQQ"
+                  "7yyOySaWao5RNmlJgBHHmw"
                 ],
                 [
                   "request-id",
-                  "84GplrjlYXSz-w5S73xjIg"
+                  "wVaae2CiDxnhTDlF0wwO-A"
                 ],
                 [
                   "requester-identity-id",
@@ -138,13 +138,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:SsVAZghfSzMZRZmxNKIizw\",\"identity_id\":\"SsVAZghfSzMZRZmxNKIizw\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+marcus.johnson@fusionangle.com\",\"invitee_name\":\"Marcus Johnson\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"profile\":{\"department\":\"Product\",\"strengths\":[\"Product Strategy\",\"Team Management\"],\"title\":\"manager\"},\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:BhdhBLQPyktOCbdJzGsggg\",\"identity_id\":\"BhdhBLQPyktOCbdJzGsggg\",\"identity_kind\":\"service\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

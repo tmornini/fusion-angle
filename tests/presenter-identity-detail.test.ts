@@ -78,6 +78,26 @@ function makeRecordingContainer(): {
     };
 }
 
+// Ada's member PII, as her seat holds it.
+const ADA_MEMBER_PII = {
+    present: true,
+    name: 'Ada Lovelace',
+    email: 'ada@example.com',
+    phone: '555-0100',
+    bio: 'First programmer.',
+} as const;
+
+// Ada's identity PII, her own account's, each field other
+// than her seat's.
+const ADA_IDENTITY_PII = {
+    name: 'Ada Byron',
+    email: 'ada@own.example',
+    phone: '555-0199',
+    bio: 'Wrote the first program.',
+} as const;
+
+// Ada's own detail, as she reads it: her identity PII is
+// hers to see.
 function personPresenter(
     defaultOrganization?: SafeHtml,
 ) {
@@ -85,19 +105,17 @@ function personPresenter(
         identity: new Identity({
             id: 'pnXmXrxOWayANgDLdCjuBw', kind: 'person',
         }),
-        pii: {
-            deleted: false,
-            name: 'Ada Lovelace',
-            email: 'ada@example.com',
-            phone: '555-0100',
-            bio: 'First programmer.',
-            message: responseMessage<IdentityPiiEntity>({
-                id: 'pnXmXrxOWayANgDLdCjuBw',
-                name: 'Ada Lovelace',
-                email: 'ada@example.com',
-                phone: '555-0100',
-                bio: 'First programmer.',
-            }),
+        memberPii: ADA_MEMBER_PII,
+        own: {
+            mine: true,
+            pii: {
+                deleted: false,
+                ...ADA_IDENTITY_PII,
+                message: responseMessage<IdentityPiiEntity>({
+                    id: 'pnXmXrxOWayANgDLdCjuBw',
+                    ...ADA_IDENTITY_PII,
+                }),
+            },
         },
         service: { named: false },
         registration: { registered: false as const },
@@ -123,11 +141,17 @@ Deno.test(
         );
         assertMatch(out, /Person/);
         assertMatch(out, /Personal Information/);
-        assertMatch(out, /Ada Lovelace/);
-        assertMatch(out, /ada@example\.com/);
-        assertMatch(out, /555-0100/);
-        assertMatch(out, /First programmer\./);
-        
+        // The title reads her seat's member PII; the card
+        // her own identity PII, and nothing of the seat's.
+        assertMatch(out, /<h2[^>]*>\s*Ada Lovelace\s*<\/h2>/);
+        assertMatch(out, /Ada Byron/);
+        assertMatch(out, /ada@own\.example/);
+        assertMatch(out, /555-0199/);
+        assertMatch(out, /Wrote the first program\./);
+        assertNotMatch(out, /ada@example\.com/);
+        assertNotMatch(out, /555-0100/);
+        assertNotMatch(out, /First programmer\./);
+
         // Links to providers and tokens views
         assertMatch(out, /data-identity-link="providers"/);
         assertMatch(out, /data-identity-link="tokens"/);
@@ -135,7 +159,7 @@ Deno.test(
 );
 
 Deno.test(
-    'a person with PII offers Remove PII, never erase',
+    'the caller\'s own person offers Remove PII, never erase',
     () => {
         const rec = makeRecordingContainer();
         personPresenter().renderShell(rec.container);
@@ -156,17 +180,71 @@ Deno.test(
         const rec = makeRecordingContainer();
         new IdentityDetailPresenter({
             identity: new Identity({
-                id: 'prBESZPjJDiuXCeZLmbiVw', kind: 'person',
+                id: 'pnXmXrxOWayANgDLdCjuBw', kind: 'person',
             }),
-            pii: { deleted: true },
+            memberPii: ADA_MEMBER_PII,
+            own: { mine: true, pii: { deleted: true } },
             service: { named: false },
             registration: { registered: false as const },
         }).renderShell(rec.container);
         const out = rec.allHtml();
+        // The title reads her member PII; her own erased
+        // card names its absence.
+        assertMatch(out, /<h2[^>]*>\s*Ada Lovelace\s*<\/h2>/);
         // The call site supplies the named-constant
         // fallback (no bare literal in the presenter).
         assertMatch(out, new RegExp(IDENTITY_WITHOUT_PII_NAME));
         assertMatch(out, /—/);
+    },
+);
+
+Deno.test(
+    'another person\'s detail draws no Personal Information'
+    + ' card and no Remove PII',
+    () => {
+        const person = makeRecordingContainer();
+        new IdentityDetailPresenter({
+            identity: new Identity({
+                id: 'zyGBRshxOnKHUfcyFRqowg', kind: 'person',
+            }),
+            memberPii: {
+                present: true,
+                name: 'Jessica Park',
+                email: 'jessica@example.com',
+                phone: '',
+                bio: '',
+            },
+            own: { mine: false },
+            service: { named: false },
+            registration: { registered: false as const },
+        }).renderShell(person.container);
+        const theirs = person.allHtml();
+        assertMatch(theirs, /<h2[^>]*>\s*Jessica Park\s*<\/h2>/);
+        assertMatch(theirs, /Connections/);
+        assertStrictEquals(
+            theirs.includes('Personal Information'), false,
+        );
+        assertStrictEquals(
+            theirs.includes('data-identity-action="remove"'), false,
+        );
+        const service = makeRecordingContainer();
+        new IdentityDetailPresenter({
+            identity: new Identity({
+                id: 'syWUUcdBSbBgMwBiCrgbDw', kind: 'service',
+            }),
+            memberPii: { present: false },
+            own: { mine: false },
+            service: {
+                named: true, name: 'Grok 4.3',
+                detail: 'Fast reasoning model',
+            },
+            registration: { registered: false as const },
+        }).renderShell(service.container);
+        const its = service.allHtml();
+        assertMatch(its, /Grok 4\.3/);
+        assertStrictEquals(
+            its.includes('id="identity-remove-btn"'), false,
+        );
     },
 );
 
@@ -179,7 +257,8 @@ Deno.test(
             identity: new Identity({
                 id: 'syWUUcdBSbBgMwBiCrgbDw', kind: 'service',
             }),
-            pii: { deleted: true },
+            memberPii: { present: false },
+            own: { mine: false },
             service: {
                 named: true, name: 'Grok 4.3',
                 detail: 'Fast reasoning model',
@@ -213,7 +292,8 @@ Deno.test(
                 id: 'BhdhBLQPyktOCbdJzGsggg',
                 kind: 'service',
             }),
-            pii: { deleted: true },
+            memberPii: { present: false },
+            own: { mine: false },
             service: { named: false },
             registration: { registered: false as const },
         }).renderShell(rec.container);
@@ -239,7 +319,8 @@ Deno.test(
             identity: new Identity({
                 id: 'syWUUcdBSbBgMwBiCrgbDw', kind: 'service',
             }),
-            pii: { deleted: true },
+            memberPii: { present: false },
+            own: { mine: false },
             service: { named: true, name: 'Robo',
                 detail: 'bot' },
             registration: { registered: false },
@@ -259,7 +340,8 @@ Deno.test(
             identity: new Identity({
                 id: 'syWUUcdBSbBgMwBiCrgbDw', kind: 'service',
             }),
-            pii: { deleted: true },
+            memberPii: { present: false },
+            own: { mine: false },
             service: { named: true, name: 'Robo',
                 detail: 'bot' },
             registration: {
@@ -340,7 +422,8 @@ Deno.test(
                 id: 'syWUUcdBSbBgMwBiCrgbDw',
                 kind: 'service',
             }),
-            pii: { deleted: true },
+            memberPii: { present: false },
+            own: { mine: false },
             service: { named: false },
             registration: {
                 registered: false as const,

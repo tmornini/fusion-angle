@@ -462,19 +462,6 @@ export type IdentityEntityFields = { kind: IdentityKind };
 export type IdentityEntity =
     IdentityEntityFields & { id: Id };
 
-// Whether an identity's PII slot holds a live document, as
-// a read derives it from the slot's head when it serves:
-// a removed slot, or one never written, is 'absent'. A
-// reader asks for the PII only when it is 'held'.
-export type PiiPresence = 'held' | 'absent';
-
-// An identity as its reads serve it: the stored document
-// and its PII's presence, derived when served and never
-// stored.
-export type IdentityReadEntity = IdentityEntity & {
-    pii: PiiPresence;
-};
-
 // The person-PII facet, keyed by the shared identity id. A
 // separately-erasable row: erasing PII splices THIS row;
 // the identity, the member, and every member_id reference
@@ -487,6 +474,16 @@ export interface IdentityPiiEntity {
     email: string;
     phone: string;
     bio: string;
+}
+
+// A seat's member PII as stored: what one organization's
+// members read of the person in that seat. The path names
+// it, so it holds no id.
+export interface MemberPiiBody {
+    readonly name: string;
+    readonly email: string;
+    readonly phone: string;
+    readonly bio: string;
 }
 
 export type IdentityCredentialKind = 'password';
@@ -600,7 +597,7 @@ export interface IdentityProviderEntity {
 // `deleted` and supply their own fallback constant. Present
 // PII keeps the message it was read from, so a write over
 // it names the head it replaces.
-export type MemberPii =
+export type IdentityPii =
     | {
         readonly deleted: false;
         readonly name: string;
@@ -610,6 +607,14 @@ export type MemberPii =
         readonly message: HttpMessage<IdentityPiiEntity>;
     }
     | { readonly deleted: true };
+
+// A seat's member PII as its organization's door or the
+// roster's join carried it: whole, or absent. No field is
+// ever defaulted — a reader that needs a label decides what
+// absence looks like at its own call site.
+export type MemberPii =
+    | ({ readonly present: true } & MemberPiiBody)
+    | { readonly present: false };
 
 export class Identity {
     readonly #id: Id;
@@ -639,7 +644,7 @@ export class Identity {
 
 // Parent row: a member's shared identity. Only the kind
 // discriminant lives here; the display name lives with the
-// kind (ai_members.name, identity_pii.name) or as the
+// kind (ai_members.name, or the seat's member PII name) or as the
 // SYSTEM_MEMBER_NAME constant. A person's detail lives in its
 // PII and in the profile of each membership; an AI's in the
 // organization's ai-agents document. A 'system' member is a
@@ -653,7 +658,7 @@ export interface MemberEntity {
 // the person in the seat. `id` is the membership name,
 // `<organization-id>:<identity-id>`, as PII's is its
 // identity's id. Contact PII (name/email/phone/bio) lives
-// in identity_pii.
+// in the seat's member PII.
 export interface MembershipProfileEntity {
     id: string;
     title: string;
@@ -677,10 +682,9 @@ export type MembershipProfile =
 
 export class HumanMember {
     readonly kind = 'human' as const;
-    // The membership this member was read through, as the
-    // roster joins it: its removal names the head it
-    // replaces, and its joined name names the person to a
-    // reader the PII read refused.
+    // The membership this member was read through: its
+    // removal names the head it replaces
+    // (postMembershipRemoval).
     readonly membership: HttpMessage<MembershipReadEntity>;
     readonly #id: MemberId;
     readonly #pii: MemberPii;
@@ -1403,20 +1407,16 @@ export type InvitationInviterEntity = {
 };
 
 // A membership as the organization nest serves it: the
-// stored body, its identity's kind, and its identity's PII
-// presence, derived when served and never stored. A member
-// is human if and only if that kind is 'person'. A seat
-// (accepted, removed) joins its
-// person's live name and address; an invitation (pending,
-// declined, revoked) joins the address alone, and a
-// pending one its latest delivery, when one landed. An
-// erased slot or an empty field joins nothing. The seat's
-// profile joins when the seat has one.
+// stored body, and its identity's kind, derived when served
+// and never stored. A member is human if and only if that
+// kind is 'person'. A pending invitation joins its latest
+// delivery, when one landed. The seat's profile joins when
+// the seat has one, and its member PII, whole, where the
+// reader may be served it: an invitation's pending-era
+// document serves an organization admin alone.
 export type MembershipReadEntity = MembershipEntity & {
     identity_kind: IdentityKind;
-    identity_pii: PiiPresence;
-    invitee_name?: string;
-    invitee_email?: string;
+    pii?: MemberPiiBody;
     profile?: Omit<MembershipProfileEntity, 'id'>;
     latest_delivery?: InvitationDelivery;
 };

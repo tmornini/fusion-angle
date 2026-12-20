@@ -286,6 +286,8 @@ const LOCAL_TREE = [
     'compose.yaml',
     'bin/build-lib',
     'bin/clean-tree-lib',
+    'bin/deno-version-lib',
+    'Dockerfile',
     'bin/compose-lib',
     'bin/postgres-lib',
     'bin/postgres-seed',

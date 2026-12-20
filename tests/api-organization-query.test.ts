@@ -6,6 +6,10 @@ import {
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -134,6 +138,9 @@ async function humanAtId(
         name, email, phone: '', bio: '',
     });
     await seedSeat(db, ORGANIZATION, id, 'member', AT);
+    await landMemberPii(db, ORGANIZATION, id, {
+        name, email, phone: '', bio: '',
+    });
     await sent(db, apiRequest({
         method: 'PUT',
         path: '/organizations/' + ORGANIZATION + '/invitations/'
@@ -403,17 +410,31 @@ Deno.test('a deleted idea does not match, even by id', async () => {
     assertEquals(await matched(db, admin, 'harbor'), []);
 });
 
-Deno.test('a deleted member\'s email does not match', async () => {
+// The search reads the seat's member PII: its removal
+// leaves nothing to match, and the identity PII's erasure
+// leaves the member PII to match (5b).
+Deno.test('a removed member PII\'s address does not match, and an'
++ ' erased identity PII\'s still does', async () => {
     const { db, admin } = await basis();
     const zebulon = await human(
         db, 'Zebulon Quartermaine', 'zebulon@example.com',
         ENGINEER,
     );
+    await landMemberPiiRemoval(db, ORGANIZATION, zebulon.id);
+    assertEquals(await matched(db, admin, 'zebulon@example.com'), []);
+    const oriana = await human(
+        db, 'Oriana Fallaci', 'oriana@example.com', ENGINEER,
+    );
     await sent(
-        db, req('DELETE', '/identities/' + zebulon.id + '/pii', admin),
+        db, req(
+            'DELETE', '/identities/' + oriana.id + '/pii', oriana.token,
+        ),
         204,
     );
-    assertEquals(await matched(db, admin, 'zebulon@example.com'), []);
+    assertEquals(
+        await matched(db, admin, 'oriana@example.com'),
+        [memberAt(oriana.name)],
+    );
 });
 
 // The roster joins a seat's profile for every member, and

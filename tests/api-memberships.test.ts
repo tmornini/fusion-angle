@@ -18,6 +18,7 @@ import {
     seedServiceIdentity,
 } from './identity-fixtures.ts';
 import { firstProviderModel } from './member-fixtures.ts';
+import { ACCEPT_PII, acceptBodyOf } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 import {
@@ -490,8 +491,9 @@ Deno.test('an admin pending PUT on a declined head'
         {
             ...expected(invitee.id, 'declined', declineAt),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: invitee.email,
+            pii: {
+                name: '', email: invitee.email, phone: '', bio: '',
+            },
         },
     );
 });
@@ -510,6 +512,7 @@ Deno.test('a grant on an accepted head is 409', async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     assertStrictEquals(accepted.status, 200);
@@ -539,7 +542,7 @@ async () => {
     await granted.body?.cancel();
     const accepted = await putState(
         db, 'identities', invitee.id, name, invitee.token,
-        { state: 'accepted', at },
+        acceptBodyOf(at),
     );
     assertStrictEquals(accepted.status, 200);
     assertEquals(
@@ -613,6 +616,7 @@ Deno.test('an admin removal lands removed and deletes'
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();
@@ -647,6 +651,7 @@ async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: acceptedAt,
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();
@@ -681,7 +686,7 @@ async function seatedAt(
     await granted.body?.cancel();
     const accepted = await putState(
         db, 'identities', invitee.id, name, invitee.token,
-        { state: 'accepted', at: acceptedAt },
+        acceptBodyOf(acceptedAt),
     );
     assertStrictEquals(accepted.status, 200);
     await accepted.body?.cancel();
@@ -745,6 +750,7 @@ async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();
@@ -862,6 +868,7 @@ async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();
@@ -1003,6 +1010,7 @@ Deno.test('re-invite after decline, revoke, or removal'
                 invitee.token, {
                     state: 'accepted',
                     at: '2026-04-01T00:00:01.000000Z',
+                    pii: ACCEPT_PII,
                 },
             );
             await accepted.body?.cancel();
@@ -1052,6 +1060,7 @@ async () => {
     const body = {
         state: 'accepted',
         at: '2026-04-01T00:00:01.000000Z',
+        pii: ACCEPT_PII,
     };
     const firstLatch = await invitationLatched(
         db, req('PUT', path, invitee.token, body),
@@ -1085,6 +1094,7 @@ async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();
@@ -1092,6 +1102,7 @@ async () => {
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:02.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await assertError(
@@ -1137,6 +1148,7 @@ Deno.test('only the invitee may accept', async () => {
         db, 'identities', invitee.id, name, admin, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     const path = '/identities/' + invitee.id
@@ -1209,7 +1221,7 @@ Deno.test('a foreign identity half is 404', async () => {
         'PUT',
         itemPath('identities', invitee.id, foreign),
         admin,
-        { state: 'accepted', at: '2026-04-01T00:00:00.000000Z' },
+        acceptBodyOf('2026-04-01T00:00:00.000000Z'),
     ));
     await assertError(
         put, 404,
@@ -1338,10 +1350,9 @@ async () => {
         const moved = await putState(
             db, 'identities', invitee.id,
             membershipNameOf(ORG, invitee.id),
-            invitee.token, {
-                state,
-                at: '2026-04-01T00:00:01.000000Z',
-            },
+            invitee.token, state === 'accepted'
+                ? acceptBodyOf('2026-04-01T00:00:01.000000Z')
+                : { state, at: '2026-04-01T00:00:01.000000Z' },
         );
         assertStrictEquals(moved.status, 200);
         await moved.body?.cancel();
@@ -1381,7 +1392,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, pendingParts,
-        await membershipJoinReader(db, pendingParts, 'joined'),
+        await membershipJoinReader(db, pendingParts),
     );
     assertEquals(
         pendingParts.map(
@@ -1398,7 +1409,7 @@ async () => {
     );
     await assertPartsAreHeads(
         db, acceptedParts,
-        await membershipJoinReader(db, acceptedParts, 'joined'),
+        await membershipJoinReader(db, acceptedParts),
     );
     assertEquals(
         acceptedParts.map(
@@ -1631,9 +1642,10 @@ Deno.test('a member reads accepted and removed, and a'
                 '2026-04-01T00:00:01.000000Z',
             ),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: pending.email,
             latest_delivery: await soleDeliveryOf(db, pendingName),
+            pii: {
+                name: '', email: pending.email, phone: '', bio: '',
+            },
         },
     );
 });
@@ -1683,9 +1695,10 @@ Deno.test('re-invite after decline is one pending document'
         {
             ...expected(invitee.id, 'pending', at),
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_email: invitee.email,
             latest_delivery: latest,
+            pii: {
+                name: '', email: invitee.email, phone: '', bio: '',
+            },
         },
     ]);
     const identityView = await partBodiesOf<
@@ -1727,6 +1740,7 @@ Deno.test('version routes 404 a name never written and a'
         db, 'identities', invitee.id, name, invitee.token, {
             state: 'accepted',
             at: '2026-04-01T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
     );
     await accepted.body?.cancel();

@@ -3,7 +3,6 @@ import {
     SECONDS_PER_DAY,
     ValidationError,
     type Id,
-    type IdentityPiiEntity,
 } from '../shared/types.ts';
 import { byAtThenIdAscending } from '../shared/identifier.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
@@ -18,6 +17,7 @@ import {
     PII_DOCUMENT_NAME,
     type ParentSibling,
 } from './message-pair.ts';
+import { memberPiiAddressOf } from './address-holder.ts';
 import { bodyOf, headDocumentOf } from './derive-documents.ts';
 import {
     deriveCredentialHeadsFor,
@@ -159,8 +159,10 @@ export function passwordTicketSibling(
 //   expired     its expires_at is not after the request;
 //   superseded  a password credential of its identity
 //               landed after it;
-//   no-address  its identity is not a person with a live
-//               address.
+//   no-address  its identity is not a person with an
+//               address: its identity PII is a tombstone
+//               or holds none, or, never written, its
+//               seats' member PII hold none.
 // A door answers every one alike and logs the kind. A
 // refusal carries nothing else of the ticket or of its
 // identity, so no answer can say more.
@@ -168,14 +170,21 @@ export type TicketRefusal =
     | 'unknown' | 'spent' | 'expired' | 'superseded'
     | 'no-address';
 
+// Where a live ticket's address is: the person's live
+// identity PII, or the member PII of the seats of a person
+// whose identity PII was never written, which the first
+// password gives them as their sign-in address.
+export type TicketAddress =
+    | { readonly source: 'identity-pii' }
+    | { readonly source: 'member-pii'; readonly email: string };
+
 export type TicketVerdict =
     | { readonly kind: 'refused'; readonly reason: TicketRefusal }
     | {
         readonly kind: 'live';
         readonly identityId: Id;
         readonly ticketHeadId: Id;
-        readonly piiHeadId: Id;
-        readonly pii: IdentityPiiEntity;
+        readonly address: TicketAddress;
     };
 
 function refused(reason: TicketRefusal): TicketVerdict {
@@ -212,17 +221,27 @@ function landedAfter(
 }
 
 // Reads the ticket head, the identity's credential heads,
-// its identity document, and its PII head, each only while
+// its identity document, and its PII head, then, where that
+// slot holds no pair, its seats' member PII, each only while
 // every condition before it holds. Live only when the head
 // is a PUT; its expires_at is after requestAt (the
 // redeeming request's stamp, never a second clock read);
 // no password credential of its identity, of any status,
 // landed after it by (response_at, pair id); and the
-// identity is a person whose PII head is a PUT with a
-// non-empty email. The reads are not one snapshot: the
-// redemption latches the two heads a live verdict names.
-// A credential head that is no PUT throws in its derive,
-// and nothing here catches it.
+// identity is a person with an address. The address is one
+// of three cases:
+//   no identity PII ever written: the one address its
+//     seats' member PII hold, in any seat state; none is
+//     no-address, and two are the store's fault, thrown;
+//   a live identity PII with a non-empty email: the
+//     identity PII;
+//   a tombstone, or a live identity PII whose email is
+//     empty: no-address.
+// The reads are not one snapshot: the redemption latches
+// the ticket head, and reads the address's holder again
+// under the identity-creation hold where it writes a
+// genesis. A credential head that is no PUT throws in its
+// derive, and nothing here catches it.
 export async function judgePasswordTicket(
     db: DbAdapter,
     name: string,
@@ -248,16 +267,23 @@ export async function judgePasswordTicket(
     const piiHead = await db.messagePairs.getHeadPair(
         identityPrefixFor(identityId), PII_DOCUMENT_NAME,
     );
-    if (piiHead === null || piiHead.method !== 'PUT') {
-        return refused('no-address');
+    if (piiHead === null) {
+        const email = await memberPiiAddressOf(db, identityId);
+        if (email === undefined) return refused('no-address');
+        return {
+            kind: 'live',
+            identityId,
+            ticketHeadId: head.id,
+            address: { source: 'member-pii', email },
+        };
     }
+    if (piiHead.method !== 'PUT') return refused('no-address');
     const pii = piiEntityOf(identityId, headDocumentOf(piiHead));
     if (pii.email === '') return refused('no-address');
     return {
         kind: 'live',
         identityId,
         ticketHeadId: head.id,
-        piiHeadId: piiHead.id,
-        pii,
+        address: { source: 'identity-pii' },
     };
 }

@@ -17,6 +17,10 @@ import {
     SignInUnfinishedError,
 } from '../client/authentication.ts';
 import { createHttpFacade } from '../client/http-facade.ts';
+import {
+    getSentInvitations,
+    postInvitationDelivery,
+} from '../client/invitations.ts';
 import type { RequestContext } from '../client/request-context.ts';
 import { PERSON_NAME_REFUSED } from '../shared/text-rules.ts';
 import { RequestError } from '../shared/http-errors.ts';
@@ -33,13 +37,20 @@ import {
     IN_PROCESS_ORIGIN,
     inPageMailClient,
 } from './in-page-facade.ts';
+import { seedUnwrittenInvitee } from './membership-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
+import {
+    seedOrganizationDocument,
+    seedSeat,
+} from './root-admin-fixture.ts';
+import { organizationToken } from './token-fixtures.ts';
 
 // The client's two verbs for a forgotten password: ask the
 // forgot door for a link, and set a password with the token
 // a link carries, which answers a session as sign-in does.
-// Each link here is minted by the forgot door and read from
-// the mail it sends.
+// Each link here is minted by a door and read from the mail
+// it sends: the forgot door, or an organization admin's
+// Resend of an invitation.
 
 const ANN = 'ann@example.com';
 const NOBODY = 'nobody@example.com';
@@ -50,10 +61,13 @@ const SHORT = 'fourteen chars';
 const LINK_START = MAIL_TEST_ORIGIN
     + '/auth/set-password.html#token=';
 // A link's token: 32 random bytes in unpadded base64url,
-// and the hint that the person has no name yet.
+// and the hint that the link asks a name.
 const LINK_TOKEN = /#token=([A-Za-z0-9_-]{43})(&name)?$/;
 // The forgot counter's allowance per address.
 const FORGOT_MAIL_LIMIT = 3;
+// fixtureRoles makes this id the organization admin.
+const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
+const SEATED_AT = '2026-01-01T00:00:00.000000Z';
 
 type World = {
     readonly db: MemoryDbAdapter;
@@ -85,13 +99,49 @@ async function world(name: string): Promise<World> {
     return { db, door, ctx: door.client.requestContext(''), ann };
 }
 
-// The token of the link the forgot door mails for ANN, and
-// whether the link hints at a name.
+// A person invited to ANN by Alpha's organization admin who
+// holds no identity PII, as an invitation of a new address
+// leaves them, and `resend`, that organization admin's Resend
+// of the invitation, which mails ANN a link.
+async function inviteeWorld(): Promise<World & {
+    readonly resend: () => Promise<unknown>;
+}> {
+    const db = memoryDbAdapter();
+    await db.postSchemaCreation();
+    const organization = generateIdentifier();
+    await seedOrganizationDocument(db, organization, 'Alpha');
+    await seedPersonIdentity(db, ADMIN, {
+        name: 'Admin', email: 'admin@example.com',
+        phone: '', bio: '',
+    });
+    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
+    const ann = await seedUnwrittenInvitee(
+        db, organization, ANN, SEATED_AT,
+    );
+    const door = inPageMailClient(db);
+    const admin = door.client.requestContext(
+        await organizationToken(ADMIN, organization),
+    );
+    const resend = async (): Promise<unknown> => {
+        const [held] = await getSentInvitations(admin, 'pending');
+        assert(held !== undefined, 'the invitation is listed');
+        return postInvitationDelivery(admin, held.message);
+    };
+    return {
+        db, door, ctx: door.client.requestContext(''), ann, resend,
+    };
+}
+
+// The token of the link `ask` mails to ANN, the forgot door
+// unless a test names another, and whether the link hints at
+// a name.
 async function linkOf(
     fx: World,
+    ask: () => Promise<unknown> = () =>
+        postPasswordTicketRequest(fx.ctx, ANN),
 ): Promise<{ token: string; nameHint: boolean }> {
     const before = fx.door.sender.messages.length;
-    await postPasswordTicketRequest(fx.ctx, ANN);
+    await ask();
     await fx.door.mail.supervisor.settled();
     const message = fx.door.sender.messages[before];
     assert(message !== undefined, 'the door mailed a link');
@@ -213,10 +263,10 @@ Deno.test('a spent link answers null', async () => {
     );
 });
 
-Deno.test('a person with no name who gives none is refused'
-    + ' 400, and the link still sets a name', async () => {
-    const fx = await world('');
-    const { token, nameHint } = await linkOf(fx);
+Deno.test('a person with no identity PII who gives no name is'
+    + ' refused 400, and the link still sets a name', async () => {
+    const fx = await inviteeWorld();
+    const { token, nameHint } = await linkOf(fx, fx.resend);
     assertStrictEquals(nameHint, true);
     const refused = await assertRejects(
         () => postPasswordSetting(fx.ctx, token, NEW, undefined),
@@ -238,15 +288,16 @@ Deno.test('a person with no name who gives none is refused'
 });
 
 Deno.test('an empty name is no name: a named person sets the'
-    + ' password with it, a nameless one is refused', async () => {
+    + ' password with it, a person with no identity PII is'
+    + ' refused', async () => {
     const named = await world('Ann');
     const { token } = await linkOf(named);
     assertNotStrictEquals(
         await postPasswordSetting(named.ctx, token, NEW, ''),
         null,
     );
-    const nameless = await world('');
-    const { token: blank } = await linkOf(nameless);
+    const nameless = await inviteeWorld();
+    const { token: blank } = await linkOf(nameless, nameless.resend);
     const refused = await assertRejects(
         () => postPasswordSetting(nameless.ctx, blank, NEW, ''),
         RequestError,

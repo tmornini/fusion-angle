@@ -23,6 +23,7 @@ import {
     getOrganizations,
     getIdentityDefaultOrganization,
     putIdentityDefaultOrganization,
+    type OwnIdentityPii,
     type ServiceFacet,
     type ClientRegistration,
 } from '../../client/index.ts';
@@ -38,10 +39,6 @@ import {
 import {
     IdentityDetailPresenter,
 } from '../app/presenters/index.ts';
-import {
-    HTTP_FORBIDDEN,
-    RequestError,
-} from '../../shared/http-errors.ts';
 
 // The panel the identities page opens an identity in, and
 // the container the open identity paints into.
@@ -60,7 +57,8 @@ function requirePanel(): HTMLElement {
 
 interface LoadedIdentity {
     identity: Identity;
-    pii: MemberPii;
+    memberPii: MemberPii;
+    own: OwnIdentityPii;
     service: ServiceFacet;
     registration: ClientRegistration;
 }
@@ -69,13 +67,16 @@ async function loadIdentity(
     identityId: string,
 ): Promise<LoadedIdentity> {
     const ctx = sessionContext();
-    // Wave 1: identity, then its PII where held.
-    const { identity, pii } = await getIdentity(ctx, identityId);
+    // Wave 1: identity, then its seat's member PII, and the
+    // caller's own identity PII where it is the caller's.
+    const { identity, memberPii, own } =
+        await getIdentity(ctx, identityId);
     // Wave 2: service facets only when kind is service.
     if (!identity.isService()) {
         return {
             identity,
-            pii,
+            memberPii,
+            own,
             service: { named: false },
             registration: { registered: false },
         };
@@ -87,7 +88,8 @@ async function loadIdentity(
         ]);
     return {
         identity,
-        pii,
+        memberPii,
+        own,
         service,
         registration,
     };
@@ -110,9 +112,11 @@ async function readIdentity(id: string): Promise<IdentityRead> {
 }
 
 function presenterOf(read: IdentityRead): IdentityDetailPresenter {
-    const { identity, pii, service, registration } = read.loaded;
+    const {
+        identity, memberPii, own, service, registration,
+    } = read.loaded;
     return new IdentityDetailPresenter({
-        identity, pii, service, registration,
+        identity, memberPii, own, service, registration,
         defaultOrganization: read.defaultOrganization,
     });
 }
@@ -323,29 +327,23 @@ async function onClick(e: MouseEvent): Promise<void> {
     }
 }
 
-// What the page says when a removal fails. Each 403 means
-// the removal is not this caller's, and the person can
-// always make their own.
-export function removeFailedWords(err: unknown): string {
-    return err instanceof RequestError
-        && err.status === HTTP_FORBIDDEN
-        ? 'You cannot remove this person\'s personal'
-            + ' information; they can.'
-        : 'Failed to remove PII';
-}
-
+// Remove PII is drawn on the caller's own identity alone,
+// so another identity here is a fault.
 async function performRemove(): Promise<void> {
     if (!currentId || !pageContainer || !lastLoaded) return;
+    if (!lastLoaded.own.mine) {
+        throw new Error('Remove PII offered on another identity');
+    }
     try {
         await deleteIdentityPii(
-            sessionContext(), currentId, lastLoaded.pii,
+            sessionContext(), lastLoaded.own.pii,
         );
     } catch (err) {
         log.error(
             'deleteIdentityPii failed',
             'identities', err,
         );
-        showToast(removeFailedWords(err), 'error');
+        showToast('Failed to remove PII', 'error');
         // The next try names the newest head.
         rings?.ring();
         return;

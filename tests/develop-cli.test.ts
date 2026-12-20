@@ -9,12 +9,15 @@ import {
 import { join } from '@std/path';
 import { headSha } from './fixtures/head-sha.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
+import { PINNED_DENO_ANSWER } from './fixtures/script-replica.ts';
 
 // bin/develop runs with deno and docker stubbed on PATH.
 // Each stub appends one tab-separated line: docker the
 // compose project and arguments, deno the environment
-// the wrapper handed it and its arguments. Ambient
-// values are decoys the fresh path must mint over.
+// the wrapper handed it and its arguments. The deno says
+// it is the pinned version, so the version door lets the
+// script on. Ambient values are decoys the fresh path
+// must mint over.
 const AMBIENT = 'ambient';
 
 type DevelopRun = {
@@ -216,6 +219,7 @@ async function runDevelop(
                 + '    "${FA_PUBLIC_ORIGIN-}" "$mode" \\\n'
                 + '    "${FA_CLIENT_ADDRESS-}" \\\n'
                 + `    >> "${log}"\n`
+                + PINNED_DENO_ANSWER
                 + 'prev=""\n'
                 + 'for arg in "$@"; do\n'
                 + '    if [ "$prev" = "--outdir" ]; then\n'
@@ -526,6 +530,12 @@ Deno.test(
             ['8080', '--postgres', 'mock-data'],
         );
         assertStrictEquals(run.code, 0);
+        // The version door asks first, before anything is
+        // minted over the decoys.
+        assertEquals(
+            run.calls[0]!.slice(0, 6),
+            ['deno', AMBIENT, AMBIENT, AMBIENT, AMBIENT, '--version'],
+        );
         assertEquals(
             dockerCalls(run).map((call) => call[2]),
             [

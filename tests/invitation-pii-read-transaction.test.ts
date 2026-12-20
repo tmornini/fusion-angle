@@ -24,9 +24,11 @@ import {
 import type { Reader } from '../api/served-response.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
+import type { MemberPiiBody } from '../shared/types.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
 import { apiRequest } from './http-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
+import { landMemberPii } from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
 
@@ -41,6 +43,12 @@ const PROFILE = {
     title: 'Analyst',
     department: 'Finance',
     strengths: ['Modeling'],
+};
+const MEMBER_PII: MemberPiiBody = {
+    name: 'Sarah',
+    email: 'sarah@x.com',
+    phone: '+1 555 0100',
+    bio: 'Models.',
 };
 
 interface Boundary {
@@ -185,14 +193,24 @@ function watchPairs(
                     if (name === PROFILE_DOCUMENT_NAME) {
                         note.profileReads.push(note.open);
                     }
+                    if (name === PII_DOCUMENT_NAME) {
+                        note.piiReads.push(note.open);
+                    }
                     const head = await target.getHeadPair(path, name);
-                    if (head === null || name !== PROFILE_DOCUMENT_NAME) {
+                    if (
+                        head === null
+                        || (name !== PROFILE_DOCUMENT_NAME
+                            && name !== PII_DOCUMENT_NAME)
+                    ) {
                         return head;
                     }
+                    const bodyReads = name === PROFILE_DOCUMENT_NAME
+                        ? note.profileBodyReads
+                        : note.bodyReads;
                     return new Proxy(head, {
                         get(headTarget, headProp, headRecv) {
                             if (headProp === 'response') {
-                                note.profileBodyReads.push(note.open);
+                                bodyReads.push(note.open);
                             }
                             return Reflect.get(
                                 headTarget, headProp, headRecv,
@@ -297,15 +315,14 @@ function assertJoined(reader: Reader): void {
     if (reader.sees !== 'joined') return;
     assertEquals(reader.joined.get(NAME), {
         identity_kind: 'person',
-        identity_pii: 'held',
-        invitee_name: 'Sarah',
-        invitee_email: 'sarah@x.com',
+        pii: MEMBER_PII,
         profile: PROFILE,
     });
 }
 
-// Sarah seated at Wayne, with PII and a profile Tony, an
-// organization admin there, wrote through its route.
+// Sarah seated at Wayne, with PII, the seat's member PII,
+// and a profile Tony, an organization admin there, wrote
+// through its route.
 async function seated(): Promise<DbAdapter> {
     const db = memoryDbAdapter();
     await db.postSchemaCreation();
@@ -316,6 +333,7 @@ async function seated(): Promise<DbAdapter> {
         bio: '',
     });
     await seedSeat(db, WAYNE, SARAH, 'member');
+    await landMemberPii(db, WAYNE, SARAH, MEMBER_PII);
     await seedSeat(db, WAYNE, TONY, 'admin');
     const written = await handleRequest(db, apiRequest({
         method: 'PUT',
@@ -364,6 +382,8 @@ Deno.test(
 // each delivered once.
 const ADMIN = 'XXZruirZyAOoRpNxaDnpSA';
 const BRUCE = 'yb2tYrZbH0ql2pJwGzzpMA';
+const SARAH_ADDRESS = 'sarah@x.com';
+const BRUCE_ADDRESS = 'bruce@x.com';
 
 async function pendingTwo(): Promise<DbAdapter> {
     const db = memoryDbAdapter();
@@ -380,7 +400,7 @@ async function pendingTwo(): Promise<DbAdapter> {
     });
     const door = mailHandler(alwaysSent);
     const token = await organizationToken(ADMIN, WAYNE);
-    for (const email of ['sarah@x.com', 'bruce@x.com']) {
+    for (const email of [SARAH_ADDRESS, BRUCE_ADDRESS]) {
         const answer = await door.handle(db, apiRequest({
             method: 'POST',
             path: '/organizations/' + WAYNE + '/invitations/',
@@ -424,16 +444,21 @@ function assertDeliveriesOnce(
     note.deliveryBodyReads.length = 0;
 }
 
-function assertDelivered(reader: Reader, name: string): void {
+function assertDelivered(
+    reader: Reader,
+    name: string,
+    address: string,
+): void {
     assertStrictEquals(reader.sees, 'joined');
     if (reader.sees !== 'joined') return;
     const joined = reader.joined.get(name);
     assert(joined !== undefined);
-    assert(!('invitee_name' in joined));
     assertEquals(Object.keys(joined).sort(), [
-        'identity_kind', 'identity_pii', 'invitee_email',
-        'latest_delivery',
+        'identity_kind', 'latest_delivery', 'pii',
     ]);
+    assertEquals(joined['pii'], {
+        name: '', email: address, phone: '', bio: '',
+    });
 }
 
 Deno.test(
@@ -454,9 +479,8 @@ Deno.test(
         assertOutside(note, 'none stored');
         assertStrictEquals(listed.kind, 'collection');
         if (listed.kind !== 'collection') return;
-        for (const name of names) {
-            assertDelivered(listed.reader, name);
-        }
+        assertDelivered(listed.reader, names[0]!, SARAH_ADDRESS);
+        assertDelivered(listed.reader, names[1]!, BRUCE_ADDRESS);
         const one = await getInvitationOnOrganizationNest(
             watched, [WAYNE, NAME], ADMIN, WAYNE, ['admin'],
         );
@@ -464,6 +488,6 @@ Deno.test(
         assertOutside(note, 'none stored');
         assertStrictEquals(one.kind, 'document');
         if (one.kind !== 'document') return;
-        assertDelivered(one.reader, NAME);
+        assertDelivered(one.reader, NAME, SARAH_ADDRESS);
     },
 );

@@ -3,22 +3,31 @@ import { assert, assertEquals, assertStrictEquals } from
 import { handleRequest } from '../../api/api.ts';
 import { apiRequest } from '../http-fixtures.ts';
 import {
-    ADMIN_EMAIL, adminToken, useBrowser, withAdminPage,
-    type Origin, type Page,
+    ADMIN_EMAIL, adminToken, fill, TEXT_OF, useBrowser,
+    withAdminPage, type Origin, type Page,
 } from './fixtures.ts';
 import { registryUrl } from
     '../../web-app/app/browser-drive.ts';
+import { memberLisa } from '../../api/mock-data/lead-to-close-flow.ts';
+import { STARK_ORGANIZATION } from
+    '../../api/mock-data/seed-constants.ts';
 import { DISPLAY_ABSENT } from '../../web-app/app/format.ts';
+import { MEMBER_WITHOUT_PII_NAME } from
+    '../../client/members-union.ts';
+import { organizationToken } from '../token-fixtures.ts';
 
-// The address is frozen at the PII PUT, so the Members
-// detail page shows it as text and a save sends back the
-// address it read: the one it holds, or '' for none.
+// The detail page shows a member's address as text while
+// reading, and the Edit form's Email is an input holding it,
+// which a save sends with the other three fields to the
+// seat's member PII.
 const browser = useBrowser();
 // The seed's Lisa Wang: a Stark co-member of the demo
 // organization admin.
-const LISA_WANG = 'RPzLGrWcstxLaHoBcViPLQ';
+const LISA_WANG = memberLisa;
+const LISA_SEAT = STARK_ORGANIZATION + ':' + LISA_WANG;
 const ADMIN_MEMBER_ID = 'XXZruirZyAOoRpNxaDnpSA';
 const NEW_NAME = 'Lisa W. Wang';
+const NEW_ADDRESS = 'lisa.w.wang@example.com';
 
 type Pii = {
     readonly name: string;
@@ -27,17 +36,19 @@ type Pii = {
     readonly bio: string;
 };
 
-function piiPath(id: string): string {
-    return '/identities/' + id + '/pii';
-}
+// Lisa's member PII on the organization's door.
+const PII_PATH = '/organizations/' + STARK_ORGANIZATION
+    + '/invitations/' + LISA_SEAT + '/pii';
+// The same document on her own door.
+const OWN_PII_PATH = '/identities/' + LISA_WANG
+    + '/invitations/' + LISA_SEAT + '/pii';
+const IDENTITY_PII_PATH = '/identities/' + LISA_WANG + '/pii';
 
 async function readPii(
-    origin: Origin, id: string,
+    path: string, origin: Origin, token: string,
 ): Promise<{ pii: Pii; etag: string }> {
     const res = await handleRequest(origin.db, apiRequest({
-        method: 'GET',
-        path: piiPath(id),
-        token: await adminToken(),
+        method: 'GET', path, token,
     }));
     assertStrictEquals(res.status, 200);
     const etag = res.headers.get('etag');
@@ -46,33 +57,49 @@ async function readPii(
     return { pii: { name, email, phone, bio }, etag };
 }
 
-async function deletePii(
-    origin: Origin, id: string,
+async function memberPiiOf(origin: Origin): Promise<Pii> {
+    return (await readPii(PII_PATH, origin, await adminToken()))
+        .pii;
+}
+
+// Her identity PII, as she alone reads it.
+async function identityPiiOf(origin: Origin): Promise<Pii> {
+    return (await readPii(
+        IDENTITY_PII_PATH, origin,
+        await organizationToken(LISA_WANG, STARK_ORGANIZATION),
+    )).pii;
+}
+
+// Her member PII as it is, with no address.
+async function putMemberPiiWithoutAddress(
+    origin: Origin,
 ): Promise<void> {
-    const { etag } = await readPii(origin, id);
+    const token = await adminToken();
+    const { pii, etag } = await readPii(PII_PATH, origin, token);
     const res = await handleRequest(origin.db, apiRequest({
-        method: 'DELETE',
-        path: piiPath(id),
-        token: await adminToken(),
+        method: 'PUT',
+        path: PII_PATH,
+        token,
+        body: { ...pii, email: '' },
         headers: { 'If-Match': etag },
     }));
-    assertStrictEquals(res.status, 204);
+    assertStrictEquals(res.status, 200);
     await res.body?.cancel();
 }
 
-// A slot emptied by a DELETE admits only '': the way a
-// person comes to hold PII with no address.
-async function putPiiWithoutAddress(
-    origin: Origin, id: string,
-): Promise<void> {
-    await deletePii(origin, id);
+// Lisa removes her details on her own door.
+async function removeOwnMemberPii(origin: Origin): Promise<void> {
+    const token = await organizationToken(
+        LISA_WANG, STARK_ORGANIZATION,
+    );
+    const { etag } = await readPii(OWN_PII_PATH, origin, token);
     const res = await handleRequest(origin.db, apiRequest({
-        method: 'PUT',
-        path: piiPath(id),
-        token: await adminToken(),
-        body: { name: 'Lisa Wang', email: '', phone: '', bio: '' },
+        method: 'DELETE',
+        path: OWN_PII_PATH,
+        token,
+        headers: { 'If-Match': etag },
     }));
-    assertStrictEquals(res.status, 201);
+    assertStrictEquals(res.status, 204);
     await res.body?.cancel();
 }
 
@@ -110,6 +137,7 @@ function noControlCarries(address: string): string {
         + `.includes(${JSON.stringify(address)}))`;
 }
 
+// Read mode: the address as text, and no control holding it.
 async function assertReadOnlyAddress(
     page: Page, shown: string, held: string,
 ): Promise<void> {
@@ -132,20 +160,23 @@ async function assertReadOnlyAddress(
     }
 }
 
+function valueOf(selector: string): string {
+    return `document.querySelector(${JSON.stringify(selector)})`
+        + '.value';
+}
+
 async function beginEdit(page: Page): Promise<void> {
     await page.click('#member-edit-btn');
     await page.waitFor('#member-save-btn');
 }
 
-async function saveName(page: Page, name: string): Promise<void> {
-    await page.evaluate(`(() => {
-        const input = document.querySelector('#member-name');
-        input.value = ${JSON.stringify(name)};
-        input.dispatchEvent(
-            new Event('input', { bubbles: true }),
-        );
-        return true;
-    })()`);
+async function saveFields(
+    page: Page,
+    fields: readonly (readonly [string, string])[],
+): Promise<void> {
+    for (const [selector, value] of fields) {
+        await fill(page, selector, value);
+    }
     await page.click('#member-save-btn');
     await page.until(
         `[...document.querySelectorAll('.toast')]`
@@ -161,84 +192,170 @@ async function saveName(page: Page, name: string): Promise<void> {
     );
 }
 
+// The status of each PUT the page is answered at `path`.
+function putAnswersAt(page: Page, path: string): {
+    readonly statuses: number[];
+    off(): void;
+} {
+    const puts = new Set<string>();
+    const statuses: number[] = [];
+    const client = page.session.client;
+    const offSent = client.on(
+        'Network.requestWillBeSent',
+        (params, sessionId) => {
+            if (sessionId !== page.session.sessionId) return;
+            const { requestId, request } = params as {
+                readonly requestId: string;
+                readonly request: {
+                    readonly method: string;
+                    readonly url: string;
+                };
+            };
+            if (
+                request.method === 'PUT'
+                && new URL(request.url).pathname === path
+            ) {
+                puts.add(requestId);
+            }
+        },
+    );
+    const offAnswered = client.on(
+        'Network.responseReceived',
+        (params, sessionId) => {
+            if (sessionId !== page.session.sessionId) return;
+            const { requestId, response } = params as {
+                readonly requestId: string;
+                readonly response: { readonly status: number };
+            };
+            if (puts.has(requestId)) statuses.push(response.status);
+        },
+    );
+    return {
+        statuses,
+        off: () => {
+            offSent();
+            offAnswered();
+        },
+    };
+}
+
 Deno.test(
-    'an organization admin sees a co-member address as text'
-    + ' and a name save keeps it',
+    'an organization admin edits a co-member\'s address, and'
+    + ' the save lands in member PII',
     async () => {
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                const before = (await readPii(origin, LISA_WANG))
-                    .pii;
+                const before = await memberPiiOf(origin);
+                const identityBefore = await identityPiiOf(origin);
                 assert(before.email !== '');
                 await openDetail(page, origin.baseUrl, LISA_WANG);
                 await assertReadOnlyAddress(
                     page, before.email, before.email,
                 );
                 await beginEdit(page);
-                await assertReadOnlyAddress(
-                    page, before.email, before.email,
+                assertStrictEquals(
+                    await page.evaluate<string>(
+                        valueOf('#member-email'),
+                    ),
+                    before.email,
                 );
-                await saveName(page, NEW_NAME);
+                await saveFields(page, [
+                    ['#member-email', NEW_ADDRESS],
+                ]);
                 await assertReadOnlyAddress(
-                    page, before.email, before.email,
+                    page, NEW_ADDRESS, NEW_ADDRESS,
                 );
-                const after = (await readPii(origin, LISA_WANG))
-                    .pii;
-                assertEquals(after, { ...before, name: NEW_NAME });
+                assertEquals(
+                    await memberPiiOf(origin),
+                    { ...before, email: NEW_ADDRESS },
+                );
+                assertEquals(
+                    await identityPiiOf(origin), identityBefore,
+                );
             },
         );
     },
 );
 
 Deno.test(
-    'a member whose PII holds no address shows none and'
-    + ' saves with an empty address',
+    'a member whose member PII holds no address saves one',
     async () => {
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                await putPiiWithoutAddress(origin, LISA_WANG);
+                await putMemberPiiWithoutAddress(origin);
+                const before = await memberPiiOf(origin);
                 await openDetail(page, origin.baseUrl, LISA_WANG);
                 await assertReadOnlyAddress(
                     page, DISPLAY_ABSENT, '',
                 );
                 await beginEdit(page);
-                await assertReadOnlyAddress(
-                    page, DISPLAY_ABSENT, '',
+                assertStrictEquals(
+                    await page.evaluate<string>(
+                        valueOf('#member-email'),
+                    ),
+                    '',
                 );
-                await saveName(page, NEW_NAME);
-                const after = (await readPii(origin, LISA_WANG))
-                    .pii;
-                assertEquals(after, {
-                    name: NEW_NAME, email: '', phone: '', bio: '',
-                });
+                await saveFields(page, [
+                    ['#member-email', NEW_ADDRESS],
+                ]);
+                assertEquals(
+                    await memberPiiOf(origin),
+                    { ...before, email: NEW_ADDRESS },
+                );
             },
         );
     },
 );
 
 Deno.test(
-    'a member whose PII was removed shows no address and'
-    + ' saves with an empty address',
+    'a member who removed their details opens empty, and a'
+    + ' save lands and names them',
     async () => {
         await withAdminPage(
             browser.get(),
             async (page, origin) => {
-                await deletePii(origin, LISA_WANG);
+                await removeOwnMemberPii(origin);
                 await openDetail(page, origin.baseUrl, LISA_WANG);
                 await assertReadOnlyAddress(
                     page, DISPLAY_ABSENT, '',
                 );
-                await beginEdit(page);
-                await assertReadOnlyAddress(
-                    page, DISPLAY_ABSENT, '',
+                assertStrictEquals(
+                    await page.evaluate<string>(
+                        TEXT_OF('#member-panel h2'),
+                    ),
+                    MEMBER_WITHOUT_PII_NAME,
                 );
-                await saveName(page, NEW_NAME);
-                const after = (await readPii(origin, LISA_WANG))
-                    .pii;
-                assertEquals(after, {
-                    name: NEW_NAME, email: '', phone: '', bio: '',
+                await beginEdit(page);
+                assertEquals(
+                    await page.evaluate<string[]>(`[${[
+                        '#member-name', '#member-email',
+                        '#member-phone', '#member-bio',
+                    ].map(valueOf).join(', ')}]`),
+                    ['', '', '', ''],
+                );
+                const answers = putAnswersAt(page, '/api' + PII_PATH);
+                try {
+                    await saveFields(page, [
+                        ['#member-name', NEW_NAME],
+                        ['#member-email', NEW_ADDRESS],
+                    ]);
+                } finally {
+                    answers.off();
+                }
+                assertEquals(answers.statuses, [201]);
+                assertStrictEquals(
+                    await page.evaluate<string>(
+                        TEXT_OF('#member-panel h2'),
+                    ),
+                    NEW_NAME,
+                );
+                assertEquals(await memberPiiOf(origin), {
+                    name: NEW_NAME,
+                    email: NEW_ADDRESS,
+                    phone: '',
+                    bio: '',
                 });
             },
         );
@@ -247,7 +364,7 @@ Deno.test(
 
 Deno.test(
     'a person on their own detail page sees their address'
-    + ' as text',
+    + ' as text, and an input holding it when editing',
     async () => {
         await withAdminPage(
             browser.get(),
@@ -259,8 +376,11 @@ Deno.test(
                     page, ADMIN_EMAIL, ADMIN_EMAIL,
                 );
                 await beginEdit(page);
-                await assertReadOnlyAddress(
-                    page, ADMIN_EMAIL, ADMIN_EMAIL,
+                assertStrictEquals(
+                    await page.evaluate<string>(
+                        valueOf('#member-email'),
+                    ),
+                    ADMIN_EMAIL,
                 );
             },
         );

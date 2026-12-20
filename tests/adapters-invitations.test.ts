@@ -21,6 +21,7 @@ import {
     type ClientFacadeAdapter,
 } from '../api/api.ts';
 import type { DbAdapter } from '../api/db.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import {
     recordingBackend,
     rungOf,
@@ -91,9 +92,15 @@ import {
     membershipOfHead,
     organizationMembershipHeads,
 } from '../api/memberships.ts';
+import {
+    ACCEPT_PII,
+    landMemberPii,
+    landMemberPiiRemoval,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { generateIdentifier } from
     '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import { framedRequest } from './http-fixtures.ts';
 import { TEST_GIT_SHA } from './fixtures/running-commit.ts';
 
@@ -102,6 +109,8 @@ const PAST_EXPIRES = '2026-01-02T00:00:00.000000Z';
 const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const SARAH = 'toccYYkLEABmlbpHJalgtQ';
 const TONY = 'XXZruirZyAOoRpNxaDnpSA';
+// His identity PII is named 'Tony'; his seats' member PII is not.
+const TONY_MEMBER_NAME = 'Tony E. Stark';
 
 async function invitationOf(
     db: DbAdapter,
@@ -194,6 +203,15 @@ async function seedRows(
     }
     await seedPerson(db, 'XXZruirZyAOoRpNxaDnpSA', 'Tony'
         , 'demo@example.com');
+    for (const organization of ['AjdvjuECVZEgZoFajaIEkg'
+        , 'BBjWJsjYIDkTRKIIPrzWRw']) {
+        await landMemberPii(db, organization, TONY, {
+            name: TONY_MEMBER_NAME,
+            email: 'demo@example.com',
+            phone: '',
+            bio: '',
+        });
+    }
     await seedPerson(db, 'toccYYkLEABmlbpHJalgtQ', 'Sarah', 'sarah@x.com');
     await seedMembershipPair(db, generateIdentifier(), {
         organization_id: 'AjdvjuECVZEgZoFajaIEkg'
@@ -231,14 +249,11 @@ async function seedRecorded(): Promise<{
 }
 
 // identities stays a raw put — no GET /identities (or
-// /identities/:id) reads it anywhere in this file. identityPii
-// DOES feed a flip: getSentInvitations reads invitee_email and
-// getInvitationInviter the inviter's name from the person's
-// PII pairs (api/invitations-domain.ts), the first derived
-// from their history and the second served from the head
-// pair, so this facet forms its pair below-facade (finding
-// 18's fixture budget) via the SAME exported op the live PUT
-// identities/:id/pii route uses.
+// /identities/:id) reads it anywhere in this file. This facet
+// forms its pair below-facade (finding 18's fixture budget)
+// via the SAME exported op the live PUT identities/:id/pii
+// route uses. getInvitationInviter and getSentInvitations
+// read the seat's member PII, not this.
 async function seedPerson(
     db: DbAdapter,
     id: string,
@@ -404,10 +419,9 @@ function itemRequests(
 // intact and the "deleted" identity would still show up in the
 // derived read. The live DELETE appends a bodyless
 // tombstone pair, matching what an actual erasure does.
-// `actor` is the caller (self or admin);
-// `organization` only needs to resolve a valid fenced token —
-// authorizeIdentityPii's self-or-admin check does not itself
-// consult org membership.
+// `actor` is the person, since the route answers its own
+// identity alone; `organization` only needs to resolve a
+// valid fenced token.
 async function eraseIdentityPii(
     db: DbAdapter,
     actor: string,
@@ -527,10 +541,11 @@ Deno.test('grant by an address no identity holds is sent, to'
         'granted');
     const holders = (await deriveIdentityPiiRows(db))
         .filter((person) => person.email === 'nobody@x.com');
-    assertStrictEquals(holders.length, 1);
-    const invitation = await invitationOf(
-        db, WAYNE, holders[0]!.id,
-    );
+    assertStrictEquals(holders.length, 0);
+    const holder = await addressHolderOf(db, 'nobody@x.com');
+    assert(holder !== undefined, 'the invitation made a holder');
+    assertStrictEquals(holder.source, 'member-pii');
+    const invitation = await invitationOf(db, WAYNE, holder.id);
     assertStrictEquals(invitation.state, 'pending');
 }));
 
@@ -659,7 +674,7 @@ Deno.test('the invitee reads who invites them',
     const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
     const message = await getInvitationInviter(sarah, inv.id);
     assertEquals(
-        message.body().toValue(), { id: TONY, name: 'Tony' },
+        message.body().toValue(), { id: TONY, name: TONY_MEMBER_NAME },
     );
 }));
 
@@ -669,7 +684,19 @@ Deno.test('an inviter\'s removed details throw 410',
     const tony = await ctxOn(db, TONY, WAYNE);
     await postInvitation(tony, 'sarah@x.com');
     const inv = await invitationOf(db, WAYNE, SARAH);
-    await eraseIdentityPii(db, TONY, WAYNE, TONY);
+    const removed = await handleRequest(db, framedRequest(
+        'http://localhost/organizations/' + WAYNE + '/invitations/'
+            + membershipNameOf(WAYNE, TONY) + '/pii',
+        {
+            method: 'DELETE',
+            headers: {
+                'Authorization': 'Bearer '
+                    + await organizationToken(TONY, WAYNE),
+                'operation-id': generateIdentifier(),
+            },
+        },
+    ));
+    assertStrictEquals(removed.status, 204);
     const sarah = await ctxOn(db, SARAH, 'AjdvjuECVZEgZoFajaIEkg');
     const err = await assertRejects(
         async () => getInvitationInviter(sarah, inv.id),
@@ -697,7 +724,7 @@ Deno.test('accept writes a membership in the invitation org',
         db, 'toccYYkLEABmlbpHJalgtQ', 'AjdvjuECVZEgZoFajaIEkg',
     );
     sent.length = 0;
-    await postInvitationAcceptance(ctx, held);
+    await postInvitationAcceptance(ctx, held, ACCEPT_PII);
     assertEquals(
         itemRequests(sent, inv.id).map((request) => [
             request.method, request.ifMatch,
@@ -731,7 +758,7 @@ Deno.test('accept by a non-invitee is rejected',
     const held = await heldInvitee(sarah, inv.id);
     const dave = await ctxOn(db, daveId, 'AjdvjuECVZEgZoFajaIEkg');
     await assertRejects(
-        async () => postInvitationAcceptance(dave, held));
+        async () => postInvitationAcceptance(dave, held, ACCEPT_PII));
 }));
 
 Deno.test('decline records declined and writes no membership',
@@ -833,7 +860,7 @@ Deno.test('accept after revoke is rejected, no membership',
     );
     const err = await assertRejects(
         async () => postInvitationAcceptance(
-            toccYYkLEABmlbpHJalgtQ, current,
+            toccYYkLEABmlbpHJalgtQ, current, ACCEPT_PII,
         )) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
@@ -861,7 +888,7 @@ Deno.test('a stale accept refuses with the invitation'
         tony, await heldSent(tony, inv.id),
     );
     const err = await assertRejects(
-        () => postInvitationAcceptance(sarah, stale),
+        () => postInvitationAcceptance(sarah, stale, ACCEPT_PII),
         InvitationChangedError,
     );
     assertStrictEquals(err.current.id, inv.id);
@@ -895,6 +922,7 @@ Deno.test('accept after decline is rejected',
         async () => postInvitationAcceptance(
             toccYYkLEABmlbpHJalgtQ,
             await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+            ACCEPT_PII,
         )) as RequestError;
     assertInstanceOf(err, RequestError);
     assertStrictEquals(err.status, HTTP_CONFLICT);
@@ -913,6 +941,7 @@ Deno.test('decline after accept is rejected',
     await postInvitationAcceptance(
         toccYYkLEABmlbpHJalgtQ,
         await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+        ACCEPT_PII,
     );
     const err = await assertRejects(
         async () => postInvitationDecline(
@@ -1079,7 +1108,9 @@ Deno.test(
     assertStrictEquals(parts.length, 1);
 }));
 
-Deno.test('the sent view omits the email when PII is deleted',
+Deno.test(
+    'the sent view keeps the typed address when identity PII is'
+    + ' erased',
 () => withLocalStorageAsync(freshStorage(), async () => {
     const { db } = await ctxFor('XXZruirZyAOoRpNxaDnpSA'
         , 'BBjWJsjYIDkTRKIIPrzWRw');
@@ -1087,12 +1118,32 @@ Deno.test('the sent view omits the email when PII is deleted',
         , 'BBjWJsjYIDkTRKIIPrzWRw');
     await postInvitation(tony, 'sarah@x.com');
     // Sarah is pending in Wayne, so Tony is not her
-    // co-member. She erases her own PII.
+    // co-member. She erases her own PII; the seat's
+    // document is the invitation's, which the erase leaves.
     await eraseIdentityPii(db, 'toccYYkLEABmlbpHJalgtQ'
         , 'BBjWJsjYIDkTRKIIPrzWRw', 'toccYYkLEABmlbpHJalgtQ');
     const sent = await getSentInvitations(tony, 'pending');
     assertStrictEquals(sent.length, 1);
-    assert(!('inviteeEmail' in sent[0]!));
+    assertStrictEquals(sent[0]!.inviteeEmail, 'sarah@x.com');
+}));
+
+Deno.test(
+    'the sent view omits the address of a revoked seat whose'
+    + ' member PII was removed',
+() => withLocalStorageAsync(freshStorage(), async () => {
+    const { db } = await ctxFor(TONY, WAYNE);
+    const tony = await ctxOn(db, TONY, WAYNE);
+    await postInvitation(tony, 'sarah@x.com');
+    const [pending] = await getSentInvitations(tony, 'pending');
+    assert(pending !== undefined);
+    await postInvitationRevocation(tony, pending);
+    const revoked = await getSentInvitations(tony, 'revoked');
+    assertStrictEquals(revoked.length, 1);
+    assertStrictEquals(revoked[0]!.inviteeEmail, 'sarah@x.com');
+    await landMemberPiiRemoval(db, WAYNE, SARAH);
+    const removed = await getSentInvitations(tony, 'revoked');
+    assertStrictEquals(removed.length, 1);
+    assertStrictEquals('inviteeEmail' in removed[0]!, false);
 }));
 
 // Caller-minted ids + at (T11)
@@ -1136,6 +1187,7 @@ Deno.test('accept: event author is server-derived, membership lands',
     await postInvitationAcceptance(
         toccYYkLEABmlbpHJalgtQ,
         await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+        ACCEPT_PII,
     );
     // The version landed with a non-empty etag + at.
     const ev = await newestVersion(
@@ -1245,7 +1297,7 @@ Deno.test('a repeated accept rings nobody',
             + inv.id,
     );
     await postInvitationAcceptance(
-        toccYYkLEABmlbpHJalgtQ, inviteeFrom(pending),
+        toccYYkLEABmlbpHJalgtQ, inviteeFrom(pending), ACCEPT_PII,
     );
     assertEquals(
         rungOf(statements().slice(beforeFirst)),
@@ -1259,6 +1311,7 @@ Deno.test('a repeated accept rings nobody',
             {
                 state: 'accepted',
                 at: '2026-01-01T00:00:02.000000Z',
+                pii: ACCEPT_PII,
             },
             [pending],
         ),
@@ -1370,6 +1423,7 @@ Deno.test('cookie-session accept remints via refresh POST',
         await postInvitationAcceptance(
             recording,
             await heldInvitee(toccYYkLEABmlbpHJalgtQ, inv.id),
+            ACCEPT_PII,
         );
         assertStrictEquals(refreshBodies.length, 1);
         assertEquals(refreshBodies[0], {
@@ -1418,6 +1472,7 @@ Deno.test('a failed re-mint after accept surfaces, seat kept',
         const err = await assertRejects(
             async () => postInvitationAcceptance(
                 recording, await heldInvitee(sarah, inv.id),
+                ACCEPT_PII,
             ),
         ) as Error;
         assertInstanceOf(err, SessionRemintFailedError);
@@ -1494,7 +1549,7 @@ Deno.test('the remint waits for an in-flight facade refresh',
             },
         };
         const accepting = postInvitationAcceptance(
-            recording, held,
+            recording, held, ACCEPT_PII,
         );
         for (let i = 0; i < 10; i++) {
             await new Promise(r => setImmediate(r));
@@ -1564,6 +1619,7 @@ Deno.test('a re-minted token without the seat earns one more'
         };
         await postInvitationAcceptance(
             recording, await heldInvitee(sarah, inv.id),
+            ACCEPT_PII,
         );
         assertStrictEquals(refreshBodies.length, 2);
         assertStrictEquals(session.getSessionToken(), fresh);
@@ -1612,6 +1668,7 @@ Deno.test('two re-minted tokens without the seat surface a'
         const err = await assertRejects(
             async () => postInvitationAcceptance(
                 recording, await heldInvitee(sarah, inv.id),
+                ACCEPT_PII,
             ),
         ) as Error;
         assertInstanceOf(err, SessionRemintFailedError);
@@ -1641,7 +1698,7 @@ Deno.test('a stale held invitation answers 412'
     );
     const before = (await db.messagePairs.getAll()).length;
     const err = await assertRejects(
-        async () => postInvitationAcceptance(sarah, pending),
+        async () => postInvitationAcceptance(sarah, pending, ACCEPT_PII),
         InvitationChangedError,
     );
     assertStrictEquals(err.current.state, 'revoked');
@@ -1695,9 +1752,10 @@ Deno.test('a membership write notifies both channels',
         assertStrictEquals(invitations, 0);
         assertStrictEquals(humans, 1);
         await putMemberPii(ctx, id, {
-            current: detail.member.pii(),
+            latch: detail.piiLatch,
             body: {
                 name: 'Renamed Member',
+                email: '',
                 phone: '',
                 bio: '',
             },

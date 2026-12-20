@@ -83,6 +83,7 @@ const MAILED_LINK = new RegExp(
 );
 const REPORT = '#invite-member-report';
 const ACCEPT = '[data-invitation-action="accept"]';
+const SEND_ACCEPT = '[data-invitation-action="send-accept"]';
 const DELIVERIES = '/deliveries/';
 const INVITATIONS = '/invitations/';
 
@@ -319,6 +320,8 @@ Deno.test('an address invited on the Members page sets a password,'
             ));
 
             await invitee.click(ACCEPT);
+            await invitee.waitFor(SEND_ACCEPT);
+            await invitee.click(SEND_ACCEPT);
             await invitee.until(
                 TOAST_SAYS('Invitation accepted'), 'accepted',
             );

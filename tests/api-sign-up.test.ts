@@ -18,6 +18,7 @@ import {
     VISIBLE_PAIR_COLUMNS,
 } from '../api/db.ts';
 import { hmacSigningKeyMaterial } from '../api/access-token.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { basicAuthorization } from '../api/authentication.ts';
 import { defaultOrganizationPrefix } from
     '../api/derive-default-organization.ts';
@@ -31,7 +32,13 @@ import {
 import { isYoungOrganization } from '../api/derive-organizations.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
 import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
-import { PII_DOCUMENT_NAME } from '../api/message-pair.ts';
+import {
+    attemptFor,
+    type MessagePair,
+    membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
+    runWrite,
+} from '../api/message-pair.ts';
 import { ORGANIZATIONS_PATH } from '../api/organization-hold.ts';
 import {
     mintSignUpToken,
@@ -75,10 +82,13 @@ import {
 } from '../shared/types.ts';
 import { captureConsole } from './fixtures/console-capture.ts';
 import { NAMES_REFUSED } from './fixtures/display-names.ts';
+import { insideHold } from './fixtures/inside-hold.ts';
 import { mailHandler } from './fixtures/mail-handler.ts';
 import { TEST_NOTIFICATION_LIMITS } from
     './fixtures/notification-stream.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { pausedBeforeTransactions } from
+    './fixtures/paused-before-transactions.ts';
 import { wholeAnswerOf } from './fixtures/whole-answer.ts';
 import {
     apiRequest,
@@ -86,10 +96,17 @@ import {
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
 import {
-    seedIdentityPii,
+    identityPiiRemovalOf,
     seedPersonIdentity,
 } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import {
+    acceptBodyOf,
+    landMemberPii,
+    landMemberPiiRemoval,
+    landMembership,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import { testScryptHash } from './scrypt-test-hash.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
 import { devToken, organizationToken } from './token-fixtures.ts';
@@ -133,8 +150,6 @@ const NEW = 'a new passphrase';
 const SHORT = 'fourteen chars';
 const NAME = 'Ada Lovelace';
 const ORGANIZATION_NAME = 'Analytical Engines';
-const PHONE = '555-0100';
-const BIO = 'Ada bio';
 
 // The two standings a link may redeem at.
 const STANDINGS = ['free', 'unclaimed'] as const;
@@ -210,8 +225,8 @@ async function sent(
 }
 
 // Alpha's organization admin invites `email`, dated `at`;
-// the invitation
-// makes a nameless person where no one holds the address.
+// the invitation makes a person with no identity PII where
+// no one holds the address.
 async function invited(
     fx: World,
     email: string,
@@ -246,8 +261,8 @@ function ticketTokenOf(fx: World): string {
 }
 
 // The address's standing before the link redeems: nobody
-// holds it, or an invitation made a nameless person whose
-// PII then gained a phone and a bio.
+// holds it, or an invitation made a person with no identity
+// PII.
 async function standingAt(
     fx: World,
     standing: Standing,
@@ -256,9 +271,6 @@ async function standingAt(
 ): Promise<Id | undefined> {
     if (standing === 'free') return undefined;
     const { identityId } = await invited(fx, email, at);
-    await seedIdentityPii(fx.db, identityId, {
-        name: '', email, phone: PHONE, bio: BIO,
-    });
     return identityId;
 }
 
@@ -468,74 +480,6 @@ async function credentialCount(db: DbAdapter, id: Id): Promise<number> {
     return (await deriveCredentialHeadsFor(db, id)).length;
 }
 
-// `db`, except that each transaction it opens first runs the
-// next of `betweens`, while one is left. A redemption reads
-// the link and the address, then opens one transaction an
-// attempt: so each of these runs between an attempt's read
-// and its hold.
-function pausedBeforeTransactions(
-    db: BackedDbAdapter,
-    betweens: readonly (() => Promise<void>)[],
-): DbAdapter {
-    const left = [...betweens];
-    const backend = new Proxy(db.backend, {
-        get(target, key) {
-            if (key === 'transaction') {
-                return async <R>(
-                    mode: TxMode,
-                    fn: (tx: Tx) => Promise<R>,
-                ): Promise<R> => {
-                    const between = left.shift();
-                    if (between !== undefined) await between();
-                    return target.transaction(mode, fn);
-                };
-            }
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-    return new Proxy(db, {
-        get(target, key) {
-            if (key === 'backend') return backend;
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-}
-
-// `db`, except that the first statement it runs first runs
-// `between`: set-password runs one statement an attempt,
-// after its verdict.
-function pausedBeforeStatement(
-    db: BackedDbAdapter,
-    between: () => Promise<void>,
-): DbAdapter {
-    let armed = true;
-    return new Proxy(db, {
-        get(target, key) {
-            if (key === 'executeLedger') {
-                return async (
-                    ...statement: Parameters<DbAdapter['executeLedger']>
-                ) => {
-                    if (armed) {
-                        armed = false;
-                        await between();
-                    }
-                    return target.executeLedger(...statement);
-                };
-            }
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function'
-                ? value.bind(target)
-                : value;
-        },
-    });
-}
-
 // The 401 sign-in answers a password that matches nothing,
 // whole.
 async function signInRefusal(fx: World) {
@@ -585,12 +529,7 @@ for (const standing of STANDINGS) {
     Deno.test('one statement lands exactly these rows ('
         + standing + ')', async () => {
         const fx = await world();
-        const held = await standingAt(fx, standing);
-        const piiBefore = held === undefined
-            ? undefined
-            : await fx.db.messagePairs.getHeadPair(
-                identityPrefixFor(held), PII_DOCUMENT_NAME,
-            );
+        await standingAt(fx, standing);
         const token = await linkFor();
         const claims = decodeSignUpClaims(token);
         assert(claims !== null);
@@ -616,6 +555,7 @@ for (const standing of STANDINGS) {
             ['PUT', identityPrefixFor(identityId), PII_DOCUMENT_NAME],
             ['PUT', ORGANIZATIONS_PATH, organizationId],
             ['PUT', MEMBERSHIPS_PATH, seat],
+            ['PUT', membershipProfilePathOf(seat), PII_DOCUMENT_NAME],
             ['PUT', defaultOrganizationPrefix(identityId), ''],
         ];
         if (standing === 'free') {
@@ -625,7 +565,7 @@ for (const standing of STANDINGS) {
             rows.map((row) => [row.method, row.path, row.name]).sort(),
             expected.sort(),
         );
-        assertStrictEquals(rows.length, standing === 'free' ? 9 : 8);
+        assertStrictEquals(rows.length, standing === 'free' ? 10 : 9);
         // One request, asked by the person it makes or
         // completes.
         assertEquals(
@@ -672,8 +612,8 @@ for (const standing of STANDINGS) {
         assertEquals(stateAt(identityPrefixFor(identityId)), {
             name: NAME,
             email: ADA,
-            phone: standing === 'free' ? '' : PHONE,
-            bio: standing === 'free' ? '' : BIO,
+            phone: '',
+            bio: '',
         });
         assertEquals(stateAt(ORGANIZATIONS_PATH), {
             id: organizationId,
@@ -692,6 +632,14 @@ for (const standing of STANDINGS) {
             state: 'accepted',
             at: requestAt,
         });
+        // The seat's member PII is a genesis whose phone and
+        // bio are empty in both standings.
+        assertEquals(stateAt(membershipProfilePathOf(seat)), {
+            name: NAME,
+            email: ADA,
+            phone: '',
+            bio: '',
+        });
         assertEquals(stateAt(defaultOrganizationPrefix(identityId)), {
             id: identityId,
             organization_id: organizationId,
@@ -701,21 +649,10 @@ for (const standing of STANDINGS) {
                 id: identityId, kind: 'person',
             });
         }
-        // Every document is born here but the unclaimed
-        // person's PII, which follows the head it read.
-        const followed: Id | undefined =
-            piiBefore === undefined || piiBefore === null
-                ? undefined
-                : piiBefore.id;
+        // Every document is born here.
         for (const row of rows) {
-            const latch: Id | undefined =
-                row.path === identityPrefixFor(identityId)
-                    ? followed
-                    : undefined;
             assertStrictEquals(
-                row.supersedes,
-                latch === undefined ? NIL_IDENTIFIER : latch,
-                row.path + row.name,
+                row.supersedes, NIL_IDENTIFIER, row.path + row.name,
             );
         }
         // The organization's first row names the person, so
@@ -732,6 +669,30 @@ for (const standing of STANDINGS) {
         assert(genesis.requester_identity_id !== SYSTEM_MEMBER_ID);
     });
 }
+
+Deno.test('a sign-up\'s founder holds a member PII of the typed'
+    + ' name and the link\'s address', async () => {
+    const fx = await world();
+    const { response } = await sent(
+        fx, fx.db, signUp(await linkFor()),
+    );
+    assertStrictEquals(response.status, 200);
+    const rows = await landedBy(fx.db, response);
+    const [identityId] = await holdersOf(fx.db);
+    assert(identityId !== undefined);
+    const [organizationId] = await madeOrganizations(fx);
+    assert(organizationId !== undefined);
+    const slot = membershipProfilePathOf(
+        membershipNameOf(organizationId, identityId),
+    );
+    const held = rows.filter((row) => row.path === slot);
+    assertStrictEquals(held.length, 1);
+    assertStrictEquals(held[0]?.method, 'PUT');
+    assertStrictEquals(held[0]?.name, PII_DOCUMENT_NAME);
+    assertEquals(bodyOf(held[0]!.response), {
+        name: NAME, email: ADA, phone: '', bio: '',
+    });
+});
 
 // A link's address is the one verify admits: a mailbox as
 // normalizedEmail leaves it. One signed otherwise is
@@ -791,7 +752,7 @@ for (const standing of STANDINGS) {
                 path: '/identities/' + identityId + '/invitations/'
                     + name,
                 token: session.access,
-                body: { state: 'accepted', at: A_YEAR_AGO },
+                body: acceptBodyOf(A_YEAR_AGO),
             })),
         );
         assertStrictEquals(accepted.status, 200);
@@ -823,7 +784,7 @@ async () => {
             method: 'PUT',
             path: '/identities/' + identityId + '/invitations/' + name,
             token: session.access,
-            body: { state: 'accepted', at: NOW },
+            body: acceptBodyOf(NOW),
         })),
     );
     assertStrictEquals(accepted.status, 200);
@@ -1011,14 +972,22 @@ Deno.test('a sign-up and a set-password link for one person leave'
     await assertOnePassword(fx, identityId, result[0], result[1]);
 });
 
-// Set-password names the nameless person, in order on the PII
-// head the sign-up read too, so the later statement goes
-// stale and reads again.
+// The invitation leaves a person whose identity PII was never
+// written. Set-password and sign-up both write its genesis, so
+// the later statement goes stale, lands nothing, and reads
+// again: sign-in's 401.
 Deno.test('a sign-up and a set-password link for one person leave'
     + ' one password (unclaimed), the set landing first',
 async () => {
     const fx = await world();
+    const refusal = await signInRefusal(fx);
     const { identityId } = await invited(fx, ADA, NOW);
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
     const ticket = ticketTokenOf(fx);
     let set: Response | undefined;
     const raced = pausedBeforeTransactions(fx.db, [async () => {
@@ -1031,26 +1000,119 @@ async () => {
     );
     assert(set !== undefined);
     assertStrictEquals(set.status, 200);
+    assertStrictEquals(response.status, 401);
+    assertEquals(
+        await wholeAnswerOf(response.clone(), new Map()), refusal,
+    );
     refusalLogged(lines, 'has-account');
+    assertEquals(await landedBy(fx.db, response), []);
     await assertOnePassword(fx, identityId, response, set);
 });
 
+// The person's set-password link lands their identity PII
+// between the sign-up's read and its hold; then, under the
+// hold, after its read again found them and before its
+// statement, their removal of it lands in the hold's
+// transaction, past the doors. The completion's genesis is
+// stale over the tombstone, so it lands nothing, and its retry
+// reads the address free: the link makes a new person, and the
+// erased one keeps their tombstone and their one password.
+Deno.test('a sign-up whose person removes the identity PII their link'
+    + ' landed inside its hold completes no one', async () => {
+    const fx = await world();
+    const { identityId } = await invited(fx, ADA, NOW);
+    const ticket = ticketTokenOf(fx);
+    let set: Response | undefined;
+    let removal: MessagePair | undefined;
+    const paused = pausedBeforeTransactions(fx.db, [async () => {
+        set = (await sent(
+            fx, fx.db, setPassword(ticket, 'a ticket passphrase'),
+        )).response;
+        const head = await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+        );
+        assert(head !== null);
+        removal = await identityPiiRemovalOf(identityId, head.id);
+    }]);
+    let removed: string | undefined;
+    const raced = insideHold(paused, async (view) => {
+        assert(removal !== undefined);
+        removed = (await runWrite(
+            view, attemptFor([removal]), [removal],
+        )).outcome;
+    });
+    const { response, lines } = await sent(
+        fx, raced, signUp(await linkFor()),
+    );
+    assert(set !== undefined);
+    assertStrictEquals(set.status, 200);
+    await set.body?.cancel();
+    assertStrictEquals(removed, 'land');
+    assertStrictEquals(response.status, 200);
+    assertEquals(lines, []);
+    const rows = await landedBy(fx.db, response);
+    const made = rows.find((row) => row.path === IDENTITIES_PATH);
+    assert(made !== undefined, 'the sign-up made no person');
+    assert(made.name !== identityId);
+    assertEquals(
+        rows.filter((row) => row.path === identityPrefixFor(identityId)
+            || row.path === credentialsPrefixFor(identityId)),
+        [],
+    );
+    assert(removal !== undefined);
+    const head = await fx.db.messagePairs.getHeadPair(
+        identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+    );
+    assertEquals([head?.id, head?.method], [removal.id, 'DELETE']);
+    assertStrictEquals(await credentialCount(fx.db, identityId), 1);
+    assertEquals(await holdersOf(fx.db), [made.name]);
+    const organizations = await madeOrganizations(fx);
+    assertStrictEquals(organizations.length, 1);
+    const session = await sessionOf(fx, response);
+    assertEquals(
+        await landed(fx, session.access),
+        { organization: organizations[0], roles: [
+            'admin:' + organizations[0],
+        ] },
+    );
+    assertStrictEquals(decodeAccessToken(session.access).sub, made.name);
+});
+
+// The sign-up lands the genesis first, so the first password's
+// goes stale, lands nothing, and its retry reads the sign-up's
+// credential: superseded, sign-in's 401.
 Deno.test('a sign-up and a set-password link for one person leave'
     + ' one password (unclaimed), the sign-up landing first',
 async () => {
     const fx = await world();
+    const refusal = await signInRefusal(fx);
     const { identityId } = await invited(fx, ADA, NOW);
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
     const ticket = ticketTokenOf(fx);
     const link = await linkFor();
     let up: Response | undefined;
-    const raced = pausedBeforeStatement(fx.db, async () => {
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
         up = (await sent(fx, fx.db, signUp(link))).response;
-    });
-    const { response } = await sent(
+    }]);
+    const { response, lines } = await sent(
         fx, raced, setPassword(ticket, 'a ticket passphrase'),
     );
     assert(up !== undefined);
     assertStrictEquals(up.status, 200);
+    assertStrictEquals(response.status, 401);
+    assertEquals(
+        await wholeAnswerOf(response.clone(), new Map()), refusal,
+    );
+    assertEquals(
+        lines.map((line) => (line[1] as { reason: string }).reason),
+        ['invalid ticket: superseded'],
+    );
+    assertEquals(await landedBy(fx.db, response), []);
     await assertOnePassword(fx, identityId, up, response);
 });
 
@@ -1066,7 +1128,7 @@ Deno.test('an invitation that lands first is completed, not'
     assert(person !== undefined);
     assertEquals(await holdersOf(fx.db), [person]);
     const rows = await landedBy(fx.db, response);
-    assertStrictEquals(rows.length, 8);
+    assertStrictEquals(rows.length, 9);
     assert(!rows.some((row) => row.path === IDENTITIES_PATH));
     const pending = await fx.db.messagePairs.getHeadPair(
         MEMBERSHIPS_PATH, membershipNameOf(fx.alpha, person),
@@ -1076,24 +1138,181 @@ Deno.test('an invitation that lands first is completed, not'
     await signedIn(fx, ADA, NEW);
 });
 
+Deno.test('a sign-up completes a person with no identity PII by its'
+    + ' genesis', async () => {
+    const fx = await world();
+    const id = await seedUnwrittenInvitee(fx.db, fx.alpha, ADA, NOW);
+    const { response } = await sent(fx, fx.db, signUp(await linkFor()));
+    assertStrictEquals(response.status, 200);
+    const rows = await landedBy(fx.db, response);
+    assertStrictEquals(rows.length, 9);
+    assert(!rows.some((row) => row.path === IDENTITIES_PATH));
+    const pii = rows.filter((row) => row.path === identityPrefixFor(id));
+    assertStrictEquals(pii.length, 1);
+    assertStrictEquals(pii[0]!.method, 'PUT');
+    assertStrictEquals(pii[0]!.name, PII_DOCUMENT_NAME);
+    assertStrictEquals(pii[0]!.supersedes, NIL_IDENTIFIER);
+    assertEquals(bodyOf(pii[0]!.response), {
+        name: NAME, email: ADA, phone: '', bio: '',
+    });
+    const holder = await addressHolderOf(fx.db, ADA);
+    assertStrictEquals(holder?.id, id);
+    assertStrictEquals(holder?.source, 'identity-pii');
+    const pending = await fx.db.messagePairs.getHeadPair(
+        MEMBERSHIPS_PATH, membershipNameOf(fx.alpha, id),
+    );
+    assert(pending !== null);
+    assertStrictEquals(bodyOf(pending.response)['state'], 'pending');
+    // An account: the new password signs the person in, and
+    // lands them in the organization they found, as its
+    // organization admin.
+    const { organization } = await signedIn(fx, ADA, NEW);
+    assertEquals(await madeOrganizations(fx), [organization]);
+    const founder = await fx.db.messagePairs.getHeadPair(
+        MEMBERSHIPS_PATH, membershipNameOf(organization, id),
+    );
+    assert(founder !== null);
+    assertEquals(
+        [
+            bodyOf(founder.response)['state'],
+            bodyOf(founder.response)['type'],
+        ],
+        ['accepted', 'admin'],
+    );
+});
+
+// The person's seats hold two addresses: the store's fault,
+// which the standing throws for either address, naming
+// neither. Each completion is the 500, logs one line that
+// holds no address, and hashes and lands nothing.
+Deno.test('a link for a person with no identity PII whose seats hold'
+    + ' two addresses is a store fault', async () => {
+    const fx = await world();
+    const id = await seedUnwrittenInvitee(fx.db, fx.alpha, ADA, NOW);
+    const other = generateIdentifier();
+    const elsewhere = 'other@example.com';
+    await landMembership(fx.db, other, id, 'pending', 'member', NOW);
+    await landMemberPii(fx.db, other, id, {
+        name: '', email: elsewhere, phone: '', bio: '',
+    });
+    const fault = 'identity ' + id + ' holds member PII of two addresses';
+    const hashed = countingHashes();
+    const asked = [['first', ADA], ['other', elsewhere]] as const;
+    for (const [said, email] of asked) {
+        const before = await pairCount(fx.db);
+        const { response, lines } = await sent(
+            fx, fx.db, signUp(await linkFor(email)),
+        );
+        assertStrictEquals(response.status, 500, said);
+        assertEquals(await wholeAnswerOf(response, new Map()), {
+            status: 500,
+            headers: [
+                ['cache-control', 'no-store'],
+                ['content-type', 'application/json'],
+                ['request-id', '<request-id>'],
+            ],
+            body: '{"error":"internal error"}',
+        });
+        assertEquals(lines.map((line) => line[0]), ['request failed']);
+        const error = lines[0]![2];
+        assert(error instanceof Error, 'the line keeps the fault');
+        assertStrictEquals(error.message, fault);
+        for (const text of textsOf(lines)) {
+            assert(!text.includes(ADA), 'a log holds the address');
+            assert(!text.includes(elsewhere), 'a log holds the other');
+        }
+        assertStrictEquals(await pairCount(fx.db), before);
+    }
+    assertEquals(hashed, []);
+});
+
+// The person erased their identity PII while their seat's
+// member PII still holds the address. A tombstone is written,
+// so the address is free: the link makes a new person, and
+// nothing of the erased one is handed over or written.
+Deno.test('a link for an erased person\'s address makes a new person'
+    + ' and hands nothing of theirs over', async () => {
+    const fx = await world();
+    const erased = generateIdentifier();
+    await seedPersonIdentity(fx.db, erased, {
+        name: 'Ada', email: ADA, phone: '', bio: '',
+    });
+    await seedSeat(fx.db, fx.alpha, erased, 'member', SEATED_AT);
+    const seatPii = await landMemberPii(fx.db, fx.alpha, erased, {
+        name: 'Ada', email: ADA, phone: '', bio: '',
+    });
+    const held = await fx.db.messagePairs.getHeadPair(
+        identityPrefixFor(erased), PII_DOCUMENT_NAME,
+    );
+    assert(held !== null);
+    const removal = await identityPiiRemovalOf(erased, held.id);
+    assertStrictEquals(
+        (await runWrite(fx.db, attemptFor([removal]), [removal])).outcome,
+        'land',
+    );
+    const { response, lines } = await sent(
+        fx, fx.db, signUp(await linkFor()),
+    );
+    assertStrictEquals(response.status, 200);
+    assertEquals(lines, []);
+    const rows = await landedBy(fx.db, response);
+    assertStrictEquals(rows.length, 10);
+    const made = rows.find((row) => row.path === IDENTITIES_PATH);
+    assert(made !== undefined, 'the sign-up made no person');
+    assert(made.name !== erased, 'the erased person is handed over');
+    assertEquals(
+        rows.filter((row) => row.path.includes(erased)
+            || row.name.includes(erased)
+            || row.requester_identity_id === erased),
+        [],
+    );
+    const slot = await fx.db.messagePairs.getHeadPair(
+        identityPrefixFor(erased), PII_DOCUMENT_NAME,
+    );
+    assertEquals([slot?.id, slot?.method], [removal.id, 'DELETE']);
+    const seat = await fx.db.messagePairs.getHeadPair(
+        membershipProfilePathOf(membershipNameOf(fx.alpha, erased)),
+        PII_DOCUMENT_NAME,
+    );
+    assertStrictEquals(seat?.id, seatPii.id);
+    assertEquals(await holdersOf(fx.db), [made.name]);
+    const session = await sessionOf(fx, response);
+    assertStrictEquals(decodeAccessToken(session.access).sub, made.name);
+});
+
+Deno.test('a link for a person who holds identity PII and no account'
+    + ' is refused as an account', async () => {
+    const fx = await world();
+    const refusal = await signInRefusal(fx);
+    const id = generateIdentifier();
+    await seedPersonIdentity(fx.db, id, {
+        name: '', email: ADA, phone: '', bio: '',
+    });
+    const { response, lines } = await sent(
+        fx, fx.db, signUp(await linkFor()),
+    );
+    assertStrictEquals(response.status, 401);
+    assertEquals(await wholeAnswerOf(response, new Map()), refusal);
+    refusalLogged(lines, 'has-account');
+    assertEquals(await landedBy(fx.db, response), []);
+    assertEquals(await holdersOf(fx.db), [id]);
+});
+
 for (const standing of STANDINGS) {
     Deno.test('three attempts each raced are 409 and store nothing ('
         + standing + ')', async () => {
         const fx = await world();
         let person = await standingAt(fx, standing);
         const hashed = countingHashes();
-        // The person's PII moves before each attempt's
-        // statement; a free address is first invited.
-        let phone = 0;
+        // Before each attempt's statement the seat's member PII
+        // is removed past the doors, which frees the address,
+        // and the address is invited again: each read again
+        // finds a new holder. A free address is first invited.
         const moved = async () => {
-            if (person === undefined) {
-                person = (await invited(fx, ADA, NOW)).identityId;
-                return;
+            if (person !== undefined) {
+                await landMemberPiiRemoval(fx.db, fx.alpha, person);
             }
-            phone += 1;
-            await seedIdentityPii(fx.db, person, {
-                name: '', email: ADA, phone: '555-020' + phone, bio: '',
-            });
+            person = (await invited(fx, ADA, NOW)).identityId;
         };
         const raced = pausedBeforeTransactions(
             fx.db, [moved, moved, moved],
@@ -1187,7 +1406,7 @@ Deno.test('a served adapter lands the redemption', async () => {
     );
     assertStrictEquals(response.status, 200);
     await response.body?.cancel();
-    assertStrictEquals((await landedBy(db, response)).length, 9);
+    assertStrictEquals((await landedBy(db, response)).length, 10);
 });
 
 Deno.test('the request is judged before the link', async () => {

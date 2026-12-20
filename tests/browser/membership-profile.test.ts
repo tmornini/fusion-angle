@@ -16,7 +16,7 @@ import {
     STARK_ORGANIZATION,
 } from '../../api/mock-data/seed-constants.ts';
 import type {
-    IdentityPiiEntity,
+    MemberPiiBody,
     MembershipProfileEntity,
 } from '../../shared/types.ts';
 import { DISPLAY_ABSENT } from '../../web-app/app/format.ts';
@@ -39,6 +39,12 @@ function profilePath(organization: string): string {
     return `organizations/${organization}`
         + `/invitations/${organization}:${ADMIN_MEMBER_ID}`
         + '/profile';
+}
+
+function memberPiiPath(organization: string): string {
+    return `organizations/${organization}`
+        + `/invitations/${organization}:${ADMIN_MEMBER_ID}`
+        + '/pii';
 }
 
 // The profile as the organization admin reads it at one
@@ -89,7 +95,7 @@ Deno.test(
                 // the profile alone.
                 let piiPuts = 0;
                 await withHeldRequests(
-                    page, '*/identities/*',
+                    page, '*/api/*',
                     (request) => {
                         if (isPiiPut(request)) piiPuts += 1;
                         return false;
@@ -383,7 +389,7 @@ Deno.test(
                 await openAdmin(page, origin);
                 await editTitleAndPhone(page);
                 await withHeldRequests(
-                    page, '*/identities/*', isPiiPut,
+                    page, '*/invitations/*', isPiiPut,
                     async (hold) => {
                         await page.evaluate(`document.querySelector(`
                             + `'#member-save-btn').click()`);
@@ -423,9 +429,9 @@ Deno.test(
                     EDITED_TITLE,
                 );
                 assertEquals(
-                    (await GET<IdentityPiiEntity>(
+                    (await GET<MemberPiiBody>(
                         origin.db,
-                        `identities/${ADMIN_MEMBER_ID}/pii`,
+                        memberPiiPath(STARK_ORGANIZATION),
                         token,
                         operationIdHeader(),
                     )).body().toValue().phone,
@@ -543,8 +549,14 @@ Deno.test(
                         read.labels.includes('Email'),
                         'a co-member\'s panel draws its labels',
                     );
-                    assertEquals(read.labels.includes('Phone'), false);
-                    assertEquals(read.labels.includes('Bio'), false);
+                    assert(
+                        read.labels.includes('Phone'),
+                        'a co-member\'s panel draws the Phone label',
+                    );
+                    assert(
+                        read.labels.includes('Bio'),
+                        'a co-member\'s panel draws the Bio label',
+                    );
                     return read;
                 };
                 await page.navigate(registryUrl(
@@ -566,6 +578,10 @@ Deno.test(
                         'Data Scientist',
                         'Analytics',
                         'Statistical Analysis',
+                        '+1 (555) 429-0153',
+                        'Data scientist passionate about turning'
+                        + ' complex datasets into actionable'
+                        + ' business insights.',
                     ]
                 ) {
                     assert(read.text.includes(shown), shown);

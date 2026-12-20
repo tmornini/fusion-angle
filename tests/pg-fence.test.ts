@@ -69,9 +69,11 @@ import { mailHandler } from './fixtures/mail-handler.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import {
     membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
     PROFILE_DOCUMENT_NAME,
 } from '../api/message-pair.ts';
 import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 
 // The fence's oracle, against compose's live Postgres. Group
 // `seed`: the database ./bin/test postgres has seeded, and
@@ -86,6 +88,8 @@ import { ownerPairRowsOf } from './fixtures/owner-pairs.ts';
 // login, on that schema. Group `pii`: the row policy
 // through the product, as the api login, a schema a case.
 // Group `profile`: the same policy over a removed profile.
+// Group `member PII`: the same policy over a removed member
+// PII.
 // Skip when FA_POSTGRES_OWNER_URL, FA_POSTGRES_ROOT_URL, or
 // FA_POSTGRES_API_URL is unset so ./bin/test validate stays
 // Postgres-free.
@@ -2134,13 +2138,15 @@ if (OWNER_URL === undefined || OWNER_URL === ''
         });
     });
 
-    // The invitee's two name reads, as api: the inviter's pii
-    // is hidden to api once deleted, and the read answers 410
-    // from the DELETE head, not 404.
-    Deno.test('pii: the invitee reads its inviter as api, and 410'
-        + ' once removed', async () => {
+    // The invitee's two name reads, as api: the inviter's
+    // member PII is hidden to api once removed, and the read
+    // answers 410 from the DELETE head, not 404.
+    Deno.test('member PII: the invitee reads its inviter as api, and'
+        + ' 410 once removed', async () => {
         await withPiiFence('invitee', async ({ db }) => {
-            assertStrictEquals(await statusOf(await putPii(db, 'One')), 201);
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            )), 201);
             const person = generateIdentifier();
             await seedPersonIdentity(db, person, {
                 name: 'Person',
@@ -2178,7 +2184,9 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             assertEquals(
                 await inviter.json(), { id: SELF, name: 'One' },
             );
-            assertStrictEquals(await statusOf(await deletePii(db)), 204);
+            assertStrictEquals(
+                await statusOf(await deleteMemberPii(db)), 204,
+            );
             assertStrictEquals(await statusOf(await read('inviter')), 410);
             assertStrictEquals(
                 await statusOf(await read('organization')), 200,
@@ -2563,6 +2571,223 @@ if (OWNER_URL === undefined || OWNER_URL === ''
             } finally {
                 await recorded.end();
             }
+        });
+    });
+
+    // Group `member PII`. The policy's member PII case through
+    // the product: a seat's member PII, stored beside its
+    // profile at the seat's path, hides from the api login once
+    // removed, on the pii group's fenced schema, written by the
+    // organization's door. The profile, the transitions at that
+    // path, and another seat's member PII stay.
+    const MEMBER_PII_URL = '/organizations/' + STARK
+        + '/invitations/' + membershipNameOf(STARK, SELF)
+        + '/' + PII_DOCUMENT_NAME;
+
+    async function putMemberPii(
+        db: BackedDbAdapter,
+        url: string,
+        name: string,
+        headers: Readonly<Record<string, string>>,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'PUT',
+            path: url,
+            token: await organizationToken(),
+            body: { name, email: '', phone: '', bio: '' },
+            headers,
+        }));
+    }
+
+    async function deleteMemberPii(
+        db: BackedDbAdapter,
+    ): Promise<Response> {
+        return handleRequest(db, apiRequest({
+            method: 'DELETE',
+            path: MEMBER_PII_URL,
+            token: await organizationToken(),
+        }));
+    }
+
+    // The member PII pairs at `path` the api login reads, as
+    // identifiers in (response_at, id) order.
+    async function memberPiiIdsAsApi(
+        api: SqlClient,
+        path: string,
+    ): Promise<string[]> {
+        const rows = await api.query<{ id: string }>`
+            SELECT id::text AS id FROM fa_message_pairs
+            WHERE path = ${path}
+              AND name = ${PII_DOCUMENT_NAME}
+            ORDER BY response_at, id
+        `;
+        return rows.map((row) => identifierOfUuidText(row.id));
+    }
+
+    Deno.test('member PII: api sees the DELETE and the PUT after it',
+    async () => {
+        await withPiiFence('member_pii_history', async ({
+            db, api, owner,
+        }) => {
+            const first = await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            );
+            assertStrictEquals(await statusOf(first), 201);
+            const erase = await deleteMemberPii(db);
+            assertStrictEquals(await statusOf(erase), 204);
+            const last = await putMemberPii(
+                db, MEMBER_PII_URL, 'Two', CREATE,
+            );
+            assertStrictEquals(await statusOf(last), 201);
+            assertEquals(
+                await memberPiiIdsAsApi(api, PROFILE_PATH),
+                [pairIdOf(erase), pairIdOf(last)],
+            );
+            assertEquals(
+                (await ownerPairRowsOf(
+                    owner, PROFILE_PATH, PII_DOCUMENT_NAME,
+                )).map((pair) => pair.id),
+                [pairIdOf(first), pairIdOf(erase), pairIdOf(last)],
+            );
+        });
+    });
+
+    Deno.test('member PII: a second removal hides the first and what'
+        + ' lay between', async () => {
+        await withPiiFence('member_pii_second', async ({
+            db, api, owner,
+        }) => {
+            const landed: Response[] = [];
+            landed.push(await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            ));
+            landed.push(await deleteMemberPii(db));
+            landed.push(await putMemberPii(
+                db, MEMBER_PII_URL, 'Two', CREATE,
+            ));
+            landed.push(await deleteMemberPii(db));
+            landed.push(await putMemberPii(
+                db, MEMBER_PII_URL, 'Three', CREATE,
+            ));
+            assertEquals(
+                landed.map((response) => response.status),
+                [201, 204, 201, 204, 201],
+            );
+            const ids = landed.map((response) => pairIdOf(response));
+            assertEquals(
+                await memberPiiIdsAsApi(api, PROFILE_PATH),
+                [ids[3], ids[4]],
+            );
+            assertEquals(
+                (await ownerPairRowsOf(
+                    owner, PROFILE_PATH, PII_DOCUMENT_NAME,
+                )).map((pair) => pair.id),
+                ids,
+            );
+        });
+    });
+
+    // This pin guards the statement's head check, which the fence
+    // does not decide: it stays green under any fence.
+    Deno.test('member PII: an If-Match naming a hidden member PII'
+        + ' answers 412', async () => {
+        await withPiiFence('member_pii_stale', async ({
+            db, owner,
+        }) => {
+            const first = await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            );
+            assertStrictEquals(await statusOf(first), 201);
+            assertStrictEquals(
+                await statusOf(await deleteMemberPii(db)), 204,
+            );
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'Two', CREATE,
+            )), 201);
+            const before = await ownerPairRowsOf(owner, PROFILE_PATH);
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'Three',
+                { 'If-Match': etagOf(first) },
+            )), 412);
+            assertEquals(
+                await ownerPairRowsOf(owner, PROFILE_PATH), before,
+            );
+        });
+    });
+
+    Deno.test('member PII: the profile and the transitions at its'
+        + ' path stay', async () => {
+        await withPiiFence('member_pii_beside', async ({
+            db, api, owner,
+        }) => {
+            for (const name of ['accepted', 'removed']) {
+                await land(owner, oracleBind({
+                    path: PROFILE_PATH, name, method: 'PUT',
+                    body: '{}', secrets: new Uint8Array(0),
+                }));
+            }
+            const profile = await putProfile(db, 'One', CREATE);
+            assertStrictEquals(await statusOf(profile), 201);
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            )), 201);
+            assertStrictEquals(
+                await statusOf(await deleteMemberPii(db)), 204,
+            );
+            assertEquals([...await api.query<{
+                id: string;
+                name: string;
+                method: string;
+            }>`
+                SELECT id::text AS id, name, method
+                FROM fa_message_pairs
+                WHERE path = ${PROFILE_PATH}
+                  AND name <> ${PII_DOCUMENT_NAME}
+                ORDER BY response_at, id
+            `].map((row) => [row.name, row.method]), [
+                ['accepted', 'PUT'],
+                ['removed', 'PUT'],
+                [PROFILE_DOCUMENT_NAME, 'PUT'],
+            ]);
+            assertStrictEquals(
+                (await new PostgresBackend(api).read(
+                    (tx) => tx.getHeadPair(
+                        PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+                    ),
+                ))?.id,
+                pairIdOf(profile),
+            );
+        });
+    });
+
+    Deno.test('member PII: another seat\'s member PII stays',
+    async () => {
+        await withPiiFence('member_pii_neighbor', async ({
+            db, api,
+        }) => {
+            const neighbor = generateIdentifier();
+            await seedSeat(db, STARK, neighbor, 'member');
+            const name = membershipNameOf(STARK, neighbor);
+            const landed = await putMemberPii(
+                db,
+                '/organizations/' + STARK + '/invitations/' + name
+                    + '/' + PII_DOCUMENT_NAME,
+                'Neighbor',
+                CREATE,
+            );
+            assertStrictEquals(await statusOf(landed), 201);
+            assertStrictEquals(await statusOf(await putMemberPii(
+                db, MEMBER_PII_URL, 'One', CREATE,
+            )), 201);
+            assertStrictEquals(
+                await statusOf(await deleteMemberPii(db)), 204,
+            );
+            assertEquals(
+                await memberPiiIdsAsApi(
+                    api, membershipProfilePathOf(name),
+                ),
+                [pairIdOf(landed)],
+            );
         });
     });
 }

@@ -34,7 +34,7 @@
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"id\":\"l3mQ6Iai_xNxO00S4H1LEQ\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.477000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day's work orders.\"}}"
+          "text": "{\"id\":\"y3-aQjo2AKH5niNfZ7hpsw\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.507000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day's work orders.\"}}"
         }
       },
       "response": {
@@ -58,7 +58,7 @@
           ],
           [
             "etag",
-            "\"eISzyqb1p_3PsXVhSXfLPg\""
+            "\"Mxpepl9fEcbi_aNSzcbqjg\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "location",
-            "/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:l3mQ6Iai_xNxO00S4H1LEQ"
+            "/organizations/AjdvjuECVZEgZoFajaIEkg/invitations/AjdvjuECVZEgZoFajaIEkg:y3-aQjo2AKH5niNfZ7hpsw"
           ],
           [
             "operation-id",
@@ -74,7 +74,7 @@
           ],
           [
             "request-id",
-            "ImDeaS8rlB43XMHllLm8Bg"
+            "Y-SWfq54QOEEP-wkwj6Rwg"
           ],
           [
             "requester-identity-id",
@@ -82,16 +82,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:02.480000Z"
+            "2020-01-01T00:00:02.510000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"at\":\"2020-01-01T00:00:02.477000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:l3mQ6Iai_xNxO00S4H1LEQ\",\"identity_id\":\"l3mQ6Iai_xNxO00S4H1LEQ\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
+          "text": "{\"at\":\"2020-01-01T00:00:02.507000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:y3-aQjo2AKH5niNfZ7hpsw\",\"identity_id\":\"y3-aQjo2AKH5niNfZ7hpsw\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"state\":\"accepted\",\"type\":\"member\"}"
         }
       },
-      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"l3mQ6Iai_xNxO00S4H1LEQ\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.477000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day'\\''s work orders.\"}}'"
+      "curl": "curl -i -X POST \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/memberships/\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"content-type: application/json\" \\\n  -H \"operation-id: $OPERATION_ID\" \\\n  -d '{\"id\":\"y3-aQjo2AKH5niNfZ7hpsw\",\"kind\":\"service\",\"membership\":{\"type\":\"member\",\"at\":\"2020-01-01T00:00:02.507000Z\"},\"service\":{\"name\":\"Nightly export\",\"description\":\"Exports the day'\\''s work orders.\"}}'"
     }
   ]
 }

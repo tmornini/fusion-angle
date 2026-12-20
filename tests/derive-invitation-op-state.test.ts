@@ -9,6 +9,7 @@ import {
 } from '../api/mock-data/seed-constants.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { seededMockDb } from './mock-seed.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import {
     apiRequest,
     invitationLatched,
@@ -147,6 +148,7 @@ Deno.test('an invitation GET: accepted reads \'accepted\','
             {
                 state: 'accepted',
                 at: '2026-06-01T00:00:01.000000Z',
+                pii: ACCEPT_PII,
             },
         )),
     );

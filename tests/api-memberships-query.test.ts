@@ -5,7 +5,15 @@ import {
 } from '../api/db-memory.ts';
 import { handleRequest } from '../api/api.ts';
 import { seedOrganizationDocument } from './test-fixtures.ts';
-import { seedPersonIdentity } from './identity-fixtures.ts';
+import {
+    seedIdentityDocument,
+    seedPersonIdentity,
+} from './identity-fixtures.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+    landMembership,
+} from './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { firstProviderModel } from './member-fixtures.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -17,6 +25,7 @@ import {
 import { generateIdentifier } from '../shared/identifier.ts';
 import { membershipNameOf } from '../shared/membership-name.ts';
 import type {
+    MemberPiiBody,
     MembershipEntity,
     MembershipReadEntity,
 } from '../shared/types.ts';
@@ -38,6 +47,10 @@ const AT = '2026-04-01T00:00:00.000000Z';
 const MEMBERSHIPS = '/organizations/' + ORGANIZATION + '/memberships/';
 const REMOVED = MEMBERSHIPS + '?state=removed';
 const ENGINEER = { title: 'Engineer', department: 'Product' };
+const TYPED = 'typed@example.com';
+const PENDING_ERA: MemberPiiBody = {
+    name: '', email: TYPED, phone: '', bio: '',
+};
 
 type Profile = {
     readonly title: string,
@@ -99,8 +112,8 @@ async function seat(
 
 // A person joins by invitation, which lands no profile, so
 // a profiled member is seeded as the seed lands one: a
-// person, a seat, and the seat's profile, which the
-// organization admin writes.
+// person, a seat, the seat's member PII, and the seat's
+// profile, which the organization admin writes.
 async function human(
     db: MemoryDbAdapter,
     name: string,
@@ -113,6 +126,9 @@ async function human(
         name, email, phone: '', bio: '',
     });
     await seedSeat(db, ORGANIZATION, id, type, AT);
+    await landMemberPii(db, ORGANIZATION, id, {
+        name, email, phone: '', bio: '',
+    });
     const profiled = await handleRequest(db, apiRequest({
         method: 'PUT',
         path: '/organizations/' + ORGANIZATION + '/invitations/'
@@ -290,19 +306,30 @@ Deno.test('ranks exact above typo', async () => {
     );
 });
 
-Deno.test('a deleted member\'s email does not match', async () => {
+// The search reads the seat's member PII: its removal
+// leaves nothing to match, and the identity PII's erasure
+// leaves the member PII to match (5b).
+Deno.test('a removed member PII\'s address does not match, and an'
++ ' erased identity PII\'s still does', async () => {
     const w = await world();
-    const deleted = await handleRequest(w.db, req(
-        'DELETE', '/identities/' + w.zebulon.id + '/pii', w.admin,
-    ));
-    assertStrictEquals(deleted.status, 204);
-    await deleted.body?.cancel();
-    const res = await query(
-        w.db, w.reader.token, MEMBERSHIPS,
-        { q: 'zebulon@example.com' },
+    await landMemberPiiRemoval(w.db, ORGANIZATION, w.zebulon.id);
+    assertEquals(
+        await matchedIds(
+            w.db, w.reader.token, MEMBERSHIPS, 'zebulon@example.com',
+        ),
+        [],
     );
-    assertStrictEquals(res.status, 204);
-    await res.body?.cancel();
+    const erased = await handleRequest(w.db, req(
+        'DELETE', '/identities/' + w.oriana.id + '/pii', w.oriana.token,
+    ));
+    assertStrictEquals(erased.status, 204);
+    await erased.body?.cancel();
+    assertEquals(
+        await matchedIds(
+            w.db, w.reader.token, MEMBERSHIPS, 'oriana@example.com',
+        ),
+        [w.oriana.name],
+    );
 });
 
 Deno.test('a member and an organization admin match a profile'
@@ -358,6 +385,28 @@ Deno.test('?state=removed searches former members', async () => {
     assertEquals(
         await matchedIds(w.db, w.reader.token, REMOVED, 'oriana'),
         [],
+    );
+});
+
+// A removed seat under an invitation's pending-era
+// document: the join withholds it from a plain member (H1),
+// so the search does too.
+Deno.test('a plain member\'s search matches no pending-era'
++ ' address; an organization admin\'s does', async () => {
+    const w = await world();
+    const id = generateIdentifier();
+    await seedIdentityDocument(w.db, id, 'person');
+    await landMembership(
+        w.db, ORGANIZATION, id, 'removed', 'member', AT,
+    );
+    await landMemberPii(w.db, ORGANIZATION, id, PENDING_ERA);
+    assertEquals(
+        await matchedIds(w.db, w.reader.token, REMOVED, TYPED),
+        [],
+    );
+    assertEquals(
+        await matchedIds(w.db, w.admin, REMOVED, TYPED),
+        [membershipNameOf(ORGANIZATION, id)],
     );
 });
 
@@ -442,9 +491,12 @@ Deno.test('a part is the GET\'s joined part', async () => {
             at: AT,
             state: 'accepted',
             identity_kind: 'person',
-            identity_pii: 'held',
-            invitee_name: 'Zebulon Quartermaine',
-            invitee_email: 'zebulon@example.com',
+            pii: {
+                name: 'Zebulon Quartermaine',
+                email: 'zebulon@example.com',
+                phone: '',
+                bio: '',
+            },
             profile: {
                 title: 'Lighthouse Keeper',
                 department: 'Maritime',

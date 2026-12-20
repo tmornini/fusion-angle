@@ -13,14 +13,17 @@ import {
 import {
     IDENTITY_WITHOUT_PII_NAME,
     UNNAMED_SERVICE_NAME,
+    memberPiiName,
+    type OwnIdentityPii,
     type ServiceFacet,
     type ClientRegistration,
 } from '../../../client/index.ts';
 import {
     Identity,
-    type MemberPii,
+    type IdentityPii,
     type IdentityKind,
     type ClientStatus,
+    type MemberPii,
 } from '../../../shared/types.ts';
 import { buildReadonlyField } from './detail-field.ts';
 
@@ -33,7 +36,8 @@ const KIND_LABEL: Readonly<
 
 export interface IdentityDetailView {
     readonly identity: Identity;
-    readonly pii: MemberPii;
+    readonly memberPii: MemberPii;
+    readonly own: OwnIdentityPii;
     readonly service: ServiceFacet;
     readonly registration: ClientRegistration;
     readonly defaultOrganization?: SafeHtml;
@@ -76,9 +80,7 @@ function buildTitleSection(
 ): SafeHtml {
     const kind = view.identity.kindValue();
     const name = view.identity.isPerson()
-        ? (view.pii.deleted
-            ? IDENTITY_WITHOUT_PII_NAME
-            : view.pii.name)
+        ? memberPiiName(view.memberPii)
         : (view.service.named
             ? view.service.name
             : UNNAMED_SERVICE_NAME);
@@ -107,15 +109,15 @@ function buildBio(value: string): SafeHtml {
         </div>`;
 }
 
-function buildPersonalInfoCard(
-    view: IdentityDetailView,
-): SafeHtml {
-    const name = view.pii.deleted
+// The caller's own identity PII, which their own detail
+// alone draws.
+function buildPersonalInfoCard(pii: IdentityPii): SafeHtml {
+    const name = pii.deleted
         ? IDENTITY_WITHOUT_PII_NAME
-        : view.pii.name;
-    const email = view.pii.deleted ? '' : view.pii.email;
-    const phone = view.pii.deleted ? '' : view.pii.phone;
-    const bio = view.pii.deleted ? '' : view.pii.bio;
+        : pii.name;
+    const email = pii.deleted ? '' : pii.email;
+    const phone = pii.deleted ? '' : pii.phone;
+    const bio = pii.deleted ? '' : pii.bio;
     return html`
         <div class="card p-6">
             <h3 class="${
@@ -248,8 +250,11 @@ function identityCardsHtml(
     view: IdentityDetailView,
 ): SafeHtml {
     const cards = view.identity.isPerson()
-        ? html`${buildPersonalInfoCard(view)}${
-            buildLinksCard(view)}`
+        ? html`${
+            view.own.mine
+                ? buildPersonalInfoCard(view.own.pii)
+                : html``
+        }${buildLinksCard(view)}`
         : html`${buildRegistrationCard(view)}${
             buildLinksCard(view)}`;
     const field = view.defaultOrganization;
@@ -285,7 +290,7 @@ export class IdentityDetailPresenter {
         mutateSlot(
             container,
             '.identity-actions-slot',
-            this.#view.identity.isPerson()
+            this.#view.identity.isPerson() && this.#view.own.mine
                 ? buildRemoveButton()
                 : html``,
         );

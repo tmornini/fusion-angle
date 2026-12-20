@@ -19,7 +19,7 @@ import {
     makeHumanMember,
     makeAIMember,
     makeServiceMember,
-    makeRefusedHumanMember,
+    makeHumanMemberWithoutPii,
     makeUnaddressedHumanMember,
 } from './member-fixtures.ts';
 import { MEMBER_WITHOUT_PII_NAME } from
@@ -133,25 +133,25 @@ Deno.test(
 );
 
 Deno.test(
-    'a co-member whose PII read was refused reads by the'
-    + ' roster\'s name and address',
+    'a member with no member PII reads Member without PII',
     () => {
         const html = htmlOf(
             [
                 makeHuman('self', 'Demo'),
-                makeRefusedHumanMember('hw_9', 'Lisa Wang'),
+                makeHumanMemberWithoutPii('hw_9'),
             ],
             'self',
         );
-        assertMatch(html, />Lisa Wang<\/a>/);
-        assertMatch(html, />\s*LW\s*</);
-        assert(!html.includes(MEMBER_WITHOUT_PII_NAME));
-        assertMatch(html, /hw_9@example\.com/);
+        assertMatch(
+            html, new RegExp('>' + MEMBER_WITHOUT_PII_NAME + '</a>'),
+        );
+        assertMatch(html, />\s*MwP\s*</);
+        assert(html.includes('Product · ' + DISPLAY_ABSENT + '</p>'));
     },
 );
 
 Deno.test(
-    'a co-member the roster joined no address to reads the'
+    'a member whose member PII holds no address reads the'
     + ' absence mark',
     () => {
         const html = htmlOf(

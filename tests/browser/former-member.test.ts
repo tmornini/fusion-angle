@@ -1,5 +1,6 @@
 import { assert, assertStrictEquals } from '@std/assert';
 import { handleRequest } from '../../api/api.ts';
+import { memberLisa } from '../../api/mock-data/lead-to-close-flow.ts';
 import { STARK_ORGANIZATION } from
     '../../api/mock-data/seed-constants.ts';
 import { nowUtc } from '../../shared/types.ts';
@@ -16,7 +17,7 @@ const browser = useBrowser();
 // The seed's Lisa Wang: a single-seat Stark member who
 // submits two ideas, transitions work orders, and scores
 // projects — B28's removal target.
-const LISA_WANG = 'RPzLGrWcstxLaHoBcViPLQ';
+const LISA_WANG = memberLisa;
 const ERROR_CARD =
     `document.querySelector('[data-retry-btn]') !== null`;
 

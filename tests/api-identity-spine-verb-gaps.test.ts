@@ -132,6 +132,11 @@ async function assertOutside(
     });
 }
 
+function refusal(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
+}
+
 // ── regime 1: the route-table 405s (15 patterns, 36 combos) ──
 
 // Task 10: PATCH alphabet — no identity-spine patch yet.
@@ -187,7 +192,8 @@ async () => {
     await assertOutside(res, 'DELETE', path);
 });
 
-Deno.test('POST identities/:id/pii on an outsider is forbidden',
+Deno.test('an organization admin\'s POST of another identity\'s PII is'
+    + ' the self-only 403',
 async () => {
     const db = await freshDb();
     const token = await organizationToken();
@@ -195,7 +201,8 @@ async () => {
     const res = await handleRequest(
         db, req('POST', path, token, {}),
     );
-    await assertOutside(res, 'POST', path);
+    assertStrictEquals(res.status, 403);
+    assertEquals(await res.json(), { error: refusal('POST', path) });
 });
 
 Deno.test('PUT identity-pii 404s (route retired)', async () => {

@@ -1,4 +1,4 @@
-FROM denoland/deno:2.9.8 AS builder
+FROM denoland/deno:2.9.9 AS builder
 ARG RENDER_GIT_COMMIT
 ARG RENDER_GIT_REPO_SLUG
 ARG FA_COMMIT_LOG_BASE64
@@ -9,7 +9,7 @@ RUN apt-get update \
 COPY . .
 RUN ./bin/build --no-zip render-out/
 
-FROM denoland/deno:2.9.8 AS runtime
+FROM denoland/deno:2.9.9 AS runtime
 WORKDIR /srv
 COPY --from=builder /srv/render-out ./render-out
 COPY --from=builder /srv/bin/render-host-step.ts /srv/deno.json \

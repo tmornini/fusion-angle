@@ -29,17 +29,15 @@ import {
 import { imfFixdate } from '../shared/pair-root.ts';
 import {
     deriveIdentityKindsOf,
-    deriveIdentityPiiOf,
 } from '../api/derive-identity-spine.ts';
 import { bodyOf } from '../api/derive-documents.ts';
 import {
     membershipProfilePathOf,
+    PII_DOCUMENT_NAME,
     PROFILE_DOCUMENT_NAME,
 } from '../api/message-pair.ts';
-import {
-    deliveriesPathOf,
-    type ProfileJoin,
-} from '../api/invitations-domain.ts';
+import { deliveriesPathOf } from '../api/invitations-domain.ts';
+import { validateMemberPiiEntity } from '../api/validators.ts';
 
 const BASE = 'http://localhost';
 
@@ -412,35 +410,12 @@ export async function seatProfileOf(
     return profile;
 }
 
-// The reader an identity read serves with: each identity's
-// PII presence, 'held' where its slot is live and 'absent'
-// where it was removed or never written.
-export async function identityJoinReader(
-    db: DbAdapter,
-    parts: readonly HttpMessage<{ id: string }>[],
-): Promise<Reader> {
-    const ids = new Set(
-        parts.map((part) => part.body().toValue().id),
-    );
-    const pii = await deriveIdentityPiiOf(db, ids);
-    return {
-        sees: 'joined',
-        joined: new Map([...ids].map((id) => [
-            id, { pii: pii.has(id) ? 'held' : 'absent' },
-        ])),
-    };
-}
-
-// The reader a membership read on the organization nest
-// serves with: each seat's identity kind from the identity
-// ledger, its PII presence, the live PII address when the
-// slot holds one, and
-// for a seat of the memberships view (accepted, removed)
-// the live name too; an invitation (pending, declined,
-// revoked) joins no name (spec decision 7). A pending one
-// joins its latest delivery event, when one landed, and a
-// seat its profile when the read joins it and the seat has
-// one. Every seat's identity has a document; a seat
+// The reader an organization admin's membership read on the organization
+// nest serves with: each seat's identity kind from the identity ledger, and
+// its profile when it has one. A seat joins its member PII, whole, as the
+// product's validator reads it, where its head is a live PUT: H1 withholds
+// none from an organization admin. A pending one joins its latest delivery
+// event, when one landed. Every seat's identity has a document; a seat
 // without one is the fixture's bug.
 export async function membershipJoinReader(
     db: DbAdapter,
@@ -449,13 +424,11 @@ export async function membershipJoinReader(
         identity_id: string;
         state: string;
     }>[],
-    profileJoin: ProfileJoin,
 ): Promise<Reader> {
     const ids = new Set(
         parts.map((part) => part.body().toValue().identity_id),
     );
     const kinds = await deriveIdentityKindsOf(db, ids);
-    const pii = await deriveIdentityPiiOf(db, ids);
     const joined = new Map<string, Record<string, unknown>>();
     for (const part of parts) {
         const { id, identity_id, state } = part.body().toValue();
@@ -465,26 +438,19 @@ export async function membershipJoinReader(
                 'no identity document for ' + identity_id,
             );
         }
-        const slot = pii.get(identity_id);
         const extra: Record<string, unknown> = {
             identity_kind: kind,
-            identity_pii: slot === undefined ? 'absent' : 'held',
         };
-        if (slot !== undefined) {
-            if (
-                slot.name !== ''
-                && (state === 'accepted' || state === 'removed')
-            ) {
-                extra.invitee_name = slot.name;
-            }
-            if (slot.email !== '') {
-                extra.invitee_email = slot.email;
-            }
+        const memberPii = await db.messagePairs.getHeadPair(
+            membershipProfilePathOf(id), PII_DOCUMENT_NAME,
+        );
+        if (memberPii !== null && memberPii.method === 'PUT') {
+            extra.pii = validateMemberPiiEntity(
+                bodyOf(memberPii.response),
+            );
         }
-        if (profileJoin === 'joined') {
-            const profile = await seatProfileOf(db, id);
-            if (profile !== undefined) extra.profile = profile;
-        }
+        const profile = await seatProfileOf(db, id);
+        if (profile !== undefined) extra.profile = profile;
         if (state === 'pending') {
             const latest = (await deliveryEventsOf(db, id)).at(-1);
             if (latest !== undefined) {

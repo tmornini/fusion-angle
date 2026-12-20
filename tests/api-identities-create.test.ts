@@ -66,10 +66,16 @@ function outside(method: string, path: string): string {
         + ' organization';
 }
 
+function refusal(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
+}
+
 async function assertForbidden(
     db: MemoryDbAdapter,
     method: string,
     path: string,
+    errorOf: (method: string, path: string) => string,
     body?: unknown,
 ): Promise<void> {
     const res = await handleRequest(
@@ -77,7 +83,7 @@ async function assertForbidden(
     );
     assertStrictEquals(res.status, 403);
     assertEquals(await res.json(), {
-        error: outside(method, path),
+        error: errorOf(method, path),
     });
 }
 
@@ -116,10 +122,12 @@ Deno.test(
             await storedPutBodyText(db, '/identities/', id),
         ) as { kind: string };
         assertStrictEquals(stored.kind, 'person');
-        await assertForbidden(db, 'GET', '/identities/' + id);
+        await assertForbidden(
+            db, 'GET', '/identities/' + id, outside,
+        );
         await assertRejects(() => deriveIdentityPii(db, id));
         await assertForbidden(
-            db, 'PUT', '/identities/' + id + '/pii',
+            db, 'PUT', '/identities/' + id + '/pii', refusal,
             pii('Alice'),
         );
         await assertRejects(() => deriveIdentityPii(db, id));
@@ -137,7 +145,7 @@ Deno.test(
         const torn = generateIdentifier();
         await seedBarePerson(db, torn);
         await assertForbidden(
-            db, 'PUT', '/identities/' + torn + '/pii', {
+            db, 'PUT', '/identities/' + torn + '/pii', refusal, {
                 name: 'Torn',
                 email: 'torn@example.com',
                 phone: '',
@@ -148,7 +156,7 @@ Deno.test(
         ) as { kind: string };
         assertStrictEquals(stored.kind, 'person');
         await assertForbidden(
-            db, 'GET', '/identities/' + torn,
+            db, 'GET', '/identities/' + torn, outside,
         );
         await assertRejects(
             () => deriveIdentityPii(db, torn));

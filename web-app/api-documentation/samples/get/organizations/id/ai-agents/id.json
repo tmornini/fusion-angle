@@ -8,7 +8,7 @@
     },
     {
       "name": ":id",
-      "value": "BhdhBLQPyktOCbdJzGsggg",
+      "value": "MNwbRSuoYKwmVvCyxZCdwA",
       "source": "get/organizations/id/ai-agents"
     }
   ],
@@ -17,7 +17,7 @@
       "caller": "member",
       "request": {
         "method": "GET",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA",
         "headers": [
           [
             "authorization",
@@ -41,7 +41,7 @@
           ],
           [
             "content-length",
-            "188"
+            "207"
           ],
           [
             "content-type",
@@ -53,7 +53,7 @@
           ],
           [
             "etag",
-            "\"UYAxOUw9Ty5f7j31pG4zVg\""
+            "\"BOAVE07Gs02TgjmaZkMd5w\""
           ],
           [
             "last-modified",
@@ -61,11 +61,11 @@
           ],
           [
             "operation-id",
-            "rhpP_8NAQJ-PBlV8bZEVTA"
+            "hGJKpSlXSMqf-A_Vsb-daQ"
           ],
           [
             "request-id",
-            "M4kwfrgJzY1l57mzLxn1ZQ"
+            "LafX8TSzcqN-fp1Xt4gK8g"
           ],
           [
             "requester-identity-id",
@@ -73,16 +73,16 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.650000Z"
+            "2020-01-01T00:00:01.662000Z"
           ]
         ],
         "body": {
           "kind": "text",
           "mediaType": "application/json",
-          "text": "{\"description\":\"xAI heavy-compute model.\",\"id\":\"BhdhBLQPyktOCbdJzGsggg\",\"model\":\"HpWUIcbCpXjweboJAeQvpw\",\"name\":\"Grok 4.3\",\"skill_focus\":\"High-compute exploration of open-ended problems.\"}"
+          "text": "{\"description\":\"Anthropic mid-tier — fast and capable.\",\"id\":\"MNwbRSuoYKwmVvCyxZCdwA\",\"model\":\"SPZPLkuAEWHeIabekzLYbg\",\"name\":\"Claude Sonnet 4.6\",\"skill_focus\":\"Fast drafting and everyday task execution.\"}"
         }
       },
-      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/BhdhBLQPyktOCbdJzGsggg\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X GET \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ai-agents/MNwbRSuoYKwmVvCyxZCdwA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

@@ -1,6 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { routes } from '../api/routes.ts';
-import { PROFILE_ROUTE_PATTERN } from '../api/message-pair.ts';
+import {
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    PROFILE_ROUTE_PATTERN,
+} from '../api/message-pair.ts';
 import { CHAT_MESSAGE_PATTERNS } from '../api/family-registry.ts';
 import { routePatternOf } from '../api/route-surface.ts';
 import { membershipNameOf, parsedMembershipName } from
@@ -148,11 +152,20 @@ function successful(
     return response;
 }
 
+// A seat's own documents: a fresh membership id names no
+// seat, so a PUT there answers 404.
+const SEAT_DOCUMENT_PATTERNS: ReadonlySet<string> = new Set([
+    PROFILE_ROUTE_PATTERN,
+    ORGANIZATION_MEMBER_PII_ROUTE_PATTERN,
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN,
+]);
+
 // The sample at a fresh id under If-None-Match: *, which a
 // write that may create answers 201; undefined where the
-// only parameter is the owner. A profile keeps the story's
-// own membership: its setup deletes the story's profile
-// first, on the same copy, so the PUT creates it again.
+// only parameter is the owner. A seat's document keeps the
+// story's own membership: its setup deletes the story's
+// document first, on the same copy, so the PUT creates it
+// again.
 async function createdAtFreshId(
     stage: ReplayStage,
     endpoint: Endpoint,
@@ -163,13 +176,14 @@ async function createdAtFreshId(
     );
     if (at <= OWNER_INDEX) return undefined;
     const membership = endpoint.row.segments[at] === MEMBERSHIP_ID;
-    const profile = routePatternOf(endpoint.row)
-        === PROFILE_ROUTE_PATTERN;
+    const seatDocument = SEAT_DOCUMENT_PATTERNS.has(
+        routePatternOf(endpoint.row),
+    );
     const exchange = await sendPlan(
         stage,
         {
             ...plan,
-            setup: profile
+            setup: seatDocument
                 ? [...plan.setup, {
                     ...withoutPreconditions(plan.request),
                     method: 'DELETE',
@@ -185,7 +199,7 @@ async function createdAtFreshId(
                 throw new Error(endpoint.hash + ' has no id to'
                     + ' freshen');
             }
-            if (!profile) {
+            if (!seatDocument) {
                 segments[at + TARGET_OFFSET] = membership
                     ? membershipOf(held, FRESH_ID)
                     : FRESH_ID;
@@ -296,8 +310,9 @@ const ORGANIZATION_NOT_FOUND_LINE = 'No pending, unexpired invitation'
     + ' the listing returns.';
 const INVITER_NOT_FOUND_LINE = 'No pending, unexpired invitation has'
     + ' this id, the membership names another identity than the'
-    + " path's, or the inviter has no details. Use the id of a"
-    + ' pending, unexpired invitation the listing returns.';
+    + " path's, or the inviter holds no member's details in the"
+    + ' inviting organization. Use the id of a pending, unexpired'
+    + ' invitation the listing returns.';
 
 Deno.test("an invitation's name reads say why they are 404, and the"
 + " inviter's 410", () => {
@@ -311,7 +326,8 @@ Deno.test("an invitation's name reads say why they are 404, and the"
     );
     assertEquals(
         goneLineOf(INVITATION_INVITER_PATTERN),
-        'The inviter removed their details.',
+        "The inviter's details in the inviting organization were"
+            + ' removed.',
     );
 });
 
@@ -579,4 +595,26 @@ Deno.test("the claim's and the create's 403 name the assignment", () => {
             ?.includes(CLAIM_SENTENCE),
         false,
     );
+});
+
+// Each of a person's two doors: their member PII and their
+// identity PII.
+const PERSON_DOORS = [
+    IDENTITY_MEMBER_PII_ROUTE_PATTERN, 'identities/:id/pii',
+];
+
+Deno.test("the person's door's 403 names the person alone", () => {
+    for (const pattern of PERSON_DOORS) {
+        for (const verb of ['get', 'put', 'delete']) {
+            assertEquals(
+                forbiddenLineOf(verb, pattern),
+                'The path names an identity other than yours: this'
+                    + ' door answers its own person alone. An'
+                    + ' organization admin reads and writes a'
+                    + ' member\'s member PII on the organization\'s'
+                    + ' door.',
+                pattern + ' ' + verb,
+            );
+        }
+    }
 });

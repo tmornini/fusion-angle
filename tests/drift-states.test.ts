@@ -38,6 +38,7 @@ import {
 } from '../api/mock-data/seed-message-pairs.ts';
 import { organizationToken } from './token-fixtures.ts';
 import { firstProviderModel } from './member-fixtures.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { seedPersonIdentity } from './identity-fixtures.ts';
 import { seededMockDb } from './mock-seed.ts';
 import {
@@ -1153,6 +1154,7 @@ Deno.test('case 5b: a LIVE invitation grant/accept chain, a LIVE'
         acceptInviteeToken, {
             state: 'accepted',
             at: '2026-03-01T00:00:00.000001Z',
+            pii: ACCEPT_PII,
         },
     )));
     assertStrictEquals(accept.status, 200);

@@ -45,7 +45,7 @@
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=8e47db10-fbc8-4d7d-8a93-3b484f1b1373"
+            "multipart/mixed; boundary=2599b5bb-cd90-461a-9ac7-45dda51568d2"
           ],
           [
             "date",
@@ -53,12 +53,12 @@
           ],
           [
             "request-id",
-            "UYU9plptYsR-XuSwi_5bXg"
+            "BLrbL2nf-UsDK4xyVS5qCg"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "8e47db10-fbc8-4d7d-8a93-3b484f1b1373",
+          "boundary": "2599b5bb-cd90-461a-9ac7-45dda51568d2",
           "parts": [
             {
               "status": 200,
@@ -77,7 +77,7 @@
                 ],
                 [
                   "etag",
-                  "\"wVIr3vg3FjoMeMBh7CL4tg\""
+                  "\"nGQ8dSuRXMz3HEKRuSZOiQ\""
                 ],
                 [
                   "last-modified",
@@ -85,11 +85,11 @@
                 ],
                 [
                   "operation-id",
-                  "uTtrONeymrxX0cSyIIEqNQ"
+                  "xJ032GMIblqSnyb3-HJNvg"
                 ],
                 [
                   "request-id",
-                  "UYU9plptYsR-XuSwi_5bXg"
+                  "BLrbL2nf-UsDK4xyVS5qCg"
                 ],
                 [
                   "requester-identity-id",
@@ -97,13 +97,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:02.306000Z"
+                  "2020-01-01T00:00:02.336000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2020-01-01T00:00:02.303000Z\",\"id\":\"gSvu-o6dXMx4PUOiTq5neA\",\"sent_at\":\"2020-01-01T00:00:02.303000Z\",\"text\":\"Can you confirm the amount?\"}"
+                "text": "{\"at\":\"2020-01-01T00:00:02.333000Z\",\"id\":\"aNWMWfgrF6dMU2kPTPgYhQ\",\"sent_at\":\"2020-01-01T00:00:02.333000Z\",\"text\":\"Can you confirm the amount?\"}"
               }
             }
           ],

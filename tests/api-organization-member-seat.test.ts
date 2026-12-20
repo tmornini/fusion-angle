@@ -25,6 +25,7 @@ import {
 import { landMembership } from
     './membership-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
+import { ACCEPT_PII } from './membership-fixtures.ts';
 import { seedFixtureCredential } from './identity-fixtures.ts';
 import { membershipNameOf } from
     '../shared/membership-name.ts';
@@ -104,6 +105,7 @@ Deno.test('accept writes the seat at the invitation'
         {
             state: 'accepted',
             at: '2026-06-05T00:00:01.000000Z',
+            pii: ACCEPT_PII,
         },
         operationId,
     )));

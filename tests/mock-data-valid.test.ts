@@ -9,15 +9,19 @@ import {
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
 import { postBootstrap } from '../api/mock-data.ts';
-import { addressStandingOf } from '../api/sign-up-links.ts';
+import { personHasAccount } from '../api/sign-up-links.ts';
 import { membershipsOfIdentity } from
     '../api/memberships.ts';
 import { deriveDocumentsAt } from
     '../api/derive-documents.ts';
 import {
     canonicalPath,
+    membershipProfilePathOf,
     responseRecordOf,
 } from '../api/message-pair.ts';
+import { buildUnaffiliatedIdentity } from
+    '../api/mock-data/members.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     validateIdeaEntity,
     validateProjectEntity,
@@ -31,6 +35,7 @@ import {
     validateStateEntity,
     validateBaselineScoreEntity,
     validateActualScoreEntity,
+    validateMemberPiiWrite,
 } from '../api/validators.ts';
 import {
     deriveIdeaSubmissions,
@@ -85,8 +90,11 @@ import {
     type StateEntity,
 } from '../shared/types.ts';
 import { seededMockDb } from './mock-seed.ts';
-import { deriveIdentityPiiRows } from
-    '../api/derive-identity-spine.ts';
+import {
+    deriveIdentityKind,
+    deriveIdentityPiiRows,
+    deriveUnwrittenPersonIds,
+} from '../api/derive-identity-spine.ts';
 import {
     bioOf,
     displayNameOf,
@@ -518,24 +526,58 @@ async () => {
     }
 });
 
-// A sign-up completes an unclaimed person, and its statement
-// latches a set-password only for a nameless one
-// (authorizeSignUp's residual). No door makes another kind,
-// and the seeds write below the doors, so neither the mock
-// seed nor the bootstrap seed may leave an address
-// unclaimed.
+// The seed writes each seat's member PII below the gate, so
+// every one it writes there is pinned to the gate's own
+// judgment, and the seeded invitation's, which lands
+// through the invitation's statement pending-era, is pinned
+// as it is: an empty name, phone, and bio, and the invited
+// address.
+Deno.test('every seeded human seat holds a valid member PII',
+async () => {
+    const db = await seededDb();
+    const invitee = buildUnaffiliatedIdentity();
+    const invitationSlot = membershipProfilePathOf(membershipNameOf(
+        STARK_ORGANIZATION, invitee.id,
+    ));
+    const held = (await db.messagePairs.getAll())
+        .filter((pair) => pair.path.startsWith('/invitations/')
+            && pair.name === 'pii');
+    const bodies = held
+        .filter((pair) => pair.path !== invitationSlot)
+        .map((pair) => responseRecordOf(pair.response));
+    assertStrictEquals(bodies.length, 12);
+    for (const body of bodies) {
+        assert(body, 'a seeded member PII holds no body');
+        assertEquals<unknown>(body, validateMemberPiiWrite(body));
+    }
+    const pending = held
+        .filter((pair) => pair.path === invitationSlot)
+        .map((pair) => responseRecordOf(pair.response));
+    assertStrictEquals(pending.length, 1);
+    assertEquals(pending[0], {
+        name: '', email: invitee.email, phone: '', bio: '',
+    });
+});
+
+// A sign-up completes a person with no identity PII, found by
+// a seat's member PII. The seeds write below the doors, so
+// neither may leave such a person, and every person whose
+// identity PII holds an address has an account, so forgot
+// password reaches them.
 Deno.test('no seeded address stands unclaimed', async () => {
     const bootstrapped = memoryDbAdapter();
     await postBootstrap(bootstrapped);
     for (const db of [await seededDb(), bootstrapped]) {
-        const addresses = (await deriveIdentityPiiRows(db))
-            .map((pii) => pii.email)
-            .filter((email) => email !== '');
-        assert(addresses.length > 0, 'no seeded address');
-        for (const email of addresses) {
-            const { kind } = await addressStandingOf(db, email);
-            assert(kind !== 'unclaimed', email + ' stands unclaimed');
+        assertEquals(await deriveUnwrittenPersonIds(db), []);
+        const addressed = (await deriveIdentityPiiRows(db))
+            .filter((pii) => pii.email !== '');
+        let people = 0;
+        for (const { id } of addressed) {
+            if (await deriveIdentityKind(db, id) !== 'person') continue;
+            people += 1;
+            assert(await personHasAccount(db, id), id + ' has no account');
         }
+        assert(people > 0, 'no seeded person holds an address');
     }
 });
 

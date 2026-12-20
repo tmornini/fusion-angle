@@ -33,7 +33,7 @@ hosts 301 to their apex. Render's `onrender.com`
 subdomain is blocked and 404s on every path — never
 treat it as production.
 
-Deno 2.9.8 runs `./bin/test`, `./bin/test validate`,
+Deno 2.9.9 runs `./bin/test`, `./bin/test validate`,
 `./bin/build`, `./bin/test browser`, `./bin/measure`,
 `./bin/develop`, and both generators, each
 invoking the `deno` CLI directly.
@@ -104,6 +104,33 @@ Each commit on a development branch runs
 commit per feature and run `./bin/test validate` before the
 operator's merge. Run `./bin/test validate browser` before a
 build, a deploy, or a walk.
+
+**Run the pinned Deno, and no other.** Every script
+under `bin/` that runs `deno`, itself or through a
+library it sources, refuses a `deno` that is not the
+version the `Dockerfile`'s `FROM denoland/deno:` lines
+name, with one message from `bin/deno-version-lib`:
+both versions, and the `deno upgrade` that installs the
+pinned one. A `Dockerfile` whose lines name no one
+version is refused, and so is a `deno` that is missing,
+fails, or names no version: none is read as fine. Each
+script asks once its arguments are read, directly after
+`require_clean_tree` where it calls that, and before its
+first `deno`, its first ask of the result cache, and
+anything else, so `--help` and a usage error answer with
+any `deno`. `./bin/measure` and the two generators hand
+their arguments to `deno` itself, so they ask first;
+`./bin/postgres-seed` and `./bin/postgres-wipe` ask on
+their Render branch, since the local one runs `deno` in
+the image alone; `./bin/build` asks in an image build
+too, where the `deno` is the image's own. `./bin/serve`
+and `./bin/worktree-add` run no `deno` and ask nothing
+(`tests/executable-scripts.test.ts`). The door holds
+the scripts and nothing else: a `deno` typed by hand,
+the edit loop's bare `deno test` among them, runs
+whatever is first on `PATH`. The compiled binary carries
+the runtime of the `deno` that built it, which the
+build's door holds.
 
 `./bin/serve` needs `FA_POSTGRES_API_URL`, naming an
 `fa_api` login, and `FA_JWT_HMAC_SIGNING_KEY` already
@@ -246,6 +273,13 @@ hides an untracked file. A git
 that cannot answer is refused too. `./bin/build` asks
 only where there is a repository, since an image build
 may hold none. `./bin/measure` asks in its own program.
+Each of them but `./bin/measure` calls
+`require_pinned_deno` from `bin/deno-version-lib`
+directly after, so a dirty tree is refused before a
+`deno` that is not the `Dockerfile`'s version;
+`./bin/render-host-step` and
+`./bin/render-rotate-passwords` refuse a missing `deno`
+before either.
 
 The two passes share a temp directory of the run's own:
 `run_memory` makes `fusion-memory.XXXXXX` in the
@@ -576,6 +610,11 @@ when asked.
   binds and answers in call order, and `rungOf`, the
   payloads its inserted rows rang, for pins on what an
   operation rings),
+  `call-log-backend.ts` (a memory backend that logs each
+  read scope and transaction it opens, every call on
+  each, and each statement, in call order, for pins on
+  the order a write reads and holds, and on what a
+  refused request reads),
   `notification-stream.ts` (what a test of the
   notification stream shares: `TEST_NOTIFICATION_LIMITS`,
   caps small enough to reach; `streamToken`, a bearer
@@ -617,9 +656,26 @@ when asked.
   checks), `script-replica.ts` (a repository of a
   test's own that holds the scripts as the working tree
   has them, committed, for the scripts that refuse a
-  dirty tree), `scratch-directory.ts` (directories
+  dirty tree, and `PINNED_DENO_ANSWER`, the lines that
+  let a stand-in `deno` past the version door),
+  `pinned-deno.ts` (what a test of the version door
+  shares, in a module that runs no program, so a file
+  that names a script reaching Render may import it:
+  `PINNED_DENO`, the version the `Dockerfile` pins,
+  `OTHER_DENO`, one that is not, `denoVersionLines`,
+  what `deno --version` prints for a version, and
+  `anotherDenoRefusal`, the door's words for a `deno` of
+  another version),
+  `scratch-directory.ts` (directories
   of a test file's own, under one made before its first
-  test and removed after its last), `owner-pairs.ts`
+  test and removed after its last),
+  `paused-before-transactions.ts` (an adapter whose each
+  transaction first runs the next of a test's writes, for
+  pins on what lands between a write's reads and its
+  transaction), `inside-hold.ts` (an adapter whose first
+  statement on a transaction's view first runs a test's
+  write on that view, for pins on what lands between a
+  hold's read again and its statement), `owner-pairs.ts`
   (the owner's view of the ledger, every column of
   every stored pair, for a test that pins a field
   `fa_api` cannot read), `postgres-logins.ts` (the
@@ -679,7 +735,15 @@ when asked.
   `fetch` will not send as given: a method in any case or
   form, a request target in authority form, or bytes
   without `fetch`'s own Accept-Encoding and
-  decompression; its read bounded by a deadline), and
+  decompression; its read bounded by a deadline),
+  `rejection-report.ts` (what a test that listens for
+  `unhandledrejection` shares: `timerDueAtFirstPoll`, a
+  timer of 0 ms outwaited before the event loop first
+  polls, so that poll runs it ahead of the report of a
+  rejection none handled, the order a loaded worker
+  gives at random; and `REJECTION_REPORT_WAIT_MS`, the
+  bound such a test waits for that report, since a wait
+  that ends with a timer can miss it), and
   `whole-answer.ts` (an answer as a
   caller receives it, its status, every header in order,
   and its body, a collection's parts each such an answer,
@@ -720,13 +784,22 @@ creates (a work order), a conditional PUT on a foreign
 id is 404. A foreign-id DELETE, claim, release, bind,
 or transition is 404 (RFC 9110 §15.5.4 lets a server
 hide existence, so no cross-tenant oracle). A foreign
-PATH is 403 at the organization fence in `api/api.ts`,
-and so is a membership name whose organization half is
-not the path's. Global-plane reads disclose an owner: a
+PATH is 403 at the organization path fence in
+`api/api.ts`, and so is a membership name whose
+organization half is not the path's. Global-plane
+reads disclose an owner: a
 GET on a real organization the caller is no member of
 is 403 (an absent one 404), and so is a GET of a
-foreign identity's PII or credentials. The fence is the
-gate.
+foreign identity's PII or credentials. Another person's
+identity PII, `identities/:id/pii`, and their door to
+their member PII,
+`identities/:id/invitations/:membership-id/pii`, are 403
+to every caller but their person, a co-member and an
+organization admin alike, before anything of the person
+is read; a membership id whose identity half is not the
+path's is 404 at the second to every caller, the person
+included, unless the role policy refuses the verb first.
+The fence is the gate.
 
 ### HTTP only
 
@@ -763,7 +836,7 @@ the import, not the algorithm: credentials written since the
 scrypt cutover read `$scrypt$ln=17,r=8,p=1$…`, so scrypt
 verification must outlive the swap. Older `$pbkdf2-sha256$`
 secrets still exist and rehash on login
-(`api/authentication.ts:2054`). `shared/password-hash.ts`
+(`api/authentication.ts:2056`). `shared/password-hash.ts`
 dispatches on the PHC algo-id, so a second algorithm can take
 new passwords without touching the old ones.
 
@@ -785,7 +858,7 @@ English word: sixteen in comments and three in strings, the
 page keyword string `'flow, process,'` at
 `web-app/app/page-registry.ts:148` and two refusals that name
 the process, at `api/notification-hub.ts:73` and
-`web-app/app/api-documentation-answers.ts:1137`.
+`web-app/app/api-documentation-answers.ts:1271`.
 
 Dropping the quote anchor adds nine more non-specifier hits:
 `node:`, a domain property name, in `flow-graph.ts`
@@ -976,7 +1049,8 @@ whole run, on an instance nothing else uses, so the
 ops' validators and hashes run inside it.
 A transaction holds its pooled connection and the row
 locks it takes — its organization's genesis row, FOR
-SHARE in a flow write and FOR UPDATE in a roster write
+SHARE in a flow write and a member PII write, and FOR
+UPDATE in a roster write
 — for its whole body; the memory backend serializes
 whole transactions, so a long body stalls every other
 op.

@@ -384,7 +384,8 @@ SELECT path, name, response_at
 FROM fa_message_pairs
 WHERE method = 'DELETE'
   AND ((name = 'pii' AND left(path, 12) = '/identities/')
-    OR (name = 'profile' AND left(path, 13) = '/invitations/'));
+    OR (name = 'profile' AND left(path, 13) = '/invitations/')
+    OR (name = 'pii' AND left(path, 13) = '/invitations/'));
 
 CREATE OR REPLACE FUNCTION
     fa_organization_row_for_share(organization text)
@@ -435,6 +436,8 @@ CREATE POLICY fa_api_select ON fa_message_pairs
     USING (NOT (
         ((name = 'pii' AND left(path, 12) = '/identities/')
           OR (name = 'profile'
+              AND left(path, 13) = '/invitations/')
+          OR (name = 'pii'
               AND left(path, 13) = '/invitations/'))
         AND EXISTS (
             SELECT 1 FROM fa_erasure_deletes d

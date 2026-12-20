@@ -20,7 +20,6 @@ import {
     apiRequest,
     assertPartIsDocumentGet,
     assertPartsAreHeads,
-    identityJoinReader,
     membershipJoinReader,
     partsOf,
 } from './http-fixtures.ts';
@@ -90,8 +89,7 @@ for (const [collection, documentOf] of STREAM) {
     });
 }
 
-Deno.test('/identities/ serves its heads as parts, each joined'
-    + ' with its PII presence', async () => {
+Deno.test('/identities/ serves its heads as parts', async () => {
     const db = await seededMockDb();
     const token = await organizationToken();
     const got = await handleRequest(db, apiRequest({
@@ -99,9 +97,7 @@ Deno.test('/identities/ serves its heads as parts, each joined'
     }));
     assertStrictEquals(got.status, 200);
     const parts = await partsOf<{ id: string }>(got);
-    await assertPartsAreHeads(
-        db, parts, await identityJoinReader(db, parts),
-    );
+    await assertPartsAreHeads(db, parts, { sees: 'whole' });
     const first = parts[0]!;
     await assertPartIsDocumentGet(
         db, token, first,
@@ -868,7 +864,8 @@ Deno.test(ACCEPTED + ' serves its accepted heads as parts,'
         state: string;
     }>(got);
     await assertPartsAreHeads(
-        db, parts, await membershipJoinReader(db, parts, 'joined'),
+        db, parts,
+        await membershipJoinReader(db, parts),
     );
     for (const part of parts) {
         await assertPartIsDocumentGet(
@@ -896,7 +893,8 @@ Deno.test('a removed membership is no part of the'
             })),
         );
         await assertPartsAreHeads(
-            db, parts, await membershipJoinReader(db, parts, 'joined'),
+            db, parts,
+            await membershipJoinReader(db, parts),
         );
         return parts
             .map((part) => part.body().toValue().identity_id)

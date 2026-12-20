@@ -58,6 +58,8 @@ cd "$ROOT"
 source "$BIN/build-lib"
 # shellcheck source=compose-lib
 source "$BIN/compose-lib"
+# shellcheck source=deno-version-lib
+source "$BIN/deno-version-lib"
 
 ALLOW_ENV=PGPORT,PGSSL,PGSSLNEGOTIATION
 ALLOW_ENV="$ALLOW_ENV,PGIDLE_TIMEOUT,PGCONNECT_TIMEOUT"
@@ -293,6 +295,8 @@ if [ -z "$MODE" ]; then
     usage >&2
     exit 1
 fi
+
+require_pinned_deno
 
 export COMPOSE_PROJECT_NAME=fa-develop
 export FA_PORT="$PORT_ARG"

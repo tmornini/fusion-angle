@@ -168,6 +168,14 @@ const MEMBER_VERBS: Readonly<
     '/identities/:id/organizations': ['GET'],
     // Invitee (or admin) may read and answer.
     '/identities/:id/invitations': ['GET', 'PUT'],
+    // The person's door to their member PII. Self-only is the
+    // identity fence's (api/api.ts); this row adds DELETE,
+    // which the invitations row above does not admit.
+    '/identities/:id/invitations/:membership-id/pii':
+        ['GET', 'PUT', 'DELETE'],
+    // The person's identity PII. Self-only is the identity
+    // fence's (api/api.ts).
+    '/identities/:id/pii': ['GET', 'PUT', 'DELETE'],
     // Self-only stays in the handler: an organization admin
     // opens no co-member's stream. Every row matches as a
     // prefix and the table has no exact row, so a route

@@ -34,7 +34,6 @@ import {
     organizationMembershipHeads,
 } from '../api/memberships.ts';
 import {
-    deriveIdentityPiiOf,
     deriveIdentityPiiRows,
     deriveIdentityPii,
     deriveCredentialsFor,
@@ -61,7 +60,6 @@ import { seededMockDb } from './mock-seed.ts';
 import {
     apiRequest,
     assertPartsAreHeads,
-    identityJoinReader,
     messageOfResponse,
     partsOf,
 } from './http-fixtures.ts';
@@ -113,6 +111,11 @@ function outside(method: string, path: string): string {
     return 'forbidden: ' + method + ' ' + path
         + ' names an identity outside this'
         + ' organization';
+}
+
+function refusal(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
 }
 
 function req(
@@ -218,9 +221,7 @@ async () => {
     );
     assertStrictEquals(res.status, 200);
     const parts = await partsOf<{ id: Id; kind: string }>(res);
-    await assertPartsAreHeads(
-        db, parts, await identityJoinReader(db, parts),
-    );
+    await assertPartsAreHeads(db, parts, { sees: 'whole' });
     const heads = await organizationMembershipHeads(
         db, STARK_ORGANIZATION, {
             kind: 'state', state: 'accepted',
@@ -229,17 +230,9 @@ async () => {
     const seated = new Set(heads.map(
         (head) => membershipOfHead(head).identity_id,
     ));
-    // A read serves each identity with its PII's presence.
-    const live = await deriveIdentityPiiOf(
-        db, new Set(derived.map((row) => row.id)),
-    );
-    const served = <T extends { id: Id }>(row: T) => ({
-        ...row, pii: live.has(row.id) ? 'held' : 'absent',
-    });
     assertEquals(
         sortById(parts.map((part) => part.body().toValue())),
-        sortById(derived.filter((row) => seated.has(row.id))
-            .map(served)),
+        sortById(derived.filter((row) => seated.has(row.id))),
     );
 
     for (const identity of derived) {
@@ -253,7 +246,7 @@ async () => {
         );
         if (seated.has(identity.id)) {
             assertStrictEquals(leaf.status, 200);
-            assertEquals(await leaf.json(), served(one));
+            assertEquals(await leaf.json(), one);
         } else {
             assertStrictEquals(leaf.status, 403);
             assertEquals(await leaf.json(), {
@@ -286,7 +279,7 @@ async () => {
 // -- Flat GET /identity-pii is retired (router 404). ------------
 
 Deno.test('identity-pii derive lists every slot; the route'
-+ ' serves a co-member and refuses an outsider', async () => {
++ ' serves its person and refuses everyone else', async () => {
     const db = await seededDb();
     // Phase Final Stage B: identity spine tables retired.
 
@@ -331,7 +324,7 @@ Deno.test('identity-pii derive lists every slot; the route'
         );
         assertStrictEquals(hidden.status, 403);
         assertEquals(await hidden.json(), {
-            error: outside('GET', path),
+            error: refusal('GET', path),
         });
     }
 
@@ -349,8 +342,10 @@ Deno.test('identity-pii derive lists every slot; the route'
         db, ORGANIZATION_TWO, foreignId, 'member', nowUtc(),
     );
     await refusePii(foreignId, adminToken);
+    await refusePii(foreignId, twoToken);
     const visible = await handleRequest(db, req(
-        'GET', '/identities/' + foreignId + '/pii', twoToken,
+        'GET', '/identities/' + foreignId + '/pii',
+        await organizationToken(foreignId, ORGANIZATION_TWO),
     ));
     assertStrictEquals(visible.status, 200);
     const visibleBody = await visible.json() as { name: string };
@@ -374,7 +369,7 @@ const SEAT_AT = '2026-06-04T00:00:00.000000Z';
 const REPLACED_AT = '2026-06-05T00:00:00.000000Z';
 const ELSEWHERE_AT = '2026-06-06T00:00:00.000000Z';
 
-async function callerPiiAfterNonAccepted(
+async function callerAfterNonAccepted(
     state: 'pending' | 'declined' | 'revoked' | 'removed',
 ): Promise<{ response: Response; identityId: Id }> {
     const db = await seededDb();
@@ -383,12 +378,6 @@ async function callerPiiAfterNonAccepted(
         FENCE_SUBJECT, STARK_ORGANIZATION,
     );
     await seedBarePerson(db, identityId);
-    await seedIdentityPii(db, identityId, {
-        name: 'Fenced ' + state,
-        email: state + '-fence@x.com',
-        phone: '',
-        bio: '',
-    });
     await seedSeat(
         db, STARK_ORGANIZATION, identityId, 'member',
         SEAT_AT,
@@ -416,7 +405,7 @@ async function callerPiiAfterNonAccepted(
         elsewhere.organization_id, ORGANIZATION_TWO,
     );
     const response = await handleRequest(db, req(
-        'GET', '/identities/' + identityId + '/pii', token,
+        'GET', '/identities/' + identityId, token,
     ));
     return { response, identityId };
 }
@@ -427,12 +416,10 @@ for (const state of [
     Deno.test('a ' + state + ' membership in the caller'
         + ' organization is not a co-member', async () => {
         const { response, identityId } =
-            await callerPiiAfterNonAccepted(state);
+            await callerAfterNonAccepted(state);
         assertStrictEquals(response.status, 403);
         assertEquals(await response.json(), {
-            error: outside(
-                'GET', '/identities/' + identityId + '/pii',
-            ),
+            error: outside('GET', '/identities/' + identityId),
         });
     });
 }
@@ -448,31 +435,21 @@ async () => {
         FENCE_SUBJECT, ORGANIZATION_TWO,
     );
     await seedBarePerson(db, identityId);
-    await seedIdentityPii(db, identityId, {
-        name: 'Seatless Fence',
-        email: 'seatless-fence@x.com',
-        phone: '',
-        bio: '',
-    });
     await landMembership(
         db, ORGANIZATION_TWO, identityId, 'accepted',
         'member', ELSEWHERE_AT,
     );
-    const hidden = await handleRequest(db, req(
-        'GET', '/identities/' + identityId + '/pii', caller,
-    ));
+    const path = '/identities/' + identityId;
+    const hidden = await handleRequest(db, req('GET', path, caller));
     assertStrictEquals(hidden.status, 403);
     assertEquals(await hidden.json(), {
-        error: outside(
-            'GET', '/identities/' + identityId + '/pii',
-        ),
+        error: outside('GET', path),
     });
-    const visible = await handleRequest(db, req(
-        'GET', '/identities/' + identityId + '/pii', home,
-    ));
+    const visible = await handleRequest(db, req('GET', path, home));
     assertStrictEquals(visible.status, 200);
-    const body = await visible.json() as { name: string };
-    assertStrictEquals(body.name, 'Seatless Fence');
+    assertEquals(
+        await visible.json(), { id: identityId, kind: 'person' },
+    );
 });
 
 // -- 2b. the by-email login-shape leg (Phase 13 Task 8, concern -

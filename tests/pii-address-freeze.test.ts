@@ -36,6 +36,7 @@ type World = {
     readonly service: string;
     readonly adminToken: string;
     readonly memberToken: string;
+    readonly serviceToken: string;
 };
 
 async function world(): Promise<World> {
@@ -69,6 +70,9 @@ async function world(): Promise<World> {
         memberToken: await organizationToken(
             member, organization,
         ),
+        serviceToken: await organizationToken(
+            service, organization,
+        ),
     };
 }
 
@@ -101,12 +105,14 @@ function put(
     return putWith(db, id, token, body, {});
 }
 
+// The slot's address, as its own identity reads it.
 async function liveEmail(
     fx: World,
     id: string,
 ): Promise<string> {
     const got = await handleRequest(fx.db, apiRequest({
-        method: 'GET', path: piiPath(id), token: fx.adminToken,
+        method: 'GET', path: piiPath(id),
+        token: await organizationToken(id, fx.organization),
     }));
     assertStrictEquals(got.status, 200);
     return (await got.json() as { email: string }).email;
@@ -119,6 +125,20 @@ async function pairCount(db: MemoryDbAdapter): Promise<number> {
 async function assertFrozen(response: Response): Promise<void> {
     assertStrictEquals(response.status, 409);
     assertEquals(await response.json(), { error: ADDRESS_FROZEN });
+}
+
+// The one 403 every caller but the slot's own identity is
+// answered, before the freeze reads anything.
+async function assertRefused(
+    response: Response,
+    method: string,
+    id: string,
+): Promise<void> {
+    assertStrictEquals(response.status, 403);
+    assertEquals(await response.json(), {
+        error: 'forbidden: ' + method + ' ' + piiPath(id)
+            + ' answers its own identity alone',
+    });
 }
 
 Deno.test('the identity cannot change its own address',
@@ -139,10 +159,10 @@ Deno.test('an organization admin cannot change a co-member'
 + ' address, so cannot take the account over', async () => {
     const fx = await world();
     const before = await pairCount(fx.db);
-    await assertFrozen(await put(
+    await assertRefused(await put(
         fx.db, fx.member, fx.adminToken,
         piiOf('Ann', 'attacker@example.com'),
-    ));
+    ), 'PUT', fx.member);
     assertStrictEquals(
         await liveEmail(fx, fx.member), MEMBER_EMAIL,
     );
@@ -152,6 +172,7 @@ Deno.test('an organization admin cannot change a co-member'
 Deno.test('a co-member organization admin is answered the same'
 + ' bytes whether or not the address is in use', async () => {
     const fx = await world();
+    const before = await pairCount(fx.db);
     const inUse = await put(
         fx.db, fx.member, fx.adminToken,
         piiOf('Ann', OTHER_EMAIL),
@@ -161,8 +182,12 @@ Deno.test('a co-member organization admin is answered the same'
         piiOf('Ann', FRESH_EMAIL),
     );
     assertStrictEquals(inUse.status, fresh.status);
-    assertStrictEquals(inUse.status, 409);
-    assertEquals(await inUse.text(), await fresh.text());
+    assertEquals(await inUse.clone().text(), await fresh.text());
+    await assertRefused(inUse, 'PUT', fx.member);
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(
+        await liveEmail(fx, fx.member), MEMBER_EMAIL,
+    );
 });
 
 Deno.test('name, phone, and bio stay editable', async () => {
@@ -204,18 +229,18 @@ async () => {
     const fx = await world();
     const erased = await handleRequest(fx.db, apiRequest({
         method: 'DELETE', path: piiPath(fx.member),
-        token: fx.adminToken,
+        token: fx.memberToken,
     }));
     assertStrictEquals(erased.status, 204);
     const before = await pairCount(fx.db);
     for (const email of [MEMBER_EMAIL, 'x@example.com']) {
         await assertFrozen(await put(
-            fx.db, fx.member, fx.adminToken, piiOf('Ann', email),
+            fx.db, fx.member, fx.memberToken, piiOf('Ann', email),
         ));
     }
     assertStrictEquals(await pairCount(fx.db), before);
     const empty = await put(
-        fx.db, fx.member, fx.adminToken, piiOf('Ann', ''),
+        fx.db, fx.member, fx.memberToken, piiOf('Ann', ''),
     );
     assertStrictEquals(empty.status, 201);
     assertStrictEquals(await liveEmail(fx, fx.member), '');
@@ -224,11 +249,11 @@ async () => {
 Deno.test('a slot written empty takes no address', async () => {
     const fx = await world();
     const empty = await put(
-        fx.db, fx.service, fx.adminToken, piiOf('Bot', ''),
+        fx.db, fx.service, fx.serviceToken, piiOf('Bot', ''),
     );
     assertStrictEquals(empty.status, 201);
     await assertFrozen(await put(
-        fx.db, fx.service, fx.adminToken,
+        fx.db, fx.service, fx.serviceToken,
         piiOf('Bot', FRESH_EMAIL),
     ));
     assertStrictEquals(await liveEmail(fx, fx.service), '');
@@ -238,12 +263,12 @@ Deno.test('a service co-member takes no address', async () => {
     const fx = await world();
     const before = await pairCount(fx.db);
     await assertFrozen(await put(
-        fx.db, fx.service, fx.adminToken,
+        fx.db, fx.service, fx.serviceToken,
         piiOf('Bot', FRESH_EMAIL),
     ));
     assertStrictEquals(await pairCount(fx.db), before);
     const empty = await put(
-        fx.db, fx.service, fx.adminToken, piiOf('Bot', ''),
+        fx.db, fx.service, fx.serviceToken, piiOf('Bot', ''),
     );
     assertStrictEquals(empty.status, 201);
 });
@@ -351,12 +376,12 @@ Deno.test('a create latch raced by a DELETE lands no new'
     const raced = interleaved(fx.db, async () => {
         const erased = await handleRequest(fx.db, apiRequest({
             method: 'DELETE', path: piiPath(fx.member),
-            token: fx.adminToken,
+            token: fx.memberToken,
         }));
         assertStrictEquals(erased.status, 204);
     });
     const create = await putWith(
-        raced, fx.member, fx.adminToken,
+        raced, fx.member, fx.memberToken,
         piiOf('Ann', 'attacker@example.com'),
         { 'If-None-Match': '*' },
     );

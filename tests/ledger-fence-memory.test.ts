@@ -29,6 +29,7 @@ import {
     attemptFor,
     membershipProfilePathOf,
     ownWireOf,
+    PII_DOCUMENT_NAME,
     PROFILE_DOCUMENT_NAME,
     runWrite,
     writeAnswerOf,
@@ -55,6 +56,7 @@ import {
 } from './http-fixtures.ts';
 import { DEV_TOKEN, organizationToken } from './token-fixtures.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
+import { seedSeat } from './root-admin-fixture.ts';
 import { testHashPassword } from './mock-seed.ts';
 import {
     seedIdentityCredential,
@@ -669,6 +671,207 @@ Deno.test(
             ['avatar', 'PUT'],
             ['avatar', 'DELETE'],
         ]);
+    },
+);
+
+// The member PII's case of the rule, as memory applies it: a
+// seat's member PII, stored beside its profile at the seat's
+// path, is hidden once a later member PII DELETE lands there.
+// The profile, the transitions at that path, and another
+// seat's member PII stay.
+
+const MEMBER_PII_URL = '/organizations/' + STARK + '/invitations/'
+    + membershipNameOf(STARK, SELF) + '/' + PII_DOCUMENT_NAME;
+// Seated at Stark beside the token's identity.
+const NEIGHBOR = 'MemFenceSeatMemFenceSQ';
+const NEIGHBOR_PATH = membershipProfilePathOf(
+    membershipNameOf(STARK, NEIGHBOR),
+);
+
+function memberPiiOf(name: string) {
+    return { name, email: '', phone: '', bio: '' };
+}
+
+async function putMemberPii(
+    db: MemoryDbAdapter,
+    url: string,
+    name: string,
+    headers: Readonly<Record<string, string>>,
+): Promise<Response> {
+    return handleRequest(db, apiRequest({
+        method: 'PUT',
+        path: url,
+        token: await organizationToken(),
+        body: memberPiiOf(name),
+        headers,
+    }));
+}
+
+async function deleteMemberPii(
+    db: MemoryDbAdapter,
+): Promise<Response> {
+    return handleRequest(db, apiRequest({
+        method: 'DELETE',
+        path: MEMBER_PII_URL,
+        token: await organizationToken(),
+    }));
+}
+
+async function ownedMemberPii(db: MemoryDbAdapter) {
+    return (await ownerPairsOf(db)).filter(
+        (pair) => pair.path === PROFILE_PATH
+            && pair.name === PII_DOCUMENT_NAME,
+    );
+}
+
+Deno.test(
+    'member PII: api sees the DELETE and the PUT after it',
+    async () => {
+        const db = await seeded();
+        const first = await putMemberPii(
+            db, MEMBER_PII_URL, 'One', CREATE,
+        );
+        assertStrictEquals(first.status, 201);
+        const erase = await deleteMemberPii(db);
+        assertStrictEquals(erase.status, 204);
+        const last = await putMemberPii(
+            db, MEMBER_PII_URL, 'Two', CREATE,
+        );
+        assertStrictEquals(last.status, 201);
+        assertEquals(
+            (await db.messagePairs.getDocumentHistory(
+                PROFILE_PATH, PII_DOCUMENT_NAME,
+            )).map((pair) => pair.id),
+            [pairIdOf(erase), pairIdOf(last)],
+        );
+        assertEquals(
+            (await ownedMemberPii(db)).map((pair) => pair.id),
+            [pairIdOf(first), pairIdOf(erase), pairIdOf(last)],
+        );
+    },
+);
+
+Deno.test(
+    'member PII: a second removal hides the first and what lay'
+        + ' between',
+    async () => {
+        const db = await seeded();
+        const landed: Response[] = [];
+        landed.push(await putMemberPii(
+            db, MEMBER_PII_URL, 'One', CREATE,
+        ));
+        landed.push(await deleteMemberPii(db));
+        landed.push(await putMemberPii(
+            db, MEMBER_PII_URL, 'Two', CREATE,
+        ));
+        landed.push(await deleteMemberPii(db));
+        landed.push(await putMemberPii(
+            db, MEMBER_PII_URL, 'Three', CREATE,
+        ));
+        assertEquals(
+            landed.map((response) => response.status),
+            [201, 204, 201, 204, 201],
+        );
+        assertEquals(
+            (await db.messagePairs.getDocumentHistory(
+                PROFILE_PATH, PII_DOCUMENT_NAME,
+            )).map((pair) => pair.id),
+            [pairIdOf(landed[3]!), pairIdOf(landed[4]!)],
+        );
+        assertEquals(
+            (await ownedMemberPii(db)).map((pair) => pair.id),
+            landed.map((response) => pairIdOf(response)),
+        );
+    },
+);
+
+// This pin guards the statement's head check, which the fence
+// does not decide: it stays green under any fence.
+Deno.test(
+    'member PII: an If-Match naming a hidden member PII answers 412',
+    async () => {
+        const db = await seeded();
+        const first = await putMemberPii(
+            db, MEMBER_PII_URL, 'One', CREATE,
+        );
+        assertStrictEquals(first.status, 201);
+        assertStrictEquals((await deleteMemberPii(db)).status, 204);
+        assertStrictEquals((await putMemberPii(
+            db, MEMBER_PII_URL, 'Two', CREATE,
+        )).status, 201);
+        const before = (await ownerPairsOf(db)).length;
+        const stale = await putMemberPii(db, MEMBER_PII_URL, 'Three', {
+            'If-Match': etagOf(first),
+        });
+        assertStrictEquals(stale.status, 412);
+        await stale.body?.cancel();
+        assertStrictEquals(
+            (await ownerPairsOf(db)).length, before,
+        );
+    },
+);
+
+Deno.test(
+    'member PII: the profile and the transitions at its path stay',
+    async () => {
+        const db = await seeded();
+        await appendPair(db, {
+            path: PROFILE_PATH, name: 'accepted', method: 'PUT',
+            at: '2026-01-01T00:00:00.000001Z',
+        });
+        await appendPair(db, {
+            path: PROFILE_PATH, name: 'removed', method: 'PUT',
+            at: '2026-01-01T00:00:00.000002Z',
+        });
+        const profile = await putProfile(db, 'One', CREATE);
+        assertStrictEquals(profile.status, 201);
+        assertStrictEquals((await putMemberPii(
+            db, MEMBER_PII_URL, 'One', CREATE,
+        )).status, 201);
+        assertStrictEquals((await deleteMemberPii(db)).status, 204);
+        assertEquals(
+            (await db.messagePairs.getCollectionPairs(PROFILE_PATH))
+                .filter((pair) => pair.name !== PII_DOCUMENT_NAME)
+                .map((pair) => [pair.name, pair.method]),
+            [
+                ['accepted', 'PUT'],
+                ['removed', 'PUT'],
+                [PROFILE_DOCUMENT_NAME, 'PUT'],
+            ],
+        );
+        assertStrictEquals(
+            (await db.messagePairs.getHeadPair(
+                PROFILE_PATH, PROFILE_DOCUMENT_NAME,
+            ))?.id,
+            pairIdOf(profile),
+        );
+    },
+);
+
+Deno.test(
+    'member PII: another seat\'s member PII stays',
+    async () => {
+        const db = await seeded();
+        await seedSeat(db, STARK, NEIGHBOR, 'member');
+        const neighbor = await putMemberPii(
+            db,
+            '/organizations/' + STARK + '/invitations/'
+                + membershipNameOf(STARK, NEIGHBOR) + '/'
+                + PII_DOCUMENT_NAME,
+            'Neighbor',
+            CREATE,
+        );
+        assertStrictEquals(neighbor.status, 201);
+        assertStrictEquals((await putMemberPii(
+            db, MEMBER_PII_URL, 'One', CREATE,
+        )).status, 201);
+        assertStrictEquals((await deleteMemberPii(db)).status, 204);
+        assertEquals(
+            (await db.messagePairs.getDocumentHistory(
+                NEIGHBOR_PATH, PII_DOCUMENT_NAME,
+            )).map((pair) => pair.id),
+            [pairIdOf(neighbor)],
+        );
     },
 );
 

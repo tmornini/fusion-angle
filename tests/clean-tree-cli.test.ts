@@ -12,6 +12,7 @@ import {
     copyFromCheckout,
     GATE_LIBRARIES,
     git,
+    PINNED_DENO_ANSWER,
     type Repository,
     type Run,
     runInReplica,
@@ -359,10 +360,13 @@ async () => {
         await tracked(scene);
         await Deno.writeTextFile(join(scene.repo, 'ignored'), 'x');
         // The step must run to its end here, so this scene's
-        // `deno` answers 0. It reaches nothing a deploy does.
+        // `deno` answers 0, and says it is the pinned version
+        // to the version door. It reaches nothing a deploy
+        // does.
         await Deno.writeTextFile(
             join(scene.stubs, 'deno'),
-            '#!/bin/sh\necho "deno $*" >> "$CALLS"\n',
+            '#!/bin/sh\necho "deno $*" >> "$CALLS"\n'
+                + PINNED_DENO_ANSWER,
         );
         const run = await scene.run(TEST, 'check');
         assertStrictEquals(run.status, 0, run.stderr);
@@ -477,8 +481,10 @@ async () => {
 // An image build may hold no repository: Render deletes
 // .git, and a worktree's .git names a directory the
 // image lacks. There is no tree to ask about, and the
-// build goes on to name its commit, here with nothing to
-// name it from.
+// build goes on, past the version door, to name its
+// commit, here with nothing to name it from. This scene's
+// `deno` says it is the pinned version and answers
+// nothing else, so the door's question is all that ran.
 Deno.test('the build asks about the tree only in a repository',
 async () => {
     await withRepository(async (repository) => {
@@ -486,6 +492,12 @@ async () => {
         await Deno.mkdir(plain);
         await sceneAt({ dir: repository.dir, repo: plain },
         async (scene) => {
+            await Deno.writeTextFile(
+                join(scene.stubs, 'deno'),
+                '#!/bin/sh\necho "deno $*" >> "$CALLS"\n'
+                    + PINNED_DENO_ANSWER
+                    + `exit ${STAND_IN_STATUS}\n`,
+            );
             const out = join(scene.dir, 'out') + '/';
             const unnamed = async (where: string) => {
                 const run = await scene.run(BUILD, '--no-zip', out);
@@ -498,7 +510,12 @@ async () => {
                 assertStrictEquals(
                     run.stderr.trimEnd().split('\n').length, 1, where,
                 );
-                absent(scene.calls);
+                assertStrictEquals(
+                    Deno.readTextFileSync(scene.calls),
+                    'deno --version\n',
+                    where,
+                );
+                await Deno.remove(scene.calls);
             };
             await unnamed('no .git');
             await Deno.writeTextFile(

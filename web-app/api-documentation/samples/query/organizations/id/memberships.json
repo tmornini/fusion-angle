@@ -46,11 +46,11 @@
           ],
           [
             "content-length",
-            "950"
+            "1045"
           ],
           [
             "content-type",
-            "multipart/mixed; boundary=6744f70b-9a6e-418c-93b0-9d9b5c1d679e"
+            "multipart/mixed; boundary=7f57e2c9-d929-43e2-bd09-8176a6ce66a1"
           ],
           [
             "date",
@@ -58,19 +58,19 @@
           ],
           [
             "request-id",
-            "pxu4tGGoWE6rHMAxodX5eA"
+            "2rcHhaQKZQy8WwoLwovCTw"
           ]
         ],
         "body": {
           "kind": "multipart",
-          "boundary": "6744f70b-9a6e-418c-93b0-9d9b5c1d679e",
+          "boundary": "7f57e2c9-d929-43e2-bd09-8176a6ce66a1",
           "parts": [
             {
               "status": 200,
               "headers": [
                 [
                   "content-length",
-                  "468"
+                  "563"
                 ],
                 [
                   "content-type",
@@ -94,7 +94,7 @@
                 ],
                 [
                   "request-id",
-                  "pxu4tGGoWE6rHMAxodX5eA"
+                  "2rcHhaQKZQy8WwoLwovCTw"
                 ],
                 [
                   "requester-identity-id",
@@ -102,13 +102,13 @@
                 ],
                 [
                   "response-at",
-                  "2020-01-01T00:00:01.650000Z"
+                  "2020-01-01T00:00:01.662000Z"
                 ]
               ],
               "body": {
                 "kind": "text",
                 "mediaType": "application/json",
-                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"identity_kind\":\"person\",\"identity_pii\":\"held\",\"invitee_email\":\"seed-data+sarah.chen@fusionangle.com\",\"invitee_name\":\"Sarah Chen\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"profile\":{\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"title\":\"Project Lead\"},\"state\":\"accepted\",\"type\":\"member\"}"
+                "text": "{\"at\":\"2026-01-01T00:00:00.000000Z\",\"id\":\"AjdvjuECVZEgZoFajaIEkg:MQFcPtrZPIGjMCRAXtZUnA\",\"identity_id\":\"MQFcPtrZPIGjMCRAXtZUnA\",\"identity_kind\":\"person\",\"organization_id\":\"AjdvjuECVZEgZoFajaIEkg\",\"pii\":{\"bio\":\"Operations leader who thrives on aligning cross-functional teams around strategic goals.\",\"email\":\"seed-data+sarah.chen@fusionangle.com\",\"name\":\"Sarah Chen\",\"phone\":\"+1 (555) 201-3847\"},\"profile\":{\"department\":\"Operations\",\"strengths\":[\"Strategic Planning\",\"Team Leadership\",\"Risk Management\"],\"title\":\"Project Lead\"},\"state\":\"accepted\",\"type\":\"member\"}"
               }
             }
           ],

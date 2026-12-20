@@ -7,11 +7,14 @@ import {
 } from '@std/assert';
 import { existsSync } from '@std/fs';
 import { join } from '@std/path';
+import { PINNED_DENO_ANSWER } from './fixtures/script-replica.ts';
 
 // bin/measure runs with deno and docker stubbed on PATH.
 // Each stub appends one tab-separated line to a log: deno
 // the environment the wrapper handed it, docker its
-// compose project and arguments. Every ambient value is
+// compose project and arguments. The deno says it is the
+// pinned version, so the wrapper's first call, the
+// version door's, lets it on. Every ambient value is
 // a decoy the wrapper must not pass through to a local
 // sweep. The result cache's root and the timer's ledger
 // are /dev/null by the rule
@@ -46,6 +49,7 @@ async function runMeasureWrapper(
             + '    "${FA_MAIL_FROM-}" "${FA_PUBLIC_ORIGIN-}" \\\n'
             + '    "${FA_MAIL_OUTBOX_DIRECTORY-}" \\\n'
             + `    >> "${log}"\n`
+            + PINNED_DENO_ANSWER
             + 'case "$*" in\n'
             + `    *measure.ts*) exit ${denoExit} ;;\n`
             + 'esac\n'
@@ -88,12 +92,20 @@ async function runMeasureWrapper(
     }
 }
 
+// The door's question, asked before anything is minted:
+// deno sees the ambient environment and nothing else.
+const VERSION_CALL = [
+    'deno', AMBIENT, AMBIENT, AMBIENT, AMBIENT, AMBIENT, AMBIENT,
+    '--version',
+];
+
 Deno.test('a local sweep mints its own compose stack',
 async () => {
     const run = await runMeasureWrapper(['--runs', '1'], 0);
     assertStrictEquals(run.code, 0);
-    assertStrictEquals(run.calls.length, 3);
-    const [up, sweep, down] = run.calls;
+    assertStrictEquals(run.calls.length, 4);
+    const [version, up, sweep, down] = run.calls;
+    assertEquals(version!.slice(0, 8), VERSION_CALL);
     const [, project, upArgs] = up!;
     assertMatch(project!, /^fa-measure-[0-9]+$/);
     assertStrictEquals(upArgs, 'compose up -d --wait postgres');
@@ -132,10 +144,11 @@ Deno.test('a failed sweep still takes its stack down',
 async () => {
     const run = await runMeasureWrapper(['--runs', '1'], 3);
     assertStrictEquals(run.code, 3);
-    assertStrictEquals(run.calls.length, 3);
-    assertStrictEquals(run.calls[2]![0], 'docker');
+    assertStrictEquals(run.calls.length, 4);
+    assertEquals(run.calls[0]!.slice(0, 8), VERSION_CALL);
+    assertStrictEquals(run.calls[3]![0], 'docker');
     assertStrictEquals(
-        run.calls[2]![2],
+        run.calls[3]![2],
         'compose down --remove-orphans',
     );
 });
@@ -149,9 +162,12 @@ async () => {
     ]) {
         const run = await runMeasureWrapper(args, 0);
         assertStrictEquals(run.code, 0);
-        assertStrictEquals(run.calls.length, 1, args.join(' '));
+        assertStrictEquals(run.calls.length, 2, args.join(' '));
         assertEquals(
-            run.calls[0]!.slice(0, 7),
+            run.calls[0]!.slice(0, 8), VERSION_CALL, args.join(' '),
+        );
+        assertEquals(
+            run.calls[1]!.slice(0, 7),
             ['deno', AMBIENT, AMBIENT, AMBIENT, AMBIENT,
                 AMBIENT, AMBIENT],
             args.join(' '),

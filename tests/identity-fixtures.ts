@@ -386,6 +386,35 @@ export async function seedClientRegistration(
     );
 }
 
+// The person's removal of their identity PII, asked for by
+// them and in order on `head`: a tombstone at the slot their
+// door's DELETE lands, naming no organization and ringing
+// nobody, which no latch reads. Formed here and landed by the
+// caller's runWrite, so a test may land it inside a
+// transaction that awaits row ops alone.
+export function identityPiiRemovalOf(
+    id: Id,
+    head: Id,
+): Promise<MessagePair> {
+    return formWriteMessagePair({
+        method: 'DELETE',
+        pathname: `/identities/${id}/pii`,
+        routePattern: 'identities/:id/pii',
+        routeSegments: ['identities', ':id', 'pii'],
+        pathSegments: ['identities', id, 'pii'],
+        headerFields: [],
+        body: undefined,
+        requesterIdentityId: id,
+        requestAt: nowUtc(),
+        organization: undefined,
+        event: EVENT_FOR_NOBODY,
+        responseBody: undefined,
+        latchedHeadMessagePairId: head,
+        operationId: generateIdentifier(),
+        requestId: generateIdentifier(),
+    });
+}
+
 // A deregistration tombstone: a DELETE-method pair at the
 // slot — deriveDocumentsAt excludes a DELETE head, so the
 // facet reads as absent afterward.

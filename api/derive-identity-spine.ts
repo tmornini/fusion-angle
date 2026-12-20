@@ -32,6 +32,7 @@ import {
     byIdAscending,
     type DerivedDocument,
 } from './derive-documents.ts';
+import { compareIdentifiers } from '../shared/identifier.ts';
 import { latestByKey } from '../shared/ledger-reduction.ts';
 import { addUtcSeconds } from '../shared/work-order-claims.ts';
 
@@ -50,9 +51,7 @@ import { addUtcSeconds } from '../shared/work-order-claims.ts';
 // inside one readonly transaction. Rows needs it: the
 // identities collection and then one document per id
 // agree only as one snapshot. The single-slot read
-// cannot tear. deriveIdentityPiiOf reads one history
-// per given id inside one readonly transaction and
-// validates after that transaction returns.
+// cannot tear.
 //
 // Role-grants RETIRED: membership `type` bakes claim roles at
 // mint; Gate-16 response-body deviation deleted with the family.
@@ -129,6 +128,37 @@ export async function deriveIdentityPiiRows(
     );
 }
 
+// The people whose identity PII was never written, which an
+// invitation made and nobody has claimed, id-lex: the
+// identities collection lists the ids (ONE collection read),
+// then ONE head read of each person's PII slot. A slot that
+// holds no pair joins; a tombstone is written, so an erased
+// person does not. One readonly transaction so the list and
+// its reads see one snapshot.
+export async function deriveUnwrittenPersonIds(
+    db: DbAdapter,
+): Promise<Id[]> {
+    return db.readTransaction(async (view) => {
+        const identities = deriveDocumentsAt(
+            await view.messagePairs.getCollectionPairs(
+                IDENTITIES_PREFIX,
+            ),
+            IDENTITIES_PREFIX,
+        );
+        const unwritten: Id[] = [];
+        for (const [identityId, document] of identities) {
+            if (pickString(document.body, 'kind') !== 'person') {
+                continue;
+            }
+            const head = await view.messagePairs.getHeadPair(
+                identityPrefixFor(identityId), PII_DOCUMENT_NAME,
+            );
+            if (head === null) unwritten.push(identityId);
+        }
+        return unwritten.sort(compareIdentifiers);
+    });
+}
+
 // The single-slot read: ONE document read of (the identity's
 // prefix, 'pii'). Throws EntityNotFoundError('identity_pii',
 // id) on absence OR a DELETE-head slot (an erasure
@@ -153,62 +183,6 @@ export async function deriveIdentityPii(
             }
             return piiEntityOf(id, document);
         },
-    );
-}
-
-// Row reads only: no derive and no validator. A caller
-// inside a transaction passes that view.
-export async function identityPiiHistories(
-    db: DbAdapter,
-    identityIds: ReadonlySet<Id>,
-): Promise<[Id, VisiblePair[]][]> {
-    const read: [Id, VisiblePair[]][] = [];
-    for (const identityId of identityIds) {
-        const prefix = identityPrefixFor(identityId);
-        read.push([
-            identityId,
-            await db.messagePairs.getDocumentHistory(
-                prefix, PII_DOCUMENT_NAME,
-            ),
-        ]);
-    }
-    return read;
-}
-
-// A DELETE-head slot (erasure) or an identity with no
-// slot is absent.
-export function identityPiiFromHistories(
-    histories: readonly (readonly [
-        Id,
-        readonly VisiblePair[],
-    ])[],
-): ReadonlyMap<Id, IdentityPiiEntity> {
-    const pii = new Map<Id, IdentityPiiEntity>();
-    for (const [identityId, history] of histories) {
-        const document = deriveDocumentsAt(
-            history, identityPrefixFor(identityId),
-        ).get(PII_DOCUMENT_NAME);
-        if (document === undefined) continue;
-        pii.set(
-            identityId, piiEntityOf(identityId, document),
-        );
-    }
-    return pii;
-}
-
-// Live PII for the given ids. One history per identity
-// is read inside one readonly transaction. A DELETE-head
-// slot (erasure) or an identity with no slot is absent.
-// Derive and validate run after that transaction
-// returns.
-export async function deriveIdentityPiiOf(
-    db: DbAdapter,
-    identityIds: ReadonlySet<Id>,
-): Promise<ReadonlyMap<Id, IdentityPiiEntity>> {
-    return identityPiiFromHistories(
-        await db.readTransaction((view) =>
-            identityPiiHistories(view, identityIds),
-        ),
     );
 }
 

@@ -32,6 +32,7 @@ import { deriveIdentityPii } from
     '../api/derive-identity-spine.ts';
 import {
     buildHumanMemberMap,
+    deleteMemberPii,
     featuredHumanMembers,
     getAdminSeatIds,
     getHumanMember,
@@ -39,11 +40,15 @@ import {
     postMembershipRemoval,
     putMemberPii,
     putMembershipProfile,
+    subscribeHumanMemberChanges,
 } from '../client/members.ts';
 import { getAIMember } from '../client/ai-members.ts';
 import { getServiceMember } from '../client/service-members.ts';
 import { getMembers } from '../client/members-union.ts';
-import { deleteIdentityPii } from '../client/identities.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+} from './membership-fixtures.ts';
 import {
     getOrganizationSeats,
     getOrganizationStats,
@@ -53,6 +58,7 @@ import {
     nowUtc,
     type AIAgentEntity,
     type HumanMember,
+    type MemberPiiBody,
     type MembershipEntity,
     type MembershipProfileEntity,
     type MembershipReadEntity,
@@ -74,7 +80,9 @@ import {
 } from './member-fixtures.ts';
 
 const ALICE = 'xdaJyuuPyHfffCGLhqDrOQ';
+const TONY = 'XXZruirZyAOoRpNxaDnpSA';
 const STARK = 'AjdvjuECVZEgZoFajaIEkg';
+const WAYNE = 'BBjWJsjYIDkTRKIIPrzWRw';
 const SARAH_CHEN = 'MQFcPtrZPIGjMCRAXtZUnA';
 
 function membershipResource(identityId: string): string {
@@ -84,6 +92,10 @@ function membershipResource(identityId: string): string {
 
 function profileResource(identityId: string): string {
     return membershipResource(identityId) + '/profile';
+}
+
+function memberPiiResource(identityId: string): string {
+    return membershipResource(identityId) + '/pii';
 }
 
 Deno.test(
@@ -211,8 +223,20 @@ Deno.test('getHumanMember reads a co-member\'s profile for a'
     const detail = await getHumanMember(ctx, id);
     assert(detail !== null);
     assertEquals(detail.member.profile(), SEEDED_PROFILE);
-    assertEquals(detail.member.pii(), { deleted: true });
+    assertEquals(detail.member.pii(), {
+        present: true,
+        name: 'Profiled Member',
+        email: `${id}@example.com`.toLowerCase(),
+        phone: '',
+        bio: '',
+    });
     assert(detail.profileLatch !== 'creates');
+    assert(detail.piiLatch !== 'creates');
+    assertStrictEquals(
+        detail.piiLatch[0].query('header.etag').toText(),
+        (await ctx.GET<MemberPiiBody>(memberPiiResource(id)))
+            .query('header.etag').toText(),
+    );
     const reads = await Promise.all([never, removed].map(
         (seat) => getHumanMember(ctx, seat),
     ));
@@ -224,6 +248,44 @@ Deno.test('getHumanMember reads a co-member\'s profile for a'
             [{ present: false }, 'creates'],
             [{ present: false }, 'creates'],
         ],
+    );
+});
+
+// One person seated at two organizations, whose details
+// there differ by their phone.
+Deno.test('getHumanMember reads the session organization\'s'
+    + ' member PII', async () => {
+    const { db } = await adminContext();
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Two Seats');
+    const details = {
+        name: 'Two Seats',
+        email: `${id}@example.com`.toLowerCase(),
+        bio: '',
+    };
+    await landMemberPii(
+        db, STARK, id, { ...details, phone: '555-0101' },
+    );
+    await seedSeat(db, WAYNE, TONY, 'admin');
+    await seedSeat(db, WAYNE, id, 'member');
+    await landMemberPii(
+        db, WAYNE, id, { ...details, phone: '555-0202' },
+    );
+    const phoneAt = async (organization: string) => {
+        const detail = await getHumanMember(
+            inPageContext(
+                db, await organizationToken(TONY, organization),
+            ),
+            id,
+        );
+        assert(detail !== null);
+        const pii = detail.member.pii();
+        assert(pii.present);
+        return pii.phone;
+    };
+    assertEquals(
+        [await phoneAt(STARK), await phoneAt(WAYNE)],
+        ['555-0101', '555-0202'],
     );
 });
 
@@ -304,11 +366,13 @@ const MEMBER_DETAIL = {
     strengths: [],
 };
 
-// The address is frozen, so a save keeps the one it read.
-const MEMBER_PII = {
+// The four fields a member's form holds, each changed from
+// the seeded ones.
+const MEMBER_PII: MemberPiiBody = {
     name: 'Saved Member',
-    phone: '',
-    bio: '',
+    email: 'saved@example.com',
+    phone: '555-0100',
+    bio: 'Saves things.',
 };
 
 Deno.test('a member save latches the profile read it was formed'
@@ -321,16 +385,16 @@ Deno.test('a member save latches the profile read it was formed'
     await seedHumanMember(db, id, 'Original Name');
     const detail = await getHumanMember(ctx, id);
     assert(detail !== null);
-    const pii = detail.member.pii();
-    assert(!pii.deleted);
     const latch = detail.profileLatch;
     assert(latch !== 'creates');
+    const piiLatch = detail.piiLatch;
+    assert(piiLatch !== 'creates');
     sent.length = 0;
     await putMembershipProfile(
         ctx, id, { latch, body: MEMBER_DETAIL },
     );
     await putMemberPii(
-        ctx, id, { current: pii, body: MEMBER_PII },
+        ctx, id, { latch: piiLatch, body: MEMBER_PII },
     );
     assertEquals(
         sent.map((r) => [r.method, r.path, r.ifMatch]),
@@ -340,8 +404,8 @@ Deno.test('a member save latches the profile read it was formed'
                 latch[0].query('header.etag').toText(),
             ],
             [
-                'PUT', '/api/identities/' + id + '/pii',
-                pii.message.query('header.etag').toText(),
+                'PUT', '/api/' + memberPiiResource(id),
+                piiLatch[0].query('header.etag').toText(),
             ],
         ],
     );
@@ -532,13 +596,13 @@ function sentPiiOf(
     id: string,
 ): unknown {
     const put = sent.find(
-        (r) => r.path.endsWith('/identities/' + id + '/pii'),
+        (r) => r.path.endsWith('/' + memberPiiResource(id)),
     );
     assert(put !== undefined && put.body !== null);
     return JSON.parse(put.body);
 }
 
-Deno.test('a member save sends back the address it read',
+Deno.test('a member save sends the four fields the form holds',
 async () => {
     const { db } = await adminContext();
     const { ctx, sent } = recordedContext(
@@ -548,45 +612,96 @@ async () => {
     await seedHumanMember(db, id, 'Original Name');
     const member = await getHumanMember(ctx, id);
     assert(member !== null);
-    const pii = member.member.pii();
-    assert(!pii.deleted);
     sent.length = 0;
     await putMemberPii(
-        ctx, id, { current: pii, body: MEMBER_PII },
+        ctx, id, { latch: member.piiLatch, body: MEMBER_PII },
     );
+    assertEquals(sentPiiOf(sent, id), MEMBER_PII);
     assertEquals(
-        sentPiiOf(sent, id), { ...MEMBER_PII, email: pii.email },
+        (await ctx.GET<MemberPiiBody>(memberPiiResource(id)))
+            .body().toValue(),
+        MEMBER_PII,
     );
-    const stored = await deriveIdentityPii(db, id);
-    assertStrictEquals(stored.email, pii.email);
-    assertStrictEquals(stored.name, MEMBER_PII.name);
+    assertEquals(await deriveIdentityPii(db, id), {
+        id,
+        name: 'Original Name',
+        email: `${id}@example.com`.toLowerCase(),
+        phone: '',
+        bio: '',
+    });
 });
 
-Deno.test('a member save over removed PII sends no address',
-async () => {
+Deno.test('a member save over a removed member PII creates it,'
+    + ' and a second from the same read is 412', async () => {
     const { db } = await adminContext();
     const { ctx, sent } = recordedContext(
         db, await organizationToken(),
     );
     const id = generateIdentifier();
     await seedHumanMember(db, id, 'Original Name');
-    const held = await getHumanMember(ctx, id);
-    assert(held !== null);
-    await deleteIdentityPii(ctx, id, held.member.pii());
+    await landMemberPiiRemoval(db, STARK, id);
     const member = await getHumanMember(ctx, id);
     assert(member !== null);
-    const pii = member.member.pii();
-    assert(pii.deleted);
+    assertEquals(member.member.pii(), { present: false });
+    assertStrictEquals(member.piiLatch, 'creates');
     sent.length = 0;
-    await putMemberPii(
-        ctx, id, { current: pii, body: MEMBER_PII },
+    const saved = await putMemberPii(
+        ctx, id, { latch: member.piiLatch, body: MEMBER_PII },
     );
     assertEquals(
-        sentPiiOf(sent, id), { ...MEMBER_PII, email: '' },
+        sent.map((r) => [r.method, r.ifMatch, r.ifNoneMatch]),
+        [['PUT', null, '*']],
     );
-    const stored = await deriveIdentityPii(db, id);
-    assertStrictEquals(stored.email, '');
-    assertStrictEquals(stored.name, MEMBER_PII.name);
+    assertEquals(sentPiiOf(sent, id), MEMBER_PII);
+    assertStrictEquals(saved.query('status').toNumber(), 201);
+    const err = await assertRejects(
+        () => putMemberPii(ctx, id, {
+            latch: member.piiLatch,
+            body: { ...MEMBER_PII, phone: '555-0199' },
+        }),
+        RequestError,
+    );
+    assertStrictEquals(err.status, HTTP_PRECONDITION_FAILED);
+    assertEquals(
+        (await ctx.GET<MemberPiiBody>(memberPiiResource(id)))
+            .body().toValue(),
+        MEMBER_PII,
+    );
+});
+
+Deno.test('deleteMemberPii removes the seat\'s member PII on the'
+    + ' organization\'s door, latched on its read', async () => {
+    const { db } = await adminContext();
+    const { ctx, sent } = recordedContext(
+        db, await organizationToken(),
+    );
+    const id = generateIdentifier();
+    await seedHumanMember(db, id, 'Original Name');
+    const member = await getHumanMember(ctx, id);
+    assert(member !== null);
+    const piiLatch = member.piiLatch;
+    assert(piiLatch !== 'creates');
+    sent.length = 0;
+    let humans = 0;
+    const stopHumans = subscribeHumanMemberChanges(() => {
+        humans += 1;
+    });
+    try {
+        await deleteMemberPii(ctx, id, piiLatch);
+    } finally {
+        stopHumans();
+    }
+    assertStrictEquals(humans, 1);
+    assertEquals(
+        sent.map((r) => [r.method, r.path, r.ifMatch]),
+        [[
+            'DELETE', '/api/' + memberPiiResource(id),
+            piiLatch[0].query('header.etag').toText(),
+        ]],
+    );
+    const after = await getHumanMember(ctx, id);
+    assert(after !== null);
+    assertEquals(after.member.pii(), { present: false });
 });
 
 Deno.test('a member save cannot open a membership-less'
@@ -637,7 +752,12 @@ Deno.test('buildHumanMemberMap takes the seats in grant order',
             state: 'accepted',
             at,
             identity_kind: 'person',
-            identity_pii: 'held',
+            pii: {
+                name: 'Seated ' + identity,
+                email: '',
+                phone: '',
+                bio: '',
+            },
         });
     const map = buildHumanMemberMap([
         membership(later, '2026-01-02T00:00:00.000000Z'),

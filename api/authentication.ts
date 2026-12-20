@@ -39,6 +39,7 @@ import {
     validateIdentityCredentialEntity,
     validateDefaultOrganizationBody,
     validateIdentityPiiEntity,
+    validateMemberPiiEntity,
     validateOrganizationEntity,
 } from './validators.ts';
 import { normalizedEmail } from '../shared/mailbox.ts';
@@ -90,6 +91,7 @@ import {
     formStateWrite,
     formWriteMessagePair,
     landStateWrite,
+    membershipProfilePathOf,
     PII_DOCUMENT_NAME,
     runStateWrite,
     runWrite,
@@ -148,6 +150,7 @@ import {
     judgePasswordTicket,
     PASSWORD_TICKETS_PATH,
     passwordTicketNameOf,
+    type TicketAddress,
     type TicketRefusal,
     type TicketVerdict,
 } from './password-tickets.ts';
@@ -2190,30 +2193,61 @@ function textField(
 }
 
 type NameRuling =
-    | { readonly ok: true; readonly name: string | undefined }
+    | {
+        readonly ok: true;
+        readonly identityPii: Omit<IdentityPiiEntity, 'id'> | undefined;
+    }
     | { readonly ok: false; readonly error: string };
 
-// The name rule: a person with no name gives one, trimmed,
-// that shared/text-rules.ts accepts, and a person with one
-// gives none. Only a live verdict is ruled on, so only the
-// holder of a live ticket learns which the person is. The
-// held name is destructured, since
-// tests/request-header-ban.test.ts reads a `.name ===` as a
-// header compared by name.
+// The name rule: a person who holds no identity PII gives a
+// name, trimmed, that shared/text-rules.ts accepts, and a
+// person who holds identity PII gives none, whatever it
+// holds: the link never writes their name. Only a live
+// verdict is ruled on, so only the holder of a live ticket
+// learns which the person is. The ruling carries the
+// identity PII the statement writes, formed here, before any
+// transaction: for a person who holds none, the given name,
+// the address their seats hold, and an empty phone and bio;
+// for one who holds one, none.
 function nameRuling(
     body: Record<string, unknown>,
-    pii: IdentityPiiEntity,
+    address: TicketAddress,
 ): NameRuling {
-    const { name: held } = pii;
-    if (held !== '') {
+    if (address.source === 'identity-pii') {
         return 'name' in body
             ? { ok: false, error: NAME_ALREADY_SET }
-            : { ok: true, name: undefined };
+            : { ok: true, identityPii: undefined };
     }
     const given = displayNameOf(textField(body, 'name'));
-    return given === undefined
-        ? { ok: false, error: PERSON_NAME_REFUSED }
-        : { ok: true, name: given };
+    if (given === undefined) {
+        return { ok: false, error: PERSON_NAME_REFUSED };
+    }
+    return {
+        ok: true,
+        identityPii: validateIdentityPiiEntity({
+            name: given, email: address.email, phone: '', bio: '',
+        }),
+    };
+}
+
+// An identity's PII born at its slot, a handler genesis: the
+// four keys without `id`, as sign-up stores them. `pii` has
+// passed validateIdentityPiiEntity. The slot is a person's,
+// not a fresh name, so the genesis is latched never-written:
+// stale over any head, a tombstone included. A removed
+// identity PII is written, and no statement writes an
+// address back over it.
+function identityPiiGenesisSibling(
+    identityId: Id,
+    pii: Omit<IdentityPiiEntity, 'id'>,
+): StateSibling {
+    return {
+        method: 'PUT',
+        path: identityPrefixFor(identityId),
+        name: PII_DOCUMENT_NAME,
+        state: { ...pii },
+        condition: { kind: 'never-written', declarer: 'handler' },
+    };
 }
 
 // The new password's credential, a set under a fresh cid
@@ -2261,29 +2295,18 @@ function passwordCodeSiblings(input: {
 function redemptionSiblings(input: {
     readonly verdict: LiveTicket,
     readonly ticketName: string,
-    readonly name: string | undefined,
+    readonly identityPii: Omit<IdentityPiiEntity, 'id'> | undefined,
     readonly cid: Id,
     readonly hashed: string,
     readonly codeName: string,
     readonly codeState: Record<string, unknown>,
     readonly requestAt: string,
 }): readonly [ParentSibling, ...StateSibling[]] {
-    const { verdict, name } = input;
+    const { verdict, identityPii } = input;
     const { identityId } = verdict;
-    const { email, phone, bio } = verdict.pii;
-    const named: StateSibling[] = name === undefined
+    const named: StateSibling[] = identityPii === undefined
         ? []
-        : [{
-            method: 'PUT',
-            path: identityPrefixFor(identityId),
-            name: PII_DOCUMENT_NAME,
-            state: {
-                ...validateIdentityPiiEntity({
-                    name, email, phone, bio,
-                }),
-            },
-            condition: { kind: 'in-order', head: verdict.piiHeadId },
-        }];
+        : [identityPiiGenesisSibling(identityId, identityPii)];
     return [
         ...passwordCodeSiblings({ ...input, identityId }),
         {
@@ -2317,7 +2340,8 @@ function redemptionSiblings(input: {
 // once, after both, outside any transaction.
 //
 // Each attempt judges the ticket again, rules on the name
-// again, and lands ONE statement, of four rows or five:
+// again, and lands ONE statement: of four rows for a person
+// who holds identity PII, or of five for one who holds none:
 //   the received pair, asked for by the ticket's identity;
 //   the credential, a set under a fresh cid, its verifier
 //     in its response secrets (a handler genesis);
@@ -2325,16 +2349,26 @@ function redemptionSiblings(input: {
 //     handler genesis);
 //   the ticket's DELETE, in order on the head the verdict
 //     read, so a ticket redeems once;
-//   where the person had no name, the PII successor, in
-//     order on the PII head the verdict read: it copies
-//     the address from that head, so it can neither change
-//     an address nor restore a removed one.
-// A stale row refuses every row. The attempt then starts
-// again from the verdict: three attempts, then 409. Two
-// rows latch a head. A ticket head that moved is a ticket
-// redeemed, which the next verdict refuses with the 401.
-// So only the PII head of a person with no name, moved
-// under three attempts in a row, is the 409.
+//   for a person who holds no identity PII, their identity
+//     PII, a handler genesis of the given name and the
+//     address their seats' member PII hold.
+// A person who holds identity PII lands their statement
+// alone, and it writes no identity PII. A person who holds
+// none gives a sign-in address, so theirs lands under the
+// identity-creation hold, in the one transaction that first
+// reads again who holds the address: where that is no longer
+// this person, nothing lands. A stale row refuses every row.
+// Either way the attempt starts again from the verdict: three
+// attempts, then 409. A ticket head that moved is a ticket
+// redeemed, which the next verdict refuses with the 401; the
+// person's second link redeemed first is a password the next
+// verdict refuses as superseded; an address freed and taken
+// by another holder is no-address there; a live identity PII
+// with an address, landed with no newer credential, is the
+// name rule's 400 there, and a tombstone or one with no
+// address is no-address. So the 409 is a holder moved under
+// the first two attempts, and a third that lands nothing for
+// either reason: no verdict follows it.
 //
 // The statement writes no token row and reads none, so no
 // session of the identity can refuse it or grow it. The
@@ -2347,22 +2381,25 @@ function redemptionSiblings(input: {
 // An access token minted before lives out its TTL at the
 // bearer gate, which reads claims alone.
 //
-// RESIDUAL, named and not closed here. No row latches the
-// ticket's third liveness condition, that no password
-// credential of the identity landed after it: the
-// credential is a genesis under a fresh cid, and no head
-// stands for "the identity's latest credential". A
-// credential that lands after this attempt's verdict and
-// before its statement is not seen, so this set lands
-// after it and, by ledger order, outranks it: a revocation
-// an organization admin landed in that window, or a set
-// from a second live ticket of the same identity. The
-// mailbox's holder could ask for a link after either and
-// set a password anyway.
+// RESIDUAL, named and not closed here. For a person who
+// holds identity PII, no row latches the ticket's third
+// liveness condition, that no password credential of the
+// identity landed after it: the credential is a genesis
+// under a fresh cid, and no head stands for "the identity's
+// latest credential". A credential that lands after this
+// attempt's verdict and before its statement is not seen,
+// so this set lands after it and, by ledger order,
+// outranks it: a revocation an organization admin landed in
+// that window, or a set from a second live ticket of the
+// same identity. The mailbox's holder could ask for a link
+// after either and set a password anyway. For a person who
+// holds none, a second ticket's set lands their identity
+// PII, so this statement's genesis is stale and its next
+// verdict is `superseded`.
 //
-// Nor does a row latch the PII head of a person who has a
-// name: this statement writes no PII for her, so a PII
-// removed in that same window does not refuse it.
+// Nor is the statement in order on the identity PII head of
+// a person who holds one: it writes them none, so a removal
+// in that same window does not refuse it.
 async function authorizeSetPassword(
     adapter: DbAdapter,
     body: Record<string, unknown>,
@@ -2389,11 +2426,12 @@ async function authorizeSetPassword(
         adapter, ticketName, seed.requestAt,
     );
     if (first.kind === 'refused') return ticketRefused(first.reason);
-    const firstName = nameRuling(body, first.pii);
+    const firstName = nameRuling(body, first.address);
     if (!firstName.ok) return badRequest(firstName.error);
     const hashed = await hashPassword(password);
     const code = generateSecret();
     const codeName = await deriveAuthorizationCodeId(code);
+    const backed = backedWrite(adapter);
     for (
         let attempt = 0;
         attempt < MAX_TOKEN_WRITE_ATTEMPTS;
@@ -2405,27 +2443,31 @@ async function authorizeSetPassword(
         if (verdict.kind === 'refused') {
             return ticketRefused(verdict.reason);
         }
-        const named = nameRuling(body, verdict.pii);
+        const named = nameRuling(body, verdict.address);
         if (!named.ok) return badRequest(named.error);
         const messagePair = await formAuthMessagePair(
             seed, body, verdict.identityId, undefined,
             seed.operationId, seed.requestId,
             codeAnswerFields(code),
         );
-        const written = await runStateWrite(
-            adapter,
-            grantWrite(messagePair, redemptionSiblings({
-                verdict,
-                ticketName,
-                name: named.name,
-                cid,
-                hashed,
-                codeName,
-                codeState,
-                requestAt: seed.requestAt,
-            })),
-        );
-        if (written.outcome === 'land') {
+        const write = grantWrite(messagePair, redemptionSiblings({
+            verdict,
+            ticketName,
+            identityPii: named.identityPii,
+            cid,
+            hashed,
+            codeName,
+            codeState,
+            requestAt: seed.requestAt,
+        }));
+        const { address } = verdict;
+        const answer = address.source === 'member-pii'
+            ? await landHoldingAddress(
+                backed, address.email, verdict.identityId,
+                await formStateWrite(write),
+            )
+            : await runStateWrite(adapter, write);
+        if (answer !== 'diverged' && answer.outcome === 'land') {
             return {
                 ok: true,
                 response: { code },
@@ -2493,22 +2535,15 @@ function signUpSiblings(input: {
 }): readonly [ParentSibling, ...StateSibling[]] {
     const { standing, identityId, organizationId, email } = input;
     const seat = membershipNameOf(organizationId, identityId);
-    const person: StateSibling[] = standing.kind === 'unclaimed'
-        ? [{
-            method: 'PUT',
-            path: identityPrefixFor(identityId),
-            name: PII_DOCUMENT_NAME,
-            state: {
-                ...validateIdentityPiiEntity({
-                    name: input.name,
-                    email,
-                    phone: standing.pii.phone,
-                    bio: standing.pii.bio,
-                }),
-            },
-            condition: { kind: 'in-order', head: standing.piiHeadId },
-        }]
-        : newPersonSiblings(identityId, email, input.name);
+    const pii = identityPiiGenesisSibling(
+        identityId,
+        validateIdentityPiiEntity({
+            name: input.name, email, phone: '', bio: '',
+        }),
+    );
+    const person: StateSibling[] = standing.kind === 'free'
+        ? [...newPersonSiblings(identityId), pii]
+        : [pii];
     return [
         ...passwordCodeSiblings(input),
         usedSignUpLinkSibling(input.link.jti, input.link.exp),
@@ -2542,6 +2577,17 @@ function signUpSiblings(input: {
                 state: 'accepted',
                 at: input.requestAt,
             }),
+            condition: HANDLER_GENESIS,
+        },
+        {
+            method: 'PUT',
+            path: membershipProfilePathOf(seat),
+            name: PII_DOCUMENT_NAME,
+            state: {
+                ...validateMemberPiiEntity({
+                    name: input.name, email, phone: '', bio: '',
+                }),
+            },
             condition: HANDLER_GENESIS,
         },
         {
@@ -2585,8 +2631,8 @@ function signUpSiblings(input: {
 // Each attempt judges the link again, forms its rows, and
 // lands them in one transaction that first takes the
 // identity-creation hold and reads again who holds the
-// address. ONE statement, of nine rows for a free address
-// or eight for an unclaimed one:
+// address. ONE statement, of ten rows for a free address
+// or nine for an invitation's person:
 //   the received pair, asked for by the person it makes or
 //     completes;
 //   the credential, a set under a fresh cid, its verifier
@@ -2596,13 +2642,16 @@ function signUpSiblings(input: {
 //     a link redeems once even after its account's PII is
 //     removed;
 //   for a free address, the identity and its PII, each a
-//     genesis; for an unclaimed person, the PII successor,
-//     in order on the head the standing read, keeping its
-//     phone and bio;
+//     genesis; for an invitation's person, whose identity
+//     PII was never written, that PII alone. Either PII is
+//     a genesis of the typed name, the link's address, and
+//     an empty phone and bio;
 //   the organization's document, whose first row names the
 //     person, so it is young (isYoungOrganization);
 //   the membership, accepted, `admin`, dated the request's
 //     stamp;
+//   the seat's member PII, a genesis: the typed name, the
+//     link's address, and an empty phone and bio;
 //   the default-organization document, naming the new
 //     organization, so no earlier seat moves where they
 //     land.
@@ -2613,28 +2662,20 @@ function signUpSiblings(input: {
 // for one address are put in order by the hold, and the
 // loser reads an account; an invitation that lands first
 // made the person this completes; and a set-password link
-// of the same nameless person names them in order on the PII
-// head this latches, so whichever lands second goes stale,
-// reads the other's credential, and is refused.
+// of the same person writes the identity PII genesis this
+// latches, so whichever lands second goes stale and is
+// refused: a sign-up reads an account, and a set-password
+// the other's credential.
 //
 // The statement's first row rings no organization, so the
 // write budget charges it to the person's sign-ins
 // (api/write-budget.ts).
 //
-// RESIDUAL, named and not closed here. An unclaimed person's
-// PII latch catches a password only where the set names
-// them, which a set-password link does for a nameless person
-// alone. A person who holds a name and no password, with no
-// seat, reaches this statement with nothing latching their
-// credentials. The product makes no such person: an
-// invitation's person is nameless until a password is set,
-// and no seed leaves an address unclaimed
-// (tests/mock-data-valid.test.ts).
-//
-// Nor does it complete an unclaimed person who already
-// holds a default-organization document: that row is a
-// genesis here, so every attempt goes stale and the answer
-// is 409, the link still live. No door makes such a person
+// RESIDUAL, named and not closed here. Sign-up does not
+// complete an unclaimed person who already holds a
+// default-organization document: that row is a genesis
+// here, so every attempt goes stale and the answer is 409,
+// the link still live. No door makes such a person
 // today; one that seats a person with no password must make
 // this statement latch or leave that head.
 async function authorizeSignUp(

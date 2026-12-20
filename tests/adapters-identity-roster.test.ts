@@ -1,11 +1,13 @@
 import {
+    assert,
     assertEquals,
     assertRejects,
     assertStrictEquals,
 } from '@std/assert';
 import { memoryDbAdapter } from '../api/db-memory.ts';
-import { inPageContext } from './in-page-facade.ts';
-import { devToken } from './token-fixtures.ts';
+import { inPageContext, recordedContext } from './in-page-facade.ts';
+import { devToken, organizationToken } from './token-fixtures.ts';
+import { sharedMockDb } from './mock-seed.ts';
 import { seedAdminSchema } from './test-fixtures.ts';
 import {
     seedBarePerson,
@@ -23,11 +25,19 @@ import {
 import { generateIdentifier } from
     '../shared/identifier.ts';
 import { RequestError } from '../shared/http-errors.ts';
+import { getOrganizationSeats } from '../client/admin.ts';
+import { STARK_ORGANIZATION } from
+    '../api/mock-data/seed-constants.ts';
 
 function outside(method: string, path: string): string {
     return 'forbidden: ' + method + ' ' + path
         + ' names an identity outside this'
         + ' organization';
+}
+
+function refusal(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
 }
 
 async function setup() {
@@ -41,6 +51,37 @@ async function setup() {
 
 const PERSON = 'pnXmXrxOWayANgDLdCjuBw';
 const SERVICE = 'syWUUcdBSbBgMwBiCrgbDw';
+const ROSTER = 'organizations/' + STARK_ORGANIZATION
+    + '/memberships/';
+
+Deno.test('the roster names each person by their seat\'s member'
+    + ' PII and sends no identity PII request',
+async () => {
+    const db = await sharedMockDb();
+    const token = await organizationToken();
+    const seats = (await getOrganizationSeats(
+        inPageContext(db, token),
+    ))
+        .map((seat) => seat.body().toValue())
+        .filter((seat) => seat.identity_kind === 'person');
+    const { ctx, sent } = recordedContext(db, token);
+    const people = (await getIdentityRoster(ctx)).flatMap((row) =>
+        row.kind === 'person' ? [{ id: row.id, pii: row.pii }] : []);
+    assert(seats.some((seat) => seat.pii !== undefined));
+    assertEquals(
+        people,
+        seats.map((seat) => ({
+            id: seat.identity_id,
+            pii: seat.pii === undefined
+                ? { present: false }
+                : { present: true, ...seat.pii },
+        })),
+    );
+    assertEquals(
+        sent.map((request) => [request.method, request.path]),
+        [['GET', '/api/' + ROSTER]],
+    );
+});
 
 Deno.test('getIdentityRoster omits a membership-less person',
 async () => {
@@ -56,7 +97,7 @@ async () => {
     assertStrictEquals(err.status, 403);
     assertStrictEquals(
         err.message,
-        outside('PUT', '/identities/' + PERSON + '/pii')
+        refusal('PUT', '/identities/' + PERSON + '/pii')
             + ' ()',
     );
     const roster = await getIdentityRoster(ctx);
@@ -108,7 +149,8 @@ async () => {
     );
 });
 
-Deno.test('an admin cannot erase a membership-less person',
+Deno.test('an organization admin cannot erase another person\'s'
+    + ' identity PII',
 async () => {
     const { db, ctx } = await setup();
     await seedBarePerson(db, PERSON);
@@ -126,7 +168,7 @@ async () => {
     assertStrictEquals(err.status, 403);
     assertStrictEquals(
         err.message,
-        outside(
+        refusal(
             'DELETE', '/identities/' + PERSON + '/pii',
         ) + ' ()',
     );

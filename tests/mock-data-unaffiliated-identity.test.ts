@@ -41,6 +41,7 @@ import {
 } from '../shared/types.ts';
 import { apiRequest, invitationLatched } from './http-fixtures.ts';
 import { seededMockDb, sharedMockDb } from './mock-seed.ts';
+import { acceptBodyOf } from './membership-fixtures.ts';
 import {
     organizationToken,
     reachableToken,
@@ -159,7 +160,7 @@ async function acceptedAt(
                 token: await organizationToken(
                     INVITEE, STARK_ORGANIZATION,
                 ),
-                body: { state: 'accepted', at: nowUtc() },
+                body: acceptBodyOf(nowUtc()),
             })),
         );
         await response.body?.cancel();

@@ -28,6 +28,17 @@ export function organizationAdminTitleAt(organization: Id): string {
     );
 }
 
+// The phone and bio the organization admin's seat at
+// ORGANIZATION_TWO shows its members: one person, two
+// seats, two member PII. Its name is the same at both.
+export const ORGANIZATION_ADMIN_CONTACT_AT_ORGANIZATION_TWO: {
+    readonly phone: string;
+    readonly bio: string;
+} = {
+    phone: '+1 (555) 010-2400',
+    bio: 'Advises on product strategy under contract.',
+};
+
 export type SeedHumanMember = Omit<
     MembershipProfileEntity,
     'id' | 'strengths'

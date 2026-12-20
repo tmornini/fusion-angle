@@ -13,6 +13,7 @@ import {
     copyFromCheckout,
     copyWorkingTree,
     GATE_LIBRARIES,
+    PINNED_DENO_ANSWER,
     runInReplica,
     searchPath,
     withRepository,
@@ -86,7 +87,9 @@ type DenoCalls = {
 // one line per call: the worker count, whether the call
 // runs files in parallel (deno reads DENO_JOBS only then),
 // the time zone, and the subcommand, "unset" for what the
-// call was not handed. The environment is cleared, so a
+// call was not handed. It says it is the pinned version,
+// so the version door's call is the first line and lets
+// the script on. The environment is cleared, so a
 // worker count this suite itself runs under is no decoy.
 //
 // The result cache is handed /dev/null for its root, where
@@ -114,7 +117,8 @@ async function denoCalls(
             + 'done\n'
             + 'printf \'%s %s %s %s\\n\' "${DENO_JOBS-unset}" \\\n'
             + '    "$parallel" "${TZ-unset}" "$1" \\\n'
-            + `    >> "${log}"\n`,
+            + `    >> "${log}"\n`
+            + PINNED_DENO_ANSWER,
             { mode: 0o755 },
         );
         Deno.writeTextFileSync(log, '');
@@ -147,6 +151,7 @@ async () => {
     const run = await denoCalls(['memory'], {}, 'the script');
     assertStrictEquals(run.status, 0);
     assertEquals(run.calls, [
+        'unset serial unset --version',
         '4 parallel UTC test',
         '4 parallel Pacific/Honolulu test',
     ]);
@@ -159,6 +164,7 @@ async () => {
     );
     assertStrictEquals(run.status, 0);
     assertEquals(run.calls, [
+        '16 serial unset --version',
         '16 parallel UTC test',
         '16 parallel Pacific/Honolulu test',
     ]);
@@ -174,7 +180,9 @@ async () => {
         );
         assertStrictEquals(run.status, 1, jobs);
         assertMatch(run.stderr, /DENO_JOBS/, jobs);
-        assertEquals(run.calls, [], jobs);
+        // The version door asks before the step reads the
+        // count; no pass runs.
+        assertEquals(run.calls, [`${jobs} serial unset --version`], jobs);
     }
 });
 
@@ -188,12 +196,17 @@ async () => {
         ['validate'], {}, 'the working tree',
     );
     assertStrictEquals(run.status, 0, run.stderr);
+    // The version door's call heads the run and each of
+    // the two generators it runs.
     assertEquals(run.calls, [
+        'unset serial unset --version',
         'unset serial unset --version',
         'unset serial unset check',
         '4 parallel UTC test',
         '4 parallel Pacific/Honolulu test',
+        'unset serial unset --version',
         'unset serial unset run',
+        'unset serial unset --version',
         'unset serial unset run',
     ]);
 });
@@ -214,7 +227,9 @@ type TempRun = {
 // The memory suite in a replica, handed a TMPDIR of the
 // test's own, with a stand-in `deno` that leaves a
 // directory in whatever TMPDIR it is handed, as a test or
-// a script it spawns can, and exits STATUS.
+// a script it spawns can, and exits STATUS. The version
+// door's call is no test call: the stand-in answers it
+// with the pinned version first.
 async function memoryRunTemp(status: number): Promise<TempRun> {
     const results: TempRun[] = [];
     await withRepository(async (repository) => {
@@ -226,6 +241,7 @@ async function memoryRunTemp(status: number): Promise<TempRun> {
         Deno.writeTextFileSync(
             join(stubs, 'deno'),
             '#!/bin/bash\n'
+            + PINNED_DENO_ANSWER
             + 'mktemp -d "$TMPDIR/left-behind.XXXXXX" > /dev/null'
             + ' || exit 2\n'
             + `printf '%s\\n' "$TMPDIR" >> "${log}"\n`
@@ -588,8 +604,10 @@ Deno.test('test-postgres seeds and logs the api in first',
 // An operator's shell may export a login URL; the memory
 // run hands its suite none, so no pg file turns itself on
 // there. A deno first on PATH records the login URL names
-// each pass hands it. The script refuses a dirty tree, so
-// it runs in a repository of the test's own
+// each pass hands it; the version door's call, which comes
+// before the step and is no pass, it answers with the
+// pinned version first. The script refuses a dirty tree,
+// so it runs in a repository of the test's own
 // (tests/fixtures/script-replica.ts).
 Deno.test('test memory hands its suite no login URL',
 async () => {
@@ -600,6 +618,7 @@ async () => {
         Deno.writeTextFileSync(
             join(stubs, 'deno'),
             '#!/bin/sh\n'
+            + PINNED_DENO_ANSWER
             + `echo ran >> "${record}"\n`
             + 'env | grep -E "^FA_POSTGRES_(ROOT|OWNER|API)_URL="'
             + ` | cut -d= -f1 >> "${record}"\n`

@@ -4,6 +4,12 @@ set -euo pipefail
 BIN="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$BIN/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=deno-version-lib
+. "$BIN/deno-version-lib"
+
+# The arguments are the generator's to read, so deno is
+# asked first.
+require_pinned_deno
 
 # Regenerate SCHEMA.svg from the schema of record
 # (api/db.ts, shared/types.ts, api/schema-postgres.ts).

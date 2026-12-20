@@ -18,7 +18,7 @@
     },
     {
       "name": ":message-id",
-      "value": "tiMQ3aVvt_UEszsQCQU7rQ",
+      "value": "_Of4e5_b7YfQn1qvgNG8aA",
       "source": "put/organizations/organization-id/record-types/record-type-id/instances/instance-id/chat/message-id"
     }
   ],
@@ -27,7 +27,7 @@
       "caller": "member",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/chat/tiMQ3aVvt_UEszsQCQU7rQ",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/chat/_Of4e5_b7YfQn1qvgNG8aA",
         "headers": [
           [
             "authorization",
@@ -35,7 +35,7 @@
           ],
           [
             "if-match",
-            "\"nBPjHlQXhe4DnZnB_wcJtQ\""
+            "\"CDMzVgFPFzq62Ret6uc2kg\""
           ],
           [
             "operation-id",
@@ -59,7 +59,7 @@
           ],
           [
             "etag",
-            "\"yc-30S6GkSEEnt07Shu2iw\""
+            "\"e3lNZIrlLafEoAloTNcw3g\""
           ],
           [
             "last-modified",
@@ -71,7 +71,7 @@
           ],
           [
             "request-id",
-            "0Z7jyu2rBZ5x1HtEa4pI4A"
+            "rekIMFO5lootBiLqnpgZ9g"
           ],
           [
             "requester-identity-id",
@@ -79,14 +79,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.834000Z"
+            "2020-01-01T00:00:01.858000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/chat/tiMQ3aVvt_UEszsQCQU7rQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/record-types/sJxkGGTrPegHqFbQAkXnjw/instances/RUvEF1xhBZdYhz3igwrThA/chat/_Of4e5_b7YfQn1qvgNG8aA\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }

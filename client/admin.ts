@@ -43,8 +43,8 @@ export async function getOrganizationSeats(
     }
     // The roster serves in write order; memberships read
     // in grant order (at, then identity), the one order a
-    // member list has (see buildHumanMemberMap), though
-    // today's readers only count them.
+    // member list has (see buildHumanMemberMap), and the
+    // order the Identities list shows them in.
     return (await ctx.GETCollection<MembershipReadEntity>(
         acceptedMemberships(ctx),
     )).toSorted((a, b) => {

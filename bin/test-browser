@@ -20,11 +20,14 @@ source "$BIN/sha-result-cache-lib"
 source "$BIN/duration-lib"
 # shellcheck source=clean-tree-lib
 source "$BIN/clean-tree-lib"
+# shellcheck source=deno-version-lib
+source "$BIN/deno-version-lib"
 
 # This script is run directly too, and execed after a
-# validate that took a minute: it asks for itself, before
-# it looks for a browser.
+# validate that took a minute: it asks for itself, of the
+# tree and then of deno, before it looks for a browser.
 require_clean_tree
+require_pinned_deno
 
 if [ -z "${FA_CHROME_DEBUG_URL:-}" ]; then
     FA_CHROME="${FA_CHROME:-/Applications/Google Chrome.app}"

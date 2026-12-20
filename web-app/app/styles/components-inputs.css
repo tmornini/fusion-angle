@@ -80,6 +80,16 @@
         box-shadow var(--duration-fast) var(--ease-default);
 }
 .textarea::placeholder { color: hsl(var(--muted-foreground)); }
+/* .textarea's border comes after .input-error's at equal
+    weight, so a refused textarea names both classes. As a
+    refused input does, it takes the focus ring's border
+    and keeps the error ring. */
+.textarea.input-error {
+    border-color: hsl(var(--destructive));
+}
+.textarea.input-error:focus {
+    box-shadow: 0 0 0 2px hsl(var(--destructive) / 0.2);
+}
 .textarea:focus {
     outline: none;
     border-color: hsl(var(--ring));

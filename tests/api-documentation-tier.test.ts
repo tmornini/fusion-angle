@@ -22,10 +22,7 @@ import {
     planOf,
     sendPlan,
 } from '../web-app/app/api-documentation-story.ts';
-import {
-    TIER_EXCEPTIONS,
-    tierOf,
-} from '../web-app/app/api-documentation-tier.ts';
+import { tierOf } from '../web-app/app/api-documentation-tier.ts';
 
 const PII_PATTERN = 'identities/:id/pii';
 
@@ -42,7 +39,7 @@ Deno.test('each tier counts its endpoints', () => {
             admin: countOf('admin'),
             none: countOf('none'),
         },
-        { member: 138, admin: 33, none: 5 },
+        { member: 142, admin: 35, none: 5 },
     );
 });
 
@@ -77,21 +74,11 @@ Deno.test('a member reads a membership profile; only an'
     );
 });
 
-Deno.test('the PII facet is the one tier exception', () => {
-    assertEquals([...TIER_EXCEPTIONS.keys()], [PII_PATTERN]);
-});
-
-// The gate's two authorization refusals, as
-// api/request-auth.ts words them: authorizeRequest's
-// suffix, and authorizeIdentityPii's two messages. Any
-// other answer, a 403 of the organization fence included,
-// got past authorization.
+// The gate's authorization refusal, as api/request-auth.ts
+// words it: authorizeRequest's suffix. Any other answer, a
+// 403 of the organization fence included, got past
+// authorization.
 const ROLE_REFUSAL_SUFFIX = ' requires a role this principal lacks';
-const PII_REFUSALS: ReadonlySet<string> = new Set([
-    'forbidden: an identity may read only its own pii',
-    "forbidden: writing another identity's pii requires an"
-        + ' admin role',
-]);
 const HTTP_FORBIDDEN = 403;
 const AUTHORIZATION = 'authorization';
 const BEARER_SCHEME = 'Bearer ';
@@ -114,8 +101,7 @@ function errorOf(response: RecordedResponse): string {
 function isRefused(response: RecordedResponse): boolean {
     if (response.status !== HTTP_FORBIDDEN) return false;
     const error = errorOf(response);
-    return error.endsWith(ROLE_REFUSAL_SUFFIX)
-        || PII_REFUSALS.has(error);
+    return error.endsWith(ROLE_REFUSAL_SUFFIX);
 }
 
 // The answer as a failure names it: its status, and a

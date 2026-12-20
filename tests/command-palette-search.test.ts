@@ -15,7 +15,6 @@ import {
     Idea, Project, HumanMember,
     type IdeaEntity,
     type IdeaState,
-    type IdentityPiiEntity,
     type MembershipReadEntity,
     type ProjectEntity,
 } from '../shared/types.ts';
@@ -26,7 +25,7 @@ import {
 import type { HttpMessage } from
     '../shared/http-message/http-message.ts';
 import { responseMessage } from './fixtures/response-message.ts';
-import { makeRefusedHumanMember } from './member-fixtures.ts';
+import { makeHumanMemberWithoutPii } from './member-fixtures.ts';
 
 const ORGANIZATION_ID = 'AjdvjuECVZEgZoFajaIEkg';
 
@@ -88,7 +87,11 @@ function buildMembershipMessage(
 ): HttpMessage<MembershipReadEntity> {
     const joined = pii === 'deleted'
         ? {}
-        : { invitee_name: pii.name, invitee_email: pii.email };
+        : {
+            pii: {
+                name: pii.name, email: pii.email, phone: '', bio: '',
+            },
+        };
     return responseMessage<MembershipReadEntity>({
         id: ORGANIZATION_ID + ':' + identityId,
         organization_id: ORGANIZATION_ID,
@@ -97,7 +100,6 @@ function buildMembershipMessage(
         state: 'accepted',
         at: '2026-01-01T00:00:00.000000Z',
         identity_kind: 'person',
-        identity_pii: pii === 'deleted' ? 'absent' : 'held',
         ...joined,
     });
 }
@@ -128,13 +130,6 @@ function buildHumanMember(
     title = 'engineer',
     department = 'Eng',
 ): HumanMember {
-    const pii = {
-        name: first + ' ' + last,
-        email: first.toLowerCase()
-            + '@example.com',
-        phone: '',
-        bio: '',
-    };
     return new HumanMember(
         {
             id,
@@ -147,11 +142,12 @@ function buildHumanMember(
             strengths: [],
         },
         {
-            deleted: false,
-            ...pii,
-            message: responseMessage<IdentityPiiEntity>({
-                id, ...pii,
-            }),
+            present: true,
+            name: first + ' ' + last,
+            email: first.toLowerCase()
+                + '@example.com',
+            phone: '',
+            bio: '',
         },
         responseMessage<MembershipReadEntity>({
             id,
@@ -161,7 +157,6 @@ function buildHumanMember(
             state: 'accepted',
             at: '2026-01-01T00:00:00.000000Z',
             identity_kind: 'person',
-            identity_pii: 'held',
         }),
     );
 }
@@ -425,13 +420,15 @@ Deno.test(
 );
 
 Deno.test(
-    'humanMemberToSearchItem names a co-member whose PII'
-    + ' read was refused by the roster\'s name',
+    'humanMemberToSearchItem names a member with no member'
+    + ' PII Member without PII',
     () => {
-        const out = humanMemberToSearchItem(
-            makeRefusedHumanMember('u1', 'Carol Smith'),
+        assertStrictEquals(
+            humanMemberToSearchItem(
+                makeHumanMemberWithoutPii('u1'),
+            ).title,
+            MEMBER_WITHOUT_PII_NAME,
         );
-        assertStrictEquals(out.title, 'Carol Smith');
     },
 );
 

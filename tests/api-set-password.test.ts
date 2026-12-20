@@ -8,16 +8,23 @@ import {
     memoryDbAdapter,
     type MemoryDbAdapter,
 } from '../api/db-memory.ts';
-import { VISIBLE_PAIR_COLUMNS, type DbAdapter } from '../api/db.ts';
+import {
+    VISIBLE_PAIR_COLUMNS,
+    type DbAdapter,
+} from '../api/db.ts';
 import {
     mintAccessToken,
     TOKEN_AUDIENCE,
 } from '../api/access-token.ts';
+import { addressHolderOf } from '../api/address-holder.ts';
 import { basicAuthorization } from '../api/authentication.ts';
+import type { MailMessage } from '../api/mail.ts';
 import { alwaysSent } from '../api/mail-memory.ts';
+import { MEMBERSHIPS_PATH } from '../api/memberships.ts';
 import {
     attemptFor,
     formWriteMessagePair,
+    type MessagePair,
     PII_DOCUMENT_NAME,
     runWrite,
 } from '../api/message-pair.ts';
@@ -26,6 +33,7 @@ import {
     credentialsPrefixFor,
     currentPasswordCredential,
     deriveCredentialHeadsFor,
+    deriveIdentityPiiRows,
     identityPrefixFor,
 } from '../api/derive-identity-spine.ts';
 import {
@@ -37,6 +45,7 @@ import {
     PASSWORD_TICKETS_PATH,
     passwordTicketNameOf,
 } from '../api/password-tickets.ts';
+import { mintSignUpToken } from '../api/sign-up-links.ts';
 import { withApiResponseDefaults } from '../server/http-server.ts';
 import { decodeAccessToken } from
     '../shared/access-token-decode.ts';
@@ -47,6 +56,7 @@ import {
     generateIdentifier,
     NIL_IDENTIFIER,
 } from '../shared/identifier.ts';
+import { membershipNameOf } from '../shared/membership-name.ts';
 import {
     NEW_PASSWORD_MIN_LENGTH,
     setPasswordHasher,
@@ -70,20 +80,32 @@ import {
     NAMES_ACCEPTED,
     NAMES_REFUSED,
 } from './fixtures/display-names.ts';
+import { insideHold } from './fixtures/inside-hold.ts';
 import {
     MAIL_TEST_ORIGIN,
     mailHandler,
 } from './fixtures/mail-handler.ts';
 import { ownerPairsOf } from './fixtures/owner-pairs.ts';
+import { pausedBeforeTransactions } from
+    './fixtures/paused-before-transactions.ts';
 import {
     apiRequest,
+    invitationLatched,
     refreshTokenFromSetCookie,
 } from './http-fixtures.ts';
 import {
+    identityPiiRemovalOf,
     seedIdentityCredential,
+    seedIdentityPii,
     seedPersonIdentity,
     seedServiceIdentity,
 } from './identity-fixtures.ts';
+import {
+    landMemberPii,
+    landMemberPiiRemoval,
+    landMembership,
+    seedUnwrittenInvitee,
+} from './membership-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { testScryptHash } from './scrypt-test-hash.ts';
@@ -93,12 +115,13 @@ import { organizationToken } from './token-fixtures.ts';
 // The set-password redemption: the holder of a mailed link
 // presents its token and a new password at authorize, and one
 // statement lands the credential, the code, the ticket's
-// DELETE, and the name where the person had none. The
-// credential it lands ends every other session: each token
-// names the credential its session was born from, and the
-// refresh, exchange, and code doors refuse one that is no
+// DELETE, and their identity PII where the person held none.
+// The credential it lands ends every other session: each
+// token names the credential its session was born from, and
+// the refresh, exchange, and code doors refuse one that is no
 // longer current. Each ticket here is minted through the
-// forgot door and read from the mail it sends.
+// forgot door, or for a person with no identity PII through a
+// Resend, and read from the mail it sends.
 
 const FORGOT = '/authentication/password-tickets/';
 const AUTHORIZE = '/authentication/authorize';
@@ -194,8 +217,8 @@ async function world(name: string): Promise<World> {
 }
 
 // A world whose person is a member of an organization that
-// has an organization admin, who reaches her PII and her
-// credentials as a co-member.
+// has an organization admin, who reaches her credentials as
+// a co-member.
 async function seatedWorld(name: string): Promise<World & {
     readonly organization: Id;
     readonly adminToken: string;
@@ -214,6 +237,83 @@ async function seatedWorld(name: string): Promise<World & {
         organization,
         adminToken: await organizationToken(ADMIN, organization),
     };
+}
+
+// A world whose person holds no identity PII: invited to
+// Alpha, whose organization admin is ADMIN, as an invitation
+// of a new address leaves them, and `token`, the link a Resend
+// of that invitation mails them. `resend` sends the same Resend
+// again and answers the token of the link it mails.
+async function unwrittenWorld(): Promise<World & {
+    readonly organization: Id;
+    readonly adminToken: string;
+    readonly token: string;
+    resend(): Promise<string>;
+}> {
+    const db = await freshDb();
+    const door = mailHandler(alwaysSent);
+    const organization = generateIdentifier();
+    await seedOrganizationDocument(db, organization, 'Alpha');
+    await seedPersonIdentity(db, ADMIN, {
+        name: 'Admin', email: 'admin@example.com',
+        phone: '', bio: '',
+    });
+    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
+    const ann = await seedUnwrittenInvitee(db, organization, ANN, SEATED_AT);
+    const adminToken = await organizationToken(ADMIN, organization);
+    const name = membershipNameOf(organization, ann);
+    const resend = async (): Promise<string> => {
+        const head = await db.messagePairs.getHeadPair(
+            MEMBERSHIPS_PATH, name,
+        );
+        if (head === null) throw new Error('no invitation ' + name);
+        const before = door.sender.messages.length;
+        const { result: response } = await logged(async () => {
+            const answer = await door.handle(db, apiRequest({
+                method: 'POST',
+                path: '/organizations/' + organization
+                    + '/invitations/' + name + '/deliveries/',
+                token: adminToken,
+                headers: { 'If-Match': '"' + head.id + '"' },
+                body: { at: nowUtc() },
+            }));
+            await door.mail.supervisor.settled();
+            return answer;
+        });
+        assertStrictEquals(response.status, 201);
+        await response.body?.cancel();
+        assertStrictEquals(door.sender.messages.length, before + 1);
+        return tokenOf(door.sender.messages.at(-1)!);
+    };
+    return {
+        db,
+        door,
+        ann,
+        organization,
+        adminToken,
+        token: await resend(),
+        resend,
+    };
+}
+
+// The organization admin's revocation of the unwritten
+// person's invitation, through the door.
+async function invitationRevoked(
+    fx: Awaited<ReturnType<typeof unwrittenWorld>>,
+): Promise<void> {
+    const revoked = await fx.door.handle(
+        fx.db,
+        await invitationLatched(fx.db, apiRequest({
+            method: 'PUT',
+            path: '/organizations/' + fx.organization
+                + '/invitations/'
+                + membershipNameOf(fx.organization, fx.ann),
+            token: fx.adminToken,
+            body: { state: 'revoked', at: nowUtc() },
+        })),
+    );
+    assertStrictEquals(revoked.status, 200);
+    await revoked.body?.cancel();
 }
 
 // Seat `id` in an organization of its own. An exchange that
@@ -274,6 +374,11 @@ async function linkToken(fx: World, email = ANN): Promise<string> {
     assertStrictEquals(response.status, 202);
     const message = fx.door.sender.messages[before];
     assert(message !== undefined, 'the door mailed a link');
+    return tokenOf(message);
+}
+
+// The token of the set-password link `message` holds.
+function tokenOf(message: MailMessage): string {
     const start = message.text.indexOf(LINK_START);
     assert(start >= 0, 'the message holds a link');
     const link = message.text.slice(start).split(/\s/)[0]!;
@@ -499,31 +604,20 @@ function piiPath(id: Id): string {
     return '/identities/' + id + '/pii';
 }
 
-// The organization admin removes a co-member's PII.
+// The person removes their own PII.
 async function piiRemoved(
-    fx: { readonly door: Door; readonly db: MemoryDbAdapter },
-    adminToken: string,
+    fx: {
+        readonly door: Door;
+        readonly db: MemoryDbAdapter;
+        readonly organization: Id;
+    },
     id: Id,
 ): Promise<void> {
     const erased = await fx.door.handle(fx.db, apiRequest({
-        method: 'DELETE', path: piiPath(id), token: adminToken,
+        method: 'DELETE', path: piiPath(id),
+        token: await organizationToken(id, fx.organization),
     }));
     assertStrictEquals(erased.status, 204);
-}
-
-// The organization admin writes a co-member's PII, the
-// address as she holds it.
-async function piiWritten(
-    fx: { readonly door: Door; readonly db: MemoryDbAdapter },
-    adminToken: string,
-    id: Id,
-    pii: Pii,
-): Promise<void> {
-    const written = await fx.door.handle(fx.db, apiRequest({
-        method: 'PUT', path: piiPath(id), token: adminToken,
-        body: pii,
-    }));
-    assertStrictEquals(written.status, 200);
 }
 
 Deno.test('the link sets the password: the new one signs in,'
@@ -753,7 +847,9 @@ Deno.test('two live links redeemed at once both set, and only'
 
 // Unknown, the empty token, spent, expired, superseded, and
 // a person whose address is gone: one answer, sign-in's own,
-// and the kind in the log alone.
+// and the kind in the log alone, with a name sent or none.
+// The ticket is judged before the name rule, whose 400 would
+// say the person holds identity PII.
 Deno.test('every refused ticket answers sign-in\'s 401, whole,'
     + ' stores nothing, and logs its kind', async () => {
     const fx = await seatedWorld('Ann');
@@ -773,37 +869,47 @@ Deno.test('every refused ticket answers sign-in\'s 401, whole,'
         ['superseded', superseded],
     ];
     const password = 'yet another passphrase';
+    const extras = [{}, { name: 'Ann Lee' }];
     for (const [kind, token] of cases) {
-        const before = await pairCount(fx.db);
-        const { response, lines } = await sent(
-            fx, fx.db, redemption(token, password, {}),
+        for (const extra of extras) {
+            const said = kind + ' ' + JSON.stringify(extra);
+            const before = await pairCount(fx.db);
+            const { response, lines } = await sent(
+                fx, fx.db, redemption(token, password, extra),
+            );
+            const requestId = requestIdOf(response);
+            assertStrictEquals(response.status, 401, said);
+            assertEquals(await wholeAnswerOf(response), expected, said);
+            assertStrictEquals(await pairCount(fx.db), before, said);
+            assertEquals(lines.length, 1, said);
+            const [message, detail] = lines[0]!;
+            assertStrictEquals(message, 'authentication failed');
+            const { operationId, ...named } =
+                detail as Record<string, unknown>;
+            assertMatch(String(operationId), IDENTIFIER);
+            assertEquals(
+                named, { requestId, reason: 'invalid ticket: ' + kind },
+            );
+        }
+    }
+    // A live ticket, then her address removed: a tombstone.
+    const orphaned = await linkToken(fx);
+    await piiRemoved(fx, fx.ann);
+    for (const extra of extras) {
+        const said = JSON.stringify(extra);
+        const gone = await sent(
+            fx, fx.db, redemption(orphaned, password, extra),
         );
-        const requestId = requestIdOf(response);
-        assertEquals(await wholeAnswerOf(response), expected, kind);
-        assertStrictEquals(await pairCount(fx.db), before, kind);
-        assertEquals(lines.length, 1, kind);
-        const [message, detail] = lines[0]!;
-        assertStrictEquals(message, 'authentication failed');
-        const { operationId, ...named } =
-            detail as Record<string, unknown>;
-        assertMatch(String(operationId), IDENTIFIER);
+        assertStrictEquals(gone.response.status, 401, said);
+        assertEquals(await wholeAnswerOf(gone.response), expected, said);
         assertEquals(
-            named, { requestId, reason: 'invalid ticket: ' + kind },
+            gone.lines.map((line) => (
+                line[1] as { reason: string }
+            ).reason),
+            ['invalid ticket: no-address'],
+            said,
         );
     }
-    // A live ticket, then her address removed.
-    const orphaned = await linkToken(fx);
-    await piiRemoved(fx, fx.adminToken, fx.ann);
-    const gone = await sent(
-        fx, fx.db, redemption(orphaned, password, {}),
-    );
-    assertEquals(await wholeAnswerOf(gone.response), expected);
-    assertEquals(
-        gone.lines.map((line) => (
-            line[1] as { reason: string }
-        ).reason),
-        ['invalid ticket: no-address'],
-    );
 });
 
 Deno.test('an expired ticket is the uniform 401', async () => {
@@ -852,55 +958,12 @@ Deno.test('an earlier ticket after a later one was redeemed is'
     assertStrictEquals(await ticketMethod(fx.db, earlier), 'PUT');
 });
 
-Deno.test('a blank name is required and lands', async () => {
-    const fx = await world('');
-    const token = await linkToken(fx);
-    const held = await piiHead(fx.db, fx.ann);
-    const before = await pairCount(fx.db);
-    for (const extra of [{}, { name: '' }, { name: '  ' }, { name: 7 }]) {
-        const { response, lines } = await sent(
-            fx, fx.db, redemption(token, NEW, extra),
-        );
-        assertStrictEquals(response.status, 400);
-        assertEquals(
-            await response.json(), { error: PERSON_NAME_REFUSED },
-        );
-        assertEquals(lines, []);
-    }
-    assertStrictEquals(await pairCount(fx.db), before);
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
-    const { response } = await sent(
-        fx, fx.db, redemption(token, NEW, { name: ' Ann Lee ' }),
-    );
-    assertStrictEquals(response.status, 200);
-    // The successor holds the name and nothing else new: the
-    // address, the phone, and the bio as the head held them,
-    // latched on that head, and asked for by the person.
-    const head = await piiHead(fx.db, fx.ann);
-    assertEquals(head.state, {
-        name: 'Ann Lee', email: ANN, phone: PHONE, bio: BIO,
-    });
-    assertStrictEquals(head.requester, fx.ann);
-    const [successor] = (await landedBy(fx.db, response)).filter(
-        (row) => row.name === PII_DOCUMENT_NAME,
-    );
-    assert(successor !== undefined);
-    assertStrictEquals(successor.id, head.id);
-    assertStrictEquals(successor.supersedes, held.id);
-    // The first token names her.
-    const session = await sessionOf(fx, response);
-    assertStrictEquals(
-        decodeAccessToken(session.access).name, 'Ann Lee',
-    );
-});
-
 Deno.test('the link refuses each refused name', async () => {
-    const fx = await world('');
-    const token = await linkToken(fx);
+    const fx = await unwrittenWorld();
     const before = await pairCount(fx.db);
     for (const name of NAMES_REFUSED) {
         const { response, lines } = await sent(
-            fx, fx.db, redemption(token, NEW, { name }),
+            fx, fx.db, redemption(fx.token, NEW, { name }),
         );
         assertStrictEquals(response.status, 400, JSON.stringify(name));
         assertEquals(
@@ -909,16 +972,15 @@ Deno.test('the link refuses each refused name', async () => {
         assertEquals(lines, []);
     }
     assertStrictEquals(await pairCount(fx.db), before);
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
 });
 
 Deno.test('the link lands each accepted name trimmed', async () => {
     for (const name of NAMES_ACCEPTED) {
-        const fx = await world('');
-        const token = await linkToken(fx);
+        const fx = await unwrittenWorld();
         const { response } = await sent(
             fx, fx.db,
-            redemption(token, NEW, { name: ' ' + name + ' ' }),
+            redemption(fx.token, NEW, { name: ' ' + name + ' ' }),
         );
         assertStrictEquals(response.status, 200, JSON.stringify(name));
         await response.body?.cancel();
@@ -928,45 +990,50 @@ Deno.test('the link lands each accepted name trimmed', async () => {
     }
 });
 
-Deno.test('a named identity refuses name', async () => {
-    const fx = await world('Ann');
-    const token = await linkToken(fx);
-    const held = await piiHead(fx.db, fx.ann);
-    const before = await pairCount(fx.db);
-    for (const name of ['Mallory', '', null]) {
-        const { response, lines } = await sent(
-            fx, fx.db, redemption(token, NEW, { name }),
+// The link never writes the name of a person who holds
+// identity PII, an empty one among them: their own door is
+// where a name is written.
+Deno.test('a person who holds identity PII refuses name, whatever'
+    + ' it holds', async () => {
+    for (const name of ['Ann', '']) {
+        const fx = await world(name);
+        const token = await linkToken(fx);
+        const held = await piiHead(fx.db, fx.ann);
+        const before = await pairCount(fx.db);
+        for (const given of ['Mallory', '', null]) {
+            const { response, lines } = await sent(
+                fx, fx.db, redemption(token, NEW, { name: given }),
+            );
+            assertStrictEquals(response.status, 400, name);
+            assertEquals(
+                await response.json(),
+                { error: 'the name is already set' },
+            );
+            assertEquals(lines, []);
+        }
+        assertStrictEquals(await pairCount(fx.db), before);
+        assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
+        // Without a name the link redeems, and writes no PII.
+        const { response } = await sent(
+            fx, fx.db, redemption(token, NEW, {}),
         );
-        assertStrictEquals(response.status, 400);
-        assertEquals(
-            await response.json(),
-            { error: 'the name is already set' },
-        );
-        assertEquals(lines, []);
+        assertStrictEquals(response.status, 200, name);
+        assertEquals(await piiHead(fx.db, fx.ann), held);
     }
-    assertStrictEquals(await pairCount(fx.db), before);
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
-    // Without a name the link redeems, and writes no PII.
-    const { response } = await sent(
-        fx, fx.db, redemption(token, NEW, {}),
-    );
-    assertStrictEquals(response.status, 200);
-    assertEquals(await piiHead(fx.db, fx.ann), held);
 });
 
 // The ticket is judged before the name rule, so only the
-// holder of a live ticket learns whether the person has a
-// name.
+// holder of a live ticket learns whether the person holds
+// identity PII.
 Deno.test('a refused ticket is 401 whatever the name rule would'
     + ' say', async () => {
-    const fx = await world('');
-    const token = await linkToken(fx);
+    const fx = await unwrittenWorld();
     const redeemed = await sent(
-        fx, fx.db, redemption(token, NEW, { name: 'Ann Lee' }),
+        fx, fx.db, redemption(fx.token, NEW, { name: 'Ann Lee' }),
     );
     assertStrictEquals(redeemed.response.status, 200);
     for (const extra of [{}, { name: 'Ann Lee' }]) {
-        for (const presented of [token, generateSecret()]) {
+        for (const presented of [fx.token, generateSecret()]) {
             const { response } = await sent(
                 fx, fx.db, redemption(presented, NEW, extra),
             );
@@ -975,19 +1042,22 @@ Deno.test('a refused ticket is 401 whatever the name rule would'
     }
 });
 
-// The PII successor copies the address from the head it
-// latches. A removal after the verdict must not be undone by
-// the successor, and a change must not be overwritten.
+// The operator removes the revoked seat's member PII between
+// the verdict and the hold. The address is freed, so the
+// hold's read again finds no holder and lands nothing, and the
+// retry's verdict finds no address: no identity PII is born
+// of an address the person no longer holds.
 Deno.test('a PII removed between the verdict and the statement'
     + ' refuses the redemption', async () => {
-    const fx = await seatedWorld('');
-    const token = await linkToken(fx);
-    const raced = interleaved(fx.db, 1, async () => {
-        await piiRemoved(fx, fx.adminToken, fx.ann);
-    });
+    const fx = await unwrittenWorld();
+    await invitationRevoked(fx);
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
+        await landMemberPiiRemoval(fx.db, fx.organization, fx.ann);
+    }]);
     const { response, lines } = await sent(
-        fx, raced, redemption(token, NEW, { name: 'Ann Lee' }),
+        fx, raced, redemption(fx.token, NEW, { name: 'Ann Lee' }),
     );
+    assertStrictEquals(response.status, 401);
     assertEquals(
         await wholeAnswerOf(response), await signInRefusal(fx),
     );
@@ -996,9 +1066,13 @@ Deno.test('a PII removed between the verdict and the statement'
         ['invalid ticket: no-address'],
     );
     assertEquals(await landedBy(fx.db, response), []);
-    // The removal stands: no successor revived the address.
-    assertStrictEquals((await piiHead(fx.db, fx.ann)).method, 'DELETE');
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(fx.ann), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
 });
 
 // A person with a name is written no PII, so nothing of
@@ -1009,7 +1083,7 @@ Deno.test('a named person\'s PII removed between the verdict and'
     const fx = await seatedWorld('Ann');
     const token = await linkToken(fx);
     const raced = interleaved(fx.db, 1, async () => {
-        await piiRemoved(fx, fx.adminToken, fx.ann);
+        await piiRemoved(fx, fx.ann);
     });
     const { response } = await sent(
         fx, raced, redemption(token, NEW, {}),
@@ -1027,80 +1101,438 @@ Deno.test('a named person\'s PII removed between the verdict and'
     assertStrictEquals(refused.response.status, 401);
 });
 
-Deno.test('a PII changed between the verdict and the statement'
-    + ' is read again, never overwritten', async () => {
-    const fx = await seatedWorld('');
-    const token = await linkToken(fx);
-    const changed = { ...piiOf(''), phone: '555-0199' };
-    const raced = interleaved(fx.db, 1, async () => {
-        await piiWritten(fx, fx.adminToken, fx.ann, changed);
-    });
+// No door writes the identity PII of a person who holds none
+// but their own first password, yet each attempt rules on the
+// name again. A slot written past the doors before the hold,
+// with no newer credential, makes the genesis stale, and the
+// retry's verdict finds the written name: the name rule's 400.
+// A name the store holds is never overwritten by a link, and
+// the link stays live.
+Deno.test('an identity PII written between a first password\'s'
+    + ' verdict and its hold is the name rule\'s 400 on the retry',
+async () => {
+    const fx = await unwrittenWorld();
+    let planted: Awaited<ReturnType<typeof piiHead>> | undefined;
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
+        await seedIdentityPii(fx.db, fx.ann, {
+            name: 'Planted', email: ANN, phone: '', bio: '',
+        });
+        planted = await piiHead(fx.db, fx.ann);
+    }]);
     const { response } = await sent(
-        fx, raced, redemption(token, NEW, { name: 'Ann Lee' }),
-    );
-    assertStrictEquals(response.status, 200);
-    assertEquals((await piiHead(fx.db, fx.ann)).state, {
-        ...changed, name: 'Ann Lee',
-    });
-});
-
-Deno.test('a name set between the verdict and the statement is'
-    + ' the name rule\'s 400 on the retry', async () => {
-    const fx = await seatedWorld('');
-    const token = await linkToken(fx);
-    const raced = interleaved(fx.db, 1, async () => {
-        await piiWritten(fx, fx.adminToken, fx.ann, piiOf('Ann'));
-    });
-    const { response } = await sent(
-        fx, raced, redemption(token, NEW, { name: 'Mallory' }),
+        fx, raced, redemption(fx.token, NEW, { name: 'Mallory' }),
     );
     assertStrictEquals(response.status, 400);
     assertEquals(
         await response.json(), { error: 'the name is already set' },
     );
     assertEquals(await landedBy(fx.db, response), []);
-    // The organization admin's PUT stands, as its route
-    // stores it.
-    assertEquals(
-        (await piiHead(fx.db, fx.ann)).state,
-        { id: fx.ann, ...piiOf('Ann') },
-    );
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+    assert(planted !== undefined, 'the between ran');
+    assertStrictEquals(planted.state['name'], 'Planted');
+    assertEquals(await piiHead(fx.db, fx.ann), planted);
 });
 
-Deno.test('three attempts each raced answer 409, store nothing,'
-    + ' and hash the password once', async () => {
-    const fx = await seatedWorld('');
-    const token = await linkToken(fx);
+// Another identity holds the person's address by identity PII,
+// past the doors, so each attempt's hold reads again a holder
+// who is not this person and lands nothing: three in a row are
+// the 409, the password hashed once. Each hold is a
+// transaction, counted by a tick before it; one tick more than
+// the attempts, so a fourth would count. Once that identity
+// PII is removed, the link redeems.
+Deno.test('a first password whose address another identity holds'
+    + ' answers 409 after three attempts, stores nothing, and'
+    + ' hashes once', async () => {
+    const fx = await unwrittenWorld();
+    const stranger = generateIdentifier();
+    await seedPersonIdentity(fx.db, stranger, {
+        name: 'Stranger', email: ANN, phone: '', bio: '',
+    });
     const hashed: string[] = [];
     setPasswordHasher((plaintext) => {
         hashed.push(plaintext);
         return testScryptHash(plaintext);
     });
-    let phone = 0;
-    const raced = interleaved(fx.db, 3, async () => {
-        phone += 1;
-        await piiWritten(fx, fx.adminToken, fx.ann, {
-            ...piiOf(''), phone: '555-020' + phone,
-        });
-    });
+    let holds = 0;
+    const tick = (): Promise<void> => {
+        holds += 1;
+        return Promise.resolve();
+    };
+    const counted = pausedBeforeTransactions(
+        fx.db, [tick, tick, tick, tick],
+    );
     const { response, lines } = await sent(
-        fx, raced, redemption(token, NEW, { name: 'Ann Lee' }),
+        fx, counted, redemption(fx.token, NEW, { name: 'Ann Lee' }),
     );
     assertStrictEquals(response.status, 409);
     assertEquals(
         await response.json(), { error: 'set-password contended' },
     );
     assertEquals(lines, []);
-    assertStrictEquals(phone, 3);
+    assertStrictEquals(holds, 3);
     assertEquals(hashed, [NEW]);
     assertEquals(await landedBy(fx.db, response), []);
-    assertStrictEquals(await ticketMethod(fx.db, token), 'PUT');
-    // The link still redeems once nothing races it.
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+    const removal = await identityPiiRemovalOf(
+        stranger, (await piiHead(fx.db, stranger)).id,
+    );
+    assertStrictEquals(
+        (await runWrite(fx.db, attemptFor([removal]), [removal]))
+            .outcome,
+        'land',
+    );
     const { response: again } = await sent(
-        fx, fx.db, redemption(token, NEW, { name: 'Ann Lee' }),
+        fx, fx.db, redemption(fx.token, NEW, { name: 'Ann Lee' }),
     );
     assertStrictEquals(again.status, 200);
+    await again.body?.cancel();
+});
+
+// A person whose identity PII was never written is given one
+// by their first password, in its one statement: a genesis of
+// the typed name and the address their seat's member PII
+// holds.
+Deno.test('a first password lands the identity PII genesis of the'
+    + ' typed name and the invited address in its statement',
+async () => {
+    const fx = await unwrittenWorld();
+    const ticketName = await passwordTicketNameOf(fx.token);
+    const ticket = await fx.db.messagePairs.getHeadPair(
+        PASSWORD_TICKETS_PATH, ticketName,
+    );
+    assert(ticket !== null);
+    const { response, lines } = await sent(
+        fx, fx.db, redemption(fx.token, NEW, { name: ' Ann Lee ' }),
+    );
+    assertStrictEquals(response.status, 200);
+    assertEquals(lines, []);
+    const rows = await landedBy(fx.db, response);
+    const code = authParamOf(response, 'code');
+    const credential = rows.find(
+        (row) => row.path === credentialsPrefixFor(fx.ann),
+    );
+    assert(credential !== undefined);
+    assertEquals(
+        rows.map((row) => [
+            row.method, row.path, row.name, row.supersedes,
+            row.requester_identity_id,
+        ]).sort(),
+        [
+            [
+                'DELETE', PASSWORD_TICKETS_PATH, ticketName, ticket.id,
+                fx.ann,
+            ],
+            ['POST', AUTHORIZE_PATH, '', NIL_IDENTIFIER, fx.ann],
+            [
+                'PUT', CODES_PATH, await sha256Hex(code),
+                NIL_IDENTIFIER, fx.ann,
+            ],
+            [
+                'PUT', credentialsPrefixFor(fx.ann), credential.name,
+                NIL_IDENTIFIER, fx.ann,
+            ],
+            [
+                'PUT', identityPrefixFor(fx.ann), PII_DOCUMENT_NAME,
+                NIL_IDENTIFIER, fx.ann,
+            ],
+        ].sort(),
+    );
+    assertStrictEquals(
+        new Set(rows.map((row) => row.operation_id)).size, 1,
+    );
+    const pii = rows.find(
+        (row) => row.path === identityPrefixFor(fx.ann),
+    );
+    assert(pii !== undefined);
+    assertEquals(bodyOf(pii.response), {
+        name: 'Ann Lee', email: ANN, phone: '', bio: '',
+    });
+    const session = await sessionOf(fx, response);
+    assertStrictEquals(
+        decodeAccessToken(session.access).name, 'Ann Lee',
+    );
+    const signedIn = await sent(fx, fx.db, signIn(ANN, NEW));
+    assertStrictEquals(signedIn.response.status, 200);
+});
+
+Deno.test('a first password with no name is 400 and its link stays'
+    + ' live', async () => {
+    const fx = await unwrittenWorld();
+    const before = await pairCount(fx.db);
+    for (const extra of [{}, { name: '' }, { name: '  ' }, { name: 7 }]) {
+        const { response, lines } = await sent(
+            fx, fx.db, redemption(fx.token, NEW, extra),
+        );
+        assertStrictEquals(response.status, 400);
+        assertEquals(
+            await response.json(), { error: PERSON_NAME_REFUSED },
+        );
+        assertEquals(lines, []);
+    }
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(fx.ann), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
+});
+
+// The verdict reads no seat's state, so a revoked seat's
+// address still sets a first password. The person then holds
+// an account and no seat, and their own door removes the
+// details the revoked seat kept.
+Deno.test('a revoked invitation\'s link still sets a first password,'
+    + ' and its person removes the revoked seat\'s details',
+async () => {
+    const fx = await unwrittenWorld();
+    await invitationRevoked(fx);
+    const { response } = await sent(
+        fx, fx.db, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assertStrictEquals(response.status, 200);
+    const session = await sessionOf(fx, response);
+    const own = '/identities/' + fx.ann + '/invitations/'
+        + membershipNameOf(fx.organization, fx.ann) + '/pii';
+    const read = await sent(fx, fx.db, apiRequest({
+        method: 'GET', path: own, token: session.access,
+    }));
+    assertStrictEquals(read.response.status, 200);
+    assertEquals(await read.response.json(), {
+        name: '', email: ANN, phone: '', bio: '',
+    });
+    const removed = await sent(fx, fx.db, apiRequest({
+        method: 'DELETE', path: own, token: session.access,
+    }));
+    assertStrictEquals(removed.response.status, 204);
+    const holder = await addressHolderOf(fx.db, ANN);
+    assertEquals(
+        [holder?.id, holder?.source], [fx.ann, 'identity-pii'],
+    );
+    const signedIn = await sent(fx, fx.db, signIn(ANN, NEW));
+    assertStrictEquals(signedIn.response.status, 200);
+});
+
+// The person's second link redeemed whole between the first's
+// verdict and its hold: the first's genesis of the identity
+// PII goes stale, and its retry reads the second's password.
+Deno.test('an identity PII landed between a first password\'s'
+    + ' verdict and its hold refuses the retry', async () => {
+    const fx = await unwrittenWorld();
+    const second = await fx.resend();
+    let between: Response | undefined;
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
+        between = await fx.door.handle(fx.db, redemption(
+            second, 'the second passphrase', { name: 'Ann Second' },
+        ));
+    }]);
+    const first = await sent(
+        fx, raced, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assert(between !== undefined);
+    assertStrictEquals(between.status, 200);
+    await between.body?.cancel();
+    assertEquals(
+        await wholeAnswerOf(first.response), await signInRefusal(fx),
+    );
+    assertEquals(reasonsOf(first.lines), ['invalid ticket: superseded']);
+    assertEquals(await landedBy(fx.db, first.response), []);
+    assertStrictEquals(
+        (await deriveCredentialHeadsFor(fx.db, fx.ann)).length, 1,
+    );
+    assertStrictEquals(
+        (await piiHead(fx.db, fx.ann)).state['name'], 'Ann Second',
+    );
+});
+
+// The person's second link redeemed whole between the first's
+// verdict and its hold; then, under the first's hold, after
+// its read again found them and before its statement, the
+// person's removal of the identity PII the second landed
+// lands in the hold's transaction, past the doors. The
+// first's genesis is stale over the tombstone, so nothing
+// lands, and its retry reads the second's password.
+Deno.test('a first password whose identity PII is removed inside its'
+    + ' hold is refused, and the tombstone stands', async () => {
+    const fx = await unwrittenWorld();
+    const second = await fx.resend();
+    let between: Response | undefined;
+    let removal: MessagePair | undefined;
+    const paused = pausedBeforeTransactions(fx.db, [async () => {
+        between = await fx.door.handle(fx.db, redemption(
+            second, 'the second passphrase', { name: 'Ann Second' },
+        ));
+        removal = await identityPiiRemovalOf(
+            fx.ann, (await piiHead(fx.db, fx.ann)).id,
+        );
+    }]);
+    let removed: string | undefined;
+    const raced = insideHold(paused, async (view) => {
+        assert(removal !== undefined);
+        removed = (await runWrite(
+            view, attemptFor([removal]), [removal],
+        )).outcome;
+    });
+    const first = await sent(
+        fx, raced, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assert(between !== undefined);
+    assertStrictEquals(between.status, 200);
+    await between.body?.cancel();
+    assertStrictEquals(removed, 'land');
+    assertEquals(
+        await wholeAnswerOf(first.response), await signInRefusal(fx),
+    );
+    assertEquals(reasonsOf(first.lines), ['invalid ticket: superseded']);
+    assertEquals(await landedBy(fx.db, first.response), []);
+    assert(removal !== undefined);
+    const head = await piiHead(fx.db, fx.ann);
+    assertEquals([head.id, head.method], [removal.id, 'DELETE']);
+    const [credential] = (await landedBy(fx.db, between)).filter(
+        (row) => row.path === credentialsPrefixFor(fx.ann),
+    );
+    assert(credential !== undefined);
+    assertEquals(
+        (await deriveCredentialHeadsFor(fx.db, fx.ann))
+            .map((held) => held.pairId),
+        [credential.id],
+    );
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+    assertStrictEquals(await addressHolderOf(fx.db, ANN), undefined);
+});
+
+// A second pending seat, past the doors, whose member PII
+// holds another address: the store's fault, which the verdict
+// throws, since it names the person. The redemption is the
+// 500, logs neither address, and lands nothing.
+Deno.test('a first password for a person with two addresses is a'
+    + ' store fault', async () => {
+    const fx = await unwrittenWorld();
+    const other = generateIdentifier();
+    await landMembership(
+        fx.db, other, fx.ann, 'pending', 'member', SEATED_AT,
+    );
+    await landMemberPii(fx.db, other, fx.ann, {
+        name: '', email: BO, phone: '', bio: '',
+    });
+    const before = await pairCount(fx.db);
+    const { response, lines } = await sent(
+        fx, fx.db, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assertEquals(await wholeAnswerOf(response), {
+        status: 500,
+        headers: [
+            ['cache-control', 'no-store'],
+            ['content-type', 'application/json'],
+            ['request-id', '<request-id>'],
+        ],
+        body: '{"error":"internal error"}',
+    });
+    assertEquals(lines.map((line) => line[0]), ['request failed']);
+    for (const text of textsOf(lines)) {
+        assert(!text.includes(ANN), 'a log holds the address');
+        assert(!text.includes(BO), 'a log holds the other address');
+    }
+    assertStrictEquals(await pairCount(fx.db), before);
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+});
+
+// Before each attempt's hold another person comes to hold the
+// address by identity PII, past the doors, so each hold's read
+// again diverges and lands nothing: three in a row are the
+// 409 the identity PII path answers, the password hashed once.
+Deno.test('three attempts each diverged at the hold answer 409 and'
+    + ' land nothing', async () => {
+    const fx = await unwrittenWorld();
+    const hashed: string[] = [];
+    setPasswordHasher((plaintext) => {
+        hashed.push(plaintext);
+        return testScryptHash(plaintext);
+    });
+    const strangers: Id[] = [];
+    const stranger = async () => {
+        const id = generateIdentifier();
+        await seedPersonIdentity(fx.db, id, {
+            name: 'Stranger', email: ANN, phone: '', bio: '',
+        });
+        strangers.push(id);
+    };
+    const raced = pausedBeforeTransactions(
+        fx.db, [stranger, stranger, stranger],
+    );
+    const { response, lines } = await sent(
+        fx, raced, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assertStrictEquals(response.status, 409);
+    assertEquals(
+        await response.json(), { error: 'set-password contended' },
+    );
+    assertEquals(lines, []);
+    assertStrictEquals(strangers.length, 3);
+    assertEquals(hashed, [NEW]);
+    assertEquals(await landedBy(fx.db, response), []);
+    assertStrictEquals(await ticketMethod(fx.db, fx.token), 'PUT');
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(fx.ann), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
+    assertEquals(await deriveCredentialHeadsFor(fx.db, fx.ann), []);
+});
+
+// Between the verdict and the hold the seat's address is
+// removed and a stranger signs up at it. The hold's read again
+// finds the stranger, so the redemption lands nothing, and its
+// next verdict finds no address.
+Deno.test('a first password whose address is freed and signed up at'
+    + ' before its hold is refused, and one identity holds the'
+    + ' address', async () => {
+    const fx = await unwrittenWorld();
+    await invitationRevoked(fx);
+    let stranger: Response | undefined;
+    const raced = pausedBeforeTransactions(fx.db, [async () => {
+        await landMemberPiiRemoval(fx.db, fx.organization, fx.ann);
+        stranger = await fx.door.handle(fx.db, authorizeWith(
+            basicAuthorization(
+                await mintSignUpToken(ANN, nowUtc()),
+                'a stranger passphrase',
+            ),
+            {
+                method: 'sign-up', client_id: CLIENT, ...CHALLENGE,
+                name: 'Stranger', organization_name: 'Elsewhere',
+            },
+        ));
+    }]);
+    const { response, lines } = await sent(
+        fx, raced, redemption(fx.token, NEW, { name: 'Ann Lee' }),
+    );
+    assert(stranger !== undefined);
+    assertStrictEquals(stranger.status, 200);
+    const made = (await landedBy(fx.db, stranger)).find(
+        (row) => row.path === '/identities/',
+    );
+    assert(made !== undefined, 'the sign-up made no person');
+    await stranger.body?.cancel();
+    assertEquals(
+        await wholeAnswerOf(response), await signInRefusal(fx),
+    );
+    assertEquals(reasonsOf(lines), ['invalid ticket: no-address']);
+    assertEquals(await landedBy(fx.db, response), []);
+    assertEquals(
+        (await deriveIdentityPiiRows(fx.db))
+            .filter((pii) => pii.email === ANN)
+            .map((pii) => pii.id),
+        [made.name],
+    );
+    assertStrictEquals(
+        await fx.db.messagePairs.getHeadPair(
+            identityPrefixFor(fx.ann), PII_DOCUMENT_NAME,
+        ),
+        null,
+    );
+    assertEquals(await deriveCredentialHeadsFor(fx.db, fx.ann), []);
 });
 
 // What each refusal logged as its reason.
@@ -1417,11 +1849,12 @@ Deno.test('the session a redemption mints refreshes and'
 
 // The statement reads no token head and writes no token
 // row, so the sessions that stand neither grow it nor latch
-// it.
+// it. A first password lands the person's identity PII as a
+// fifth row, and no token row either.
 const ROTATIONS = 12;
 
 Deno.test('the redemption lands the same four rows whatever'
-    + ' sessions stand', async () => {
+    + ' sessions stand, and five for a first password', async () => {
     const fx = await world('Ann');
     const first = await sessionOf(
         fx, (await sent(fx, fx.db, signIn(ANN, OLD))).response,
@@ -1446,6 +1879,25 @@ Deno.test('the redemption lands the same four rows whatever'
         ],
     );
     assertEquals(await tokenHeadsFor(fx.db, fx.ann), heads);
+    const unwritten = await unwrittenWorld();
+    assertEquals(await tokenHeadsFor(unwritten.db, unwritten.ann), []);
+    const set = await sent(
+        unwritten, unwritten.db,
+        redemption(unwritten.token, NEW, { name: 'Ann Lee' }),
+    );
+    assertStrictEquals(set.response.status, 200);
+    assertEquals(
+        (await landedBy(unwritten.db, set.response))
+            .map((row) => [row.method, row.path]).sort(),
+        [
+            ['DELETE', PASSWORD_TICKETS_PATH],
+            ['POST', AUTHORIZE_PATH],
+            ['PUT', CODES_PATH],
+            ['PUT', credentialsPrefixFor(unwritten.ann)],
+            ['PUT', identityPrefixFor(unwritten.ann)],
+        ].sort(),
+    );
+    assertEquals(await tokenHeadsFor(unwritten.db, unwritten.ann), []);
 });
 
 Deno.test('a session that rotates under the redemption cannot'
@@ -1832,7 +2284,7 @@ Deno.test('a colon and non-ASCII password sets', async () => {
 
 Deno.test('no column fa_api reads holds the token, and no served'
     + ' answer carries a verifier', async () => {
-    const fx = await world('');
+    const fx = await unwrittenWorld();
     const answers: Response[] = [];
     const lines: unknown[][] = [];
     const through = async (request: Request): Promise<Response> => {
@@ -1841,7 +2293,7 @@ Deno.test('no column fa_api reads holds the token, and no served'
         lines.push(...answered.lines);
         return answered.response;
     };
-    const token = await linkToken(fx);
+    const { token } = fx;
     const password = 'a passphrase: rests nowhere';
     const basic = basicAuthorization(token, password)
         .slice('Basic '.length);

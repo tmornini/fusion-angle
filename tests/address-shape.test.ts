@@ -20,10 +20,13 @@ import {
     runWrite,
 } from '../api/message-pair.ts';
 import { postIdentityPiiDocumentOp } from '../api/routes.ts';
-import { ADDRESS_MALFORMED } from '../api/validators.ts';
 import { generateIdentifier } from '../shared/identifier.ts';
 import { EVENT_FOR_NOBODY } from '../shared/notifications.ts';
-import { isMailbox, MAX_MAILBOX_LENGTH } from '../shared/mailbox.ts';
+import {
+    ADDRESS_MALFORMED,
+    isMailbox,
+    MAX_MAILBOX_LENGTH,
+} from '../shared/mailbox.ts';
 import { bytesToBase64Url } from '../shared/base64url.ts';
 import { sha256Bytes } from '../shared/digest.ts';
 import {

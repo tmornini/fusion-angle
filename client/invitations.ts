@@ -4,6 +4,7 @@ import type {
     InvitationInviterEntity,
     InvitationOrganizationEntity,
     InvitationState,
+    MemberPiiBody,
     MembershipEntity,
     MembershipReadEntity,
 } from '../shared/types.ts';
@@ -80,11 +81,11 @@ export function omitExpiredPending<
 }
 
 // One outstanding membership as the inviting organization
-// admin sees it. The invitee's address is joined from live
-// PII when the slot holds one; erasure omits it. No name is
-// joined: a new address has none. A pending one carries its
-// latest delivery, when one landed; with none it was not
-// delivered.
+// admin sees it. The invitee's address is joined from the
+// seat's member PII when the seat holds one; a removed
+// member PII omits it. The view takes no name: a new address
+// has none. A pending one carries its latest delivery, when one
+// landed; with none it was not delivered.
 export interface SentInvitation {
     readonly id: Id;
     readonly organizationId: Id;
@@ -122,9 +123,9 @@ function sentViewOf(
         identityId: row.identity_id,
         invitedAt: row.at,
         state: row.state,
-        ...(row.invitee_email === undefined
+        ...(row.pii === undefined || row.pii.email === ''
             ? {}
-            : { inviteeEmail: row.invitee_email }),
+            : { inviteeEmail: row.pii.email }),
         ...(row.latest_delivery === undefined
             ? {}
             : { latestDelivery: row.latest_delivery }),
@@ -321,20 +322,22 @@ export class InvitationChangedError extends Error {
 }
 
 // Accept an invitation — the server writes the membership in
-// the invitation's org (type:"member") and appends 'accepted'
-// in one atomic batch. Then remint via the refresh grant so
-// the access token gains the new member:O claim (roles bake
-// only at mint). The committed seat's bell rings either way.
+// the invitation's organization (type:"member"), appends 'accepted',
+// and lands `pii` as the seat's member PII in one atomic
+// batch. Then remint via the refresh grant so the access
+// token gains the new member:O claim (roles bake only at
+// mint). The committed seat's bell rings either way.
 export async function postInvitationAcceptance(
     ctx: RequestContext,
     invitation: InvitationView,
+    pii: MemberPiiBody,
 ): Promise<void> {
     const organizationId = invitation.message
         .body().toValue().organization_id;
     try {
         await ctx.PUT(
             invitationPath(ctx, invitation.id),
-            { state: 'accepted', at: nowUtc() },
+            { state: 'accepted', at: nowUtc(), pii },
             [invitation.message],
         );
     } catch (err) {

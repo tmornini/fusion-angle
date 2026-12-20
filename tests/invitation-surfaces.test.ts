@@ -41,6 +41,7 @@ import {
 } from './identity-fixtures.ts';
 import { inPageMailClient } from './in-page-facade.ts';
 import { ledgerFields } from './ledger-row.ts';
+import { acceptBodyWith } from './membership-fixtures.ts';
 import { testHashPassword } from './mock-seed.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { organizationToken } from './token-fixtures.ts';
@@ -225,7 +226,7 @@ function bodyOfWhole(whole: WholeAnswer): Record<string, unknown> {
 
 // A row as the invitations view serves it, after the
 // normalization: the stored membership, the identity's kind,
-// and the live address. A pending row adds its latest
+// and the seat's member PII. A pending row adds its latest
 // delivery.
 function invitationRow(
     place: Place,
@@ -238,8 +239,7 @@ function invitationRow(
         id: place.organization + ':<identity>',
         identity_id: '<identity>',
         identity_kind: 'person',
-        identity_pii: 'held',
-        invitee_email: '<email>',
+        pii: { name: '', email: '<email>', phone: '', bio: '' },
         ...(state === 'pending'
             ? {
                 latest_delivery: {
@@ -460,7 +460,7 @@ Deno.test('the memberships view still joins the name, and a'
         fx.db,
         '/identities/' + fx.ann + '/invitations/' + name,
         await organizationToken(fx.ann, fx.organization),
-        { state: 'accepted', at: ACCEPTED_AT },
+        acceptBodyWith(ACCEPTED_AT, piiOf(ANN_NAME, ANN)),
     );
     const memberships = '/organizations/' + fx.organization
         + '/memberships/';
@@ -469,10 +469,8 @@ Deno.test('the memberships view still joins the name, and a'
         id: name,
         identity_id: fx.ann,
         identity_kind: 'person',
-        identity_pii: 'held',
-        invitee_email: ANN,
-        invitee_name: ANN_NAME,
         organization_id: fx.organization,
+        pii: piiOf(ANN_NAME, ANN),
         state,
         type: 'member',
     });
@@ -639,8 +637,8 @@ async function piiReplaced(
     assertStrictEquals(answer.outcome, 'land');
 }
 
-Deno.test('the address joined is the live one, and an invitee'
-    + ' with none carries no address', async () => {
+Deno.test('the address joined is the seat\'s member PII, and an'
+    + ' identity PII rewrite moves none', async () => {
     const fx = await world();
     const door = mailHandler(alwaysSent);
     const answer = await invited(fx.db, door, fx, ANN, AT);
@@ -650,18 +648,18 @@ Deno.test('the address joined is the live one, and an invitee'
     const name = membershipNameOf(fx.organization, fx.ann);
     const events = await deliveriesOf(fx.db, name);
     assertStrictEquals(events.length, 1);
-    const row = (joined: Record<string, unknown>) => ({
+    const pending = {
         at: AT,
         expires_at: EXPIRES_AT,
         id: name,
         identity_id: fx.ann,
         identity_kind: 'person',
-        ...joined,
         latest_delivery: events[0],
         organization_id: fx.organization,
+        pii: piiOf('', ANN),
         state: 'pending',
         type: 'member',
-    });
+    };
     const served = async (): Promise<Record<string, unknown>[]> => {
         const listed = partsOfWhole(await wholeAnswerOf(await read(
             fx.db, fx, 'GET', invitationsPath(fx) + '?state=pending',
@@ -671,18 +669,14 @@ Deno.test('the address joined is the live one, and an invitee'
         ), new Map()));
         return [...listed, item];
     };
-    const held = (email: string) =>
-        row({ identity_pii: 'held', invitee_email: email });
-    assertEquals(await served(), [held(ANN), held(ANN)]);
+    assertEquals(await served(), [pending, pending]);
+    // An identity PII rewrite, to another address, to none,
+    // and to removal, moves no address on the seat.
     const changed = 'ann.lee@example.org';
     await piiReplaced(fx.db, fx.ann, piiOf(ANN_NAME, changed));
-    assertEquals(await served(), [held(changed), held(changed)]);
-    // A live slot without an address is held all the same;
-    // only a removed one is absent.
+    assertEquals(await served(), [pending, pending]);
     await piiReplaced(fx.db, fx.ann, piiOf(ANN_NAME, ''));
-    const bare = row({ identity_pii: 'held' });
-    assertEquals(await served(), [bare, bare]);
+    assertEquals(await served(), [pending, pending]);
     await piiReplaced(fx.db, fx.ann, 'removed');
-    const absent = row({ identity_pii: 'absent' });
-    assertEquals(await served(), [absent, absent]);
+    assertEquals(await served(), [pending, pending]);
 });

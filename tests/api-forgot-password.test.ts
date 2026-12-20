@@ -389,17 +389,21 @@ Deno.test('the ticket lives an hour, is asked for by the system,'
     }
 });
 
-Deno.test('an account with no name is asked for one', async () => {
+Deno.test('forgot password\'s link hints no name, whatever the'
+    + ' person\'s name', async () => {
     const db = await freshDb();
-    const nameless = generateIdentifier();
-    await seedPersonIdentity(db, nameless, piiOf('', ANN));
-    await withPassword(db, nameless);
     const { handle, mail, sender } = mailHandler(alwaysSent);
-    await handle(db, forgotRequest({ email: ANN }));
-    await mail.supervisor.settled();
-    const [message] = sender.messages;
-    assert(message !== undefined);
-    assert(linkOf(message).endsWith('&name'));
+    for (const [name, email] of [['', ANN], ['Bea', BEA]] as const) {
+        const person = generateIdentifier();
+        await seedPersonIdentity(db, person, piiOf(name, email));
+        await withPassword(db, person);
+        const before = sender.messages.length;
+        await handle(db, forgotRequest({ email }));
+        await mail.supervisor.settled();
+        const message = sender.messages[before];
+        assert(message !== undefined, email);
+        assert(!linkOf(message).endsWith('&name'), email);
+    }
 });
 
 Deno.test('the link\'s origin is the configured one whatever'
@@ -725,16 +729,14 @@ Deno.test('the takeover: an offered address mails no one, the'
     const organization = generateIdentifier();
     const member = generateIdentifier();
     await seedOrganizationDocument(db, organization, 'Alpha');
-    await seedPersonIdentity(db, ADMIN, piiOf('Admin', 'admin@x.test'));
     await seedPersonIdentity(db, member, piiOf('Ann', ANN));
     await withPassword(db, member);
-    await seedSeat(db, organization, ADMIN, 'admin', SEATED_AT);
     await seedSeat(db, organization, member, 'member', SEATED_AT);
     const { handle, mail, sender } = mailHandler(alwaysSent);
     const changed = await handle(db, apiRequest({
         method: 'PUT',
         path: '/identities/' + member + '/pii',
-        token: await organizationToken(ADMIN, organization),
+        token: await organizationToken(member, organization),
         body: piiOf('Ann', OFFERED),
     }));
     assertStrictEquals(changed.status, 409);

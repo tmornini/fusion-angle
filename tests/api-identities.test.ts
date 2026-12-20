@@ -1,4 +1,5 @@
 import {
+    assert,
     assertEquals,
     assertRejects,
     assertStrictEquals,
@@ -19,7 +20,9 @@ import { SYSTEM_MEMBER_ID } from '../shared/types.ts';
 import {
     generateIdentifier, NIL_IDENTIFIER,
 } from '../shared/identifier.ts';
-import { DEV_TOKEN, devToken } from './token-fixtures.ts';
+import {
+    DEV_TOKEN, devToken, organizationToken,
+} from './token-fixtures.ts';
 import {
     seedAdminSchema,
 } from './test-fixtures.ts';
@@ -27,7 +30,13 @@ import { seedPersonIdentity } from './identity-fixtures.ts';
 import { seedSeat } from './root-admin-fixture.ts';
 import { operationIdHeader } from
     './operation-id-header.ts';
-import { apiRequest, framedRequest } from './http-fixtures.ts';
+import {
+    apiRequest, framedRequest, partBodiesOf,
+} from './http-fixtures.ts';
+import { bodyOf } from '../api/derive-documents.ts';
+import { seededMockDb } from './mock-seed.ts';
+import { STARK_ORGANIZATION } from
+    '../api/mock-data/seed-constants.ts';
 
 
 Deno.test('SYSTEM_MEMBER_ID is NIL_IDENTIFIER', () => {
@@ -185,10 +194,10 @@ async () => {
 });
 
 // ---- /identities/:id/pii subtree authz ----
-// GET is self-or-admin; PUT/DELETE self-or-admin.
-// A roleless member reads/writes its OWN pii; an admin
-// reads or writes any. The flat identity-pii collection
-// is retired (router 404).
+// The route answers its own identity alone: a member reads
+// and writes its OWN pii, and every other caller, an
+// organization admin included, is refused. The flat
+// identity-pii collection is retired (router 404).
 
 const PII = {
     name: 'Sarah', email: 's@x.io', phone: 'p', bio: 'b',
@@ -234,6 +243,11 @@ async function dbWithMember() {
     return db;
 }
 
+function refusal(method: string, path: string): string {
+    return 'forbidden: ' + method + ' ' + path
+        + ' answers its own identity alone';
+}
+
 function piiReq(
     method: string, path: string, token: string,
     body?: unknown,
@@ -266,22 +280,17 @@ async () => {
     assertStrictEquals(res.status, 403);
 });
 
-Deno.test('admin GET reads another identity nested pii',
-async () => {
+Deno.test('an organization admin cannot read another identity'
+    + ' pii', async () => {
     const db = await dbWithMember();
-    const res = await handleRequest(db, piiReq(
-        'GET', '/identities/toccYYkLEABmlbpHJalgtQ/pii', DEV_TOKEN));
-    assertStrictEquals(res.status, 200);
-    const pii = await res.json() as {
-        name: string;
-        email: string;
-        phone: string;
-        bio: string;
-    };
-    assertStrictEquals(pii.name, PII.name);
-    assertStrictEquals(pii.email, PII.email);
-    assertStrictEquals(pii.phone, PII.phone);
-    assertStrictEquals(pii.bio, PII.bio);
+    const path = '/identities/toccYYkLEABmlbpHJalgtQ/pii';
+    const before = (await db.messagePairs.getAll()).length;
+    const res = await handleRequest(db, piiReq('GET', path, DEV_TOKEN));
+    assertStrictEquals(res.status, 403);
+    assertEquals(await res.json(), { error: refusal('GET', path) });
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
 });
 
 Deno.test('a member writes its own pii', async () => {
@@ -297,16 +306,24 @@ Deno.test('a member writes its own pii', async () => {
     assertStrictEquals(pii.name, 'Sarah Lee');
 });
 
-Deno.test('an admin writes another identity pii', async () => {
+Deno.test('an organization admin cannot write another identity'
+    + ' pii', async () => {
     const db = await dbWithMember();
-    await PUT(db, 'identities/toccYYkLEABmlbpHJalgtQ/pii',
-        { ...PII, name: 'By Admin' }, DEV_TOKEN,
-        operationIdHeader());
+    const path = '/identities/toccYYkLEABmlbpHJalgtQ/pii';
+    const before = (await db.messagePairs.getAll()).length;
+    const res = await handleRequest(db, piiReq(
+        'PUT', path, DEV_TOKEN, { ...PII, name: 'By Admin' },
+    ));
+    assertStrictEquals(res.status, 403);
+    assertEquals(await res.json(), { error: refusal('PUT', path) });
+    assertStrictEquals(
+        (await db.messagePairs.getAll()).length, before,
+    );
     const pii = (await GET<{ name: string }>(
         db, 'identities/toccYYkLEABmlbpHJalgtQ/pii'
             , await devToken('toccYYkLEABmlbpHJalgtQ'), operationIdHeader()))
         .body().toValue();
-    assertStrictEquals(pii.name, 'By Admin');
+    assertStrictEquals(pii.name, PII.name);
 });
 
 Deno.test('a non-admin cannot write another identity pii',
@@ -321,8 +338,8 @@ async () => {
 Deno.test('deleting pii on the subtree leaves the identity',
 async () => {
     const db = await dbWithMember();
-    await DELETE(db, 'identities/toccYYkLEABmlbpHJalgtQ/pii', DEV_TOKEN,
-        operationIdHeader());
+    await DELETE(db, 'identities/toccYYkLEABmlbpHJalgtQ/pii',
+        await devToken('toccYYkLEABmlbpHJalgtQ'), operationIdHeader());
     const gone = await handleRequest(db, piiReq(
         'GET', '/identities/toccYYkLEABmlbpHJalgtQ/pii',
         await devToken('toccYYkLEABmlbpHJalgtQ')));
@@ -331,4 +348,69 @@ async () => {
         db, 'identities/toccYYkLEABmlbpHJalgtQ', DEV_TOKEN,
             operationIdHeader())).body().toValue();
     assertStrictEquals(id.id, 'toccYYkLEABmlbpHJalgtQ');
+});
+
+// ---- An identity read serves the stored identity ----
+
+// The seed's Sarah Chen and Jessica Park, Stark co-members
+// of Tony Stark, the organization admin.
+const SARAH_CHEN = 'MQFcPtrZPIGjMCRAXtZUnA';
+const JESSICA_PARK = 'zyGBRshxOnKHUfcyFRqowg';
+
+// The identity's head as stored: its body, `{ id, kind }`.
+async function storedIdentityOf(
+    db: MemoryDbAdapter,
+    id: string,
+): Promise<Record<string, unknown>> {
+    const head = await db.messagePairs.getHeadPair('/identities/', id);
+    assert(head !== null, 'the seed lands ' + id);
+    return bodyOf(head.response);
+}
+
+Deno.test('an identity is served as stored, with no pii key',
+async () => {
+    const db = await seededMockDb();
+    const own = (id: string) =>
+        organizationToken(id, STARK_ORGANIZATION);
+    const removed = await handleRequest(db, apiRequest({
+        method: 'DELETE',
+        path: '/identities/' + JESSICA_PARK + '/pii',
+        token: await own(JESSICA_PARK),
+    }));
+    assertStrictEquals(removed.status, 204);
+    const gone = await handleRequest(db, apiRequest({
+        method: 'GET',
+        path: '/identities/' + JESSICA_PARK + '/pii',
+        token: await own(JESSICA_PARK),
+    }));
+    assertStrictEquals(gone.status, 410);
+    await gone.body?.cancel();
+    const held = await handleRequest(db, apiRequest({
+        method: 'GET',
+        path: '/identities/' + SARAH_CHEN + '/pii',
+        token: await own(SARAH_CHEN),
+    }));
+    assertStrictEquals(held.status, 200);
+    await held.body?.cancel();
+    const tony = await organizationToken();
+    const listed = await partBodiesOf<{ id: string }>(
+        await handleRequest(db, apiRequest({
+            method: 'GET', path: '/identities/', token: tony,
+        })),
+    );
+    for (const row of listed) {
+        assertEquals(row, await storedIdentityOf(db, row.id));
+    }
+    for (const id of [SARAH_CHEN, JESSICA_PARK]) {
+        const stored = await storedIdentityOf(db, id);
+        assertEquals(stored, { id, kind: 'person' });
+        assertEquals(
+            listed.filter((row) => row.id === id), [stored],
+        );
+        const got = await handleRequest(db, apiRequest({
+            method: 'GET', path: '/identities/' + id, token: tony,
+        }));
+        assertStrictEquals(got.status, 200);
+        assertEquals(await got.json(), stored);
+    }
 });

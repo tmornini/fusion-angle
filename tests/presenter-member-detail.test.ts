@@ -7,7 +7,6 @@ import {
 import {
     HumanMember,
     AIMember,
-    type IdentityPiiEntity,
     type MembershipEntity,
     type MembershipReadEntity,
     type MembershipProfile,
@@ -15,7 +14,7 @@ import {
 import { responseMessage } from './fixtures/response-message.ts';
 import {
     firstProviderModel,
-    makeRefusedHumanMember,
+    makeHumanMemberWithoutPii,
     makeServiceMember,
     makeUnaddressedHumanMember,
 } from './member-fixtures.ts';
@@ -125,18 +124,11 @@ function makeHumanMemberAt(
         },
         profile,
         {
-            deleted: false,
+            present: true,
             name: 'Sarah Chen',
             email,
             phone: '555-0100',
             bio: 'Builds things.',
-            message: responseMessage<IdentityPiiEntity>({
-                id: 'hw_1',
-                name: 'Sarah Chen',
-                email,
-                phone: '555-0100',
-                bio: 'Builds things.',
-            }),
         },
         responseMessage<MembershipReadEntity>({
             id: 'hw_1',
@@ -146,7 +138,6 @@ function makeHumanMemberAt(
             state: 'accepted',
             at: '2026-01-01T00:00:00.000000Z',
             identity_kind: 'person',
-            identity_pii: 'held',
         }),
     );
 }
@@ -215,12 +206,10 @@ Deno.test(
 );
 
 Deno.test(
-    'a co-member whose PII read was refused reads by the'
-    + ' roster\'s name, read and edited',
+    'a member with no member PII reads Member without PII,'
+    + ' read and edited',
     () => {
-        const member = makeRefusedHumanMember(
-            'hw_9', 'Lisa Wang',
-        );
+        const member = makeHumanMemberWithoutPii('hw_9');
         const read = makeRecordingContainer();
         new HumanMemberDetailPresenter(member, REMOVABLE)
             .renderShell(read.container);
@@ -229,18 +218,38 @@ Deno.test(
             member, humanMemberDraftFromMember(member),
         ).renderShell(edit.container);
         for (const out of [read.allHtml(), edit.allHtml()]) {
-            assertMatch(out, /Lisa Wang/);
-            assertMatch(out, />\s*LW\s*</);
             assertStrictEquals(
-                out.includes(MEMBER_WITHOUT_PII_NAME), false,
+                out.includes(MEMBER_WITHOUT_PII_NAME), true,
+            );
+            assertMatch(out, />\s*MwP\s*</);
+        }
+    },
+);
+
+Deno.test(
+    'a member with no member PII draws the absence mark for'
+    + ' Phone and Bio',
+    () => {
+        const rec = makeRecordingContainer();
+        new HumanMemberDetailPresenter(
+            makeHumanMemberWithoutPii('hw_9'), PLAIN_CO_MEMBER,
+        ).renderShell(rec.container);
+        const out = rec.allHtml();
+        for (const label of ['Phone', 'Bio']) {
+            assertMatch(
+                out,
+                new RegExp(
+                    label + '</p>\\s*<p[^>]*>\\s*'
+                    + DISPLAY_ABSENT + '\\s*</p>',
+                ),
             );
         }
     },
 );
 
 Deno.test(
-    'a co-member\'s panel shows the roster\'s address where'
-    + ' the PII read was refused',
+    'a co-member\'s panel shows the absence mark where the'
+    + ' seat holds no address',
     () => {
         const readModeOf = (member: HumanMember): string => {
             const rec = makeRecordingContainer();
@@ -248,10 +257,6 @@ Deno.test(
                 .renderShell(rec.container);
             return rec.allHtml();
         };
-        assertMatch(
-            readModeOf(makeRefusedHumanMember('hw_9', 'Lisa Wang')),
-            /hw_9@example\.com/,
-        );
         const unaddressed = readModeOf(
             makeUnaddressedHumanMember('hw_8', 'Ann Lee'),
         );
@@ -427,40 +432,53 @@ Deno.test(
     },
 );
 
-// The address is frozen at the PII PUT: both modes show it
-// as escaped text, and no control carries it.
+// The reading mode shows the address as escaped text, and
+// the Edit form's Email input holds it escaped in `value`.
 const MARKUP_ADDRESS = '<b>"sarah"</b>&\'@example.com';
 const ESCAPED_ADDRESS =
     '&lt;b&gt;&quot;sarah&quot;&lt;/b&gt;&amp;&#39;@example.com';
 
-for (const [mode, render] of [
-    ['reading', (member: HumanMember, container: HTMLElement) =>
-        new HumanMemberDetailPresenter(member, REMOVABLE)
-            .renderShell(container)],
-    ['editing', (member: HumanMember, container: HTMLElement) =>
+Deno.test(
+    'the edit form\'s Email is an input holding the member\'s'
+    + ' address',
+    () => {
+        const rec = makeRecordingContainer();
+        const member = makeHumanMemberAt(MARKUP_ADDRESS, ENGINEER);
         new HumanMemberDetailEditPresenter(
             member, humanMemberDraftFromMember(member),
-        ).renderShell(container)],
-] as const) {
-    Deno.test(
-        'the member address renders as escaped text when '
-        + mode,
-        () => {
-            const rec = makeRecordingContainer();
-            render(
-                makeHumanMemberAt(MARKUP_ADDRESS, ENGINEER),
-                rec.container,
-            );
-            const out = rec.allHtml();
-            assertStrictEquals(out.includes(ESCAPED_ADDRESS), true);
-            assertStrictEquals(out.includes(MARKUP_ADDRESS), false);
-            assertStrictEquals(
-                out.includes('data-member-field="email"'), false,
-            );
-            assertStrictEquals(out.includes('type="email"'), false);
-        },
-    );
-}
+        ).renderShell(rec.container);
+        const out = rec.allHtml();
+        assertMatch(
+            out,
+            new RegExp(
+                '<input class="input"\\s+id="member-email"'
+                + '\\s+type="email"'
+                + '\\s+data-member-field="email"'
+                + '\\s+value="'
+                + ESCAPED_ADDRESS.replaceAll('.', '\\.') + '" />',
+            ),
+        );
+        assertStrictEquals(out.includes(MARKUP_ADDRESS), false);
+        assertNotMatch(out, /Email<\/p>/);
+    },
+);
+
+Deno.test(
+    'the member address renders as escaped text when reading',
+    () => {
+        const rec = makeRecordingContainer();
+        new HumanMemberDetailPresenter(
+            makeHumanMemberAt(MARKUP_ADDRESS, ENGINEER), REMOVABLE,
+        ).renderShell(rec.container);
+        const out = rec.allHtml();
+        assertStrictEquals(out.includes(ESCAPED_ADDRESS), true);
+        assertStrictEquals(out.includes(MARKUP_ADDRESS), false);
+        assertStrictEquals(
+            out.includes('data-member-field="email"'), false,
+        );
+        assertStrictEquals(out.includes('type="email"'), false);
+    },
+);
 
 Deno.test(
     'a removable seat renders Remove and its confirm dialog',
@@ -502,16 +520,41 @@ Deno.test(
     },
 );
 
-Deno.test('the viewer\'s own seat says so in the dialog', () => {
-    const rec = makeRecordingContainer();
-    new HumanMemberDetailPresenter(
-        makeHumanMember(),
-        {
-            removable: true, isSelf: true,
+Deno.test('Remove speaks to the viewer on their own seat', () => {
+    const viewOf = (isSelf: boolean): string => {
+        const rec = makeRecordingContainer();
+        new HumanMemberDetailPresenter(makeHumanMember(), {
+            removable: true, isSelf,
             viewerIsOrganizationAdmin: true,
-        },
-    ).renderShell(rec.container);
-    assertMatch(rec.allHtml(), /You lose access/);
+        }).renderShell(rec.container);
+        return rec.allHtml();
+    };
+    const titled = (words: string): RegExp => new RegExp(
+        'id="confirm-remove-title"\\s+class="dialog-title">\\s*'
+        + words + '\\s*</h3>',
+    );
+    const own = viewOf(true);
+    assertMatch(own, titled('Remove yourself\\?'));
+    assertStrictEquals(
+        own.includes(
+            'You lose access to this organization at your next token'
+            + ' refresh.',
+        ),
+        true,
+    );
+    assertStrictEquals(own.includes('Remove this member?'), false);
+    assertStrictEquals(own.includes('Their access'), false);
+    const theirs = viewOf(false);
+    assertMatch(theirs, titled('Remove this member\\?'));
+    assertStrictEquals(
+        theirs.includes(
+            'Their access to this organization ends at their next token'
+            + ' refresh.',
+        ),
+        true,
+    );
+    assertStrictEquals(theirs.includes('Remove yourself?'), false);
+    assertStrictEquals(theirs.includes('You lose access'), false);
 });
 
 Deno.test('the last admin seat offers no Remove', () => {
@@ -524,10 +567,135 @@ Deno.test('the last admin seat offers no Remove', () => {
         },
     ).renderShell(rec.container);
     const out = rec.allHtml();
-    assertStrictEquals(out.includes('confirm-remove'), false);
-    assertStrictEquals(out.includes('member-remove-btn'), false);
+    for (const control of [
+        'id="member-remove-btn"',
+        'data-dialog-open="confirm-remove"',
+        'id="confirm-remove-dialog"',
+        'data-member-action="confirm-remove"',
+    ]) {
+        assertStrictEquals(out.includes(control), false);
+    }
+    // The last organization admin may remove their seat's
+    // details, not the seat.
+    assertStrictEquals(
+        out.includes('id="member-remove-details-btn"'), true,
+    );
     assertMatch(out, /data-member-action="edit"/);
 });
+
+Deno.test(
+    'an organization admin is offered Remove details on a member'
+    + ' whose member PII stands, and no one else is',
+    () => {
+        const humanOut = (
+            member: HumanMember, removal: SeatRemoval,
+        ): string => {
+            const rec = makeRecordingContainer();
+            new HumanMemberDetailPresenter(member, removal)
+                .renderShell(rec.container);
+            return rec.allHtml();
+        };
+        const offered = humanOut(makeHumanMember(), REMOVABLE);
+        assertMatch(offered, /id="member-remove-details-btn"/);
+        assertMatch(
+            offered, /data-dialog-open="confirm-remove-details"/,
+        );
+        assertMatch(offered, /id="confirm-remove-details-dialog"/);
+        assertMatch(
+            offered,
+            /data-dialog-cancel="confirm-remove-details"/,
+        );
+        assertMatch(
+            offered,
+            /class="dialog-title">\s*Remove this member's details\?/,
+        );
+        assertStrictEquals(
+            offered.includes(
+                'Their name, email, phone, and bio are removed'
+                + ' from this organization. Their membership and'
+                + ' their own account stay.',
+            ),
+            true,
+        );
+        assertMatch(
+            offered,
+            new RegExp(
+                'data-member-action="confirm-remove-details">'
+                + '\\s*Remove details\\s*<',
+            ),
+        );
+        const notOffered = [
+            humanOut(makeHumanMember(), PLAIN_CO_MEMBER),
+            humanOut(makeHumanMember(), {
+                removable: true, isSelf: true,
+                viewerIsOrganizationAdmin: false,
+            }),
+            humanOut(makeHumanMemberWithoutPii('hw_9'), REMOVABLE),
+            ...[
+                new AIMemberDetailPresenter(makeAIMember(), REMOVABLE),
+                new ServiceMemberDetailPresenter(
+                    makeServiceMember('svc_1', 'CI bot'), REMOVABLE,
+                ),
+            ].map(presenter => {
+                const rec = makeRecordingContainer();
+                presenter.renderShell(rec.container);
+                return rec.allHtml();
+            }),
+        ];
+        for (const out of notOffered) {
+            assertStrictEquals(
+                out.includes('confirm-remove-details'), false,
+            );
+            assertStrictEquals(
+                out.includes('member-remove-details-btn'), false,
+            );
+        }
+    },
+);
+
+Deno.test(
+    'Remove details speaks to an organization admin on their own'
+    + ' seat',
+    () => {
+        const viewOf = (isSelf: boolean): string => {
+            const rec = makeRecordingContainer();
+            new HumanMemberDetailPresenter(makeHumanMember(), {
+                removable: true, isSelf,
+                viewerIsOrganizationAdmin: true,
+            }).renderShell(rec.container);
+            return rec.allHtml();
+        };
+        const own = viewOf(true);
+        assertMatch(own, /class="dialog-title">\s*Remove your details\?/);
+        assertStrictEquals(
+            own.includes(
+                'Your name, email, phone, and bio are removed from'
+                + ' this organization. Your membership and your own'
+                + ' account stay.',
+            ),
+            true,
+        );
+        assertStrictEquals(
+            own.includes('Remove this member\'s details?'), false,
+        );
+        assertStrictEquals(own.includes('Their name'), false);
+        const theirs = viewOf(false);
+        assertMatch(
+            theirs,
+            /class="dialog-title">\s*Remove this member's details\?/,
+        );
+        assertStrictEquals(
+            theirs.includes(
+                'Their name, email, phone, and bio are removed from'
+                + ' this organization. Their membership and their own'
+                + ' account stay.',
+            ),
+            true,
+        );
+        assertStrictEquals(theirs.includes('Remove your details?'), false);
+        assertStrictEquals(theirs.includes('Your name'), false);
+    },
+);
 
 Deno.test(
     'a plain member\'s panel offers no Edit and no Remove;'
@@ -579,8 +747,7 @@ Deno.test(
 );
 
 Deno.test(
-    'a plain member\'s panel draws no Phone and no Bio for a'
-    + ' co-member',
+    'every reader\'s panel draws a member\'s Phone and Bio',
     () => {
         const readModeOf = (removal: SeatRemoval): string => {
             const rec = makeRecordingContainer();
@@ -589,12 +756,8 @@ Deno.test(
             ).renderShell(rec.container);
             return rec.allHtml();
         };
-        const coMember = readModeOf(PLAIN_CO_MEMBER);
-        assertNotMatch(coMember, /Phone<\/p>/);
-        assertNotMatch(coMember, />Bio<\/p>/);
-        assertNotMatch(coMember, /555-0100/);
-        assertMatch(coMember, /sarah@example\.com/);
         for (const reader of [
+            PLAIN_CO_MEMBER,
             {
                 removable: true, isSelf: true,
                 viewerIsOrganizationAdmin: false,
@@ -608,6 +771,8 @@ Deno.test(
             assertMatch(out, /Phone<\/p>/);
             assertMatch(out, /555-0100/);
             assertMatch(out, />Bio<\/p>/);
+            assertMatch(out, /Builds things\./);
+            assertMatch(out, /sarah@example\.com/);
         }
     },
 );
@@ -659,7 +824,12 @@ Deno.test(
         new HumanMemberDetailEditPresenter(
             member, humanMemberDraftFromMember(member),
         ).renderShell(edit.container);
-        for (const out of [read.allHtml(), edit.allHtml()]) {
+        // A dialog's title is no card's heading; the edit view
+        // draws none.
+        const readPanel = read.allHtml().replace(
+            /<dialog[\s\S]*?<\/dialog>/g, '',
+        );
+        for (const out of [readPanel, edit.allHtml()]) {
             const headings = [
                 ...out.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g),
             ].map(match =>

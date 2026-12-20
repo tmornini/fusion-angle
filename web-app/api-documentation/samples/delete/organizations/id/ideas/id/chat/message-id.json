@@ -13,7 +13,7 @@
     },
     {
       "name": ":message-id",
-      "value": "Rm9-Ii3JTR05WG8prThrjw",
+      "value": "DmWvDalk1MCpM23EBXYcIQ",
       "source": "put/organizations/id/ideas/id/chat/message-id"
     }
   ],
@@ -22,7 +22,7 @@
       "caller": "member",
       "request": {
         "method": "DELETE",
-        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/Rm9-Ii3JTR05WG8prThrjw",
+        "target": "/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/DmWvDalk1MCpM23EBXYcIQ",
         "headers": [
           [
             "authorization",
@@ -30,7 +30,7 @@
           ],
           [
             "if-match",
-            "\"w5I41xOecmkriqxsPw_bQA\""
+            "\"dh8W0UoX4k0vSWHuLZvdLw\""
           ],
           [
             "operation-id",
@@ -54,7 +54,7 @@
           ],
           [
             "etag",
-            "\"StWsY8jQuNkYkpe3sq5C_w\""
+            "\"NLE8oBltX_WHbXQHRdRd0g\""
           ],
           [
             "last-modified",
@@ -66,7 +66,7 @@
           ],
           [
             "request-id",
-            "J3PxDM3PJXBDb13yuTMRqQ"
+            "8U3Ul0Q6JtMTvriZ7rwpQQ"
           ],
           [
             "requester-identity-id",
@@ -74,14 +74,14 @@
           ],
           [
             "response-at",
-            "2020-01-01T00:00:01.738000Z"
+            "2020-01-01T00:00:01.756000Z"
           ]
         ],
         "body": {
           "kind": "empty"
         }
       },
-      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/Rm9-Ii3JTR05WG8prThrjw\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
+      "curl": "curl -i -X DELETE \"$ORIGIN/api/organizations/AjdvjuECVZEgZoFajaIEkg/ideas/MmMKBsQBLxNfbMAOlAaKkQ/chat/DmWvDalk1MCpM23EBXYcIQ\" \\\n  -H \"authorization: Bearer $TOKEN\" \\\n  -H \"if-match: $ETAG\" \\\n  -H \"operation-id: $OPERATION_ID\""
     }
   ]
 }
