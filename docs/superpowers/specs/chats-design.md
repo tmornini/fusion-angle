@@ -1356,8 +1356,8 @@ Three smaller forks:
 - **The sender's `sent_at`, not a first-sent time the
   server joins.** A `joined` reader exists
   (`Reader`, `api/served-response.ts:58-67`;
-  `identityKindJoin`, `api/invitations-domain.ts:623`;
-  `identityPiiJoin`, `api/routes.ts:3955`) and could
+  `identityKindJoin`, `api/invitations-domain.ts:637`)
+  and could
   serve the first version's `response_at` beside each
   head. Decision 4 rejects it: the server adds and
   derives no time.
