@@ -5746,7 +5746,9 @@ and Remove PII are the caller's own. Task 53 removes the presence join
 from the two identity reads. Task 54 closes the door: the `admin`
 branch and `authorizeIdentityPii` go, the identity PII route joins the
 identity fence's self-only routes, and `MEMBER_DETAIL_WRITES`, whose
-one write that closing makes unreachable, goes with it. Tasks 55–60
+one write that closing makes unreachable, goes with it; a plain
+member's own POST and QUERY there, 405 today, become the role
+policy's 403. Tasks 55–60
 make the documents true.
 
 **Spec:** `docs/superpowers/specs/member-pii-design.md`, sections
@@ -5763,15 +5765,24 @@ Stage 1's Global Constraints bind every task here, unchanged.
 - **Cites** are this plan's commit's, `35047b20e`, read there once. A
   site is named by its words; a line number only helps find it.
 - **The one refusal.** From Task 54, on `identities/:id/pii`, a seated
-  caller who is not the path's identity is answered, on every verb,
-  403 `{ "error": "forbidden: <METHOD> <path> answers its own identity
-  alone" }`, the person's door's body, before the seat read, the body's
-  parse, the conditional, the head, and the DELETE table. A seatless
-  caller's GET of another identity is that same answer; its PUT and
-  DELETE stay the organization fence's `forbidden: identity has no
-  organization`, for its own id and another's alike (Decisions). No
-  answer differs by whether the target exists, holds live identity
-  PII, or holds a tombstone.
+  caller who is not the path's identity is answered on GET, PUT, and
+  DELETE 403 `{ "error": "forbidden: <METHOD> <path> answers its own
+  identity alone" }`, the person's door's body, before the seat read,
+  the body's parse, the conditional, the head, and the DELETE table.
+  The gate's order gives POST and QUERY other answers: the role
+  policy (`authorizeRequest`, `api/request-auth.ts`) runs before the
+  identity fence (`api/api.ts`), and the new `MEMBER_VERBS` row names
+  GET, PUT, and DELETE alone. So a POST or QUERY on the route by a
+  seated caller without the `admin` role, the person included, is 403
+  `forbidden: <METHOD> <path> requires a role this principal lacks`;
+  an organization admin's of another identity is the one refusal, and
+  of their own the 405 `Method <METHOD> not allowed on <path>` it is
+  today. A seatless caller's GET of another identity is the one
+  refusal; its PUT, DELETE, POST, and QUERY stay the organization
+  fence's `forbidden: identity has no organization`, for its own id
+  and another's alike (Decisions). Every one of these answers depends
+  on the caller and the verb alone: none differs by whether the
+  target exists, holds live identity PII, or holds a tombstone.
 - **Nothing lands or rings on a refusal.** A pin of a refusal asserts
   `ownerPairsOf` unchanged and no bell, and, in the same world, that
   the person's own request lands and rings (implementer rule: a test
@@ -5807,8 +5818,10 @@ Most likely to bite first. Each line names the test its task adds.
 1. An organization admin reads, rewrites, or erases the identity PII
    of a member seated in their organization alone: each of GET, PUT,
    and DELETE is the one 403, `ownerPairsOf` is unchanged, and no bell
-   rings. Task 54, `tests/api-identity-pii-gate.test.ts` 'every caller
-   but the person is answered one 403, and nothing lands or rings'.
+   rings; their POST and QUERY are the one 403 too, every other
+   stranger's the role policy's. Task 54,
+   `tests/api-identity-pii-gate.test.ts` 'every caller but the person
+   is answered one 403, and nothing lands or rings'.
 2. The answer is an oracle: a live, a removed, and a never-written
    identity PII answer an organization admin, a plain member, and a
    seatless caller differently. Task 54,
@@ -5817,9 +5830,11 @@ Most likely to bite first. Each line names the test its task adds.
    of them is read'.
 3. The person loses their own door: a plain member's own GET, PUT, or
    DELETE is refused once `authorizeIdentityPii` is gone, since the
-   role policy then judges the route. Task 54,
+   role policy then judges the route; or their own POST and QUERY,
+   which no handler serves, change unnamed. Task 54,
    `tests/api-identity-pii-gate.test.ts` 'the person is served in
-   every state'.
+   every state' and 'a person's own POST and QUERY are the role
+   policy's 403, an organization admin's own the 405'.
 4. The Identities page still asks for another person's identity PII,
    or names them by it. Task 52,
    `tests/browser/member-pii-readers.test.ts` 'no page asks for
@@ -5842,7 +5857,7 @@ Each choice "Left to the builder" that stage 4 needs, made once.
 | Choice | Decision | Task |
 |---|---|---|
 | The task order | Forced edges: 51 before 52, since the Members detail's Remove details replaces the Identities page's Remove PII for another person, which 52 takes away (spec "Removal, survival, and the erase"); 52 before 53, whose join's one reader is `getIdentity` and `getIdentityRoster`, which 52 moves off `pii`; 52 before 54, since until 52 the page reads every person's identity PII through the `admin` branch, and after 54 the client would show each of them as "Identity without PII" (its 403 is caught as deleted). Chosen: 53 before 54, so that `tests/api-pii-tombstone.test.ts` 'a removed identity PII reads absent on its identity …' has one owner (53 rewrites it whole, its removal by the person's own token, which works before 54 and after); and `MEMBER_DETAIL_WRITES` inside 54, not after it, since 54 makes its one write unreachable (the self-only refusal answers before the guard) and the fence test file's users of the set would otherwise flip in two tasks | all |
-| The gate's form | `authorizeIdentityPii` (`api/request-auth.ts`) and the ternary that calls it (`api/api.ts`, `const authzFailure`) go: `authorizeRequest(fenced)` judges every route. `MEMBER_VERBS` (`api/authorization.ts`) gains `'/identities/:id/pii': ['GET', 'PUT', 'DELETE']`, commented as the person's door's row is ("Self-only is the identity fence's (api/api.ts)"), so a member's own request passes the role policy as `authorizeIdentityPii`'s self branch let it. `PATH_IDENTITY_ONLY_ROUTES` (`api/api.ts`) gains `PII_ROUTE_PATTERN`, exported from `api/message-pair.ts` (a visibility change; its value stands). The reason: one self-only rule for a person's two doors (III), answered before any read (II); a role row and a handler-free fence are how the member PII door already does it | 54 |
+| The gate's form | `authorizeIdentityPii` (`api/request-auth.ts`) and the ternary that calls it (`api/api.ts`, `const authzFailure`) go: `authorizeRequest(fenced)` judges every route. `MEMBER_VERBS` (`api/authorization.ts`) gains `'/identities/:id/pii': ['GET', 'PUT', 'DELETE']`, commented as the person's door's row is ("Self-only is the identity fence's (api/api.ts)"), so a member's own GET, PUT, and DELETE pass the role policy as `authorizeIdentityPii`'s self branch let them. That branch passed every verb, so a member's own POST and QUERY, 405 today, become the role policy's 403 `forbidden: <METHOD> <path> requires a role this principal lacks`, as on the person's door; an organization admin's own stay 405, and of another identity the self-only 403 (Global Constraints, "The one refusal"). `PATH_IDENTITY_ONLY_ROUTES` (`api/api.ts`) gains `PII_ROUTE_PATTERN`, exported from `api/message-pair.ts` (a visibility change; its value stands). The reason: one self-only rule for a person's two doors (III), answered before any read (II); a role row and a handler-free fence are how the member PII door already does it | 54 |
 | A seatless caller's PUT and DELETE (open: see report) | stay the organization fence's `forbidden: identity has no organization`, for the caller's own id and another's alike, so the answer depends on the caller alone and tells nothing of the target. Design 1a keeps a seatless person's own writes closed ("What stays outside, by 1a"), and TODO.md's new entry records it | 54 |
 | `MEMBER_DETAIL_WRITES` | the set, its comment, its import in `web-app/app/api-documentation-answers.ts`, and its conjunct in the fence's shared-member guard go; the guard stays (spec path 2, G2) and its comment loses "but for MEMBER_DETAIL_WRITES" | 54 |
 | The tier table | `TIER_EXCEPTIONS` (`web-app/app/api-documentation-tier.ts`) goes: its one entry named `authorizeIdentityPii`, and the policy row now gives the route its tier, `member` on each verb, so the counts `{ member: 142, admin: 35, none: 5 }` stand | 54 |
@@ -5851,10 +5866,10 @@ Each choice "Left to the builder" that stage 4 needs, made once.
 | The client's identity PII verbs | `getIdentityPii(ctx: RequestContext): Promise<IdentityPii>` reads `identities/${ctx.identity.id}/pii` and maps 404 and 410 to `{ deleted: true }`; a 403 throws. `deleteIdentityPii(ctx: RequestContext, current: IdentityPii): Promise<void>` deletes the caller's own. Neither takes an id: no page asks for another's. Their callers are the accept form's fill (`web-app/invitations/index.ts`) and the Identities page's own card. The design's "Left to the builder" names the rename's own commit; no rename is made | 52 |
 | The Identities list | one read, `getOrganizationSeats(ctx)` (`client/admin.ts`), the accepted roster with `identity_kind` and `pii` joined: a person row is `{ kind: 'person', id, pii: MemberPii }` from the seat, a service row as today. The list keeps the seats' grant order, the Members list's (open: see report) | 52 |
 | The Identities detail | `IdentityDetail` is `{ identity: Identity; memberPii: MemberPii; own: OwnIdentityPii }`, `OwnIdentityPii = { mine: true; pii: IdentityPii } \| { mine: false }`; `getIdentity(ctx, id)` reads `identities/:id`, then for a person the seat's member PII (`getSeatMemberPii`, exported from `client/members.ts`, its `pii`), and for the caller's own id alone `getIdentityPii(ctx)`. A service reads no member PII and holds `{ present: false }` | 52 |
-| What the page draws | a person's list name and panel title are `memberPiiName(pii)` ("Member without PII" where none stands); the list's sub line is the seat's `email`, else `DISPLAY_ABSENT`. The "Personal Information" card and the "Remove PII" button render only where `own.mine`; the card's fields stay as they are, "Identity without PII" naming an erased own card. `removeFailedWords` goes; a failed removal toasts "Failed to remove PII", a success "Personal information removed", as today | 52 |
+| What the page draws | a person's list name and panel title are `memberPiiName(pii)` ("Member without PII" where none stands); the list's sub line is the seat's member PII `email` where it is present and not `''`, else `DISPLAY_ABSENT`, as `memberPiiName` reads an empty name. The "Personal Information" card and the "Remove PII" button render only where `own.mine`; the card's fields stay as they are, "Identity without PII" naming an erased own card. `removeFailedWords` goes; a failed removal toasts "Failed to remove PII", a success "Personal information removed", as today | 52 |
 | Remove details | `deleteMemberPii(ctx: RequestContext, id: Id, latch: Exclude<Latch, 'creates'>): Promise<void>` in `client/members.ts`, a DELETE of `memberPiiItem(ctx, id)` under that latch, then `notifyHumanMemberChanges()`. `buildRemoveDetailsAffordance(offered: boolean): SafeHtml` in `web-app/app/presenters/member-detail-chrome.ts`, which the human presenter alone calls with `removal.viewerIsOrganizationAdmin && member.pii().present`. Words: button "Remove details" (`#member-remove-details-btn`, `data-dialog-open="confirm-remove-details"`); dialog `#confirm-remove-details-dialog`, title "Remove this member's details?", message "Their name, email, phone, and bio are removed from this organization. Their membership and their own account stay."; Cancel; confirm "Remove details" (`data-member-action="confirm-remove-details"`); toasts "Details removed" and, by `reportFault`, "Failed to remove details". The design adds it where the dispatch called it a removal (open: see report) | 51 |
 | Tests whose setup is an organization admin's identity PII write | act as the person with their own token, or land past the doors (`seedIdentityPii`, `landMemberPiiRemoval`); never as another caller | 54 |
-| The fence test's hops | the three `pii` hops (`tests/api-identity-fence.test.ts`, `identityHops`) are `coMember: 403`, `selfOnly: true`, with `coMemberError` the `selfOnly` body for `fx.memberB` | 54 |
+| The fence test's hops | the three `pii` hops (`tests/api-identity-fence.test.ts`, `identityHops`) are `coMember: 403`, `selfOnly: true`, as the member PII hops are, with no `coMemberError`: 'an admin names only co-members on identity routes' already asserts the `selfOnly` body for `fx.memberB` wherever `selfOnly` is true. The `identityHops` comment's "The erasure is last, since it ends the PII the hops before it read" goes, its reason gone | 54 |
 | The walk's erase (open: see report) | G46 becomes Jessica Park's request on her own door, since Tony Stark is the seed's one organization admin and the one reader of Identities who holds a Remove PII, and his erase would end the walk's later sign-ins | 59 |
 | The generated documentation | regenerated in Tasks 53 and 54, whose answers it samples, and not in a task of its own: `tests/api-documentation-catalog.test.ts` and `./bin/test api-docs` are red on any commit whose samples are stale | 53, 54 |
 
@@ -5906,14 +5921,52 @@ door), and an organization admin's DELETE there is already allowed.
     "Member without PII"; her member PII GET on Stark's door is 410;
     her identity PII, read with her own token, is unchanged. Red: no
     button.
-- [ ] **Step 2:** Write `deleteMemberPii`, the affordance, and
-  `performRemoveDetails`: `deleteMemberPii(ctx, id, state.piiLatch)`
-  where the latch is a read (the affordance is drawn only then), then
-  the toast, `rings?.ring()` on a failure after `reportFault(ctx,
-  'Failed to remove details', err)`, as `performRemove` does.
-- [ ] **Step 3: Run** `adapters-members`, `presenter-member-detail`,
-  and browser `member-panel`. Expect green.
-- [ ] **Step 4: Commit**, subject "Offer Remove details on the Members
+  - The flip, `tests/presenter-member-detail.test.ts` 'the last admin
+    seat offers no Remove': its member holds member PII and its viewer
+    is an organization admin, so the new affordance is drawn, and its
+    `out.includes('confirm-remove') === false` would match
+    `confirm-remove-details`. It asserts instead, each by its exact
+    attribute, that the output holds no `id="member-remove-btn"`, no
+    `data-dialog-open="confirm-remove"`, no
+    `id="confirm-remove-dialog"`, and no
+    `data-member-action="confirm-remove"`, and that it holds
+    `id="member-remove-details-btn"`: the last organization admin may
+    remove their seat's details, not the seat. `data-member-action="edit"` stands,
+    and so does the name. No other test matches the new control's
+    words by substring: `git grep` of `tests/` for `confirm-remove`,
+    `member-remove`, `remove-btn`, and `remove-details` finds, besides
+    this one, exact ids and attributes of the seat's Remove
+    (`presenter-member-detail` 'a removable seat renders Remove and
+    its confirm dialog' and 'AI member detail links its identity and
+    offers Remove', browser `member-create`, `member-panel`, and
+    `membership-profile`), plain-member and service panels the
+    affordance is not drawn on
+    (`presenter-member-detail` 'a plain member's panel offers no Edit
+    and no Remove; …', `presenter-service-member-detail`), and the
+    Identities page's own dialog (`identity-detail-remove-wording`),
+    none of which the affordance changes.
+- [ ] **Step 2: Run** `adapters-members`, `presenter-member-detail`,
+  and browser `member-panel`. Expect red, and only so:
+  `adapters-members` fails to load, since `client/members.ts` exports
+  no `deleteMemberPii` (an import of a missing export fails the whole
+  module, so every test in the file is red until Step 3);
+  `presenter-member-detail`'s new pin finds no
+  `#member-remove-details-btn`, and the flipped test is red at that
+  one assertion, every other test green; browser `member-panel`'s new
+  test finds no Remove details to click.
+- [ ] **Step 3:** Write `deleteMemberPii`, the affordance, and
+  `performRemoveDetails`. `performRemoveDetails` returns unless
+  `state` is a human read state (`state.kind === 'reading' &&
+  state.variant === 'human'`); there its `state.piiLatch` is a `Latch`,
+  and `deleteMemberPii` takes `Exclude<Latch, 'creates'>`, so a
+  `'creates'` latch is a fault, `throw new Error('Remove details
+  offered without member PII')`, never a fallback: the affordance is
+  drawn only where member PII stands. It then sends
+  `deleteMemberPii(ctx, id, state.piiLatch)` and toasts "Details
+  removed"; on a failure, `reportFault(ctx, 'Failed to remove
+  details', err)`, then `rings?.ring()`, as `performRemove` does.
+- [ ] **Step 4: Run** the three files of Step 2. Expect green.
+- [ ] **Step 5: Commit**, subject "Offer Remove details on the Members
   detail". Then `./bin/test validate --syntax`.
 
 ---
@@ -6063,8 +6116,10 @@ person holds identity PII (spec path 3).
     Jessica Park's own; her GET is 410; `GET identities/<her>` is `{
     id, kind: 'person' }`, the presence legs gone; the roster's member
     PII legs stand.
-  - `tests/head-reads-collections.test.ts`: its `identityJoinReader`
-    call is `{ sees: 'whole' }`.
+  - `tests/head-reads-collections.test.ts` '/identities/ serves its
+    heads as parts, each joined with its PII presence': its
+    `identityJoinReader` call is `{ sees: 'whole' }`, and the test is
+    renamed '/identities/ serves its heads as parts'.
 - [ ] **Step 3: Run** `api-identities`, `drift-identities`,
   `api-organization-memberships`, `api-pii-tombstone`, and
   `head-reads-collections`. Expect red as named.
@@ -6102,45 +6157,106 @@ paths 1 and 2, the rule after).
 - Produces: `PATH_IDENTITY_ONLY_ROUTES` (exported) holding both of a
   person's doors.
 
-- [ ] **Step 1: The pins**, `tests/api-identity-pii-gate.test.ts`, on
-  `tests/api-member-pii-gate.test.ts`'s world and strangers: Tony,
-  organization admin at Stark and at Wayne; `PERSON`, seated at Stark
-  alone; `SARAH`, seated at Stark and Wayne; a plain member of Stark;
-  a member of a third organization; a service at Stark; and a caller
-  seated nowhere. `refusal(method, path)` is the one body.
+- [ ] **Step 1: The pins**, `tests/api-identity-pii-gate.test.ts`. No
+  test file imports another, so it copies, as they stand in
+  `tests/api-member-pii-gate.test.ts`, the ids `STARK`, `WAYNE`,
+  `THIRD`, `TONY`, `SARAH`, `PERSON`, `WAYNE_MEMBER`, `THIRD_MEMBER`,
+  `OUTSIDER`, and `SERVICE`, `AT`, `MEMBER_BODY`, `send`,
+  `refusal(method, path)` (the one body, `forbidden: <METHOD> <path>
+  answers its own identity alone`), `world()`, and `strangers()`.
+  `strangers()` stands: Sarah, the plain member of Stark alone; the
+  plain member of Wayne; Tony at Stark and Tony at Wayne, the
+  organization admin of both; the member of a third organization; the
+  seatless caller (`reachableToken(OUTSIDER, [])`); and the service at
+  Stark. Its
+  `world()` gains, after `seedPersonIdentity(db, PERSON, …)`, which
+  lands `PERSON`'s live identity PII (`name: 'Ada King'`, `email:
+  MEMBER_BODY.email`), `landMembership(db, STARK, PERSON, 'accepted',
+  'member', AT)`; and `SHARED`, a new `generateIdentifier()`, seated
+  at Stark and at Wayne by two such `landMembership`s, its live
+  identity PII landed by `seedPersonIdentity(db, SHARED, { name:
+  'Grace Hopper', email: 'grace@example.com', phone: '', bio: '' })`.
+  `seedSeat` lands no identity PII, so Sarah's slot is never written.
+  `IDENTITY_BODY(email)` is `{ name: 'Ada Byron', email, phone: '',
+  bio: '' }`: a PUT may keep only the slot's address (`putIdentityPii`,
+  `ADDRESS_FROZEN`), and an empty slot admits only `''`. The targets
+  are `PERSON`, seated at Stark alone, and `SHARED`, seated at both;
+  `piiPathOf(id)` is `'/identities/' + id + '/pii'`. A POST carries
+  the JSON body `{}` and a QUERY `{ q: 'x' }`, so that the 405 below
+  is the handler table's and not the QUERY's 400. Bells are the
+  `executeLedger` calls `world()`'s `calls()` logs after a mark.
   - 'every caller but the person is answered one 403, and nothing
-    lands or rings' (Review Focus 1): for `PERSON` and for `SARAH`,
-    each seated stranger's GET, PUT (with `If-None-Match: *`, and with
-    `If-Match` of the person's head), DELETE, POST, and QUERY is 403
-    `refusal(...)`, whole by `wholeAnswerOf`; the seatless caller's
-    GET the same. After all of them `ownerPairsOf` is unchanged and
-    the recorded bells are none; then the person's own PUT lands one
-    pair and rings its event. Red on the tree: Tony's GET is 200, his
-    PUT 200, his DELETE 204 (the `admin` branch).
+    lands or rings' (Review Focus 1): for each target, every
+    stranger's GET, PUT (body `IDENTITY_BODY` of the target's address,
+    once with `If-None-Match: *` and once with `If-Match` of the
+    target's head), and DELETE is 403 `refusal(...)`, the seatless
+    caller's PUT and DELETE excepted (pinned below); Tony's POST
+    and QUERY, at Stark and at Wayne, are `refusal(...)` too. Every
+    other stranger's POST and QUERY, Sarah's, the two plain members',
+    and the service's, is 403 `forbidden: <METHOD> <path> requires a
+    role this principal lacks`; the seatless caller's are pinned
+    below. Each is whole by `wholeAnswerOf`: for each target and
+    request, the strangers answered the one refusal give one whole
+    answer, and those answered the role policy's give another; each
+    is equal for `PERSON` and for `SHARED` with the id replaced by a
+    stand-in. After all of them `ownerPairsOf` is unchanged and no
+    `executeLedger` call is logged; then `PERSON`'s own PUT
+    (`organizationToken(PERSON, STARK)`,
+    `IDENTITY_BODY(MEMBER_BODY.email)`, `If-Match` of her head) is
+    200, `ownerPairsOf` holds one pair more, and one `executeLedger`
+    call is logged. Red on the tree: Tony at Stark's GET is 200, his
+    PUT 412 under `If-None-Match: *` and 200 under `If-Match`, his
+    DELETE 204, and his POST and QUERY 405 (the `admin` branch);
+    Tony at Wayne's of `PERSON` are the identity fence's `outside`;
+    Sarah's and the service's POST and QUERY are
+    `authorizeIdentityPii`'s "writing another identity's pii requires
+    an admin role".
   - 'a live, a removed, and a never-written identity PII are answered
-    the same 403, and nothing of them is read' (Review Focus 2): for
-    Tony, a plain member, and the seatless caller, the GET of each of
-    three people, live, removed by their own DELETE, and never
-    written, gives one whole answer with the id named by a stand-in;
-    `callLogBackend`'s calls hold no read under any of their
-    `identityPrefixFor`. Red: Tony's three are 200, 410, and 404.
+    the same 403, and nothing of them is read' (Review Focus 2): in
+    one `world()`, three targets: `PERSON`, live; `SHARED`, removed
+    by its own DELETE (`organizationToken(SHARED, STARK)`, 204); and
+    `NEVER`, a new `generateIdentifier()` seated at Stark by
+    `seedSeat(db, STARK, NEVER, 'member')` with no identity PII. For
+    Tony at Stark, the plain member of Wayne, and the seatless caller,
+    the GET of each target gives one whole answer per caller with the
+    id named by a stand-in, and no call logged after the request's
+    mark names the target's id (as `tests/api-member-pii-gate.test.ts`
+    checks). Red: Tony's three are 200, 410, and 404.
   - 'the refusal comes before the body and the precondition': Tony's
-    PUT with a malformed body, with a stale `If-Match`, and with no
-    precondition, and his DELETE with a stale `If-Match`, are each the
-    one 403. Red: 400, 412, and the PUT's create.
-  - 'the person is served in every state' (Review Focus 3): the plain
-    member's own GET is 404 never written; PUT `If-None-Match: *` 201;
-    GET 200; PUT `If-Match` 200; DELETE 204; GET 410; DELETE 204
-    (`alreadyRemovedAnswer`); and seatless, their GET is 200 live and
-    410 removed. Green on the tree; seen red under a scratch edit that
-    drops the new `MEMBER_VERBS` row after Step 4 (the member's own
-    GET is the role policy's 403).
+    PUT of `PERSON` with a malformed body (`{ name: 5 }`), and with
+    `IDENTITY_BODY(MEMBER_BODY.email)` under a stale `If-Match` and
+    under no precondition, and his DELETE with a stale `If-Match`, are
+    each the one 403. Red: 400, 412, 200 (the route's precondition is
+    optional, so a PUT with none replaces the live head), and 412.
+  - 'the person is served in every state' (Review Focus 3): Sarah's
+    own GET is 404, never written; PUT `If-None-Match: *` with
+    `IDENTITY_BODY('')` 201; GET 200; PUT `If-Match` of that head 200;
+    DELETE 204; GET 410; DELETE 204 (`alreadyRemovedAnswer`). The
+    seatless caller's own GET is 200 once `seedPersonIdentity(db,
+    OUTSIDER, IDENTITY_BODY('outsider@example.com'))` lands it, and
+    410 after its own DELETE under `organizationToken(OUTSIDER,
+    STARK)`, whose claims the organization fence reads, as
+    `tests/api-pii-tombstone.test.ts` removes a seatless person's.
+    Green on the tree; seen red under a scratch edit that drops the
+    new `MEMBER_VERBS` row after Step 4 (Sarah's own GET is the role
+    policy's 403).
+  - 'a person's own POST and QUERY are the role policy's 403, an
+    organization admin's own the 405': Sarah's own POST and QUERY are
+    403 `forbidden: <METHOD> /identities/<SARAH>/pii requires a role
+    this principal lacks`; Tony's own (`organizationToken(TONY,
+    STARK)`) are 405 `Method <METHOD> not allowed on
+    /identities/<TONY>/pii`; the seatless caller's own are `forbidden:
+    identity has no organization`; each whole, nothing landed. Red on
+    the tree: Sarah's own POST and QUERY are 405, which
+    `authorizeIdentityPii`'s self branch let through to the handler
+    table.
   - 'a seatless caller's writes are the organization fence's, for its
-    own id and another's alike': PUT and DELETE of its own and of
-    `PERSON`'s are each `forbidden: identity has no organization`,
-    whole, nothing landed. Green on the tree; seen red under a scratch
-    edit that exempts PUT of `identities/:id/pii` from the organization
-    fence (the own PUT lands).
+    own id and another's alike': its PUT and DELETE of its own and of
+    `PERSON`'s, and its POST and QUERY of `PERSON`'s, are each
+    `forbidden: identity has no organization`, whole, nothing landed.
+    Green on the tree; seen red under a scratch edit that exempts PUT
+    of `identities/:id/pii` from the organization fence (the own PUT
+    lands).
   - `tests/api-documentation-answers.test.ts` "the person's door's 403
     names the person alone": its loop covers `identities/:id/pii` too.
     Red: the member-tier words.
@@ -6174,10 +6290,59 @@ paths 1 and 2, the rule after).
     `refusal`); `drift-identities` 'identity-pii derive lists every
     slot; the route serves a co-member and refuses an outsider'
     (becomes '… the route serves its person and refuses everyone
-    else': the co-member read is the person's own token), the four 'a
-    <state> membership in the caller organization is not a co-member',
-    and 'a membership with no seat counts as foreign' (its
-    home-organization read is the person's own).
+    else': the co-member read is the person's own token).
+  - Moved to `GET identities/<id>`, not flipped: `drift-identities`'s
+    four 'a <state> membership in the caller organization is not a
+    co-member' and 'a membership with no seat counts as foreign'. The
+    self-only refusal answers before `membershipOf`, so on the
+    identity PII route each would pass whatever the seat says; on `GET
+    identities/<id>` the identity fence decides by co-membership for
+    their caller, Tony (`FENCE_SUBJECT`), an organization admin whom
+    the role policy passes there. Each of the four: Tony at Stark
+    (`organizationToken(FENCE_SUBJECT, STARK_ORGANIZATION)`) GETs
+    `/identities/<identityId>`, the person whose Stark seat is
+    `<state>` and whose seat at `ORGANIZATION_TWO` is accepted: 403 `{
+    error: outside('GET', '/identities/' + identityId) }`, whole. The
+    helper's `membershipOf` asserts stand; it is renamed
+    `callerAfterNonAccepted`. 'a membership with no seat counts as
+    foreign': Tony at Stark's GET of that path is the same 403, and
+    Tony at `ORGANIZATION_TWO`'s (`home`) is 200 `{ id: identityId,
+    kind: 'person' }`, Task 53's body. In both, the `seedIdentityPii`
+    setup goes, since no read names it, and `seedBarePerson` stays.
+    Their names stand. They are green on the tree and after Step 4,
+    since the move keeps what decides them; each is red if the fence
+    counts a non-accepted seat, or a membership with no seat, as a
+    co-member (seen so in a scratch run whose fence skipped `seated
+    === null`).
+  - Where a flipped test's point was the seat or the tenancy, it
+    stands where the fence still reads the seat:
+    `api-identity-fence` 'an organization admin cannot seat a person
+    to reach her PII' keeps its seat leg (404, nothing written), and
+    'an invitation revoked cannot be seated to reach PII' its `GET
+    …/credentials/` leg, `outside`; `api-organization-isolation`
+    'flat identity-pii is 404; nested foreign GET 403s' and
+    'identity-pii refuses an orphan with no membership', and
+    `api-pii-tombstone` 'a membership-less identity PII put is
+    forbidden', in that file's 'nested identities/:id/credentials hide
+    secret, members' and 'nested credentials refuse an orphan with no
+    membership'; `adapters-identity-roster`'s two in that file's 'an
+    admin cannot read a membership-less provider log';
+    `api-identities-create`'s two in their own `GET identities/<id>`
+    legs, which stay `outside`; `api-identity-spine-verb-gaps` 'POST
+    identities/:id/pii on an outsider is forbidden', an organization
+    admin's POST, which the role policy passes, in 'POST
+    identities/:id on an outsider is forbidden' beside it;
+    `drift-identities`'s co-member read in `api-identity-fence` 'an
+    admin names only co-members on identity routes', whose `GET
+    identity` hop is 200 for a co-member and `outside` for a
+    foreigner; and `api-invitation-address` 'an organization admin
+    writes no identity PII for an invitee', whose comment's "A pending
+    seat is no seat at the identity fence, so the organization admin
+    who invited them names an identity outside the organization"
+    becomes "The route answers its own identity alone, so the
+    organization admin who invited them is refused", in the moved 'a
+    pending membership in the caller organization is not a co-member'
+    and `api-identity-fence` 'a pending invitation is no seat'.
   - An organization admin's read or write, now 403:
     `api-identities` 'admin GET reads another identity nested pii' and
     'an admin writes another identity pii' (each renamed 'an
@@ -6244,7 +6409,8 @@ paths 1 and 2, the rule after).
   - `api-documentation-catalog` 'each room's answers are answersFor's
     …': regeneration (Step 4).
 - [ ] **Step 3: Run** the new file and every file of Step 2. Expect the
-  pins and flips red as named.
+  pins and flips red as named, and the moved `drift-identities` tests
+  green.
 - [ ] **Step 4:** Make the gate's change (Decisions), delete the set,
   correct the comments, and change the two documentation modules. Run
   `./bin/generate-api-documentation`, then `--check`.
@@ -6278,7 +6444,13 @@ fence in `api/api.ts` first; each step states what they do.
   the route is in `MEMBER_DETAIL_WRITES` … frozen for every caller"
   goes, so a write of an identity seated elsewhere is 403 on every
   route; the identity reads serve each identity as stored, `{ id, kind
-  }`, the `'held'`/`'absent'` sentence gone.
+  }`, the `'held'`/`'absent'` sentence gone. The self-only 403 answers
+  GET, PUT, and DELETE of another identity; the role policy runs
+  first, so a POST or QUERY on `identities/:id/pii` by a caller
+  without the `admin` role, the person included, is its 403
+  `forbidden: <METHOD> <path> requires a role this principal lacks`,
+  an organization admin's of another identity the self-only 403, and
+  of their own the 405, as on the person's door to their member PII.
 - [ ] **Step 2:** The Member PII composition's fence-exempt paragraph
   (`GET identities/:id/pii` is fence-exempt): another identity's is
   the identity fence's self-only 403. Any line that says an
@@ -6390,34 +6562,45 @@ Weight: mechanical. Read `web-app/identities/identity-panel.ts` and
   Pins: Task 52's presenter pin, the renamed 'the caller's own person
   offers Remove PII, never erase'.
 - [ ] **Step 2:** G46 (`:7664-7700` and its pins): Jessica Park erases
-  her own identity PII by a request on her own door (`DELETE
-  /api/identities/<her>/pii` with her token; no page offers it to a
-  plain member, since Identities is an organization admin's). PASS:
-  the DELETE is 204; her sign-in is sign-in's 401; Members and
-  Identities at Stark name her "Jessica Park", by her seat's member
-  PII; no page's request answers 410. Pins: `api-pii-tombstone` 'a
-  removed identity PII leaves its identity, and the roster still names
-  its person'; `removed-pii`'s two browser tests; the stage's other
-  pins as they stand. The `getIdentityPii` mapping names 404 and 410,
-  and the caller's own.
-- [ ] **Step 3:** G54 (`:7527-7532`): "Identities shows the old one"
+  her own identity PII by a request on her own door; no page offers
+  it to a plain member, since Identities is an organization admin's.
+  In C2b's shell, sign in as Jessica Park by C2b's lines, `USERNAME`
+  and `PASSWORD` her line among the seeded sign-ins the deploy
+  printed (`seed-data+jessica.park@fusionangle.com`), which set
+  `$TOKEN`; then send `DELETE
+  /api/identities/zyGBRshxOnKHUfcyFRqowg/pii` with `Authorization:
+  Bearer $TOKEN` and a fresh `Operation-ID` from C2b's
+  `OPERATION_ID` line (the route's precondition is optional). Then
+  sign in as Tony Stark in the browser for the reads. PASS: the
+  DELETE is 204; a second sign-in as Jessica, by the same lines, is
+  sign-in's 401; Members and Identities at Stark name her "Jessica
+  Park", by her seat's member PII; no page's request answers 410.
+  Pins: `api-pii-tombstone` 'a removed identity PII leaves its
+  identity, and the roster still names its person'; `removed-pii`'s
+  two browser tests; the stage's other pins as they stand. The
+  `getIdentityPii` mapping names 404 and 410, and the caller's own.
+- [ ] **Step 3:** G19 (`:7355-7362`): `/identities/:id/pii` leaves
+  the list of routes `MEMBER_VERBS` gives a member no row for, since
+  Task 54's member row reaches the member's own alone; the rest of
+  the list stands.
+- [ ] **Step 4:** G54 (`:7527-7532`): "Identities shows the old one"
   becomes: Identities shows the new one too, from the same member PII;
   her identity PII keeps the old one, which she alone reads.
-- [ ] **Step 4:** A new case after G55, G56: as Tony, open Lisa Wang on
+- [ ] **Step 5:** A new case after G55, G56: as Tony, open Lisa Wang on
   Members and click "Remove details"; confirm. PASS: "Details
   removed"; her row and panel read "Member without PII"; a plain
   member's panel offers no Remove details. Pins: Task 51's presenter
   and browser pins.
-- [ ] **Step 5:** The roster case (`:6642`): "Identity without PII" is
+- [ ] **Step 6:** The roster case (`:6642`): "Identity without PII" is
   "Member without PII".
-- [ ] **Step 6: The grep.**
+- [ ] **Step 7: The grep.**
 
   ```bash
   grep -nE "Identities alone asks|Identities shows the old|404, 410, and 403|no \"Identity without PII\" row" TEST-PLAN.md
   ```
 
   answers 0.
-- [ ] **Step 7: Commit**, subject "Walk identity PII's own door in
+- [ ] **Step 8: Commit**, subject "Walk identity PII's own door in
   TEST-PLAN.md". Then `./bin/test validate --syntax`.
 
 ---
@@ -6441,14 +6624,20 @@ Weight: mechanical. Ranks stand unless a step says otherwise.
 - [ ] **Step 5: Correct** "Who may act for a shared member is the
   operator's to open" (`:2618-2642`): an organization admin of either
   organization makes no write under their `identities/:id`; the PII
-  sentence and (c) go; (a) and (b) stand, each answered no today; the
-  oracle names `tests/api-identity-fence.test.ts` alone.
+  sentence and (c) go; "Three questions stay the operator's, each
+  answered no today and each a yes in one line of that set" becomes
+  "Two questions stay the operator's, (a) and (b), each answered no
+  today, a yes to either an exception in the identity fence's
+  shared-member guard (`api/api.ts`)"; the oracle names
+  `tests/api-identity-fence.test.ts` alone.
 - [ ] **Step 6: Correct** "A spent refresh token an organization admin
   revived earlier still refreshes, if someone kept it" (`:714-726`) and
   "A provider link written while its person was one organization's
   alone stays" (`:2600-2616`): `(MEMBER_DETAIL_WRITES, api/api.ts)` is
   `(api/api.ts)`.
-- [ ] **Step 7: Add** to `## Eventually`, by the key, the design's
+- [ ] **Step 7: Add** to `## Eventually`, after "The sign-up door's
+  mail work shares the event loop" (its `Rank:` at `:1827`), the last
+  `2 · II · C2`, and before the first `2 · III · C1`, the design's
   entry "`identities/:id` answers its identity alone" as the spec words
   it ("Identity PII closed", "What stays outside, by 1a"), with
   `Rank: 2 · II · C2`: a plain member's `GET identities/<self>` is
@@ -6497,22 +6686,27 @@ Weight: integration.
   Task 51's, stages 1 to 3 and this plan's, stays as it is. The anchor
   is Task 51's subject, which no other commit carries. A correction of
   this plan or of the design made during the build changes only files
-  under `docs/superpowers/` and stays apart, ahead of the feature.
-  `T1` and `T2` are the squashing session's own trailers.
+  under `docs/superpowers/` and stays apart, ahead of the feature. The
+  script sets its two trailers itself, and passes over a commit that
+  changes no path, which a cherry-pick would stop on as empty.
 
   ```bash
+  T1='Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
+  T2='Claude-Session: https://claude.ai/code/session_018VpGTMiS9Kp5qAs12syQrQ'
   TIP=$(git rev-parse HEAD)
   FIRST=$(git log --format=%H -1 master..HEAD \
       --grep="^Offer Remove details on the Members detail$")
   test -n "$FIRST" || { echo 'anchor missing'; exit 1; }
   git reset --hard "$FIRST^"
   for C in $(git rev-list --reverse "$FIRST^..$TIP"); do
-      git diff-tree --no-commit-id --name-only -r "$C" \
+      PATHS=$(git diff-tree --no-commit-id --name-only -r "$C")
+      test -n "$PATHS" || continue
+      printf '%s\n' "$PATHS" \
           | grep -qv '^docs/superpowers/' || git cherry-pick "$C"
   done
   ONE=$(git commit-tree "$TIP^{tree}" -p HEAD \
-      -m 'Keep identity PII to its person' -m "$T1
-  $T2")
+      -m 'Keep identity PII to its person' \
+      -m "$(printf '%s\n%s' "$T1" "$T2")")
   git reset --hard "$ONE"
   git diff --stat "$TIP" HEAD
   git log --oneline master..HEAD
@@ -6520,8 +6714,9 @@ Weight: integration.
 
   Expect no "anchor missing" and an empty diff. The log shows stages 1
   to 3 as they stand, then "Plan identity PII's closing to its
-  person", then each correction of the plan or the design made during
-  this build, and "Keep identity PII to its person" last. `$TIP` stays
+  person" and "Correct the plan for identity PII's closing", then each
+  correction of the plan or the design made during this build, and
+  "Keep identity PII to its person" last. `$TIP` stays
   in the reflog.
 - [ ] **Step 3: Layer 1.** Run `./bin/test validate`. Fix each red with
   `git commit --fixup HEAD`, then `git rebase --autosquash master`. Run
@@ -6557,8 +6752,9 @@ Weight: integration.
     of `removeFailedWords` goes; the page stays an organization
     admin's.
   - The Members detail's Remove details: Task 51.
-  - The rule after: Task 54's five gate pins (every caller, the oracle,
-    the order, the person's own in every state, the seatless writes);
+  - The rule after: Task 54's six gate pins (every caller, the oracle,
+    the order, the person's own in every state, the person's own POST
+    and QUERY, the seatless writes);
     the product's readers' tests named in Task 54, Step 5; "Resend
     reads none" is stage 3's; the operator's SQL changes nothing.
   - What stays outside, by 1a: the organization admin's list, kind
@@ -6590,6 +6786,18 @@ Weight: integration.
     presence flips of Task 53, Step 2; the `TIER_EXCEPTIONS` and
     `identityJoinReader` compile flips; `removed-pii` and
     `member-address` in the browser, by reading.
+  - Found by the plan's review, and settled by a scratch run of Task
+    54's gate: the role policy answers before the identity fence, so
+    the one refusal is GET, PUT, and DELETE's, and an organization
+    admin's POST and QUERY of another identity's; every other seated
+    caller's POST and QUERY is the role policy's 403, and a plain
+    member's own POST and QUERY change from 405 to that 403 (Global
+    Constraints, Task 54's sixth pin, Task 55). The earlier text said
+    "on every verb". The review also found Task 51's presenter flip
+    ('the last admin seat offers no Remove', whose substring check the
+    new dialog matches), the five `drift-identities` seat tests, which
+    move to `GET identities/<id>` where the seat still decides, and
+    TEST-PLAN.md's G19 list (Task 59, Step 3).
 - **Interfaces.** The same in every task: `deleteMemberPii`,
   `buildRemoveDetailsAffordance` (51); `getIdentityPii(ctx)`,
   `deleteIdentityPii(ctx, current)`, `IdentityDetail`,
