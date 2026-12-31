@@ -465,6 +465,14 @@ median readyMs against `measurements/budgets.json`.
 `--base-url` hits a running origin (needs `--password`).
 See `./bin/measure --help` for flags.
 
+## Asking
+
+Ask the operator every question through the question
+dialog (`AskUserQuestion` in Claude Code), background
+sessions included: design choices, approvals, and
+go-aheads alike. Never leave a question only in message
+text or in a `needs input:` line.
+
 ## Commit
 
 Commit completed, tested work. Do not ask.
