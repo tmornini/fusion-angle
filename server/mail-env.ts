@@ -106,6 +106,9 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
 // its owner's alone. One that exists keeps its mode.
 const OUTBOX_DIRECTORY_MODE = 0o700;
 
+// The separators that end a path, but for the root's own.
+const TRAILING_SEPARATORS = /(?<=[^/])\/+$/;
+
 // The bits that let group or others list a directory.
 const OUTBOX_LISTABLE_BITS = 0o044;
 
@@ -264,9 +267,11 @@ export async function prepareOutbox(
         recursive: true,
         mode: OUTBOX_DIRECTORY_MODE,
     }).catch(refuseOutbox);
-    // lstat, never stat: a link is judged, not followed.
-    const found = await Deno.lstat(directory)
-        .catch(refuseUnproven);
+    // lstat, never stat: a link is judged, not followed. The
+    // platform follows one that a separator trails.
+    const found = await Deno.lstat(
+        directory.replace(TRAILING_SEPARATORS, ''),
+    ).catch(refuseUnproven);
     if (!keepsItsFiles(found)) refuseUnproven();
     // Written as a message is, so the probe proves a send.
     await Deno.writeTextFile(probe, '', {
